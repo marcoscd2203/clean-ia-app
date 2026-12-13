@@ -1545,7 +1545,7 @@ function Fill-DiskList {
     $list = $UI.DiskList
     $list.BeginUpdate()
     $list.Items.Clear()
-    $total = [Math]::Max(1, [long]$result.Used)
+    $total = [Math]::Max([long]1, [long]$result.Used)
     foreach ($entry in $result.Entries) {
         $name = [IO.Path]::GetFileName($entry.Path)
         if (-not $name) { $name = $entry.Path }

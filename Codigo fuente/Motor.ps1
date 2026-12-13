@@ -823,7 +823,7 @@ function Get-FreedThisMonth {
     foreach ($record in (Get-History).Liberado) {
         if ([DateTime]::Parse($record.Fecha) -ge $start) { $sum += [long]$record.Bytes }
     }
-    return [Math]::Max(0, $sum)
+    return [Math]::Max([long]0, [long]$sum)
 }
 
 # ---------------------------------------------------------------- Limpieza automática
