@@ -23,7 +23,7 @@ VersionInfoDescription=Instalador de {#AppName}
 ; La app limpia el perfil de quien la usa: por defecto se instala solo para ese usuario,
 ; sin pedir administrador. El diálogo permite instalarla para todos.
 PrivilegesRequired=lowest
-PrivilegesRequiredOverridesAllowed=dialog
+PrivilegesRequiredOverridesAllowed=commandline dialog
 DefaultDirName={autopf}\{#AppName}
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
@@ -118,7 +118,11 @@ end;
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   DataDir: String;
+  Code: Integer;
 begin
+  // La app abierta bloquearía su .exe y seguiría usando la carpeta de datos: se cierra antes.
+  if CurUninstallStep = usUninstall then
+    Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM {#AppExe}', '', SW_HIDE, ewWaitUntilTerminated, Code);
   if CurUninstallStep <> usPostUninstall then
     Exit;
   DataDir := ExpandConstant('{localappdata}\LimpiadorIA');

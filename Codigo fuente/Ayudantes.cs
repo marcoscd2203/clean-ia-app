@@ -257,9 +257,162 @@ public static class DriveUsage
         return Task.Run(() => Scan(folder));
     }
 
+    // Un archivo con varios enlaces duros (WinSxS y System32, por ejemplo) aparece en varias carpetas con el
+    // mismo identificador de archivo. Se lista cada carpeta con su identificador y se cuenta cada archivo una vez.
+    private struct Item
+    {
+        public string Name;
+        public FileAttributes Attributes;
+        public long Length;
+        public long Id;
+    }
+
+    private const uint FileListDirectory = 0x1;
+    private const uint ShareAll = 0x7;
+    private const uint OpenExisting = 3;
+    private const uint BackupSemantics = 0x02000000;
+    private const int FileIdBothDirectoryInfo = 10;
+    private const int ErrorNoMoreFiles = 18;
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFileW(string name, uint access, uint share,
+        IntPtr security, uint disposition, uint flags, IntPtr template);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool GetFileInformationByHandleEx(Microsoft.Win32.SafeHandles.SafeFileHandle handle, int infoClass,
+        IntPtr buffer, uint size);
+
+    // null: la unidad no da identificadores de archivo (unidades de red, algunos sistemas de archivos).
+    private static List<Item> ListFolder(string folder)
+    {
+        using (var handle = CreateFileW(folder, FileListDirectory, ShareAll, IntPtr.Zero, OpenExisting, BackupSemantics, IntPtr.Zero))
+        {
+            if (handle.IsInvalid) throw Failure(Marshal.GetLastWin32Error(), folder);
+            const int size = 64 * 1024;
+            IntPtr buffer = Marshal.AllocHGlobal(size);
+            try
+            {
+                var items = new List<Item>();
+                while (true)
+                {
+                    if (!GetFileInformationByHandleEx(handle, FileIdBothDirectoryInfo, buffer, size))
+                    {
+                        int error = Marshal.GetLastWin32Error();
+                        if (error == ErrorNoMoreFiles) return items;
+                        if (error == 1 || error == 50 || error == 87) return null;
+                        throw Failure(error, folder);
+                    }
+                    int offset = 0;
+                    while (true)
+                    {
+                        IntPtr entry = IntPtr.Add(buffer, offset);
+                        int nameBytes = Marshal.ReadInt32(entry, 60);
+                        string name = Marshal.PtrToStringUni(IntPtr.Add(entry, 104), nameBytes / 2);
+                        if (name != "." && name != "..")
+                        {
+                            items.Add(new Item
+                            {
+                                Name = name,
+                                Length = Marshal.ReadInt64(entry, 40),
+                                Attributes = (FileAttributes)Marshal.ReadInt32(entry, 56),
+                                Id = Marshal.ReadInt64(entry, 96)
+                            });
+                        }
+                        int next = Marshal.ReadInt32(entry, 0);
+                        if (next == 0) break;
+                        offset += next;
+                    }
+                }
+            }
+            finally { Marshal.FreeHGlobal(buffer); }
+        }
+    }
+
+    private static Exception Failure(int error, string folder)
+    {
+        if (error == 5) return new UnauthorizedAccessException(folder);
+        return new IOException(folder, new System.ComponentModel.Win32Exception(error));
+    }
+
+    // true la primera vez que aparece un archivo. Sin identificador (0 o -1) siempre se cuenta.
+    private static bool FirstTime(HashSet<long> seen, long id)
+    {
+        if (id == 0 || id == -1) return true;
+        return seen.Add(id);
+    }
+
+    private static void MeasureFolder(string folder, HashSet<long> seen, Entry entry, Result result)
+    {
+        var folders = new Stack<string>();
+        folders.Push(folder);
+        while (folders.Count > 0)
+        {
+            string current = folders.Pop();
+            List<Item> items;
+            try { items = ListFolder(current); }
+            catch (IOException) { result.Skipped++; continue; }
+            catch (UnauthorizedAccessException) { result.Skipped++; continue; }
+            if (items == null) { result.Skipped++; continue; }
+            foreach (Item item in items)
+            {
+                if ((item.Attributes & FileAttributes.ReparsePoint) != 0) { result.Skipped++; continue; }
+                if ((item.Attributes & FileAttributes.Directory) != 0) { folders.Push(Path.Combine(current, item.Name)); continue; }
+                if (!FirstTime(seen, item.Id)) continue;
+                entry.Bytes += item.Length;
+                entry.Files++;
+            }
+        }
+    }
+
     private static Result Scan(string folder)
     {
         var directory = new DirectoryInfo(folder);
+        List<Item> top;
+        try { top = ListFolder(directory.FullName); }
+        catch (IOException) { top = null; }
+        if (top == null) return ScanPlain(directory);
+
+        var result = new Result { Folder = directory.FullName };
+        var seen = new HashSet<long>();
+        // Primero los archivos sueltos y después las carpetas, para que el resultado no dependa del orden.
+        foreach (Item item in top)
+        {
+            if ((item.Attributes & FileAttributes.ReparsePoint) != 0) { result.Skipped++; continue; }
+            if ((item.Attributes & FileAttributes.Directory) != 0) continue;
+            var entry = new Entry { Path = Path.Combine(directory.FullName, item.Name), Directory = false };
+            if (FirstTime(seen, item.Id)) { entry.Bytes = item.Length; entry.Files = 1; }
+            result.Entries.Add(entry);
+        }
+        foreach (Item item in top)
+        {
+            if ((item.Attributes & (FileAttributes.ReparsePoint | FileAttributes.Directory)) != FileAttributes.Directory) continue;
+            var entry = new Entry { Path = Path.Combine(directory.FullName, item.Name), Directory = true };
+            MeasureFolder(entry.Path, seen, entry, result);
+            result.Entries.Add(entry);
+        }
+        Finish(result, directory);
+        return result;
+    }
+
+    private static void Finish(Result result, DirectoryInfo directory)
+    {
+        result.Entries.Sort((left, right) => right.Bytes.CompareTo(left.Bytes));
+        string root = Path.GetPathRoot(directory.FullName);
+        if (string.Equals(root, directory.FullName, StringComparison.OrdinalIgnoreCase))
+        {
+            var drive = new DriveInfo(root);
+            result.Used = drive.TotalSize - drive.TotalFreeSpace;
+        }
+        else
+        {
+            foreach (var entry in result.Entries)
+                result.Used += entry.Bytes;
+        }
+    }
+
+    // Recorrido de antes, para unidades que no dan identificadores de archivo.
+    private static Result ScanPlain(DirectoryInfo directory)
+    {
         var result = new Result { Folder = directory.FullName };
         foreach (FileSystemInfo item in directory.EnumerateFileSystemInfos())
         {
@@ -289,18 +442,7 @@ public static class DriveUsage
             catch (IOException) { result.Skipped++; }
             catch (UnauthorizedAccessException) { result.Skipped++; }
         }
-        result.Entries.Sort((left, right) => right.Bytes.CompareTo(left.Bytes));
-        string root = Path.GetPathRoot(directory.FullName);
-        if (string.Equals(root, directory.FullName, StringComparison.OrdinalIgnoreCase))
-        {
-            var drive = new DriveInfo(root);
-            result.Used = drive.TotalSize - drive.TotalFreeSpace;
-        }
-        else
-        {
-            foreach (var entry in result.Entries)
-                result.Used += entry.Bytes;
-        }
+        Finish(result, directory);
         return result;
     }
 }
@@ -480,6 +622,134 @@ public static class FileTools
             }
         }
         return found;
+    }
+
+    // Recorre carpetas a lo ancho hasta maxDepth. classify devuelve una etiqueta para las carpetas que
+    // interesan (y no se baja dentro de ellas) o null para seguir buscando.
+    private static List<string> FindFolders(string root, int maxDepth, string[] skipNames, int limit, Func<DirectoryInfo, string> classify)
+    {
+        var found = new List<string>();
+        if (!Directory.Exists(root)) return found;
+        var skip = new HashSet<string>(skipNames ?? new string[0], StringComparer.OrdinalIgnoreCase);
+        var pending = new Queue<KeyValuePair<DirectoryInfo, int>>();
+        pending.Enqueue(new KeyValuePair<DirectoryInfo, int>(new DirectoryInfo(root), 0));
+        int visited = 0;
+        while (pending.Count > 0 && visited < limit)
+        {
+            var current = pending.Dequeue();
+            visited++;
+            string tag = null;
+            try { tag = classify(current.Key); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            if (tag != null) { found.Add(tag + "|" + current.Key.FullName); continue; }
+            if (current.Value >= maxDepth) continue;
+            DirectoryInfo[] children;
+            try { children = current.Key.GetDirectories(); }
+            catch (IOException) { continue; }
+            catch (UnauthorizedAccessException) { continue; }
+            foreach (DirectoryInfo child in children)
+            {
+                if (IsLink(child) || skip.Contains(child.Name)) continue;
+                if ((child.Attributes & FileAttributes.System) != 0 && (child.Attributes & FileAttributes.Hidden) != 0) continue;
+                pending.Enqueue(new KeyValuePair<DirectoryInfo, int>(child, current.Value + 1));
+            }
+        }
+        return found;
+    }
+
+    // Instalaciones de ComfyUI ("comfyui|ruta") y de Stable Diffusion WebUI o Forge ("webui|ruta").
+    public static List<string> FindAIInstalls(string root, int maxDepth, string[] skipNames)
+    {
+        return FindFolders(root, maxDepth, skipNames, 60000, folder =>
+        {
+            string path = folder.FullName;
+            if (File.Exists(Path.Combine(path, "main.py")) && Directory.Exists(Path.Combine(path, "comfy")) &&
+                Directory.Exists(Path.Combine(path, "models"))) return "comfyui";
+            if (File.Exists(Path.Combine(path, "webui.py")) && Directory.Exists(Path.Combine(path, "modules")) &&
+                Directory.Exists(Path.Combine(path, "models"))) return "webui";
+            return null;
+        });
+    }
+
+    // Entornos virtuales de Python: carpetas con pyvenv.cfg.
+    public static List<string> FindVirtualEnvs(string root, int maxDepth, string[] skipNames)
+    {
+        return FindFolders(root, maxDepth, skipNames, 60000, folder =>
+            File.Exists(Path.Combine(folder.FullName, "pyvenv.cfg")) ? "venv" : null);
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct FileIdInfo
+    {
+        public uint Attributes;
+        public System.Runtime.InteropServices.ComTypes.FILETIME Created, Accessed, Written;
+        public uint VolumeSerial, SizeHigh, SizeLow, Links, IndexHigh, IndexLow;
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool GetFileInformationByHandle(Microsoft.Win32.SafeHandles.SafeFileHandle file, out FileIdInfo info);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern bool CreateHardLink(string link, string existing, IntPtr security);
+
+    private static FileIdInfo IdOf(string path)
+    {
+        using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+        {
+            FileIdInfo info;
+            if (!GetFileInformationByHandle(stream.SafeFileHandle, out info))
+                throw new IOException("No pude leer la identidad de " + path, Marshal.GetHRForLastWin32Error());
+            return info;
+        }
+    }
+
+    // Verdadero si las dos rutas ya son el mismo archivo (enlace duro).
+    public static bool SameFile(string left, string right)
+    {
+        FileIdInfo a = IdOf(left), b = IdOf(right);
+        return a.VolumeSerial == b.VolumeSerial && a.IndexHigh == b.IndexHigh && a.IndexLow == b.IndexLow;
+    }
+
+    // Reemplaza copy por un enlace duro a original. Los dos deben estar en la misma unidad y ser idénticos.
+    // Si algo falla, copy queda como estaba.
+    public static long ReplaceWithHardLink(string original, string copy)
+    {
+        if (!string.Equals(Path.GetPathRoot(Path.GetFullPath(original)), Path.GetPathRoot(Path.GetFullPath(copy)), StringComparison.OrdinalIgnoreCase))
+            throw new IOException("Los archivos están en unidades distintas.");
+        if (SameFile(original, copy)) return 0;
+        if (!SameContent(original, copy)) throw new IOException("Los archivos ya no son idénticos.");
+        long length = new FileInfo(copy).Length;
+        string temp = copy + ".cleania-enlace";
+        string old = copy + ".cleania-viejo";
+        if (File.Exists(temp)) File.Delete(temp);
+        if (!CreateHardLink(temp, original, IntPtr.Zero))
+            throw new IOException("Windows no permitió crear el enlace (" + Marshal.GetLastWin32Error() + ").");
+        try
+        {
+            // Si la copia está abierta, este paso falla y no se cambia nada.
+            File.Move(copy, old);
+        }
+        catch
+        {
+            File.Delete(temp);
+            throw;
+        }
+        try { File.Move(temp, copy); }
+        catch
+        {
+            File.Move(old, copy);
+            File.Delete(temp);
+            throw;
+        }
+        try
+        {
+            File.SetAttributes(old, FileAttributes.Normal);
+            File.Delete(old);
+        }
+        catch (IOException) { return 0; }
+        catch (UnauthorizedAccessException) { return 0; }
+        return length;
     }
 
     // Huella rápida: tamaño + 1 MB del inicio, del medio y del final.
@@ -1004,5 +1274,80 @@ public class ModernList : ListView
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.Top | TextFormatFlags.WordBreak);
             }
         }
+    }
+}
+
+// ---------------------------------------------------------------- Atajo global y modo no molestar
+
+// Atajo de teclado que funciona aunque la ventana esté oculta.
+public sealed class GlobalHotKey : NativeWindow, IDisposable
+{
+    private const int WM_HOTKEY = 0x0312;
+    private const int Id = 0x4C49;
+    private bool registered;
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool RegisterHotKey(IntPtr window, int id, uint modifiers, uint key);
+
+    [DllImport("user32.dll")]
+    private static extern bool UnregisterHotKey(IntPtr window, int id);
+
+    public event EventHandler Pressed;
+
+    // modifiers: 1 Alt, 2 Ctrl, 4 Shift, 8 Windows. Devuelve falso si otro programa ya usa la combinación.
+    public bool Register(uint modifiers, Keys key)
+    {
+        if (Handle == IntPtr.Zero) CreateHandle(new CreateParams());
+        if (registered) { UnregisterHotKey(Handle, Id); registered = false; }
+        registered = RegisterHotKey(Handle, Id, modifiers | 0x4000, (uint)key);
+        return registered;
+    }
+
+    public void Unregister()
+    {
+        if (registered) UnregisterHotKey(Handle, Id);
+        registered = false;
+    }
+
+    protected override void WndProc(ref Message message)
+    {
+        if (message.Msg == WM_HOTKEY && (int)message.WParam == Id && Pressed != null) Pressed(this, EventArgs.Empty);
+        base.WndProc(ref message);
+    }
+
+    public void Dispose()
+    {
+        Unregister();
+        if (Handle != IntPtr.Zero) DestroyHandle();
+    }
+}
+
+public static class Presence
+{
+    [DllImport("shell32.dll")]
+    private static extern int SHQueryUserNotificationState(out int state);
+
+    // Verdadero con un juego o un video en pantalla completa o una presentación.
+    public static bool IsBusy()
+    {
+        int state;
+        if (SHQueryUserNotificationState(out state) != 0) return false;
+        // 2 ocupado (pantalla completa), 3 Direct3D a pantalla completa, 4 presentación.
+        return state == 2 || state == 3 || state == 4;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct LastInputInfo { public uint Size; public uint Time; }
+
+    [DllImport("user32.dll")]
+    private static extern bool GetLastInputInfo(ref LastInputInfo info);
+
+    // Segundos desde que tocaste el teclado o el mouse por última vez.
+    public static int IdleSeconds()
+    {
+        var info = new LastInputInfo();
+        info.Size = (uint)Marshal.SizeOf(info);
+        if (!GetLastInputInfo(ref info)) return 0;
+        return (int)(unchecked((uint)Environment.TickCount - info.Time) / 1000);
     }
 }

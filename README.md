@@ -7,12 +7,17 @@ Aplicación para Windows x64 que mantiene el disco limpio sola: borra las caché
 ## Qué hace
 
 - **Tres niveles por categoría.** *Automático* (lo limpia solo), *Sugerido* (te lo muestra para que decidas) y *Nunca*.
-- **Detección de cachés por estructura.** Reconoce cualquier app Electron o Chromium por sus carpetas `Cache`, `Code Cache` y `GPUCache`, además de las cachés de navegadores, sombreadores, pip, uv, npm y pnpm. No toca una caché mientras su programa está abierto.
-- **Sugerencias con puntaje.** Modelos de Hugging Face y Ollama sin usar, instaladores viejos, archivos grandes sin usar y duplicados en las carpetas que vigila, ordenados por confianza.
+- **Detección de cachés por estructura.** Reconoce cualquier app Electron o Chromium por sus carpetas `Cache`, `Code Cache` y `GPUCache`, además de las cachés de navegadores, sombreadores, pip, uv, npm y pnpm. Encuentra ComfyUI y Stable Diffusion WebUI en cualquier unidad y limpia sus temporales, y también los kernels compilados de CUDA, Triton y PyTorch. No toca una caché mientras su programa está abierto.
+- **Sugerencias con puntaje.** Modelos de Hugging Face y Ollama sin usar, entornos de Python (`venv`) olvidados, instaladores viejos, archivos grandes sin usar y duplicados en las carpetas que vigila, ordenados por confianza.
+- **Modelos repetidos sin perder nada.** Si el mismo modelo (`.safetensors`, `.ckpt`, `.gguf`…) está copiado en ComfyUI, WebUI, LM Studio o Descargas, reemplaza la copia por un enlace duro: las dos rutas siguen funcionando y el archivo ocupa lugar una sola vez.
 - **Cuarentena con deshacer.** Lo que no es caché se mueve a la cuarentena y se borra solo cuando vence (14 días por defecto). Hasta entonces se puede restaurar.
 - **Aprende de tus decisiones.** Si siempre aceptás una categoría, te ofrece pasarla a *Automático*. Si siempre la descartás, deja de sugerirla.
-- **Piloto automático.** Desde la bandeja mide el espacio libre cada 30 minutos, limpia cuando hace falta o cuando queda poco espacio, y avisa con una notificación. También pronostica cuándo se llenará el disco del sistema.
-- **Disco.** Explora carpeta por carpeta qué ocupa espacio y vacía la Papelera por antigüedad.
+- **IA local y liviana.** Un modelo chiquito (regresión logística) aprende de lo que aceptás y descartás: categoría, tipo de archivo, carpeta, tamaño y antigüedad. Desde la octava decisión ordena las sugerencias según lo que solés aceptar y te muestra qué probabilidad le da a cada una. Corre en la misma app, ocupa unos KB y no descarga nada ni manda datos a ningún lado.
+- **Piloto automático.** Desde la bandeja mide el espacio libre cada 30 minutos, limpia cuando hace falta o cuando queda poco espacio, y avisa con una notificación. Pronostica cuándo se llenará el disco del sistema y, si va a ser en menos de dos semanas, limpia antes. Prefiere hacerlo cuando no estás usando la compu, y no limpia ni avisa mientras jugás, presentás o tenés algo en pantalla completa. Cada mes te cuenta cuánto liberó.
+- **Se actualiza sola.** Cada 6 horas se fija si hay una versión nueva en [Releases](../../releases/latest). Si la hay, la descarga, comprueba que el SHA-256 coincida con el que publica GitHub y, si tu copia está firmada, que la nueva tenga la misma firma. Después se cierra, instala la versión nueva en silencio con el mismo instalador que usaste (o reemplaza el `.exe` portátil) y se vuelve a abrir. Si la instalaste para todos los usuarios, Windows pide permiso. Si una actualización falla, no vuelve a intentarla hasta dentro de 3 días. Se desactiva en *Ajustes → Actualizaciones*, donde también está el botón *Buscar ahora* y el enlace a este repositorio.
+- **Disco.** Explora carpeta por carpeta qué ocupa espacio y vacía la Papelera por antigüedad. Si usás WSL o Docker Desktop, compacta sus discos virtuales (`.vhdx`), que nunca se achican solos.
+- **Atajo global.** `Ctrl+Alt+L` la abre desde cualquier lado.
+- **Exportar e importar** ajustes y lo aprendido, para llevarlos a otra computadora.
 - **Interfaz** con temas claro y oscuro, que se adapta a la escala de pantalla.
 
 Funciona sin permisos de administrador y solo limpia el perfil del usuario que la abre. Cada acción queda en `%LOCALAPPDATA%\LimpiadorIA\registro-limpieza.log`.
@@ -48,3 +53,20 @@ Desde PowerShell en la carpeta del repositorio:
 Todo se genera en la carpeta principal. Para el instalador `.exe` hace falta [Inno Setup](https://jrsoftware.org/isinfo.php) (`winget install JRSoftware.InnoSetup`).
 
 La versión se toma de `Codigo fuente\version.txt`.
+
+### Pruebas
+
+Las pruebas de los filtros de seguridad (qué rutas se pueden tocar, exclusiones, borrado de cachés y medición del disco) usan [Pester 5](https://pester.dev) en Windows PowerShell 5.1:
+
+```powershell
+Install-Module Pester -MinimumVersion 5.5 -Scope CurrentUser -SkipPublisherCheck
+& '.\Codigo fuente\Pruebas\Ejecutar-Pruebas.ps1'
+```
+
+### Firma
+
+`Codigo fuente\Firmar.ps1` firma los binarios con `signtool` si la variable `CLEAN_FIRMA_PFX` apunta a un certificado de firma de código (`.pfx`) y `CLEAN_FIRMA_CLAVE` tiene su contraseña. Sin certificado no hace nada.
+
+### Publicación automática
+
+GitHub Actions (`.github/workflows/compilar.yml`) corre las pruebas en cada push y pull request. Al subir una etiqueta `vX.Y.Z` que coincida con `version.txt`, compila los tres binarios, los firma si están configurados los secretos `FIRMA_PFX_BASE64` (el `.pfx` en base64) y `FIRMA_CLAVE`, y los sube al Release de esa etiqueta.
