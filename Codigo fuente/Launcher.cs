@@ -19,6 +19,7 @@ internal static class Launcher
         });
         try
         {
+            UseWindowsPowerShellModules();
             string ui = ReadResource("Limpiador.ps1");
             string motor = ReadResource("Motor.ps1");
             using (var runspace = RunspaceFactory.CreateRunspace())
@@ -50,6 +51,24 @@ internal static class Launcher
                 MessageBox.Show(error.Message, "Clean IA App", MessageBoxButtons.OK, MessageBoxIcon.Error);
             return 1;
         }
+    }
+
+    // Si la app se abre desde PowerShell 7, hereda sus carpetas de módulos y Windows PowerShell carga
+    // versiones que no le sirven (Get-FileHash, por ejemplo, falla). Me quedo solo con las de Windows PowerShell.
+    private static void UseWindowsPowerShellModules()
+    {
+        string current = Environment.GetEnvironmentVariable("PSModulePath") ?? "";
+        var keep = new System.Collections.Generic.List<string>();
+        foreach (string entry in current.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
+        {
+            string lower = entry.ToLowerInvariant();
+            if (lower.Contains("\\powershell\\modules") || lower.Contains("\\microsoft.powershell_")) continue;
+            if (!keep.Contains(entry)) keep.Add(entry);
+        }
+        string system = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell\\v1.0\\Modules");
+        if (!keep.Exists(delegate(string e) { return string.Equals(e.TrimEnd('\\'), system, StringComparison.OrdinalIgnoreCase); }))
+            keep.Add(system);
+        Environment.SetEnvironmentVariable("PSModulePath", string.Join(";", keep.ToArray()));
     }
 
     private static string ReadResource(string name)
