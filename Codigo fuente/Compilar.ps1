@@ -3,12 +3,41 @@ $windows = [IO.Directory]::GetParent([Environment]::SystemDirectory).FullName
 $compiler = Join-Path $windows 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $automation = Join-Path $windows 'Microsoft.NET\assembly\GAC_MSIL\System.Management.Automation\v4.0_3.0.0.0__31bf3856ad364e35\System.Management.Automation.dll'
 
-$output = Join-Path (Split-Path -Parent $PSScriptRoot) 'Limpiador-IA.exe'
+$version = (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'version.txt') -Raw).Trim()
+if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "version.txt debe tener el formato 1.2.3 (tiene '$version')." }
 
-Push-Location -LiteralPath $PSScriptRoot
+$output = Join-Path (Split-Path -Parent $PSScriptRoot) 'Limpiador-IA.exe'
+$stage = Join-Path ([IO.Path]::GetTempPath()) ('Limpiador-Compilar-' + [guid]::NewGuid().ToString('N'))
+[void][IO.Directory]::CreateDirectory($stage)
+
 try {
-    & $compiler /nologo /target:winexe /platform:x64 /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /win32icon:Limpiador-IA.ico "/reference:$automation" /win32manifest:Limpiador.manifest /resource:Limpiador-IA.ps1,Limpiador.ps1 "/out:$output" Launcher.cs
-    if ($LASTEXITCODE) { throw "Error al compilar ($LASTEXITCODE)." }
+    $manifest = Join-Path $stage 'Limpiador.manifest'
+    $template = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'Limpiador.manifest'))
+    $template = $template -replace '(<assemblyIdentity version=")[^"]+(" name="LimpiadorIA")', "`${1}$version.0`${2}"
+    [IO.File]::WriteAllText($manifest, $template, [Text.UTF8Encoding]::new($false))
+
+    $assemblyInfo = Join-Path $stage 'AssemblyInfo.cs'
+    @"
+using System.Reflection;
+[assembly: AssemblyTitle("Limpiador de IA")]
+[assembly: AssemblyProduct("Limpiador de IA")]
+[assembly: AssemblyVersion("$version.0")]
+[assembly: AssemblyFileVersion("$version.0")]
+[assembly: AssemblyInformationalVersion("$version")]
+"@ | Set-Content -LiteralPath $assemblyInfo -Encoding UTF8
+
+    Push-Location -LiteralPath $PSScriptRoot
+    try {
+        & $compiler /nologo /target:winexe /platform:x64 /optimize+ `
+            /reference:System.Windows.Forms.dll /reference:System.Drawing.dll "/reference:$automation" `
+            /win32icon:Limpiador-IA.ico "/win32manifest:$manifest" `
+            /resource:Limpiador-IA.ps1,Limpiador.ps1 /resource:Motor.ps1,Motor.ps1 `
+            "/out:$output" Launcher.cs Ayudantes.cs $assemblyInfo
+        if ($LASTEXITCODE) { throw "Error al compilar ($LASTEXITCODE)." }
+    } finally {
+        Pop-Location
+    }
 } finally {
-    Pop-Location
+    [IO.Directory]::Delete($stage, $true)
 }
+Get-Item -LiteralPath $output

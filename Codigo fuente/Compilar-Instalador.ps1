@@ -5,6 +5,10 @@ $project = Split-Path -Parent $PSScriptRoot
 if (-not $OutputPath) { $OutputPath = Join-Path $project 'Setup-Limpiador-IA.msi' }
 $OutputPath = [IO.Path]::GetFullPath($OutputPath)
 $app = Get-Item -LiteralPath (Join-Path $project 'Limpiador-IA.exe')
+$version = (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'version.txt') -Raw).Trim()
+if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "version.txt debe tener el formato 1.2.3 (tiene '$version')." }
+$exeVersion = $app.VersionInfo.FileVersion
+if ($exeVersion -ne "$version.0") { throw "Limpiador-IA.exe es la versión $exeVersion; compilá primero con Compilar.ps1." }
 $icon = Join-Path $PSScriptRoot 'Limpiador-IA.ico'
 $stage = Join-Path ([IO.Path]::GetTempPath()) ('Limpiador-MSI-' + [guid]::NewGuid().ToString('N'))
 [void][IO.Directory]::CreateDirectory($stage)
@@ -40,6 +44,7 @@ $cab = Join-Path $stage 'payload.cab'
 $package = Join-Path $stage 'Limpiador.msi'
 $installer = $database = $summary = $null
 try {
+try {
     @"
 .OPTION EXPLICIT
 .Set Cabinet=ON
@@ -69,16 +74,21 @@ CREATE TABLE ``Icon`` (``Name`` CHAR(72) NOT NULL, ``Data`` OBJECT NOT NULL PRIM
 CREATE TABLE ``InstallExecuteSequence`` (``Action`` CHAR(72) NOT NULL, ``Condition`` CHAR(255), ``Sequence`` SHORT PRIMARY KEY ``Action``)
 CREATE TABLE ``AdminExecuteSequence`` (``Action`` CHAR(72) NOT NULL, ``Condition`` CHAR(255), ``Sequence`` SHORT PRIMARY KEY ``Action``)
 CREATE TABLE ``InstallUISequence`` (``Action`` CHAR(72) NOT NULL, ``Condition`` CHAR(255), ``Sequence`` SHORT PRIMARY KEY ``Action``)
+CREATE TABLE ``Upgrade`` (``UpgradeCode`` CHAR(38) NOT NULL, ``VersionMin`` CHAR(20), ``VersionMax`` CHAR(20), ``Language`` CHAR(255), ``Attributes`` LONG NOT NULL, ``Remove`` CHAR(255), ``ActionProperty`` CHAR(72) NOT NULL PRIMARY KEY ``UpgradeCode``, ``VersionMin``, ``VersionMax``, ``Language``, ``Attributes``)
+CREATE TABLE ``LaunchCondition`` (``Condition`` CHAR(255) NOT NULL, ``Description`` CHAR(255) NOT NULL LOCALIZABLE PRIMARY KEY ``Condition``)
 "@
     foreach ($definition in ($schema -split '\r?\n')) { Invoke-Sql $definition $null }
 
+    $upgradeCode = '{971DA232-086F-40CD-8B24-1E1AE6AFB1D8}'
     $properties = [ordered]@{
         ProductName = 'Limpiador de IA'
         Manufacturer = 'Limpiador de IA'
-        ProductVersion = '1.0.0'
+        ProductVersion = $version
         ProductLanguage = '3082'
-        ProductCode = '{82DBCC49-18B8-463A-B491-AE582E8B33C3}'
-        UpgradeCode = '{971DA232-086F-40CD-8B24-1E1AE6AFB1D8}'
+        # Cada compilación es un producto nuevo: la tabla Upgrade desinstala la versión anterior.
+        ProductCode = [guid]::NewGuid().ToString('B').ToUpperInvariant()
+        UpgradeCode = $upgradeCode
+        SecureCustomProperties = 'PREVIOUSVERSIONSINSTALLED;NEWERVERSIONDETECTED'
         ALLUSERS = '1'
         ARPPRODUCTICON = 'Limpiador.ico'
         ARPNOMODIFY = '1'
@@ -99,8 +109,14 @@ CREATE TABLE ``InstallUISequence`` (``Action`` CHAR(72) NOT NULL, ``Condition`` 
     Add-Row 'Feature' @('Feature','Title','Display','Level','Directory_','Attributes') @(
         'App','Limpiador de IA',2,1,'INSTALLFOLDER',0)
     Add-Row 'FeatureComponents' @('Feature_','Component_') @('App','AppComponent')
-    Add-Row 'File' @('File','Component_','FileName','FileSize','Attributes','Sequence') @(
-        'MainExe','AppComponent','LIMP_IA.EXE|Limpiador-IA.exe',[int]$app.Length,16384,1)
+    Add-Row 'File' @('File','Component_','FileName','FileSize','Version','Attributes','Sequence') @(
+        'MainExe','AppComponent','LIMP_IA.EXE|Limpiador-IA.exe',[int]$app.Length,"$version.0",16384,1)
+    $upgradeColumns = 'UpgradeCode','VersionMin','VersionMax','Attributes','ActionProperty'
+    # Versiones anteriores o iguales: se reemplazan. Versiones más nuevas: se bloquea la instalación.
+    Add-Row 'Upgrade' $upgradeColumns @($upgradeCode,$null,$version,512,'PREVIOUSVERSIONSINSTALLED')
+    Add-Row 'Upgrade' $upgradeColumns @($upgradeCode,$version,$null,2,'NEWERVERSIONDETECTED')
+    Add-Row 'LaunchCondition' @('Condition','Description') @(
+        'NOT NEWERVERSIONDETECTED','Ya hay instalada una versión más nueva del Limpiador de IA.')
     Add-Row 'Media' @('DiskId','LastSequence','Cabinet') @(1,1,'#payload.cab')
     Add-Row '_Streams' @('Name','Data') @('payload.cab',(Get-Item -LiteralPath $cab))
     Add-Row 'Icon' @('Name','Data') @('Limpiador.ico',(Get-Item -LiteralPath $icon))
@@ -109,8 +125,9 @@ CREATE TABLE ``InstallUISequence`` (``Action`` CHAR(72) NOT NULL, ``Condition`` 
         'Revisa y limpia archivos del disco','Limpiador.ico',0,1,'INSTALLFOLDER')
 
     $execute = [ordered]@{
-        CostInitialize=800; FileCost=900; CostFinalize=1000; InstallValidate=1400
-        InstallInitialize=1500; ProcessComponents=1600; UnpublishFeatures=1800
+        FindRelatedProducts=25; LaunchConditions=100
+        CostInitialize=800; FileCost=900; CostFinalize=1000; MigrateFeatureStates=1200; InstallValidate=1400
+        RemoveExistingProducts=1450; InstallInitialize=1500; ProcessComponents=1600; UnpublishFeatures=1800
         RemoveShortcuts=3200; RemoveFiles=3500; InstallFiles=4000; CreateShortcuts=4500
         RegisterUser=6000; RegisterProduct=6100; PublishFeatures=6300; PublishProduct=6400; InstallFinalize=6600
     }
@@ -124,7 +141,7 @@ CREATE TABLE ``InstallUISequence`` (``Action`` CHAR(72) NOT NULL, ``Condition`` 
     foreach ($action in $admin.GetEnumerator()) {
         Add-Row 'AdminExecuteSequence' @('Action','Sequence') @($action.Key,$action.Value)
     }
-    foreach ($action in ([ordered]@{CostInitialize=800;FileCost=900;CostFinalize=1000;ExecuteAction=1300}).GetEnumerator()) {
+    foreach ($action in ([ordered]@{FindRelatedProducts=25;LaunchConditions=100;CostInitialize=800;FileCost=900;CostFinalize=1000;MigrateFeatureStates=1200;ExecuteAction=1300}).GetEnumerator()) {
         Add-Row 'InstallUISequence' @('Action','Sequence') @($action.Key,$action.Value)
     }
 
@@ -142,10 +159,8 @@ CREATE TABLE ``InstallUISequence`` (``Action`` CHAR(72) NOT NULL, ``Condition`` 
         if ($object) { [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($object) }
     }
 }
-
-try { Copy-Item -LiteralPath $package -Destination $OutputPath -Force }
-finally {
-    foreach ($file in $ddf,$cab,$package,(Join-Path $stage 'payload.inf'),(Join-Path $stage 'payload.rpt')) { [IO.File]::Delete($file) }
-    [IO.Directory]::Delete($stage)
+    Copy-Item -LiteralPath $package -Destination $OutputPath -Force
+} finally {
+    if ([IO.Directory]::Exists($stage)) { [IO.Directory]::Delete($stage, $true) }
 }
 Get-Item -LiteralPath $OutputPath
