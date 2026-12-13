@@ -47,7 +47,7 @@ internal static class Launcher
             if (quiet)
                 WriteErrorLog(error);
             else
-                MessageBox.Show(error.Message, "Limpiador de IA", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show(error.Message, "Clean IA App", MessageBoxButtons.OK, MessageBoxIcon.Error);
             return 1;
         }
     }

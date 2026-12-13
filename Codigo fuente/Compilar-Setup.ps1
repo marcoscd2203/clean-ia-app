@@ -1,13 +1,13 @@
 ﻿$ErrorActionPreference = 'Stop'
 
-# Arma el instalador de Inno Setup (Setup-Limpiador-IA-x.y.z.exe) con el .exe ya compilado.
+# Arma el instalador de Inno Setup (Setup-Clean-IA-App-x.y.z.exe) con el .exe ya compilado.
 $version = (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'version.txt') -Raw).Trim()
 if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "version.txt debe tener el formato 1.2.3 (tiene '$version')." }
 
-$exe = Join-Path (Split-Path -Parent $PSScriptRoot) 'Limpiador-IA.exe'
-if (-not (Test-Path -LiteralPath $exe)) { throw 'Falta Limpiador-IA.exe: ejecutá antes Compilar.ps1.' }
+$exe = Join-Path (Split-Path -Parent $PSScriptRoot) 'CleanIAApp.exe'
+if (-not (Test-Path -LiteralPath $exe)) { throw 'Falta CleanIAApp.exe: ejecutá antes Compilar.ps1.' }
 $exeVersion = (Get-Item -LiteralPath $exe).VersionInfo.FileVersion
-if ($exeVersion -ne "$version.0") { throw "Limpiador-IA.exe es la versión $exeVersion y version.txt dice ${version}: volvé a ejecutar Compilar.ps1." }
+if ($exeVersion -ne "$version.0") { throw "CleanIAApp.exe es la versión $exeVersion y version.txt dice ${version}: volvé a ejecutar Compilar.ps1." }
 
 # ISCC puede estar instalado para todos, solo para el usuario o en el PATH.
 $compiler = @(
@@ -25,4 +25,4 @@ if (-not $compiler) { throw 'No encontré Inno Setup 6. Instalalo con: winget in
 
 & $compiler /Q "/DAppVersion=$version" (Join-Path $PSScriptRoot 'Limpiador-IA.iss')
 if ($LASTEXITCODE) { throw "Inno Setup terminó con error ($LASTEXITCODE)." }
-Get-Item -LiteralPath (Join-Path (Split-Path -Parent $PSScriptRoot) "Setup-Limpiador-IA-$version.exe")
+Get-Item -LiteralPath (Join-Path (Split-Path -Parent $PSScriptRoot) "Setup-Clean-IA-App-$version.exe")

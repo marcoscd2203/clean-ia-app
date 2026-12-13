@@ -1,4 +1,6 @@
-# Limpiador de IA
+# Clean IA App
+
+*Antes «Limpiador de IA».*
 
 Aplicación para Windows x64 que mantiene el disco limpio sola: borra las cachés que se regeneran, te sugiere lo que conviene revisar y guarda en una cuarentena todo lo que no sea seguro borrar de inmediato.
 
@@ -19,18 +21,18 @@ Funciona sin permisos de administrador y solo limpia el perfil del usuario que l
 
 En [Releases](../../releases/latest) hay tres opciones:
 
-- `Setup-Limpiador-IA-x.y.z.exe`: instalador recomendado. Instala solo para tu usuario y no pide permisos de administrador; también podés elegir instalarlo para todos. Si la app está abierta, la cierra antes de actualizar. Si encuentra la versión MSI, ofrece desinstalarla. Al desinstalar pregunta si borrar tus datos (ajustes, historial y cuarentena).
-- `Setup-Limpiador-IA.msi`: instalador MSI para todos los usuarios, pensado para despliegues.
-- `Limpiador-IA.exe`: versión portátil.
+- `Setup-Clean-IA-App-x.y.z.exe`: instalador recomendado. Instala solo para tu usuario y no pide permisos de administrador; también podés elegir instalarlo para todos. Si la app está abierta, la cierra antes de actualizar. Si encuentra la versión MSI, ofrece desinstalarla. Al desinstalar pregunta si borrar tus datos (ajustes, historial y cuarentena).
+- `Setup-Clean-IA-App.msi`: instalador MSI para todos los usuarios, pensado para despliegues.
+- `CleanIAApp.exe`: versión portátil.
 
 Los dos instaladores actualizan las versiones anteriores.
 
 ## Línea de comandos
 
 ```powershell
-Limpiador-IA.exe --auto            # limpieza automática sin ventana (para el Programador de tareas)
-Limpiador-IA.exe --auto --forzar   # limpia aunque el modo autónomo esté apagado
-Limpiador-IA.exe --bandeja         # arranca minimizado en la bandeja
+CleanIAApp.exe --auto            # limpieza automática sin ventana (para el Programador de tareas)
+CleanIAApp.exe --auto --forzar   # limpia aunque el modo autónomo esté apagado
+CleanIAApp.exe --bandeja         # arranca minimizado en la bandeja
 ```
 
 ## Compilación

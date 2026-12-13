@@ -1,12 +1,13 @@
-﻿; Instalador de Limpiador de IA para Inno Setup 6.5 o posterior.
+﻿; Instalador de Clean IA App para Inno Setup 6.5 o posterior.
 ; Se compila con Compilar-Setup.ps1, que pasa la versión de version.txt.
 
 #ifndef AppVersion
   #error Compilá con Compilar-Setup.ps1 o pasá /DAppVersion=x.y.z a ISCC.
 #endif
 
-#define AppName "Limpiador de IA"
-#define AppExe "Limpiador-IA.exe"
+#define AppName "Clean IA App"
+#define AppExe "CleanIAApp.exe"
+#define OldExe "Limpiador-IA.exe"
 #define MsiUpgradeCode "{971DA232-086F-40CD-8B24-1E1AE6AFB1D8}"
 
 [Setup]
@@ -33,7 +34,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
 
 OutputDir=..
-OutputBaseFilename=Setup-Limpiador-IA-{#AppVersion}
+OutputBaseFilename=Setup-Clean-IA-App-{#AppVersion}
 SetupIconFile=Limpiador-IA.ico
 UninstallDisplayIcon={app}\{#AppExe}
 UninstallDisplayName={#AppName}
@@ -52,7 +53,7 @@ Name: "es"; MessagesFile: "compiler:Languages\Spanish.isl"
 [CustomMessages]
 es.DesktopIcon=Crear un acceso directo en el escritorio
 es.Launch=Abrir {#AppName}
-es.MsiFound=Ya tenés instalada la versión de {#AppName} que usa el instalador MSI.%n%nPara no tener dos copias conviene desinstalarla primero. Tus ajustes y la cuarentena se conservan.%n%n¿La desinstalo ahora?
+es.MsiFound=Ya tenés instalada la versión de {#AppName} (antes «Limpiador de IA») que usa el instalador MSI.%n%nPara no tener dos copias conviene desinstalarla primero. Tus ajustes y la cuarentena se conservan.%n%n¿La desinstalo ahora?
 es.MsiFailed=No se pudo desinstalar la versión MSI (código %1). Podés quitarla desde Configuración > Aplicaciones y volver a abrir este instalador.
 es.RemoveData=¿Borrar también tus datos de {#AppName}?%n%nIncluye los ajustes, el historial y la cuarentena: lo que esté en la cuarentena se pierde para siempre.%n%nSi elegís No, quedan en %1.
 
@@ -61,6 +62,12 @@ Name: "desktopicon"; Description: "{cm:DesktopIcon}"; Flags: unchecked
 
 [Files]
 Source: "..\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
+
+[InstallDelete]
+; El .exe de las versiones que se llamaban «Limpiador de IA».
+Type: files; Name: "{app}\{#OldExe}"
+Type: files; Name: "{autoprograms}\Limpiador de IA.lnk"
+Type: files; Name: "{autodesktop}\Limpiador de IA.lnk"
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; Comment: "Limpia cachés y libera espacio"

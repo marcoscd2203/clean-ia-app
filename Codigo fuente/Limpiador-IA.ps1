@@ -1,4 +1,4 @@
-﻿# Limpiador de IA 2 — interfaz.
+﻿# Clean IA App 2 — interfaz.
 # En el .exe, el launcher define $motorScript, $launcherArgs, $launcherIcon y $launcherPath.
 # Para desarrollo se puede ejecutar directo: powershell -File Limpiador-IA.ps1 [--bandeja | --auto | --captura <carpeta>]
 $ErrorActionPreference = 'Stop'
@@ -293,7 +293,7 @@ function Set-Theme([bool]$dark) {
 
 function Show-Dialog([string]$title, [string]$text, [string]$okText = 'Aceptar', [string]$cancelText = '', [bool]$danger = $false) {
     $dialog = New-Object Windows.Forms.Form
-    $dialog.Text = 'Limpiador de IA'
+    $dialog.Text = 'Clean IA App'
     $dialog.AutoScaleMode = 'None'
     $dialog.FormBorderStyle = 'FixedDialog'
     $dialog.MaximizeBox = $false; $dialog.MinimizeBox = $false; $dialog.ShowInTaskbar = $false
@@ -475,7 +475,7 @@ function Get-IconImage($icon, [int]$size) {
 # ---------------------------------------------------------------- Ventana
 
 $form = New-Object Windows.Forms.Form
-$form.Text = 'Limpiador de IA'
+$form.Text = 'Clean IA App'
 $form.AutoScaleMode = 'None'
 $form.Font = $Fonts.Body
 $form.StartPosition = 'CenterScreen'
@@ -507,7 +507,7 @@ $brandIcon.SizeMode = 'Zoom'
 $brandIcon.Size = New-Object Drawing.Size((S 30), (S 30))
 $brandIcon.Location = New-Object Drawing.Point((S 12), (S 4))
 if ($launcherIcon) { $brandIcon.Image = Get-IconImage $launcherIcon (S 32) }
-$brandName = New-Label 'Limpiador de IA' $Fonts.Brand
+$brandName = New-Label 'Clean IA App' $Fonts.Brand
 $brandName.Location = New-Object Drawing.Point((S 50), (S 2))
 $brandVersion = New-Label "Versión $appVersion" $Fonts.Small 'muted'
 $brandVersion.Location = New-Object Drawing.Point((S 51), (S 26))
@@ -972,7 +972,7 @@ New-FolderBox $folderCard 22 'Carpetas vigiladas' 'Ahí busco instaladores viejo
 New-FolderBox $folderCard 380 'Nunca tocar' 'Nada dentro de estas carpetas se limpia ni se sugiere.' 'Exclusiones'
 
 # Datos.
-$dataCard = New-SettingsCard 'Datos y registro' "Limpiador de IA $appVersion · los datos se guardan en $dataFolder" 140
+$dataCard = New-SettingsCard 'Datos y registro' "Clean IA App $appVersion · los datos se guardan en $dataFolder" 140
 $dataFlow = New-Object Windows.Forms.FlowLayoutPanel
 $dataFlow.AutoSize = $true; $dataFlow.WrapContents = $false
 $dataFlow.Location = New-Object Drawing.Point((S 14), (S 80))
@@ -1591,11 +1591,11 @@ function Sync-SettingsPage {
 # ---------------------------------------------------------------- Bandeja y autonomía
 
 $UI.Tray = New-Object Windows.Forms.NotifyIcon
-$UI.Tray.Text = 'Limpiador de IA'
+$UI.Tray.Text = 'Clean IA App'
 $UI.Tray.Icon = if ($launcherIcon) { $launcherIcon } else { [Drawing.SystemIcons]::Application }
 $trayMenu = New-Object Windows.Forms.ContextMenuStrip
 $trayMenu.Font = $Fonts.Body
-$trayOpen = $trayMenu.Items.Add('Abrir Limpiador de IA')
+$trayOpen = $trayMenu.Items.Add('Abrir Clean IA App')
 $trayOpen.Font = $Fonts.Strong
 $trayOpen.Add_Click({ Show-Main })
 $trayClean = $trayMenu.Items.Add('Limpiar ahora')
@@ -1688,7 +1688,7 @@ function Save-WindowState {
 function Request-Exit {
     if ($App.Job) {
         $App.ExitAfterJob = $true
-        if ($UI.Tray.Visible) { Show-Balloon 'Limpiador de IA' 'Termino lo que estoy haciendo y me cierro.' }
+        if ($UI.Tray.Visible) { Show-Balloon 'Clean IA App' 'Termino lo que estoy haciendo y me cierro.' }
         Set-Status 'Termino lo que estoy haciendo y me cierro.' 'warn'
         return
     }
@@ -1783,6 +1783,8 @@ if ($captureDir) {
 }
 
 $settings = Get-Settings
+# Si el .exe se movió o se instaló en otra carpeta, el arranque con Windows pasa a apuntar al actual.
+if ($settings.Bandeja) { Set-StartWithWindows $true }
 $UI.Tray.Visible = [bool]$settings.Bandeja -or $modeTray
 if ($settings.Bandeja -or $modeTray) { $UI.AutoTimer.Start() }
 $UI.ShowTimer.Start()

@@ -1,4 +1,4 @@
-﻿# Motor del Limpiador de IA: decide qué se puede limpiar, lo limpia y aprende de las decisiones.
+﻿# Motor de Clean IA App: decide qué se puede limpiar, lo limpia y aprende de las decisiones.
 # No usa la interfaz: lo cargan la ventana, la bandeja y los análisis en segundo plano.
 # Necesita los tipos de Ayudantes.cs (FileTools, DriveRecycleBin, DriveUsage).
 
@@ -8,6 +8,7 @@ $roamingAppData = [Environment]::GetFolderPath('ApplicationData')
 $userProfile = [Environment]::GetFolderPath('UserProfile')
 $windowsPrefix = [IO.Directory]::GetParent([Environment]::SystemDirectory).FullName.TrimEnd('\') + '\'
 $systemRoot = [IO.Path]::GetPathRoot([Environment]::SystemDirectory)
+# La carpeta conserva el nombre de las versiones anteriores para no perder ajustes ni la cuarentena.
 $dataFolder = Join-Path $localAppData 'LimpiadorIA'
 [void][IO.Directory]::CreateDirectory($dataFolder)
 $settingsFile = Join-Path $dataFolder 'ajustes.json'

@@ -1,2 +1,2 @@
 @echo off
-start "" "%~dp0..\Limpiador-IA.exe"
+start "" "%~dp0..\CleanIAApp.exe"
