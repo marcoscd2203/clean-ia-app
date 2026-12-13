@@ -17,7 +17,13 @@ Funciona sin permisos de administrador y solo limpia el perfil del usuario que l
 
 ## Descargas
 
-En [Releases](../../releases/latest) están el instalador `Setup-Limpiador-IA.msi` y la versión portátil `Limpiador-IA.exe`. El instalador actualiza las versiones anteriores.
+En [Releases](../../releases/latest) hay tres opciones:
+
+- `Setup-Limpiador-IA-x.y.z.exe`: instalador recomendado. Instala solo para tu usuario y no pide permisos de administrador; también podés elegir instalarlo para todos. Si la app está abierta, la cierra antes de actualizar. Si encuentra la versión MSI, ofrece desinstalarla. Al desinstalar pregunta si borrar tus datos (ajustes, historial y cuarentena).
+- `Setup-Limpiador-IA.msi`: instalador MSI para todos los usuarios, pensado para despliegues.
+- `Limpiador-IA.exe`: versión portátil.
+
+Los dos instaladores actualizan las versiones anteriores.
 
 ## Línea de comandos
 
@@ -33,9 +39,10 @@ Desde PowerShell en la carpeta del repositorio:
 
 ```powershell
 & '.\Codigo fuente\Compilar.ps1'
-& '.\Codigo fuente\Compilar-Instalador.ps1'
+& '.\Codigo fuente\Compilar-Setup.ps1'        # instalador de Inno Setup 6.5 o posterior
+& '.\Codigo fuente\Compilar-Instalador.ps1'   # instalador MSI
 ```
 
-Los dos archivos se generan en la carpeta principal.
+Todo se genera en la carpeta principal. Para el instalador `.exe` hace falta [Inno Setup](https://jrsoftware.org/isinfo.php) (`winget install JRSoftware.InnoSetup`).
 
 La versión se toma de `Codigo fuente\version.txt`.
