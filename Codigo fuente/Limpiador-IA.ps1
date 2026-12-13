@@ -355,7 +355,9 @@ function Start-Work([string]$text, [string]$work, $inputData, [scriptblock]$done
     $runspace.SessionStateProxy.SetVariable('entrada', $inputData)
     $shell = [powershell]::Create()
     $shell.Runspace = $runspace
-    [void]$shell.AddScript($motorScript + "`r`n" + $work)
+    # Con la ventana cerrada el trabajo corre en modo de fondo: CPU, disco y memoria con prioridad baja.
+    $prefix = if ($form.Visible) { '' } else { "try { [void][Frugal]::BeginBackground() } catch { }`r`n" }
+    [void]$shell.AddScript($prefix + $motorScript + "`r`n" + $work)
     $App.Job = @{ Shell = $shell; Runspace = $runspace; Handle = $shell.BeginInvoke(); Progress = $progress; Done = $done }
     $App.ProgressTotal = -1
     Set-Busy $true
@@ -389,7 +391,15 @@ function Complete-Work {
     else {
         try { & $job.Done $result } catch { Show-Error $_.Exception.Message }
     }
-    if ($App.ExitAfterJob -and -not $App.Job) { Exit-App }
+    if ($App.ExitAfterJob -and -not $App.Job) { Exit-App; return }
+    Request-Trim
+}
+
+# En la bandeja le devuelvo la memoria a Windows. Espero unos segundos para no cortar avisos ni animaciones.
+function Request-Trim {
+    if ($form.Visible) { return }
+    $UI.TrimTimer.Stop()
+    $UI.TrimTimer.Start()
 }
 
 function Set-Busy([bool]$busy) {
@@ -1010,7 +1020,7 @@ New-FolderBox $folderCard 22 'Carpetas vigiladas' 'Ahí busco instaladores viejo
 New-FolderBox $folderCard 380 'Nunca tocar' 'Nada dentro de estas carpetas se limpia ni se sugiere.' 'Exclusiones'
 
 # Datos.
-$dataCard = New-SettingsCard 'Datos y registro' "Clean IA App $appVersion · los datos se guardan en $dataFolder" 214
+$dataCard = New-SettingsCard 'Datos y registro' "Clean IA App $appVersion · los datos se guardan en $dataFolder" 180
 $dataFlow = New-Object Windows.Forms.FlowLayoutPanel
 $dataFlow.AutoSize = $true; $dataFlow.WrapContents = $false
 $dataFlow.Location = New-Object Drawing.Point((S 14), (S 80))
@@ -1055,9 +1065,32 @@ $import.Add_Click({
     } catch { Show-Error $_.Exception.Message }
 })
 $dataFlow2.Controls.AddRange(@($monthly, $export, $import))
-$UI.ModelStatus = New-Label '' $Fonts.Small 'muted'
-$UI.ModelStatus.Location = New-Object Drawing.Point((S 22), (S 178))
-$dataCard.Controls.AddRange(@($dataFlow, $dataFlow2, $UI.ModelStatus))
+$dataCard.Controls.AddRange(@($dataFlow, $dataFlow2))
+
+# IA local: opcional, se instala y desinstala desde acá.
+$aiCard = New-SettingsCard 'IA local' 'Opcional. Aprende qué sugerencias aceptás y elige el mejor momento para limpiar. Funciona sin internet.' 176
+$UI.ModelStatus = New-Label '' $Fonts.Body
+$UI.ModelStatus.Location = New-Object Drawing.Point((S 22), (S 78))
+$UI.ModelDetail = New-Label '' $Fonts.Small 'muted'
+$UI.ModelDetail.Location = New-Object Drawing.Point((S 22), (S 102))
+$aiFlow = New-Object Windows.Forms.FlowLayoutPanel
+$aiFlow.AutoSize = $true; $aiFlow.WrapContents = $false
+$aiFlow.Location = New-Object Drawing.Point((S 14), (S 126))
+$UI.AiInstall = New-Button 'Instalar la IA' $G.Robot $true
+$UI.AiInstall.Add_Click({
+    try { Install-AIEngine } catch { Show-Error $_.Exception.Message; return }
+    Sync-SettingsPage
+    Set-Status 'IA local instalada. Aprende de cada sugerencia que aceptes o descartes.' 'accent'
+})
+$UI.AiUninstall = New-Button 'Desinstalar la IA' $G.Remove $false
+$UI.AiUninstall.Add_Click({
+    if (-not (Show-Dialog 'Desinstalar la IA' 'Borro el modelo y todo lo que aprendió. Las sugerencias vuelven a ordenarse solo con reglas y la limpieza automática pasa a ser una vez por semana.' 'Desinstalar' 'Cancelar')) { return }
+    try { Uninstall-AIEngine } catch { Show-Error $_.Exception.Message; return }
+    Sync-SettingsPage
+    Set-Status 'Listo, desinstalé la IA local.' 'accent'
+})
+$aiFlow.Controls.AddRange(@($UI.AiInstall, $UI.AiUninstall))
+$aiCard.Controls.AddRange(@($UI.ModelStatus, $UI.ModelDetail, $aiFlow))
 
 # Actualizaciones y proyecto.
 $updateCard = New-SettingsCard 'Actualizaciones' "Tenés la versión $appVersion. Las versiones nuevas se publican en GitHub." 196
@@ -1085,7 +1118,7 @@ $repoLink.Add_LinkClicked({ Start-Process $repoUrl })
 $updateFlow.Controls.AddRange(@($checkNow, $repoLink))
 $updateCard.Controls.AddRange(@($UI.ChkUpdate, $updateNote, $updateFlow))
 
-Add-Stack $scroll @($autoCard, (New-Box 'Top' 14), $levelCard, (New-Box 'Top' 14), $folderCard, (New-Box 'Top' 14), $updateCard, (New-Box 'Top' 14), $dataCard)
+Add-Stack $scroll @($autoCard, (New-Box 'Top' 14), $aiCard, (New-Box 'Top' 14), $levelCard, (New-Box 'Top' 14), $folderCard, (New-Box 'Top' 14), $updateCard, (New-Box 'Top' 14), $dataCard)
 Add-Stack $page @($header.Panel, $scroll)
 
 # ---------------------------------------------------------------- Menús contextuales
@@ -1129,6 +1162,12 @@ New-ContextMenu $UI.QuarantineList $false $false
 # ---------------------------------------------------------------- Armado final
 
 Add-Stack $form @($sidebar, $main)
+$UI.TrimTimer = New-Object Windows.Forms.Timer
+$UI.TrimTimer.Interval = 10 * 1000
+$UI.TrimTimer.Add_Tick({
+    $UI.TrimTimer.Stop()
+    if (-not $form.Visible -and -not $App.Job) { try { [void][Frugal]::Trim() } catch { } }
+})
 $UI.JobTimer = New-Object Windows.Forms.Timer
 $UI.JobTimer.Interval = 120
 $UI.JobTimer.Add_Tick({ Complete-Work })
@@ -1728,10 +1767,17 @@ function Sync-SettingsPage {
     $UI.ChkQuiet.Checked = [bool]$settings.NoMolestar
     $UI.ChkHotkey.Checked = [bool]$settings.AtajoGlobal
     $model = Get-ModelStatus
-    $UI.ModelStatus.Text = if ($model.Activa) {
-        "IA local activa: aprendió de $($model.Ejemplos) decisiones tuyas y ordena las sugerencias según lo que solés aceptar."
+    $UI.AiInstall.Visible = -not $model.Instalada
+    $UI.AiUninstall.Visible = $model.Instalada
+    if (-not $model.Instalada) {
+        $UI.ModelStatus.Text = 'No está instalada.'
+        $UI.ModelDetail.Text = 'Pesa menos de 50 KB y no corre en segundo plano: solo hace cuentas cuando hay sugerencias para ordenar.'
+    } elseif ($model.Activa) {
+        $UI.ModelStatus.Text = "Activa: aprendió de $($model.Ejemplos) decisiones tuyas."
+        $UI.ModelDetail.Text = "Ordena las sugerencias, se adelanta si el disco se va a llenar y limpia cuando no usás la compu. Ocupa $(Format-Size $model.Bytes)."
     } else {
-        "IA local aprendiendo: le faltan $($model.Faltan) decisiones tuyas (aceptar o descartar sugerencias) para empezar a opinar."
+        $UI.ModelStatus.Text = "Instalada, aprendiendo: le faltan $($model.Faltan) decisiones tuyas para empezar a opinar."
+        $UI.ModelDetail.Text = 'Mientras tanto ya elige el mejor momento para la limpieza automática.'
     }
     foreach ($name in 'UmbralGB', 'DiasPapelera', 'DiasCuarentena', 'DiasSinUso') {
         $number = $UI["Num$name"]
@@ -1815,6 +1861,7 @@ function Invoke-AutonomyTick {
     if (-not $form.Visible) {
         $last = $settings.UltimoAvisoSugerencias
         if (-not $last -or ((Get-Date) - [DateTime]::Parse($last)).TotalDays -ge 7) { Start-Refresh $true }
+        Request-Trim
     } else {
         Update-Home
     }
@@ -1901,7 +1948,7 @@ function Request-Exit {
 function Exit-App {
     $App.Exiting = $true
     try { if ($form.Visible) { Save-WindowState } } catch { }
-    $UI.AutoTimer.Stop(); $UI.ShowTimer.Stop(); $UI.UpdateTimer.Stop()
+    $UI.AutoTimer.Stop(); $UI.ShowTimer.Stop(); $UI.UpdateTimer.Stop(); $UI.TrimTimer.Stop()
     Set-HotKey $false
     $UI.Tray.Visible = $false
     $UI.Tray.Dispose()
@@ -1916,6 +1963,7 @@ $form.Add_FormClosing({
         $_.Cancel = $true
         Save-WindowState
         $form.Hide()
+        Request-Trim
         if (-not $App.TrayHint) {
             $App.TrayHint = $true
             Show-Balloon 'Sigo en la bandeja' 'Cuido el disco desde acá. Para cerrarme del todo, clic derecho en el ícono › Salir.'
@@ -2082,5 +2130,5 @@ if ($outcome) {
 $UI.UpdateTimer.Start()
 $UI.ShowTimer.Start()
 $App.Context = New-Object Windows.Forms.ApplicationContext
-if (-not $modeTray) { $form.Show() }
+if (-not $modeTray) { $form.Show() } else { Request-Trim }
 [Windows.Forms.Application]::Run($App.Context)

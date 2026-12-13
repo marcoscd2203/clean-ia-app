@@ -11,6 +11,8 @@ BeforeAll {
     [void][IO.Directory]::CreateDirectory($dataFolder)
     $settingsFile = Join-Path $dataFolder 'ajustes.json'
     $learningFile = Join-Path $dataFolder 'aprendizaje.json'
+    $aiFolder = Join-Path $dataFolder 'ia'
+    $aiModelFile = Join-Path $aiFolder 'modelo.json'
     $historyFile = Join-Path $dataFolder 'historial.json'
     $logFile = Join-Path $dataFolder 'registro.log'
 
@@ -139,6 +141,9 @@ Describe 'Modelos repetidos' {
 }
 
 Describe 'IA local' {
+    BeforeAll { Install-AIEngine }
+    AfterAll { Uninstall-AIEngine }
+
     It 'aprende a no sugerir lo que siempre rechazás y a priorizar lo que aceptás' {
         $model = $null
         for ($i = 0; $i -lt 15; $i++) {
@@ -167,6 +172,29 @@ Describe 'IA local' {
         Register-Decision $items $true
         (Get-ModelStatus).Ejemplos | Should -Be 1
         (Get-Learning).Modelo.Pesos['cat:instaladores'] | Should -BeGreaterThan 0
+    }
+
+    It 'se desinstala borrando el modelo, y sin ella no aprende ni opina' {
+        Uninstall-AIEngine
+        Test-AIInstalled | Should -BeFalse
+        [IO.Directory]::Exists($aiFolder) | Should -BeFalse
+        (Get-Learning).Modelo | Should -BeNullOrEmpty
+        $items = @(New-Suggestion 'instaladores' 'x' @('D:\Descargas\b.exe') 100MB (Get-Date).AddDays(-90) 'r' 60 (Get-Learning))
+        $items[0].IA | Should -BeNullOrEmpty
+        Register-Decision $items $true
+        Test-AIInstalled | Should -BeFalse
+        (Get-Learning).Aceptaciones['instaladores'] | Should -BeGreaterThan 0
+        Install-AIEngine
+        (Get-ModelStatus).Instalada | Should -BeTrue
+        (Get-ModelStatus).Ejemplos | Should -Be 0
+    }
+
+    It 'pasa a su carpeta el modelo que versiones anteriores guardaban en el aprendizaje' {
+        Uninstall-AIEngine
+        Write-Json $learningFile @{ Aceptaciones = @{}; Rechazos = @{}; Promociones = @{}; Modelo = @{ Pesos = @{ 'cat:x' = 0.5 }; Ejemplos = 12 } }
+        Install-AIEngine
+        (Get-ModelStatus).Ejemplos | Should -Be 12
+        (Read-Json $learningFile @{}).ContainsKey('Modelo') | Should -BeFalse
     }
 
     It 'no deja crecer el modelo sin límite' {
@@ -220,6 +248,19 @@ Describe 'Resumen mensual' {
 }
 
 Describe 'Piloto automático' {
+    BeforeAll { Install-AIEngine }
+    AfterAll { Uninstall-AIEngine }
+
+    It 'sin la IA limpia una vez por semana, sin pronóstico ni espera' {
+        Uninstall-AIEngine
+        Mock Get-Forecast { [pscustomobject]@{ BytesPorDia = -1GB; DiasHastaLleno = 3; Muestras = 20 } }
+        $settings = @{ AutoLimpieza = $true; UmbralGB = 0; UltimaAutoLimpieza = (Get-Date).AddDays(-2).ToString('o') }
+        Test-CleanupDue $settings 600 | Should -BeFalse
+        $settings.UltimaAutoLimpieza = (Get-Date).AddDays(-8).ToString('o')
+        Test-CleanupDue $settings 10 | Should -BeTrue
+        Install-AIEngine
+    }
+
     It 'espera a que no estés usando la compu, salvo que esté muy atrasado' {
         Mock Get-Forecast { $null }
         $settings = @{ AutoLimpieza = $true; UmbralGB = 0; UltimaAutoLimpieza = (Get-Date).AddDays(-8).ToString('o') }
@@ -241,5 +282,13 @@ Describe 'Piloto automático' {
 Describe 'Discos virtuales' {
     It 'no falla si no hay WSL ni Docker' {
         { Get-VirtualDisks } | Should -Not -Throw
+    }
+}
+
+Describe 'Consumo de recursos' {
+    It 'devuelve memoria a Windows y baja la prioridad de un hilo de fondo' {
+        [Frugal]::Trim() | Should -BeGreaterThan 0
+        $result = [powershell]::Create().AddScript('[Frugal]::BeginBackground(); [Frugal]::EndBackground()').Invoke()
+        @($result) | Should -Be @($true, $true)
     }
 }

@@ -13,6 +13,9 @@ $dataFolder = Join-Path $localAppData 'LimpiadorIA'
 [void][IO.Directory]::CreateDirectory($dataFolder)
 $settingsFile = Join-Path $dataFolder 'ajustes.json'
 $learningFile = Join-Path $dataFolder 'aprendizaje.json'
+# La IA local es opcional: vive en su propia carpeta y se instala o desinstala desde Ajustes.
+$aiFolder = Join-Path $dataFolder 'ia'
+$aiModelFile = Join-Path $aiFolder 'modelo.json'
 $historyFile = Join-Path $dataFolder 'historial.json'
 $quarantineFile = Join-Path $dataFolder 'cuarentena.json'
 $logFile = Join-Path $dataFolder 'registro-limpieza.log'
@@ -812,7 +815,49 @@ function Get-Learning {
     if ($data.Rechazos -isnot [hashtable]) { $data.Rechazos = @{} }
     if ($data.Aceptaciones -isnot [hashtable]) { $data.Aceptaciones = @{} }
     if ($data.Promociones -isnot [hashtable]) { $data.Promociones = @{} }
+    # Versiones de prueba guardaban el modelo acá: si la IA está instalada lo paso a su carpeta.
+    $legacy = $data.Modelo
+    $data.Remove('Modelo')
+    if (Test-AIInstalled) {
+        $model = Read-Json $aiModelFile @{}
+        if ($legacy -is [hashtable] -and -not $model.Pesos) { $model = $legacy; Write-Json $aiModelFile $model }
+        if ($model.Pesos -isnot [hashtable]) { $model = @{ Pesos = @{}; Ejemplos = 0 } }
+        $data.Modelo = $model
+    }
     return $data
+}
+
+function Save-Learning($learning) {
+    $copy = @{}
+    foreach ($name in @($learning.Keys)) { if ($name -ne 'Modelo') { $copy[$name] = $learning[$name] } }
+    Write-Json $learningFile $copy
+    if ($learning.Modelo -is [hashtable] -and (Test-AIInstalled)) { Write-Json $aiModelFile $learning.Modelo }
+}
+
+# ---------------------------------------------------------------- IA local (opcional)
+
+function Test-AIInstalled { [IO.File]::Exists($aiModelFile) }
+
+# Instalar es crear el modelo vacío: pesa unos pocos KB y no usa nada mientras no hay sugerencias que ordenar.
+function Install-AIEngine {
+    [void][IO.Directory]::CreateDirectory($aiFolder)
+    if (-not (Test-AIInstalled)) {
+        $model = @{ Pesos = @{}; Ejemplos = 0; Instalada = (Get-Date).ToString('o') }
+        $learning = Read-Json $learningFile @{}
+        $legacy = $learning.Modelo
+        if ($legacy -is [hashtable] -and $legacy.Pesos -is [hashtable]) { $model.Pesos = $legacy.Pesos; $model.Ejemplos = [int]$legacy.Ejemplos }
+        Write-Json $aiModelFile $model
+        if ($learning.ContainsKey('Modelo')) { $learning.Remove('Modelo'); Write-Json $learningFile $learning }
+    }
+    Write-CleanupLog 'IA' 'Instalada' 0 'Modelo local creado'
+}
+
+# Desinstalar borra el modelo y todo lo que aprendió. Las reglas y tus descartes siguen funcionando.
+function Uninstall-AIEngine {
+    if ([IO.Directory]::Exists($aiFolder)) { [IO.Directory]::Delete($aiFolder, $true) }
+    $data = Read-Json $learningFile $null
+    if ($data -is [hashtable] -and $data.ContainsKey('Modelo')) { $data.Remove('Modelo'); Write-Json $learningFile $data }
+    Write-CleanupLog 'IA' 'Desinstalada' 0 'Modelo local borrado'
 }
 
 function Register-Decision($suggestions, [bool]$accepted) {
@@ -822,10 +867,10 @@ function Register-Decision($suggestions, [bool]$accepted) {
         else { $learning.Rechazos[$item.Id] = 1 + [int]$learning.Rechazos[$item.Id] }
         if ($item.Categoria -and $item.Rutas) {
             $features = Get-SuggestionFeatures $item.Categoria (@($item.Rutas)[0]) ([long]$item.Bytes) ([int]$item.Dias)
-            $learning.Modelo = Update-Model $learning.Modelo $features $accepted
+            if (Test-AIInstalled) { $learning.Modelo = Update-Model $learning.Modelo $features $accepted }
         }
     }
-    Write-Json $learningFile $learning
+    Save-Learning $learning
 }
 
 # ---------------------------------------------------------------- IA local
@@ -884,9 +929,14 @@ function Update-Model($model, [string[]]$features, [bool]$accepted) {
 }
 
 function Get-ModelStatus {
-    $model = (Get-Learning).Modelo
+    $installed = Test-AIInstalled
+    $model = if ($installed) { Read-Json $aiModelFile @{} } else { $null }
     $examples = if ($model) { [int]$model.Ejemplos } else { 0 }
-    [pscustomobject]@{ Ejemplos = $examples; Activa = ($examples -ge $script:modelMinExamples); Faltan = [Math]::Max(0, $script:modelMinExamples - $examples) }
+    $size = if ($installed) { (New-Object IO.FileInfo($aiModelFile)).Length } else { 0 }
+    [pscustomobject]@{
+        Instalada = $installed; Ejemplos = $examples; Bytes = $size
+        Activa = ($installed -and $examples -ge $script:modelMinExamples); Faltan = [Math]::Max(0, $script:modelMinExamples - $examples)
+    }
 }
 
 # Categoría sugerida que ya aceptaste tantas veces que conviene volverla automática.
@@ -905,10 +955,13 @@ function Get-PromotionOffer($settings) {
 function Set-PromotionAnswered($category) {
     $learning = Get-Learning
     $learning.Promociones[$category] = (Get-Date).ToString('o')
-    Write-Json $learningFile $learning
+    Save-Learning $learning
 }
 
-function Reset-Learning { if ([IO.File]::Exists($learningFile)) { [IO.File]::Delete($learningFile) } }
+function Reset-Learning {
+    if ([IO.File]::Exists($learningFile)) { [IO.File]::Delete($learningFile) }
+    if (Test-AIInstalled) { Write-Json $aiModelFile @{ Pesos = @{}; Ejemplos = 0; Instalada = (Get-Date).ToString('o') } }
+}
 
 # ---------------------------------------------------------------- Cuarentena
 
@@ -1111,12 +1164,14 @@ function Test-CleanupDue($settings, [int]$idleSeconds = -1) {
     if ($free -lt [long]$settings.UmbralGB * 1GB) { return $true }
     if (-not $settings.UltimaAutoLimpieza) { return $true }
     $since = ((Get-Date) - [DateTime]::Parse($settings.UltimaAutoLimpieza)).TotalDays
-    # Si al ritmo actual el disco se llena en menos de dos semanas, me adelanto.
+    # Sin la IA: una vez por semana, sin más vueltas.
+    if (-not (Test-AIInstalled)) { return $since -ge 7 }
+    # Con la IA: si al ritmo actual el disco se llena en menos de dos semanas, me adelanto.
     $forecast = $null
     try { $forecast = Get-Forecast $systemRoot } catch { }
     $due = $since -ge 7 -or ($since -ge 1 -and $forecast -and $forecast.DiasHastaLleno -and $forecast.DiasHastaLleno -le 14)
     if (-not $due) { return $false }
-    # Prefiero limpiar cuando no estás usando la compu. Si pasaron 9 días, limpio igual.
+    # Y prefiero limpiar cuando no estás usando la compu. Si pasaron 9 días, limpio igual.
     if ($idleSeconds -ge 0 -and $idleSeconds -lt 180 -and $since -lt 9) { return $false }
     return $true
 }
@@ -1258,7 +1313,7 @@ function Import-AppSettings([string]$path) {
         $settings[$name] = $package.Ajustes[$name]
     }
     Save-Settings $settings
-    if ($package.Aprendizaje -is [hashtable]) { Write-Json $learningFile $package.Aprendizaje }
+    if ($package.Aprendizaje -is [hashtable]) { Save-Learning $package.Aprendizaje }
     return Get-Settings
 }
 

@@ -1351,3 +1351,43 @@ public static class Presence
         return (int)(unchecked((uint)Environment.TickCount - info.Time) / 1000);
     }
 }
+
+// Que el programa casi no se note: memoria mínima en la bandeja y trabajo de fondo con prioridad baja.
+public static class Frugal
+{
+    [DllImport("kernel32.dll")]
+    private static extern IntPtr GetCurrentProcess();
+
+    [DllImport("kernel32.dll")]
+    private static extern IntPtr GetCurrentThread();
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool SetProcessWorkingSetSize(IntPtr process, IntPtr min, IntPtr max);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool SetThreadPriority(IntPtr thread, int priority);
+
+    private const int ThreadModeBackgroundBegin = 0x00010000;
+    private const int ThreadModeBackgroundEnd = 0x00020000;
+
+    // Junta la basura y le devuelve a Windows las páginas que no se usan. Vuelven solas si hacen falta.
+    public static long Trim()
+    {
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        SetProcessWorkingSetSize(GetCurrentProcess(), new IntPtr(-1), new IntPtr(-1));
+        return System.Diagnostics.Process.GetCurrentProcess().WorkingSet64;
+    }
+
+    // Prioridad baja de CPU, disco y memoria para el hilo actual: si usás la compu, vos vas primero.
+    public static bool BeginBackground()
+    {
+        return SetThreadPriority(GetCurrentThread(), ThreadModeBackgroundBegin);
+    }
+
+    public static bool EndBackground()
+    {
+        return SetThreadPriority(GetCurrentThread(), ThreadModeBackgroundEnd);
+    }
+}
