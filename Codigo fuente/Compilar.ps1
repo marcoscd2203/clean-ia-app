@@ -6,7 +6,7 @@ $automation = Join-Path $windows 'Microsoft.NET\assembly\GAC_MSIL\System.Managem
 $version = (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'version.txt') -Raw).Trim()
 if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "version.txt debe tener el formato 1.2.3 (tiene '$version')." }
 
-$output = Join-Path (Split-Path -Parent $PSScriptRoot) 'Limpiador-IA.exe'
+$output = Join-Path (Split-Path -Parent $PSScriptRoot) 'CleanIAApp.exe'
 $stage = Join-Path ([IO.Path]::GetTempPath()) ('Limpiador-Compilar-' + [guid]::NewGuid().ToString('N'))
 [void][IO.Directory]::CreateDirectory($stage)
 
@@ -19,8 +19,8 @@ try {
     $assemblyInfo = Join-Path $stage 'AssemblyInfo.cs'
     @"
 using System.Reflection;
-[assembly: AssemblyTitle("Limpiador de IA")]
-[assembly: AssemblyProduct("Limpiador de IA")]
+[assembly: AssemblyTitle("Clean IA App")]
+[assembly: AssemblyProduct("Clean IA App")]
 [assembly: AssemblyVersion("$version.0")]
 [assembly: AssemblyFileVersion("$version.0")]
 [assembly: AssemblyInformationalVersion("$version")]
