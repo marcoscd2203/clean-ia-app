@@ -1,0 +1,294 @@
+﻿# Pruebas de las funciones de la versión 2.1 (Pester 5, Windows PowerShell 5.1). Trabajan en TestDrive:
+# no tocan los ajustes, el historial ni los modelos de verdad.
+
+BeforeAll {
+    $source = Split-Path -Parent $PSScriptRoot
+    if (-not ('FileTools' -as [type])) {
+        Add-Type -Path (Join-Path $source 'Ayudantes.cs') -ReferencedAssemblies System.Windows.Forms, System.Drawing
+    }
+    . (Join-Path $source 'Motor.ps1')
+    $dataFolder = Join-Path $TestDrive 'datos'
+    [void][IO.Directory]::CreateDirectory($dataFolder)
+    $settingsFile = Join-Path $dataFolder 'ajustes.json'
+    $learningFile = Join-Path $dataFolder 'aprendizaje.json'
+    $aiFolder = Join-Path $dataFolder 'ia'
+    $aiModelFile = Join-Path $aiFolder 'modelo.json'
+    $historyFile = Join-Path $dataFolder 'historial.json'
+    $logFile = Join-Path $dataFolder 'registro.log'
+
+    function New-File([string]$path, [long]$length = 0, [string]$text = '') {
+        [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($path))
+        if ($text) { [IO.File]::WriteAllText($path, $text) }
+        else { $stream = [IO.File]::Create($path); $stream.SetLength($length); $stream.Dispose() }
+        return $path
+    }
+    function New-Learning { @{ Aceptaciones = @{}; Rechazos = @{}; Promociones = @{} } }
+}
+
+Describe 'Búsqueda de instalaciones de IA y entornos' {
+    BeforeAll {
+        $root = Join-Path $TestDrive 'buscar'
+        $comfy = Join-Path $root 'Apps\ComfyUI_portable\ComfyUI'
+        New-File (Join-Path $comfy 'main.py') -text 'x' | Out-Null
+        [void][IO.Directory]::CreateDirectory((Join-Path $comfy 'comfy'))
+        [void][IO.Directory]::CreateDirectory((Join-Path $comfy 'models\checkpoints'))
+        $webui = Join-Path $root 'stable-diffusion-webui'
+        New-File (Join-Path $webui 'webui.py') -text 'x' | Out-Null
+        [void][IO.Directory]::CreateDirectory((Join-Path $webui 'modules'))
+        [void][IO.Directory]::CreateDirectory((Join-Path $webui 'models'))
+        New-File (Join-Path $root 'proyecto\.venv\pyvenv.cfg') -text 'home = C:\Python' | Out-Null
+        New-File (Join-Path $root 'muy\hondo\a\b\c\d\.venv\pyvenv.cfg') -text 'x' | Out-Null
+    }
+
+    It 'encuentra ComfyUI y WebUI' {
+        $found = @([FileTools]::FindAIInstalls($root, 4, [string[]]$searchSkip))
+        $found | Should -Contain "comfyui|$comfy"
+        $found | Should -Contain "webui|$webui"
+    }
+
+    It 'encuentra entornos virtuales hasta la profundidad pedida' {
+        $found = @([FileTools]::FindVirtualEnvs($root, 4, [string[]]$searchSkip))
+        $found | Should -Contain ('venv|' + (Join-Path $root 'proyecto\.venv'))
+        ($found -join ';') | Should -Not -Match 'hondo'
+    }
+
+    It 'nombra las instalaciones' {
+        Get-AIInstallName ([pscustomobject]@{ Tipo = 'comfyui'; Ruta = $comfy }) | Should -Be 'ComfyUI (ComfyUI_portable)'
+        Get-AIInstallName ([pscustomobject]@{ Tipo = 'webui'; Ruta = $webui }) | Should -Be 'SD WebUI (buscar)'
+        Get-AIInstallName ([pscustomobject]@{ Tipo = 'webui'; Ruta = 'D:\IA\forge' }) | Should -Be 'SD WebUI (forge)'
+    }
+}
+
+Describe 'Entornos de Python sin usar' {
+    BeforeAll {
+        $userProfile = Join-Path $TestDrive 'perfil'
+        $old = Join-Path $userProfile 'viejo\.venv'
+        New-File (Join-Path $old 'pyvenv.cfg') -text 'x' | Out-Null
+        New-File (Join-Path $old 'Lib\grande.bin') (60MB) | Out-Null
+        New-File (Join-Path $userProfile 'viejo\requirements.txt') -text 'torch' | Out-Null
+        $small = Join-Path $userProfile 'chico\venv'
+        New-File (Join-Path $small 'pyvenv.cfg') -text 'x' | Out-Null
+        $inside = Join-Path $userProfile 'ComfyUI\venv'
+        New-File (Join-Path $inside 'pyvenv.cfg') -text 'x' | Out-Null
+        New-File (Join-Path $inside 'grande.bin') (60MB) | Out-Null
+        $past = (Get-Date).AddDays(-400)
+        foreach ($item in Get-ChildItem $userProfile -Recurse -Force) { $item.LastWriteTime = $past; $item.LastAccessTime = $past }
+        $settings = @{ CarpetasVigiladas = @(); Exclusiones = @() }
+    }
+
+    It 'sugiere el entorno viejo y grande, y no el chico ni el de una instalación de IA' {
+        $installs = @([pscustomobject]@{ Tipo = 'comfyui'; Ruta = (Join-Path $userProfile 'ComfyUI') })
+        $result = @(Get-VirtualEnvSuggestions $settings (New-Learning) 90 $installs)
+        $result.Count | Should -Be 1
+        $result[0].Rutas[0] | Should -Be $old
+        $result[0].Categoria | Should -Be 'entornos'
+        $result[0].Motivo | Should -Match 'dependencias'
+    }
+
+    It 'respeta las exclusiones' {
+        $excluded = @{ CarpetasVigiladas = @(); Exclusiones = @((Join-Path $userProfile 'viejo')) }
+        $installs = @([pscustomobject]@{ Tipo = 'comfyui'; Ruta = (Join-Path $userProfile 'ComfyUI') })
+        @(Get-VirtualEnvSuggestions $excluded (New-Learning) 90 $installs).Count | Should -Be 0
+    }
+}
+
+Describe 'Enlaces duros' {
+    It 'reemplaza una copia idéntica y las dos rutas siguen leyendo lo mismo' {
+        $a = New-File (Join-Path $TestDrive 'enlace\a.bin') -text ('hola' * 1000)
+        $b = New-File (Join-Path $TestDrive 'enlace\otra\b.bin') -text ('hola' * 1000)
+        [FileTools]::SameFile($a, $b) | Should -BeFalse
+        [FileTools]::ReplaceWithHardLink($a, $b) | Should -Be 4000
+        [FileTools]::SameFile($a, $b) | Should -BeTrue
+        [IO.File]::ReadAllText($b) | Should -Be ('hola' * 1000)
+        @(Get-ChildItem (Split-Path $b) -Force).Count | Should -Be 1
+    }
+
+    It 'no toca archivos distintos' {
+        $a = New-File (Join-Path $TestDrive 'distinto\a.bin') -text 'uno'
+        $b = New-File (Join-Path $TestDrive 'distinto\b.bin') -text 'dos'
+        { [FileTools]::ReplaceWithHardLink($a, $b) } | Should -Throw
+        [IO.File]::ReadAllText($b) | Should -Be 'dos'
+    }
+}
+
+Describe 'Modelos repetidos' {
+    BeforeAll {
+        $comfy = Join-Path $TestDrive 'Comfy'
+        $first = New-File (Join-Path $comfy 'models\checkpoints\modelo.safetensors') (100MB)
+        $copy = New-File (Join-Path $comfy 'models\loras\copia.safetensors') (100MB)
+        (Get-Item $first).CreationTime = (Get-Date).AddDays(-10)
+        New-File (Join-Path $comfy 'models\otro\texto.txt') (100MB) | Out-Null
+        Mock Get-DownloadsFolder { Join-Path $TestDrive 'sin-descargas' }
+        $settings = @{ CarpetasVigiladas = @(); Exclusiones = @() }
+        $installs = @([pscustomobject]@{ Tipo = 'comfyui'; Ruta = $comfy })
+    }
+
+    It 'sugiere unificar la copia con el original más viejo' {
+        $result = @(Get-ModelDuplicateSuggestions $settings (New-Learning) $installs)
+        $result.Count | Should -Be 1
+        $result[0].Rutas[0] | Should -Be $copy
+        $result[0].Original | Should -Be $first
+        $result[0].Accion | Should -Be 'Unificar'
+    }
+
+    It 'Invoke-Suggestion la unifica, la registra y después ya no la sugiere' {
+        $suggestion = @(Get-ModelDuplicateSuggestions $settings (New-Learning) $installs)[0]
+        (Invoke-Suggestion $suggestion $settings 'Prueba').Bytes | Should -Be (100MB)
+        [FileTools]::SameFile($first, $copy) | Should -BeTrue
+        @(Get-ModelDuplicateSuggestions $settings (New-Learning) $installs).Count | Should -Be 0
+        (Get-MonthlyFreed 1)[0].Bytes | Should -Be (100MB)
+    }
+}
+
+Describe 'IA local' {
+    BeforeAll { Install-AIEngine }
+    AfterAll { Uninstall-AIEngine }
+
+    It 'aprende a no sugerir lo que siempre rechazás y a priorizar lo que aceptás' {
+        $model = $null
+        for ($i = 0; $i -lt 15; $i++) {
+            $model = Update-Model $model (Get-SuggestionFeatures 'instaladores' "D:\Descargas\setup$i.exe" 300MB 200) $true
+            $model = Update-Model $model (Get-SuggestionFeatures 'grandes' "D:\Videos\viaje$i.mp4" 3GB 400) $false
+        }
+        $model.Ejemplos | Should -Be 30
+        Get-ModelChance $model (Get-SuggestionFeatures 'instaladores' 'D:\Descargas\nuevo.exe' 250MB 150) | Should -BeGreaterThan 0.75
+        Get-ModelChance $model (Get-SuggestionFeatures 'grandes' 'D:\Videos\otro.mp4' 2GB 500) | Should -BeLessThan 0.25
+    }
+
+    It 'mezcla su predicción con las reglas solo cuando aprendió lo suficiente' {
+        $learning = New-Learning
+        $plain = New-Suggestion 'grandes' 'x' @('D:\Videos\a.mp4') 2GB (Get-Date).AddDays(-500) 'Viejo' 60 $learning
+        $plain.IA | Should -BeNullOrEmpty
+        for ($i = 0; $i -lt 10; $i++) { $learning.Modelo = Update-Model $learning.Modelo (Get-SuggestionFeatures 'grandes' "D:\Videos\b$i.mp4" 2GB 500) $false }
+        $smart = New-Suggestion 'grandes' 'x' @('D:\Videos\a.mp4') 2GB (Get-Date).AddDays(-500) 'Viejo' 60 $learning
+        $smart.IA | Should -BeLessThan 0.5
+        $smart.Puntaje | Should -BeLessThan $plain.Puntaje
+        $smart.Motivo | Should -Match 'la IA estima'
+    }
+
+    It 'Register-Decision entrena el modelo y lo guarda' {
+        Reset-Learning
+        $items = @(New-Suggestion 'instaladores' 'x' @('D:\Descargas\a.exe') 100MB (Get-Date).AddDays(-90) 'r' 60 (New-Learning))
+        Register-Decision $items $true
+        (Get-ModelStatus).Ejemplos | Should -Be 1
+        (Get-Learning).Modelo.Pesos['cat:instaladores'] | Should -BeGreaterThan 0
+    }
+
+    It 'se desinstala borrando el modelo, y sin ella no aprende ni opina' {
+        Uninstall-AIEngine
+        Test-AIInstalled | Should -BeFalse
+        [IO.Directory]::Exists($aiFolder) | Should -BeFalse
+        (Get-Learning).Modelo | Should -BeNullOrEmpty
+        $items = @(New-Suggestion 'instaladores' 'x' @('D:\Descargas\b.exe') 100MB (Get-Date).AddDays(-90) 'r' 60 (Get-Learning))
+        $items[0].IA | Should -BeNullOrEmpty
+        Register-Decision $items $true
+        Test-AIInstalled | Should -BeFalse
+        (Get-Learning).Aceptaciones['instaladores'] | Should -BeGreaterThan 0
+        Install-AIEngine
+        (Get-ModelStatus).Instalada | Should -BeTrue
+        (Get-ModelStatus).Ejemplos | Should -Be 0
+    }
+
+    It 'pasa a su carpeta el modelo que versiones anteriores guardaban en el aprendizaje' {
+        Uninstall-AIEngine
+        Write-Json $learningFile @{ Aceptaciones = @{}; Rechazos = @{}; Promociones = @{}; Modelo = @{ Pesos = @{ 'cat:x' = 0.5 }; Ejemplos = 12 } }
+        Install-AIEngine
+        (Get-ModelStatus).Ejemplos | Should -Be 12
+        (Read-Json $learningFile @{}).ContainsKey('Modelo') | Should -BeFalse
+    }
+
+    It 'no deja crecer el modelo sin límite' {
+        $model = $null
+        for ($i = 0; $i -lt 130; $i++) { $model = Update-Model $model (Get-SuggestionFeatures "c$i" "D:\x$i\y$i\z$i\w$i\f$i.e$i" 1MB 1) $true }
+        $model.Pesos.Count | Should -BeLessOrEqual 500
+    }
+}
+
+Describe 'Exportar e importar ajustes' {
+    It 'lleva los ajustes y lo aprendido, sin lo propio de cada computadora' {
+        $settings = Get-Settings
+        $settings.UmbralGB = 77
+        $settings.UltimaAutoLimpieza = '2020-01-01'
+        Save-Settings $settings
+        Write-Json $learningFile @{ Aceptaciones = @{ instaladores = 5 }; Rechazos = @{}; Promociones = @{} }
+        $file = Join-Path $TestDrive 'exportado.json'
+        Export-AppSettings $file
+        (Get-Content $file -Raw) | Should -Not -Match 'UltimaAutoLimpieza'
+
+        $settings.UmbralGB = 5; $settings.UltimaAutoLimpieza = '2025-05-05'
+        Save-Settings $settings
+        Reset-Learning
+        $imported = Import-AppSettings $file
+        $imported.UmbralGB | Should -Be 77
+        $imported.UltimaAutoLimpieza | Should -Be '2025-05-05'
+        (Get-Learning).Aceptaciones.instaladores | Should -Be 5
+    }
+
+    It 'rechaza archivos que no son una exportación' {
+        $file = New-File (Join-Path $TestDrive 'otro.json') -text '{"hola": 1}'
+        { Import-AppSettings $file } | Should -Throw
+    }
+}
+
+Describe 'Resumen mensual' {
+    It 'suma lo liberado por mes y deja en cero los meses sin datos' {
+        $now = Get-Date
+        Write-Json $historyFile @{ Muestras = @(); Liberado = @(
+            @{ Fecha = $now.ToString('o'); Bytes = 1GB }
+            @{ Fecha = $now.ToString('o'); Bytes = 1GB }
+            @{ Fecha = (Get-Date -Day 1).AddMonths(-2).ToString('o'); Bytes = 5GB }
+            @{ Fecha = $now.AddYears(-2).ToString('o'); Bytes = 9GB }
+        ) }
+        $months = @(Get-MonthlyFreed 3)
+        $months.Count | Should -Be 3
+        $months[2].Bytes | Should -Be (2GB)
+        $months[1].Bytes | Should -Be 0
+        $months[0].Bytes | Should -Be (5GB)
+    }
+}
+
+Describe 'Piloto automático' {
+    BeforeAll { Install-AIEngine }
+    AfterAll { Uninstall-AIEngine }
+
+    It 'sin la IA limpia una vez por semana, sin pronóstico ni espera' {
+        Uninstall-AIEngine
+        Mock Get-Forecast { [pscustomobject]@{ BytesPorDia = -1GB; DiasHastaLleno = 3; Muestras = 20 } }
+        $settings = @{ AutoLimpieza = $true; UmbralGB = 0; UltimaAutoLimpieza = (Get-Date).AddDays(-2).ToString('o') }
+        Test-CleanupDue $settings 600 | Should -BeFalse
+        $settings.UltimaAutoLimpieza = (Get-Date).AddDays(-8).ToString('o')
+        Test-CleanupDue $settings 10 | Should -BeTrue
+        Install-AIEngine
+    }
+
+    It 'espera a que no estés usando la compu, salvo que esté muy atrasado' {
+        Mock Get-Forecast { $null }
+        $settings = @{ AutoLimpieza = $true; UmbralGB = 0; UltimaAutoLimpieza = (Get-Date).AddDays(-8).ToString('o') }
+        Test-CleanupDue $settings 10 | Should -BeFalse
+        Test-CleanupDue $settings 600 | Should -BeTrue
+        $settings.UltimaAutoLimpieza = (Get-Date).AddDays(-10).ToString('o')
+        Test-CleanupDue $settings 10 | Should -BeTrue
+    }
+
+    It 'se adelanta si el disco se va a llenar pronto' {
+        Mock Get-Forecast { [pscustomobject]@{ BytesPorDia = -1GB; DiasHastaLleno = 10; Muestras = 20 } }
+        $settings = @{ AutoLimpieza = $true; UmbralGB = 0; UltimaAutoLimpieza = (Get-Date).AddDays(-2).ToString('o') }
+        Test-CleanupDue $settings 600 | Should -BeTrue
+        Mock Get-Forecast { $null }
+        Test-CleanupDue $settings 600 | Should -BeFalse
+    }
+}
+
+Describe 'Discos virtuales' {
+    It 'no falla si no hay WSL ni Docker' {
+        { Get-VirtualDisks } | Should -Not -Throw
+    }
+}
+
+Describe 'Consumo de recursos' {
+    It 'devuelve memoria a Windows y baja la prioridad de un hilo de fondo' {
+        [Frugal]::Trim() | Should -BeGreaterThan 0
+        $result = [powershell]::Create().AddScript('[Frugal]::BeginBackground(); [Frugal]::EndBackground()').Invoke()
+        @($result) | Should -Be @($true, $true)
+    }
+}

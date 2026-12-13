@@ -108,7 +108,7 @@ $G = @{
     Settings = Glyph 0xE713; Refresh = Glyph 0xE72C; Folder = Glyph 0xE8B7; Undo = Glyph 0xE7A7; Moon = Glyph 0xE708
     Sun = Glyph 0xE706; Up = Glyph 0xE74A; Check = Glyph 0xE73E; Close = Glyph 0xE711; Add = Glyph 0xE710
     Remove = Glyph 0xE738; Bolt = Glyph 0xE945; Info = Glyph 0xE946; Warning = Glyph 0xE7BA; Recycle = Glyph 0xE74D
-    Robot = Glyph 0xE99A; Document = Glyph 0xE8A5; Move = Glyph 0xE8DE
+    Robot = Glyph 0xE99A; Document = Glyph 0xE8A5; Move = Glyph 0xE8DE; Chart = Glyph 0xE9D2; Save = Glyph 0xE74E
 }
 
 function Get-SystemDark {
@@ -244,6 +244,9 @@ function Set-Colors($control) {
         $control.ForeColor = if ($role -eq 'warn') { $p.Warn } else { $p.Accent }
     } elseif ($control -is [CleanupProgressBar]) {
         $control.BackColor = $parentBack; $control.TrackColor = $p.Track; $control.ForeColor = $p.Accent
+    } elseif ($control -is [Windows.Forms.LinkLabel]) {
+        $control.BackColor = [Drawing.Color]::Transparent
+        $control.LinkColor = $p.Accent; $control.ActiveLinkColor = $p.Accent; $control.VisitedLinkColor = $p.Accent
     } elseif ($control -is [Windows.Forms.Label]) {
         $control.BackColor = [Drawing.Color]::Transparent
         $control.ForeColor = switch ($role) { 'muted' { $p.Muted } 'accent' { $p.Accent } 'warn' { $p.Warn } 'danger' { $p.Danger } default { $p.Ink } }
@@ -291,7 +294,7 @@ function Set-Theme([bool]$dark) {
 
 # ---------------------------------------------------------------- Diálogos
 
-function Show-Dialog([string]$title, [string]$text, [string]$okText = 'Aceptar', [string]$cancelText = '', [bool]$danger = $false) {
+function Show-Dialog([string]$title, [string]$text, [string]$okText = 'Aceptar', [string]$cancelText = '', [bool]$danger = $false, $extra = $null) {
     $dialog = New-Object Windows.Forms.Form
     $dialog.Text = 'Clean IA App'
     $dialog.AutoScaleMode = 'None'
@@ -308,6 +311,12 @@ function Show-Dialog([string]$title, [string]$text, [string]$okText = 'Aceptar',
     $message.MaximumSize = New-Object Drawing.Size((S 420), 0)
     $message.Location = New-Object Drawing.Point((S 24), (S 54))
     $body.Controls.Add($heading); $body.Controls.Add($message)
+    $bottom = $message
+    if ($extra) {
+        $extra.Location = New-Object Drawing.Point((S 24), ($message.Bottom + (S 16)))
+        $body.Controls.Add($extra)
+        $bottom = $extra
+    }
     $buttons = New-Object Windows.Forms.FlowLayoutPanel
     $buttons.Dock = 'Bottom'; $buttons.FlowDirection = 'RightToLeft'; $buttons.Height = S 64; $buttons.Padding = Pad 16 14 16 14
     $buttons.Tag = 'page'
@@ -325,7 +334,7 @@ function Show-Dialog([string]$title, [string]$text, [string]$okText = 'Aceptar',
     $dialog.BackColor = $App.P.Surface
     Set-Colors $dialog
     if ($danger) { $ok.AccentColor = $App.P.Danger; $ok.OnAccentColor = [Drawing.Color]::White }
-    $dialog.ClientSize = New-Object Drawing.Size((S 468), ($message.Bottom + (S 28) + $buttons.Height))
+    $dialog.ClientSize = New-Object Drawing.Size((S 468), ($bottom.Bottom + (S 28) + $buttons.Height))
     $dialog.Add_Shown({ [WindowAppearance]::SetDarkTitleBar($this.Handle, $App.Dark) })
     $result = if ($form.Visible) { $dialog.ShowDialog($form) } else { $dialog.ShowDialog() }
     $dialog.Dispose()
@@ -346,7 +355,9 @@ function Start-Work([string]$text, [string]$work, $inputData, [scriptblock]$done
     $runspace.SessionStateProxy.SetVariable('entrada', $inputData)
     $shell = [powershell]::Create()
     $shell.Runspace = $runspace
-    [void]$shell.AddScript($motorScript + "`r`n" + $work)
+    # Con la ventana cerrada el trabajo corre en modo de fondo: CPU, disco y memoria con prioridad baja.
+    $prefix = if ($form.Visible) { '' } else { "try { [void][Frugal]::BeginBackground() } catch { }`r`n" }
+    [void]$shell.AddScript($prefix + $motorScript + "`r`n" + $work)
     $App.Job = @{ Shell = $shell; Runspace = $runspace; Handle = $shell.BeginInvoke(); Progress = $progress; Done = $done }
     $App.ProgressTotal = -1
     Set-Busy $true
@@ -380,7 +391,15 @@ function Complete-Work {
     else {
         try { & $job.Done $result } catch { Show-Error $_.Exception.Message }
     }
-    if ($App.ExitAfterJob -and -not $App.Job) { Exit-App }
+    if ($App.ExitAfterJob -and -not $App.Job) { Exit-App; return }
+    Request-Trim
+}
+
+# En la bandeja le devuelvo la memoria a Windows. Espero unos segundos para no cortar avisos ni animaciones.
+function Request-Trim {
+    if ($form.Visible) { return }
+    $UI.TrimTimer.Stop()
+    $UI.TrimTimer.Start()
 }
 
 function Set-Busy([bool]$busy) {
@@ -806,6 +825,24 @@ $recycleFlow.Controls.AddRange(@($UI.RecycleOld, $UI.RecycleAll))
 $recycle.Controls.AddRange(@($recycleGlyph, $UI.RecycleTitle, $UI.RecycleDetail))
 $recycle.Controls.Add($recycleFlow)
 
+$UI.VDisk = New-Card 16
+$UI.VDisk.Dock = 'Top'; $UI.VDisk.Height = S 76; $UI.VDisk.Visible = $false
+$vdiskGlyph = New-Label $G.Disk $Fonts.IconBig 'accent'
+$vdiskGlyph.Location = New-Object Drawing.Point((S 18), (S 20))
+$vdiskTitle = New-Label 'Discos de WSL y Docker' $Fonts.Strong
+$vdiskTitle.Location = New-Object Drawing.Point((S 60), (S 14))
+$UI.VDiskDetail = New-Label '' $Fonts.Small 'muted'
+$UI.VDiskDetail.Location = New-Object Drawing.Point((S 60), (S 38))
+$vdiskFlow = New-Flow 'Right'
+$vdiskFlow.Padding = Pad 0 4 0 0
+$UI.VDiskCompact = New-Button 'Compactar' $G.Clean
+$UI.VDiskCompact.Add_Click({ Invoke-CompactDisks })
+$vdiskFlow.Controls.Add($UI.VDiskCompact)
+$UI.VDisk.Controls.AddRange(@($vdiskGlyph, $vdiskTitle, $UI.VDiskDetail))
+$UI.VDisk.Controls.Add($vdiskFlow)
+$UI.VDiskGap = New-Box 'Top' 12
+$UI.VDiskGap.Visible = $false
+
 $card = New-Card 6
 $card.Dock = 'Fill'
 $UI.DiskList = New-List @(@('Nombre', 300), @('Tamaño', 110, $true), @('Del total', 90, $true), @('Archivos', 100, $true), @('Tipo', 90)) 0
@@ -815,7 +852,7 @@ $UI.DiskList.Add_DoubleClick({
     if ($item -and $item.Tag.Directory) { Start-DiskScan $item.Tag.Path }
 })
 $card.Controls.Add($UI.DiskList)
-Add-Stack $page @($header.Panel, $recycle, (New-Box 'Top' 12), (New-Box 'Bottom' 12), $card)
+Add-Stack $page @($header.Panel, $recycle, $UI.VDiskGap, $UI.VDisk, (New-Box 'Top' 12), (New-Box 'Bottom' 12), $card)
 
 # ---------------------------------------------------------------- Cuarentena
 
@@ -877,7 +914,7 @@ function New-NumberRow($card, [double]$y, [string]$before, [string]$after, [stri
 }
 
 # Modo autónomo.
-$autoCard = New-SettingsCard 'Modo autónomo' 'Qué hago solo, sin preguntarte.' 330
+$autoCard = New-SettingsCard 'Modo autónomo' 'Qué hago solo, sin preguntarte.' 404
 $UI.ChkAuto = New-Object Windows.Forms.CheckBox
 $UI.ChkAuto.Text = 'Limpiar solo lo que está en nivel Automático, sin preguntar'
 $UI.ChkAuto.AutoSize = $true; $UI.ChkAuto.Font = $Fonts.Body
@@ -895,6 +932,17 @@ New-NumberRow $autoCard 174 'Limpiar también cuando queden menos de' 'GB libres
 New-NumberRow $autoCard 212 'Vaciar de la Papelera lo que tenga más de' 'días (0 = nunca)' 'DiasPapelera' 0 365
 New-NumberRow $autoCard 250 'Borrar definitivamente de la cuarentena después de' 'días' 'DiasCuarentena' 1 365
 New-NumberRow $autoCard 288 'Sugerir archivos que no usás hace más de' 'días' 'DiasSinUso' 7 3650
+$UI.ChkQuiet = New-Object Windows.Forms.CheckBox
+$UI.ChkQuiet.Text = 'No molestar mientras jugás, presentás o usás algo en pantalla completa'
+$UI.ChkQuiet.AutoSize = $true; $UI.ChkQuiet.Font = $Fonts.Body
+$UI.ChkQuiet.Location = New-Object Drawing.Point((S 22), (S 330))
+$UI.ChkQuiet.Add_CheckedChanged({ if (-not $App.Filling) { Update-Setting 'NoMolestar' $this.Checked } })
+$UI.ChkHotkey = New-Object Windows.Forms.CheckBox
+$UI.ChkHotkey.Text = 'Abrirme con Ctrl+Alt+L desde cualquier lado'
+$UI.ChkHotkey.AutoSize = $true; $UI.ChkHotkey.Font = $Fonts.Body
+$UI.ChkHotkey.Location = New-Object Drawing.Point((S 22), (S 362))
+$UI.ChkHotkey.Add_CheckedChanged({ if (-not $App.Filling) { Update-Setting 'AtajoGlobal' $this.Checked; Set-HotKey $this.Checked } })
+$autoCard.Controls.AddRange(@($UI.ChkQuiet, $UI.ChkHotkey))
 
 # Niveles por categoría.
 $levelCard = New-SettingsCard 'Qué hacer con cada categoría' 'Automático: lo hago solo.  Sugerido: te lo muestro y decidís vos.  Nunca: no lo toco.' (84 + 38 * $Categories.Count)
@@ -972,7 +1020,7 @@ New-FolderBox $folderCard 22 'Carpetas vigiladas' 'Ahí busco instaladores viejo
 New-FolderBox $folderCard 380 'Nunca tocar' 'Nada dentro de estas carpetas se limpia ni se sugiere.' 'Exclusiones'
 
 # Datos.
-$dataCard = New-SettingsCard 'Datos y registro' "Clean IA App $appVersion · los datos se guardan en $dataFolder" 140
+$dataCard = New-SettingsCard 'Datos y registro' "Clean IA App $appVersion · los datos se guardan en $dataFolder" 180
 $dataFlow = New-Object Windows.Forms.FlowLayoutPanel
 $dataFlow.AutoSize = $true; $dataFlow.WrapContents = $false
 $dataFlow.Location = New-Object Drawing.Point((S 14), (S 80))
@@ -984,13 +1032,93 @@ $forget = New-Button 'Olvidar lo aprendido' $G.Undo $false $false
 $forget.Add_Click({
     if (Show-Dialog 'Olvidar lo aprendido' 'Vuelvo a sugerirte lo que descartaste y olvido qué categorías aceptás siempre. Tus ajustes no cambian.' 'Olvidar' 'Cancelar') {
         Reset-Learning
+        Sync-SettingsPage
         Set-Status 'Listo. Empiezo a aprender de cero.' 'accent'
     }
 })
 $dataFlow.Controls.AddRange(@($openLog, $openData, $forget))
-$dataCard.Controls.Add($dataFlow)
+$dataFlow2 = New-Object Windows.Forms.FlowLayoutPanel
+$dataFlow2.AutoSize = $true; $dataFlow2.WrapContents = $false
+$dataFlow2.Location = New-Object Drawing.Point((S 14), (S 128))
+$monthly = New-Button 'Resumen de los últimos meses' $G.Chart $false $false
+$monthly.Add_Click({ Show-MonthlySummary })
+$export = New-Button 'Exportar ajustes' $G.Save $false $false
+$export.Add_Click({
+    $dialog = New-Object Windows.Forms.SaveFileDialog
+    $dialog.Filter = 'Ajustes de Clean IA App (*.json)|*.json'
+    $dialog.FileName = 'Clean IA App - ajustes.json'
+    if ($dialog.ShowDialog($form) -ne 'OK') { return }
+    try { Export-AppSettings $dialog.FileName; Set-Status 'Guardé tus ajustes y lo aprendido.' 'accent' } catch { Show-Error $_.Exception.Message }
+})
+$import = New-Button 'Importar ajustes' $G.Folder $false $false
+$import.Add_Click({
+    $dialog = New-Object Windows.Forms.OpenFileDialog
+    $dialog.Filter = 'Ajustes de Clean IA App (*.json)|*.json'
+    if ($dialog.ShowDialog($form) -ne 'OK') { return }
+    if (-not (Show-Dialog 'Importar ajustes' 'Reemplazo tus ajustes y lo aprendido por los del archivo. Las rutas que no existan en esta computadora se ignoran.' 'Importar' 'Cancelar')) { return }
+    try {
+        $settings = Import-AppSettings $dialog.FileName
+        Sync-SettingsPage
+        Set-Autonomy ([bool]$settings.Bandeja)
+        Set-HotKey ([bool]$settings.AtajoGlobal)
+        Set-Status 'Listo, importé los ajustes.' 'accent'
+    } catch { Show-Error $_.Exception.Message }
+})
+$dataFlow2.Controls.AddRange(@($monthly, $export, $import))
+$dataCard.Controls.AddRange(@($dataFlow, $dataFlow2))
 
-Add-Stack $scroll @($autoCard, (New-Box 'Top' 14), $levelCard, (New-Box 'Top' 14), $folderCard, (New-Box 'Top' 14), $dataCard)
+# IA local: opcional, se instala y desinstala desde acá.
+$aiCard = New-SettingsCard 'IA local' 'Opcional. Aprende qué sugerencias aceptás y elige el mejor momento para limpiar. Funciona sin internet.' 176
+$UI.ModelStatus = New-Label '' $Fonts.Body
+$UI.ModelStatus.Location = New-Object Drawing.Point((S 22), (S 78))
+$UI.ModelDetail = New-Label '' $Fonts.Small 'muted'
+$UI.ModelDetail.Location = New-Object Drawing.Point((S 22), (S 102))
+$aiFlow = New-Object Windows.Forms.FlowLayoutPanel
+$aiFlow.AutoSize = $true; $aiFlow.WrapContents = $false
+$aiFlow.Location = New-Object Drawing.Point((S 14), (S 126))
+$UI.AiInstall = New-Button 'Instalar la IA' $G.Robot $true
+$UI.AiInstall.Add_Click({
+    try { Install-AIEngine } catch { Show-Error $_.Exception.Message; return }
+    Sync-SettingsPage
+    Set-Status 'IA local instalada. Aprende de cada sugerencia que aceptes o descartes.' 'accent'
+})
+$UI.AiUninstall = New-Button 'Desinstalar la IA' $G.Remove $false
+$UI.AiUninstall.Add_Click({
+    if (-not (Show-Dialog 'Desinstalar la IA' 'Borro el modelo y todo lo que aprendió. Las sugerencias vuelven a ordenarse solo con reglas y la limpieza automática pasa a ser una vez por semana.' 'Desinstalar' 'Cancelar')) { return }
+    try { Uninstall-AIEngine } catch { Show-Error $_.Exception.Message; return }
+    Sync-SettingsPage
+    Set-Status 'Listo, desinstalé la IA local.' 'accent'
+})
+$aiFlow.Controls.AddRange(@($UI.AiInstall, $UI.AiUninstall))
+$aiCard.Controls.AddRange(@($UI.ModelStatus, $UI.ModelDetail, $aiFlow))
+
+# Actualizaciones y proyecto.
+$updateCard = New-SettingsCard 'Actualizaciones' "Tenés la versión $appVersion. Las versiones nuevas se publican en GitHub." 196
+$UI.ChkUpdate = New-Object Windows.Forms.CheckBox
+$UI.ChkUpdate.Text = 'Instalar solo las versiones nuevas cuando salgan'
+$UI.ChkUpdate.AutoSize = $true; $UI.ChkUpdate.Font = $Fonts.Body
+$UI.ChkUpdate.Location = New-Object Drawing.Point((S 22), (S 80))
+$UI.ChkUpdate.Add_CheckedChanged({ if (-not $App.Filling) { Update-Setting 'ActualizarSolo' $this.Checked } })
+$updateNote = New-Label 'Me fijo cada 6 horas. Me cierro, me actualizo y me vuelvo a abrir. Si me instalaste para todos los usuarios, Windows te pide permiso.' $Fonts.Small 'muted'
+$updateNote.Location = New-Object Drawing.Point((S 42), (S 106))
+$updateFlow = New-Object Windows.Forms.FlowLayoutPanel
+$updateFlow.AutoSize = $true; $updateFlow.WrapContents = $false
+$updateFlow.Location = New-Object Drawing.Point((S 14), (S 138))
+$checkNow = New-Button 'Buscar ahora' $G.Refresh $false $false
+$checkNow.Add_Click({
+    if (-not $launcherPath) { Set-Status 'Las actualizaciones funcionan solo desde CleanIAApp.exe.' 'warn'; return }
+    Start-UpdateCheck $true
+})
+$repoLink = New-Object Windows.Forms.LinkLabel
+$repoLink.Text = ($repoUrl -replace '^https://', '')
+$repoLink.AutoSize = $true; $repoLink.Font = $Fonts.Body; $repoLink.UseMnemonic = $false
+$repoLink.LinkBehavior = 'HoverUnderline'
+$repoLink.Margin = Pad 14 9 0 0
+$repoLink.Add_LinkClicked({ Start-Process $repoUrl })
+$updateFlow.Controls.AddRange(@($checkNow, $repoLink))
+$updateCard.Controls.AddRange(@($UI.ChkUpdate, $updateNote, $updateFlow))
+
+Add-Stack $scroll @($autoCard, (New-Box 'Top' 14), $aiCard, (New-Box 'Top' 14), $levelCard, (New-Box 'Top' 14), $folderCard, (New-Box 'Top' 14), $updateCard, (New-Box 'Top' 14), $dataCard)
 Add-Stack $page @($header.Panel, $scroll)
 
 # ---------------------------------------------------------------- Menús contextuales
@@ -1034,6 +1162,12 @@ New-ContextMenu $UI.QuarantineList $false $false
 # ---------------------------------------------------------------- Armado final
 
 Add-Stack $form @($sidebar, $main)
+$UI.TrimTimer = New-Object Windows.Forms.Timer
+$UI.TrimTimer.Interval = 10 * 1000
+$UI.TrimTimer.Add_Tick({
+    $UI.TrimTimer.Stop()
+    if (-not $form.Visible -and -not $App.Job) { try { [void][Frugal]::Trim() } catch { } }
+})
 $UI.JobTimer = New-Object Windows.Forms.Timer
 $UI.JobTimer.Interval = 120
 $UI.JobTimer.Add_Tick({ Complete-Work })
@@ -1046,7 +1180,7 @@ function Show-Page([string]$name) {
     foreach ($key in $UI.Pages.Keys) { $UI.Pages[$key].Visible = ($key -eq $name) }
     foreach ($key in $UI.Nav.Keys) { $UI.Nav[$key].Selected = ($key -eq $name) }
     if ($name -eq 'Cuarentena') { Fill-QuarantineList }
-    if ($name -eq 'Disco') { Update-DriveCombo; Update-RecycleCard }
+    if ($name -eq 'Disco') { Update-DriveCombo; Update-RecycleCard; Update-VDiskCard }
     if ($name -eq 'Inicio') { Update-Home }
 }
 
@@ -1370,9 +1504,9 @@ foreach ($suggestion in @($entrada.Items)) {
     $index++
     $progress.Texto = "Moviendo $($suggestion.Nombre)…"; $progress.Hecho = $index; $progress.Total = @($entrada.Items).Count
     try {
-        $moved = Move-ToQuarantine $suggestion $settings 'Manual'
+        $moved = Invoke-Suggestion $suggestion $settings 'Manual'
         $accepted += $suggestion
-        [pscustomobject]@{ Ok = $true; Id = $suggestion.Id; Nombre = $suggestion.Nombre; Bytes = [long]$moved.Bytes; Error = $null }
+        [pscustomobject]@{ Ok = $true; Id = $suggestion.Id; Nombre = $suggestion.Nombre; Bytes = [long]$moved.Bytes; Error = $null; Unificado = ($suggestion.Accion -eq 'Unificar') }
     } catch {
         [pscustomobject]@{ Ok = $false; Id = $suggestion.Id; Nombre = $suggestion.Nombre; Bytes = 0L; Error = $_.Exception.Message }
     }
@@ -1388,9 +1522,12 @@ function Complete-Quarantine($results) {
     Fill-SuggestionList
     Update-Home
     $days = (Get-Settings).DiasCuarentena
-    if ($ok.Count) {
-        Set-Status "Moví $($ok.Count) a la cuarentena ($(Format-Size ([long](($ok | Measure-Object Bytes -Sum).Sum)))). Lo podés restaurar durante $days días." 'accent'
-    }
+    $joined = @($ok | Where-Object Unificado)
+    $moved = @($ok | Where-Object { -not $_.Unificado })
+    $parts = @()
+    if ($moved.Count) { $parts += "Moví $($moved.Count) a la cuarentena ($(Format-Size ([long](($moved | Measure-Object Bytes -Sum).Sum)))). Lo podés restaurar durante $days días." }
+    if ($joined.Count) { $parts += "Unifiqué $($joined.Count) modelos repetidos y liberé $(Format-Size ([long](($joined | Measure-Object Bytes -Sum).Sum)))." }
+    if ($parts.Count) { Set-Status ($parts -join ' ') 'accent' }
     if ($bad.Count) {
         Show-Error (("No pude mover:`n") + (($bad | ForEach-Object { "• $($_.Nombre): $($_.Error)" }) -join "`n"))
     }
@@ -1566,6 +1703,59 @@ function Fill-DiskList {
     $UI.DiskSummary.Text = $text
 }
 
+# ---- Discos de WSL y Docker
+
+function Update-VDiskCard {
+    $disks = @()
+    try { $disks = @(Get-VirtualDisks) } catch { }
+    $App.VirtualDisks = $disks
+    $UI.VDisk.Visible = [bool]$disks.Count
+    $UI.VDiskGap.Visible = [bool]$disks.Count
+    if (-not $disks.Count) { return }
+    $total = [long](($disks | Measure-Object Bytes -Sum).Sum)
+    $names = ($disks | ForEach-Object Nombre) -join ', '
+    $UI.VDiskDetail.Text = "$(Format-Size $total) en $names. No se achican solos cuando borrás cosas adentro."
+}
+
+function Invoke-CompactDisks {
+    $disks = @($App.VirtualDisks)
+    if (-not $disks.Count) { return }
+    $text = 'Apago WSL (se cierran las terminales de Linux abiertas) y compacto los discos para devolverle a Windows el espacio que ya no usan. Windows te va a pedir permiso de administrador. Puede tardar unos minutos.'
+    if (-not (Show-Dialog 'Compactar discos de WSL y Docker' $text 'Compactar' 'Cancelar')) { return }
+    [void](Start-Work 'Compactando los discos de WSL y Docker…' 'Invoke-CompactVirtualDisks $entrada' $disks {
+        param($r)
+        $results = @($r | Where-Object { $_.PSObject.Properties['Despues'] })
+        $freed = [long](($results | Measure-Object Bytes -Sum).Sum)
+        Update-VDiskCard
+        Set-Status $(if ($freed -gt 0) { "Compacté los discos y recuperé $(Format-Size $freed)." } else { 'Los discos ya estaban compactos: no había espacio para recuperar.' }) 'accent'
+    })
+}
+
+# ---- Resumen mensual
+
+function Show-MonthlySummary {
+    $months = @(Get-MonthlyFreed 6)
+    $max = [long](($months | Measure-Object Bytes -Maximum).Maximum)
+    $total = [long](($months | Measure-Object Bytes -Sum).Sum)
+    $panel = New-Object Windows.Forms.Panel
+    $panel.Size = New-Object Drawing.Size((S 420), (S (30 * $months.Count)))
+    $y = 0
+    foreach ($month in $months) {
+        $name = New-Label ((Get-Culture).TextInfo.ToTitleCase($month.Nombre)) $Fonts.Body
+        $name.Location = New-Object Drawing.Point(0, (S $y))
+        $bar = New-Object UsageBar
+        $bar.Location = New-Object Drawing.Point((S 100), (S ($y + 7)))
+        $bar.Size = New-Object Drawing.Size((S 210), (S 10))
+        $bar.Value = if ($max -gt 0) { $month.Bytes / $max } else { 0 }
+        $size = New-Label (Format-Size $month.Bytes) $Fonts.Body 'muted'
+        $size.Location = New-Object Drawing.Point((S 322), (S $y))
+        $panel.Controls.AddRange(@($name, $bar, $size))
+        $y += 30
+    }
+    $text = if ($total -gt 0) { "En los últimos $($months.Count) meses liberé $(Format-Size $total)." } else { 'Todavía no liberé espacio en estos meses.' }
+    [void](Show-Dialog 'Lo que liberé' $text 'Cerrar' '' $false $panel)
+}
+
 # ---- Ajustes
 
 function Sync-SettingsPage {
@@ -1573,6 +1763,22 @@ function Sync-SettingsPage {
     $settings = Get-Settings
     $UI.ChkAuto.Checked = [bool]$settings.AutoLimpieza
     $UI.ChkTray.Checked = [bool]$settings.Bandeja
+    $UI.ChkUpdate.Checked = [bool]$settings.ActualizarSolo
+    $UI.ChkQuiet.Checked = [bool]$settings.NoMolestar
+    $UI.ChkHotkey.Checked = [bool]$settings.AtajoGlobal
+    $model = Get-ModelStatus
+    $UI.AiInstall.Visible = -not $model.Instalada
+    $UI.AiUninstall.Visible = $model.Instalada
+    if (-not $model.Instalada) {
+        $UI.ModelStatus.Text = 'No está instalada.'
+        $UI.ModelDetail.Text = 'Pesa menos de 50 KB y no corre en segundo plano: solo hace cuentas cuando hay sugerencias para ordenar.'
+    } elseif ($model.Activa) {
+        $UI.ModelStatus.Text = "Activa: aprendió de $($model.Ejemplos) decisiones tuyas."
+        $UI.ModelDetail.Text = "Ordena las sugerencias, se adelanta si el disco se va a llenar y limpia cuando no usás la compu. Ocupa $(Format-Size $model.Bytes)."
+    } else {
+        $UI.ModelStatus.Text = "Instalada, aprendiendo: le faltan $($model.Faltan) decisiones tuyas para empezar a opinar."
+        $UI.ModelDetail.Text = 'Mientras tanto ya elige el mejor momento para la limpieza automática.'
+    }
     foreach ($name in 'UmbralGB', 'DiasPapelera', 'DiasCuarentena', 'DiasSinUso') {
         $number = $UI["Num$name"]
         $number.Value = [Math]::Max($number.Minimum, [Math]::Min($number.Maximum, [decimal]$settings[$name]))
@@ -1606,9 +1812,20 @@ $trayExit.Add_Click({ Request-Exit })
 $UI.Tray.ContextMenuStrip = $trayMenu
 $App.Menus.Add($trayMenu)
 $UI.Tray.Add_MouseClick({ if ($_.Button -eq 'Left') { Show-Main } })
-$UI.Tray.Add_BalloonTipClicked({ Show-Main; if ($App.BalloonPage) { Show-Page $App.BalloonPage } })
+$UI.Tray.Add_BalloonTipClicked({
+    Show-Main
+    if ($App.BalloonPage) { Show-Page $App.BalloonPage }
+    if ($App.ShowMonthly) { $App.ShowMonthly = $false; Show-MonthlySummary }
+})
+
+# Juegos, presentaciones o algo en pantalla completa: no interrumpo.
+function Test-DoNotDisturb {
+    if (-not (Get-Settings).NoMolestar) { return $false }
+    try { return [Presence]::IsBusy() } catch { return $false }
+}
 
 function Show-Balloon([string]$title, [string]$text, [string]$page = '') {
+    if (Test-DoNotDisturb) { return }
     $App.BalloonPage = $page
     $UI.Tray.BalloonTipTitle = $title
     $UI.Tray.BalloonTipText = $text
@@ -1624,7 +1841,12 @@ function Invoke-AutonomyTick {
     if ($App.Job) { return }
     $settings = Get-Settings
     try { Add-FreeSpaceSample } catch { }
-    if (Test-CleanupDue $settings) {
+    # Mientras juegás o presentás no limpio: el disco y la CPU son tuyos. Vuelvo a mirar en 30 minutos.
+    if (Test-DoNotDisturb) { return }
+    Send-MonthlySummary $settings
+    $idle = -1
+    try { $idle = [Presence]::IdleSeconds() } catch { }
+    if (Test-CleanupDue $settings $idle) {
         [void](Start-Work 'Limpieza automática…' 'Invoke-AutoCleanup $progress ''Automática''' $null {
             param($result)
             $summary = $result | Select-Object -Last 1
@@ -1639,9 +1861,23 @@ function Invoke-AutonomyTick {
     if (-not $form.Visible) {
         $last = $settings.UltimoAvisoSugerencias
         if (-not $last -or ((Get-Date) - [DateTime]::Parse($last)).TotalDays -ge 7) { Start-Refresh $true }
+        Request-Trim
     } else {
         Update-Home
     }
+}
+
+# El primer día que me toca trabajar en un mes nuevo, te cuento cuánto liberé en el anterior.
+function Send-MonthlySummary($settings) {
+    $month = (Get-Date).ToString('yyyy-MM')
+    if ($settings.UltimoResumenMensual -eq $month) { return }
+    Update-Setting 'UltimoResumenMensual' $month
+    # La primera vez solo marco el mes: no hay un mes anterior completo para contar.
+    if (-not $settings.UltimoResumenMensual) { return }
+    $previous = @(Get-MonthlyFreed 2)[0]
+    if ($previous.Bytes -lt 100MB) { return }
+    Show-Balloon "Resumen de $($previous.Nombre)" "Liberé $(Format-Size $previous.Bytes) en $($previous.Nombre). Tocá para ver los últimos meses." 'Inicio'
+    $App.ShowMonthly = $true
 }
 
 function Send-SuggestionNotice {
@@ -1671,6 +1907,20 @@ function Set-Autonomy([bool]$on) {
     Update-Home
 }
 
+function Set-HotKey([bool]$on) {
+    if ($on -and -not $App.HotKey) {
+        $App.HotKey = New-Object GlobalHotKey
+        $App.HotKey.Add_Pressed({ Show-Main })
+        # Ctrl+Alt+L. Si otro programa ya lo usa, Windows no me lo da y sigo sin atajo.
+        if (-not $App.HotKey.Register(3, [Windows.Forms.Keys]::L)) {
+            $App.HotKey.Dispose(); $App.HotKey = $null
+            if ($form.Visible) { Set-Status 'Otro programa ya usa Ctrl+Alt+L, así que no pude tomarlo.' 'warn' }
+        }
+    } elseif (-not $on -and $App.HotKey) {
+        $App.HotKey.Dispose(); $App.HotKey = $null
+    }
+}
+
 function Show-Main {
     if (-not $form.Visible) { $form.Show() }
     if ($form.WindowState -eq 'Minimized') { $form.WindowState = 'Normal' }
@@ -1698,7 +1948,8 @@ function Request-Exit {
 function Exit-App {
     $App.Exiting = $true
     try { if ($form.Visible) { Save-WindowState } } catch { }
-    $UI.AutoTimer.Stop(); $UI.ShowTimer.Stop()
+    $UI.AutoTimer.Stop(); $UI.ShowTimer.Stop(); $UI.UpdateTimer.Stop(); $UI.TrimTimer.Stop()
+    Set-HotKey $false
     $UI.Tray.Visible = $false
     $UI.Tray.Dispose()
     $form.Close()
@@ -1712,6 +1963,7 @@ $form.Add_FormClosing({
         $_.Cancel = $true
         Save-WindowState
         $form.Hide()
+        Request-Trim
         if (-not $App.TrayHint) {
             $App.TrayHint = $true
             Show-Balloon 'Sigo en la bandeja' 'Cuido el disco desde acá. Para cerrarme del todo, clic derecho en el ícono › Salir.'
@@ -1731,6 +1983,81 @@ $form.Add_Shown({
     [WindowAppearance]::SetDarkTitleBar($form.Handle, $App.Dark)
     if (-not $App.Loaded -and -not $App.Job) { Start-Refresh }
 })
+
+# ---------------------------------------------------------------- Actualizaciones
+
+$UI.UpdateTimer = New-Object Windows.Forms.Timer
+$UI.UpdateTimer.Interval = 60 * 1000
+$UI.UpdateTimer.Add_Tick({ Invoke-UpdateTick })
+
+function Invoke-UpdateTick {
+    if ($App.Update) { Complete-UpdateCheck; return }
+    if ($App.PendingUpdate) { Install-Update; return }
+    $settings = Get-Settings
+    if (-not $settings.ActualizarSolo -or -not $launcherPath) { return }
+    $last = $settings.UltimaBusquedaActualizacion
+    if ($last -and ((Get-Date) - [DateTime]::Parse($last)).TotalHours -lt 6) { return }
+    Start-UpdateCheck $false
+}
+
+# La búsqueda y la descarga van en otro hilo, aparte de los trabajos de limpieza.
+function Start-UpdateCheck([bool]$manual) {
+    if ($App.Update -or $App.PendingUpdate) { return }
+    $settings = Get-Settings
+    Update-Setting 'UltimaBusquedaActualizacion' (Get-Date).ToString('o')
+    $request = @{ Exe = $launcherPath; Version = $appVersion; Forzar = $manual; Fallida = $settings.ActualizacionFallida }
+    $runspace = [runspacefactory]::CreateRunspace()
+    $runspace.Open()
+    $runspace.SessionStateProxy.SetVariable('entrada', $request)
+    $shell = [powershell]::Create()
+    $shell.Runspace = $runspace
+    [void]$shell.AddScript($motorScript + "`r`nFind-Update `$entrada")
+    $App.Update = @{ Shell = $shell; Runspace = $runspace; Handle = $shell.BeginInvoke(); Manual = $manual }
+    $UI.UpdateTimer.Interval = 1000
+    $UI.UpdateTimer.Start()
+    if ($manual) { Set-Status 'Buscando versiones nuevas…' }
+}
+
+function Complete-UpdateCheck {
+    $check = $App.Update
+    if (-not $check.Handle.IsCompleted) { return }
+    $App.Update = $null
+    $UI.UpdateTimer.Interval = 60 * 1000
+    $result = $null; $failure = $null
+    try { $result = @($check.Shell.EndInvoke($check.Handle) | ForEach-Object { $_ }) | Select-Object -Last 1 }
+    catch { $failure = if ($_.Exception.InnerException) { $_.Exception.InnerException.Message } else { $_.Exception.Message } }
+    $check.Shell.Dispose(); $check.Runspace.Dispose()
+    if ($failure -or -not $result) {
+        if ($check.Manual) { Set-Status "No pude buscar versiones nuevas: $failure" 'warn' }
+        return
+    }
+    switch ($result.Estado) {
+        'Descargada' {
+            if ($check.Manual -and -not (Show-Dialog 'Hay una versión nueva' "Está la versión $($result.Version). Me cierro, la instalo y me vuelvo a abrir solo." 'Instalar' 'Más tarde')) {
+                try { Remove-Item -LiteralPath $result.Archivo -Force } catch { }
+                Set-Status "La versión $($result.Version) queda para más tarde."
+                return
+            }
+            $App.PendingUpdate = $result
+            Install-Update
+        }
+        'SinVersion' { if ($check.Manual) { Set-Status 'Esta copia no tiene número de versión.' 'warn' } }
+        default { if ($check.Manual) { Set-Status "Tenés la última versión ($appVersion)." 'accent' } }
+    }
+}
+
+function Install-Update {
+    $update = $App.PendingUpdate
+    # Si estoy limpiando, espero a terminar: el temporizador vuelve a intentar cada minuto.
+    if (-not $update -or $App.Job) { return }
+    # Tampoco me cierro en medio de un juego o una presentación.
+    if (-not $form.Visible -and (Test-DoNotDisturb)) { return }
+    $App.PendingUpdate = $null
+    $reopen = if ($form.Visible) { '' } else { '--bandeja' }
+    try { Start-UpdateInstall $update $launcherPath $reopen $PID }
+    catch { Set-Status "No pude instalar la versión $($update.Version): $($_.Exception.Message)" 'warn'; return }
+    Exit-App
+}
 
 $UI.ShowTimer = New-Object Windows.Forms.Timer
 $UI.ShowTimer.Interval = 400
@@ -1787,7 +2114,21 @@ $settings = Get-Settings
 if ($settings.Bandeja) { Set-StartWithWindows $true }
 $UI.Tray.Visible = [bool]$settings.Bandeja -or $modeTray
 if ($settings.Bandeja -or $modeTray) { $UI.AutoTimer.Start() }
+if ($settings.AtajoGlobal -and -not $captureDir) { Set-HotKey $true }
+$outcome = Get-UpdateOutcome
+if ($outcome) {
+    if ($outcome.Ok) {
+        Update-Setting 'ActualizacionFallida' $null
+        $App.AfterRefreshStatus = "Me actualicé a la versión $appVersion."
+        if ($modeTray) { Show-Balloon 'Clean IA App' "Me actualicé a la versión $appVersion." }
+    } else {
+        Update-Setting 'ActualizacionFallida' @{ Version = $outcome.Version; Fecha = (Get-Date).ToString('o') }
+        $text = "No pude instalar la versión $($outcome.Version): $($outcome.Mensaje) Vuelvo a probar en 3 días."
+        if ($modeTray) { Show-Balloon 'Clean IA App' $text } else { $App.AfterRefreshStatus = $text }
+    }
+}
+$UI.UpdateTimer.Start()
 $UI.ShowTimer.Start()
 $App.Context = New-Object Windows.Forms.ApplicationContext
-if (-not $modeTray) { $form.Show() }
+if (-not $modeTray) { $form.Show() } else { Request-Trim }
 [Windows.Forms.Application]::Run($App.Context)

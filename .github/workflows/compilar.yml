@@ -1,0 +1,76 @@
+# Pruebas en cada push y pull request. Al subir una etiqueta vX.Y.Z compila los tres binarios,
+# los firma si hay certificado y los sube a un Release de GitHub con ese nombre.
+name: Compilar
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*.*.*']
+  pull_request:
+
+permissions:
+  contents: write
+
+jobs:
+  compilar:
+    runs-on: windows-latest
+    env:
+      FIRMA_PFX_BASE64: ${{ secrets.FIRMA_PFX_BASE64 }}
+    defaults:
+      run:
+        shell: powershell
+        working-directory: Codigo fuente
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instalar Pester 5
+        run: |
+          Install-PackageProvider NuGet -MinimumVersion 2.8.5.201 -Force -Scope CurrentUser | Out-Null
+          Install-Module Pester -MinimumVersion 5.5 -Force -SkipPublisherCheck -Scope CurrentUser
+
+      - name: Pruebas
+        run: .\Pruebas\Ejecutar-Pruebas.ps1
+
+      - name: Comprobar que la etiqueta coincide con version.txt
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          $version = (Get-Content version.txt -Raw).Trim()
+          if ('${{ github.ref_name }}' -ne "v$version") { throw "La etiqueta ${{ github.ref_name }} no coincide con version.txt ($version)." }
+
+      - name: Preparar certificado
+        if: startsWith(github.ref, 'refs/tags/') && env.FIRMA_PFX_BASE64 != ''
+        run: |
+          $pfx = Join-Path $env:RUNNER_TEMP 'firma.pfx'
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:FIRMA_PFX_BASE64))
+          [IO.File]::AppendAllText($env:GITHUB_ENV, "CLEAN_FIRMA_PFX=$pfx`n")
+
+      - name: Instalar Inno Setup
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+
+      - name: Compilar y firmar
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          CLEAN_FIRMA_CLAVE: ${{ secrets.FIRMA_CLAVE }}
+        run: |
+          $version = (Get-Content version.txt -Raw).Trim()
+          .\Compilar.ps1
+          .\Firmar.ps1 -Archivos ..\CleanIAApp.exe
+          .\Compilar-Instalador.ps1
+          .\Compilar-Setup.ps1
+          .\Firmar.ps1 -Archivos ..\Setup-Clean-IA-App.msi, "..\Setup-Clean-IA-App-$version.exe"
+
+      - name: Publicar el Release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: .
+        run: |
+          $tag = '${{ github.ref_name }}'
+          $version = $tag.TrimStart('v')
+          $files = @('CleanIAApp.exe', 'Setup-Clean-IA-App.msi', "Setup-Clean-IA-App-$version.exe")
+          cmd /c "gh release view $tag >nul 2>&1"
+          if ($LASTEXITCODE) { gh release create $tag @files --title "Clean IA App $version" --generate-notes }
+          else { gh release upload $tag @files --clobber }
+          if ($LASTEXITCODE) { throw 'No se pudo publicar el Release.' }
