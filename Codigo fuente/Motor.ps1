@@ -1416,7 +1416,10 @@ function Save-UpdateFile($asset, [string]$folder) {
     $partial = "$file.parcial"
     $client = New-WebClient
     try { $client.DownloadFile($asset.Url, $partial) } finally { $client.Dispose() }
-    $hash = (Get-FileHash -LiteralPath $partial -Algorithm SHA256).Hash
+    # Con .NET y no con Get-FileHash: ese cmdlet vive en un módulo que puede no cargar (ver Launcher.cs).
+    $sha = [Security.Cryptography.SHA256]::Create()
+    $stream = [IO.File]::OpenRead($partial)
+    try { $hash = [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-', '') } finally { $stream.Dispose(); $sha.Dispose() }
     if ($hash -ne $asset.Sha256) {
         Remove-Item -LiteralPath $partial -Force
         throw 'El archivo descargado no coincide con el publicado en GitHub; no lo instalo.'
