@@ -1,4 +1,12 @@
 ﻿# Novedades de cada versión. La app las muestra después de actualizarse y salen en el Release de GitHub.
+## 2.4.0
+- Aplicaciones: buscá por nombre, ordená por uso, tamaño, último uso o fecha de instalación, y marcá varias para desinstalarlas una atrás de otra.
+- Deshacer completo: Restaurar, en Cuarentena, devuelve juntos los archivos y el registro de lo que quitaste.
+- Antes de quitar una app de la Store guardo una copia de sus datos, por si la volvés a instalar.
+- ¿Un programa no está en la lista o quedó roto? Elegí su carpeta y busco todo lo suyo.
+- Nueva página Arranque: qué se abre solo con Windows, con un botón para apagarlo o volverlo a encender.
+- Fotos parecidas: encuentro la misma foto en otro tamaño o con menos calidad y las comparás lado a lado.
+- Todas las listas tienen el mismo aspecto, también en tema oscuro.
 ## 2.3.0
 - Aplicaciones tiene dos secciones: Programas y Microsoft Store.
 - Cada aplicación aparece con su ícono, y la lista es más grande y se lee mejor.

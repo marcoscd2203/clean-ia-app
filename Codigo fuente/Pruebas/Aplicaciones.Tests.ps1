@@ -262,6 +262,155 @@ Describe 'Desinstalar de punta a punta' {
     }
 }
 
+Describe 'Deshacer una desinstalación' {
+    BeforeEach {
+        foreach ($file in $quarantineFile, $historyFile) { if ([IO.File]::Exists($file)) { [IO.File]::Delete($file) } }
+        Mock Get-QuarantineRoot { $store }
+    }
+
+    It 'restaurar devuelve los archivos y el registro, sin pisar lo que cambió después' {
+        Install-FakeApp
+        Set-ItemProperty $runKey 'ZorzalVecinoCIA' 'antes'
+        try {
+            $found = Get-FakeApp
+            $left = @(Find-AppLeftovers $found @() $null | Where-Object { $_.Tipo -in 'Carpeta', 'Clave', 'Valor' })
+            [void](Remove-AppLeftovers $found $left $null)
+            Set-ItemProperty $runKey 'ZorzalVecinoCIA' 'después'
+            Restore-Quarantine @(Get-Quarantine)[0].Id
+            [IO.File]::ReadAllText("$fakeData\perfil.txt") | Should -Be 'datos'
+            (Get-ItemProperty $fakeKey).Idioma | Should -Be 'es'
+            (Get-ItemProperty $runKey).ZorzalPruebaCIA | Should -Be "`"$fakeFolder\zorzal.exe`" -min"
+            (Get-ItemProperty $runKey).ZorzalVecinoCIA | Should -Be 'después'
+            @(Get-Quarantine).Count | Should -Be 0
+        } finally { Remove-ItemProperty -LiteralPath $runKey -Name 'ZorzalVecinoCIA' -ErrorAction SilentlyContinue }
+    }
+
+    It 'si solo se tocó el registro también se puede volver atrás' {
+        Install-FakeApp
+        $found = Get-FakeApp
+        $left = @(Find-AppLeftovers $found @() $null | Where-Object { $_.Tipo -eq 'Clave' -and $_.Ruta -like '*Zorzal Prueba CIA' })
+        [void](Remove-AppLeftovers $found $left $null)
+        Test-Path -LiteralPath $fakeKey | Should -BeFalse
+        [void](Repair-Quarantine @($store))
+        @(Get-Quarantine).Count | Should -Be 1
+        Restore-Quarantine @(Get-Quarantine)[0].Id
+        (Get-ItemProperty $fakeKey).Idioma | Should -Be 'es'
+    }
+
+    It 'lo que necesita permisos vuelve por el PowerShell aparte' {
+        Install-FakeApp
+        Mock Start-Process { Microsoft.PowerShell.Management\Start-Process -FilePath $FilePath -ArgumentList $ArgumentList -WindowStyle Hidden -Wait:$Wait -PassThru }
+        Mock Start-Process -ParameterFilter { $Verb -eq 'RunAs' } { Microsoft.PowerShell.Management\Start-Process -FilePath $FilePath -ArgumentList $ArgumentList -WindowStyle Hidden -PassThru }
+        $found = Get-FakeApp
+        $left = @(Find-AppLeftovers $found @() $null | Where-Object { $_.Tipo -eq 'Clave' -and $_.Ruta -like '*Zorzal Prueba CIA' })
+        $left[0].Admin = $true
+        [void](Remove-AppLeftovers $found $left $null)
+        Test-Path -LiteralPath $fakeKey | Should -BeFalse
+        Restore-Quarantine @(Get-Quarantine)[0].Id
+        (Get-ItemProperty $fakeKey).Idioma | Should -Be 'es'
+        Should -Invoke Start-Process -Times 2 -Exactly -ParameterFilter { $Verb -eq 'RunAs' }
+    }
+
+    It 'si decís que no al permiso, lo que falta sigue en la cuarentena' {
+        Install-FakeApp
+        $found = Get-FakeApp
+        $left = @(Find-AppLeftovers $found @() $null | Where-Object { $_.Ruta -eq $fakeData -or ($_.Tipo -eq 'Clave' -and $_.Ruta -like '*Zorzal Prueba CIA') })
+        [void](Remove-AppLeftovers $found $left $null)
+        $items = @(Get-Quarantine)
+        $items[0].Registro[0].Admin = $true
+        Save-Quarantine $items
+        Mock Invoke-ElevatedRemoval { throw 'cancelado' }
+        { Restore-Quarantine $items[0].Id } | Should -Throw '*permiso*'
+        [IO.Directory]::Exists($fakeData) | Should -BeTrue
+        $again = @(Get-Quarantine)
+        $again.Count | Should -Be 1
+        @($again[0].Registro).Count | Should -Be 1
+        @($again[0].Elementos | Where-Object { $_ }).Count | Should -Be 0
+    }
+
+    It 'no importa una copia del registro que toque otra clave' {
+        $file = Join-Path $dataFolder 'trampa.reg'
+        [IO.File]::WriteAllText($file, "Windows Registry Editor Version 5.00`r`n`r`n[HKEY_CURRENT_USER\Software\Zorzal Prueba CIA]`r`n[HKEY_CURRENT_USER\Software\OtraPruebaCIA]`r`n`"a`"=`"b`"`r`n", [Text.Encoding]::Unicode)
+        { Restore-LeftoverItem @{ Tipo = 'Clave'; Ruta = 'HKCU\SOFTWARE\Zorzal Prueba CIA'; Archivo = $file } '' } | Should -Throw '*no es la que guardé*'
+        Test-Path 'HKCU:\Software\OtraPruebaCIA' | Should -BeFalse
+    }
+}
+
+Describe 'Datos de las apps de la Store' {
+    It 'los copia antes de quitarla y los devuelve cuando está instalada otra vez' {
+        Mock Get-QuarantineRoot { $store }
+        $family = 'ZorzalPruebaCIA_abcdefgh12345'
+        $folder = "$localAppData\Packages\$family"
+        $record = New-AppRecord @{ Tipo = 'Store'; Paquete = $family }
+        try {
+            foreach ($name in 'LocalState\fotos', 'AC\Temp') { [void][IO.Directory]::CreateDirectory("$folder\$name") }
+            [IO.File]::WriteAllText("$folder\LocalState\fotos\a.txt", 'mío'); [IO.File]::WriteAllText("$folder\AC\Temp\b.txt", 'caché')
+            $entry = Backup-StoreData $record $null
+            [IO.File]::Exists("$($entry.Elementos[0].Guardado)\LocalState\fotos\a.txt") | Should -BeTrue
+            [IO.File]::Exists("$($entry.Elementos[0].Guardado)\AC\Temp\b.txt") | Should -BeFalse
+            [IO.Directory]::Delete($folder, $true)
+            { Restore-Quarantine $entry.Id } | Should -Throw '*Primero instalá*'
+            [void][IO.Directory]::CreateDirectory($folder)
+            Restore-Quarantine $entry.Id
+            [IO.File]::ReadAllText("$folder\LocalState\fotos\a.txt") | Should -Be 'mío'
+            @(Get-Quarantine | Where-Object { $_.Id -eq $entry.Id }).Count | Should -Be 0
+        } finally { foreach ($path in $folder, $store) { if ([IO.Directory]::Exists($path)) { [IO.Directory]::Delete($path, $true) } } }
+    }
+    It 'si no guardaba nada, no crea una copia' {
+        Backup-StoreData (New-AppRecord @{ Tipo = 'Store'; Paquete = 'NoExisteCIA_abcdefgh12345' }) $null | Should -BeNullOrEmpty
+    }
+}
+
+Describe 'Quitar un programa que no está en la lista' {
+    It 'arma el programa a partir de su carpeta y encuentra lo suyo' {
+        Install-FakeApp
+        Remove-Item -LiteralPath $fakeUninstall -Recurse -Force
+        $program = New-ManualProgram $fakeFolder @()
+        $program.Corto | Should -Be $fakeName
+        $left = @(Find-AppLeftovers $program @() $null)
+        ($left | Where-Object { $_.Ruta -eq $fakeFolder }).Seguro | Should -BeTrue
+        $left.Ruta | Should -Contain $fakeData
+        $left.Ruta | Should -Contain "HKCU\SOFTWARE\$fakeName"
+    }
+    It 'no acepta carpetas compartidas, sin programas o de otra aplicación' {
+        Install-FakeApp
+        { New-ManualProgram $env:ProgramFiles @() } | Should -Throw '*comparten varios*'
+        { New-ManualProgram $fakeData @() } | Should -Throw '*No veo ningún programa*'
+        { New-ManualProgram $fakeFolder @(New-AppRecord @{ Corto = 'Zorzal'; Carpeta = $fakeFolder }) } | Should -Throw '*está en la lista*'
+        { New-ManualProgram $fakeFolder @(New-AppRecord @{ Corto = 'Zorzal'; Carpeta = "$fakeFolder\adentro" }) } | Should -Throw '*sigue instalada*'
+    }
+}
+
+Describe 'Programas que arrancan con Windows' {
+    BeforeAll { $approvedKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run' }
+    AfterAll { Remove-ItemProperty -LiteralPath $approvedKey -Name 'ZorzalPruebaCIA' -ErrorAction SilentlyContinue }
+
+    It 'los encuentra, los apaga y los vuelve a encender sin borrar nada' {
+        Install-FakeApp
+        $item = Get-StartupItems @() | Where-Object { $_.Valor -eq 'ZorzalPruebaCIA' }
+        $item.Encendido | Should -BeTrue
+        $item.Programa | Should -Be "$fakeFolder\zorzal.exe"
+        Switch-StartupItem $item $false
+        (Get-StartupItems @() | Where-Object { $_.Valor -eq 'ZorzalPruebaCIA' }).Encendido | Should -BeFalse
+        (Get-ItemProperty $runKey).ZorzalPruebaCIA | Should -Not -BeNullOrEmpty
+        Switch-StartupItem $item $true
+        (Get-StartupItems @() | Where-Object { $_.Valor -eq 'ZorzalPruebaCIA' }).Encendido | Should -BeTrue
+    }
+    It 'aconseja apagar lo que no se usa y lo que ya no existe' {
+        Install-FakeApp
+        $record = New-AppRecord @{ Corto = $fakeName; Editor = ''; Carpeta = $fakeFolder; Paquete = $null; Nivel = 'Poco'; UltimoUso = (Get-Date).AddDays(-90) }
+        $item = Get-StartupItems @($record) | Where-Object { $_.Valor -eq 'ZorzalPruebaCIA' }
+        $item.Sobra | Should -BeTrue
+        $item.Nombre | Should -Be $fakeName
+        [IO.File]::Delete("$fakeFolder\zorzal.exe")
+        (Get-StartupItems @() | Where-Object { $_.Valor -eq 'ZorzalPruebaCIA' }).Motivo | Should -Match 'ya no existe'
+    }
+    It 'solo escribe donde Windows anota el arranque' {
+        { Set-StartupItem @{ Tipo = 'Registro'; Ruta = 'HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Run'; Valor = 'x'; Encender = $true } '' } | Should -Throw
+        { Set-StartupItem @{ Tipo = 'Store'; Ruta = 'HKCU\SOFTWARE\Otra\Cosa'; Valor = 'x'; Encender = $true } '' } | Should -Throw
+    }
+}
+
 Describe 'Restos de programas que ya no están' {
     It 'los encuentra por el rastro que dejaron y explica por qué' {
         Remove-FakeApp

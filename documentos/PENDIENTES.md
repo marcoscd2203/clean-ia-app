@@ -1,17 +1,21 @@
 # Pendientes de Clean IA App
 
-Actualizado el **14/12/2026**. Versión publicada: **2.3.0**. El contexto general está
+Actualizado el **14/12/2026**. Versión publicada: **2.4.0**. El contexto general está
 en [`TRASPASO.md`](TRASPASO.md).
 
 ## 1. Publicación
 
-Nada pendiente: la 2.3.0 está en GitHub y en la PC del usuario. En esta PC no hay Pester: la suite completa corre en el PR.
+La 2.4.0 está en GitHub. La PC del usuario tiene la 2.3.0: le llega sola (avisa y Windows pide permiso) o con el Setup nuevo.
+En esta PC no hay Pester: la suite completa corre en el PR.
 
 ## 2. Pruebas sin hacer
 
 - [ ] Desinstalador con aplicaciones reales: MSI, Store, Steam y las que necesitan permiso de administrador. Está probado de
   punta a punta con una aplicación de mentira por usuario, y el proceso con permisos sin el pedido de Windows.
-- [ ] Comparador de duplicados con videos reales (con fotos se vio en pantalla) y elegir «Quedarme con esta» a mano.
+- [ ] Comparador de duplicados con videos reales (con fotos se probó entero).
+- [ ] Arranque: apagar algo de «Todos los usuarios» (pide permiso) y una app de la Store. Lo del usuario está probado en la app.
+- [ ] Copia de datos de una app real de la Store y su restauración. Está probada con una carpeta de mentira.
+- [ ] Deshacer restos de `Archivos de programa`, servicios y tareas programadas con el permiso de Windows de verdad.
 - [ ] Pantallas del asistente de Inno Setup y el aviso que ofrece quitar la versión MSI.
 - [ ] Texto nuevo del desinstalador sobre la cuarentena de otras unidades (compila; no se vio en pantalla).
 - [ ] Actualizar desde la 1.0 (MSI) y actualización automática por MSI: necesitan permisos de administrador.
@@ -32,13 +36,28 @@ Nada pendiente: la 2.3.0 está en GitHub y en la PC del usuario. En esta PC no h
 - Ningún desinstalador puede garantizar el 100 %: lo que una aplicación guarda con otro nombre y sin apuntar a su carpeta no
   se puede reconocer. Los datos adentro de Documentos no se buscan, para no tocar archivos del usuario.
 - El uso de aplicaciones se conoce desde que Windows lo anota (Windows 11 22H2 o posterior). En esta PC, desde el 26/11/2026.
+- Restaurar devuelve archivos y registro, pero no vuelve a instalar la aplicación. Los datos de la Store necesitan que esté
+  instalada otra vez y cerrada.
+- Fotos parecidas: jpg, png, bmp y tiff. No compara heic ni webp, ni fotos casi lisas (hojas escaneadas en blanco).
 - Steam se desinstala desde su propia ventana: si se tarda más de 2 minutos en confirmar, la app pregunta si ya terminó.
 
 ## 5. Mejoras propuestas
 
-No queda ninguna: las cinco propuestas el 14/12 están en la 2.2.0.
+Ninguna del código. La firma digital espera el certificado (punto 3).
 
 ## 6. Terminado
+
+### 14/12/2026 (2.4.0, publicada)
+
+- [x] Aplicaciones: buscador (sin distinguir acentos), orden por uso, nombre, tamaño, último uso e instalación, y varias a la vez.
+- [x] Deshacer completo: Restaurar devuelve archivos y registro. Si falta un permiso, lo que no volvió sigue en la cuarentena.
+- [x] Copia de los datos de una app de la Store antes de quitarla.
+- [x] Quitar un programa que no está en la lista, a partir de su carpeta.
+- [x] Página Arranque: encender y apagar lo que se abre con Windows.
+- [x] Fotos parecidas, con comparador. Nunca vienen marcadas.
+- [x] Todas las listas con el mismo dibujo, casillas y barra oscura. Sin líneas sueltas en las listas vacías.
+- [x] Recorrido completo en la app compilada con un programa de mentira. Encontró que el buscador fallaba al escribir: arreglado.
+- [x] Pruebas nuevas: `Fotos.Tests.ps1` y más en `Aplicaciones` y `Vistas`. La suite pasó de 151 a 171.
 
 ### 14/12/2026 (2.3.0, publicada)
 

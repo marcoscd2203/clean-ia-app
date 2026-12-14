@@ -15,7 +15,7 @@ $genericTokens = 'app','apps','application','aplicacion','bin','lib','data','dat
 
 # ---------------------------------------------------------------- Qué se puede tocar
 
-# Estas cuatro funciones también corren con permisos de administrador (ver Invoke-ElevatedRemoval),
+# Estas funciones también corren con permisos de administrador (ver Invoke-ElevatedRemoval),
 # así que no dependen de nada más que de sí mismas.
 
 # Una carpeta o archivo que puede ser de una sola app: nunca una carpeta del sistema, del usuario ni una que las contenga.
@@ -120,6 +120,89 @@ function Remove-LeftoverItem($item, [string]$owner) {
         }
         default { throw 'Tipo desconocido.' }
     }
+}
+
+# Vuelve a poner lo que Remove-LeftoverItem quitó. Solo agrega lo que falta: nunca pisa algo más nuevo.
+function Restore-LeftoverItem($item, [string]$owner) {
+    $hive = if ($item.Ruta -like 'HKLM*') { [Microsoft.Win32.Registry]::LocalMachine } else { [Microsoft.Win32.Registry]::CurrentUser }
+    $sub = $item.Ruta -replace '^HK(LM|CU)\\', ''
+    switch ($item.Tipo) {
+        'Elemento' {
+            if (-not (Test-AppPath $item.Ruta)) { throw 'Ruta no permitida.' }
+            if ([IO.File]::Exists($item.Ruta) -or [IO.Directory]::Exists($item.Ruta)) { throw 'Ya existe algo en ese lugar.' }
+            [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($item.Ruta))
+            if ([IO.File]::Exists($item.Guardado)) { [IO.File]::Move($item.Guardado, $item.Ruta) } else { [IO.Directory]::Move($item.Guardado, $item.Ruta) }
+            if ($owner) {
+                & "$env:SystemRoot\System32\icacls.exe" $item.Ruta /setowner '*S-1-5-32-544' /T /C /L /Q 2>&1 | Out-Null
+                & "$env:SystemRoot\System32\icacls.exe" $item.Ruta /reset /T /C /L /Q 2>&1 | Out-Null
+            }
+        }
+        { $_ -in 'Clave', 'Servicio' } {
+            if ($item.Tipo -eq 'Clave') { if (-not (Test-AppKey $item.Ruta)) { throw 'Clave no permitida.' }; $expected = $item.Ruta }
+            else { if ($item.Ruta -notmatch '^[^\\/:*?"<>|]+$') { throw 'Servicio no permitido.' }; $expected = "HKLM\SYSTEM\CurrentControlSet\Services\$($item.Ruta)" }
+            $expected = $expected -replace '^HKLM', 'HKEY_LOCAL_MACHINE' -replace '^HKCU', 'HKEY_CURRENT_USER'
+            $bytes = [IO.File]::ReadAllBytes($item.Archivo)
+            # La copia solo puede tocar esa clave: cualquier otra cosa adentro es que alguien la cambió.
+            $reader = New-Object IO.StreamReader((New-Object IO.MemoryStream(,$bytes)), [Text.Encoding]::Unicode, $true)
+            foreach ($line in ($reader.ReadToEnd() -split "`r?`n")) {
+                if ($line -notmatch '^\s*\[') { continue }
+                if (-not ($line.Trim().TrimEnd(']') + '\').StartsWith("[$expected\", [StringComparison]::OrdinalIgnoreCase)) { throw 'La copia del registro no es la que guardé.' }
+            }
+            $folder = if ($owner) { "$env:SystemRoot\Temp" } else { [IO.Path]::GetTempPath() }
+            $copy = [IO.Path]::Combine($folder, "cia-$([guid]::NewGuid().ToString('N')).reg")
+            [IO.File]::WriteAllBytes($copy, $bytes)
+            try {
+                $process = Start-Process -FilePath "$env:SystemRoot\System32\reg.exe" -ArgumentList ('import "{0}"' -f $copy) -WindowStyle Hidden -Wait -PassThru
+                if ($process.ExitCode -ne 0) { throw 'Windows no pudo leer la copia del registro.' }
+            } finally { [IO.File]::Delete($copy) }
+        }
+        'Valor' {
+            $key = $hive.CreateSubKey($sub)
+            try {
+                if ($null -eq $key.GetValue($item.Valor)) {
+                    $data = switch ($item.Clase) { 'DWord' { [int]$item.Dato } 'QWord' { [long]$item.Dato } 'Binary' { ,[Convert]::FromBase64String($item.Dato) } 'MultiString' { ,[string[]]@($item.Dato) } default { [string]$item.Dato } }
+                    $key.SetValue($item.Valor, $data, [Microsoft.Win32.RegistryValueKind]$item.Clase)
+                }
+            } finally { $key.Dispose() }
+        }
+        'Path' {
+            $key = $hive.OpenSubKey($sub, $true)
+            if ($key) {
+                try {
+                    $parts = @(([string]$key.GetValue('Path', '', 'DoNotExpandEnvironmentNames')) -split ';' | Where-Object { $_ })
+                    if ($parts -notcontains $item.Valor) { $key.SetValue('Path', ((@($parts) + $item.Valor) -join ';'), 'ExpandString') }
+                } finally { $key.Dispose() }
+            }
+        }
+        'Tarea' {
+            $cut = $item.Ruta.LastIndexOf('\')
+            [void](Register-ScheduledTask -TaskPath $item.Ruta.Substring(0, $cut + 1) -TaskName $item.Ruta.Substring($cut + 1) -Xml ([IO.File]::ReadAllText($item.Archivo)) -ErrorAction Stop)
+        }
+        default { throw 'Tipo desconocido.' }
+    }
+}
+
+# Prende o apaga un programa que arranca con Windows, en el mismo lugar que usa el Administrador de tareas.
+function Set-StartupItem($item, [string]$owner) {
+    $hive = if ($item.Ruta -like 'HKLM*') { [Microsoft.Win32.Registry]::LocalMachine } else { [Microsoft.Win32.Registry]::CurrentUser }
+    $sub = $item.Ruta -replace '^HK(LM|CU)\\', ''
+    if ($item.Tipo -eq 'Store') {
+        if ($item.Ruta -notmatch '^HKCU\\Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\CurrentVersion\\AppModel\\SystemAppData\\[^\\]+\\[^\\]+$') { throw 'Clave no permitida.' }
+        $key = $hive.OpenSubKey($sub, $true)
+        if (-not $key) { throw 'Esa aplicación ya no está.' }
+        try {
+            $key.SetValue('State', $(if ($item.Encender) { 2 } else { 1 }), 'DWord')
+            if ($item.Encender) { $key.SetValue('UserEnabledStartupOnce', 1, 'DWord') }
+            else { $key.SetValue('LastDisabledTime', [int]([DateTime]::UtcNow - [DateTime]'1970-01-01').TotalSeconds, 'DWord') }
+        } finally { $key.Dispose() }
+        return
+    }
+    if ($sub -notmatch '^SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\(Run|Run32|StartupFolder)$') { throw 'Clave no permitida.' }
+    $data = New-Object byte[] 12
+    if ($item.Encender) { $data[0] = 2 }
+    else { $data[0] = 3; [BitConverter]::GetBytes([DateTime]::UtcNow.ToFileTimeUtc()).CopyTo($data, 4) }
+    $key = $hive.CreateSubKey($sub)
+    try { $key.SetValue($item.Valor, $data, 'Binary') } finally { $key.Dispose() }
 }
 
 # ---------------------------------------------------------------- Registro de uso
@@ -553,6 +636,100 @@ function Invoke-AppUninstall($app, $progress) {
     return 'Desinstalada'
 }
 
+# Qué guarda una app de la Store y vale la pena conservar. Lo demás son cachés.
+$storeDataFolders = 'LocalState', 'RoamingState', 'Settings', 'LocalCache\Local', 'LocalCache\Roaming'
+
+# Copia los datos de una app de la Store a la cuarentena, porque Windows los borra al quitarla.
+# Devuelve la entrada creada, o nada si no guardaba datos.
+function Backup-StoreData($app, $progress) {
+    $source = "$localAppData\Packages\$($app.Paquete)"
+    if ($app.Paquete -notmatch '^[\w\.\-]+_[a-z0-9]{13}$' -or -not [IO.Directory]::Exists($source)) { return $null }
+    if ($progress) { $progress.Texto = "Guardando los datos de $($app.Corto)…" }
+    $files = New-Object Collections.Generic.List[IO.FileInfo]
+    foreach ($name in $storeDataFolders) {
+        $pending = New-Object Collections.Generic.Stack[string]
+        $pending.Push((Join-Path $source $name))
+        while ($pending.Count) {
+            try { $children = (New-Object IO.DirectoryInfo($pending.Pop())).GetFileSystemInfos() } catch { continue }
+            foreach ($child in $children) {
+                if ($child.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
+                if ($child -is [IO.DirectoryInfo]) { $pending.Push($child.FullName) } else { $files.Add($child) }
+            }
+        }
+    }
+    $total = [long](($files | Measure-Object Length -Sum).Sum)
+    if (-not $total) { return $null }
+    $settings = Get-Settings
+    $id = (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [guid]::NewGuid().ToString('N').Substring(0, 6)
+    $base = Join-Path (Get-QuarantineRoot $source) $id
+    $target = Join-Path $base "1\$($app.Paquete)"
+    if ((New-Object IO.DriveInfo([IO.Path]::GetPathRoot($target))).AvailableFreeSpace -lt $total + 1GB) {
+        throw "No hay lugar para copiar los datos de $($app.Corto) ($(Format-Size $total)), así que no la desinstalé. Si no los necesitás, desmarcá la copia."
+    }
+    $copied = 0L; $skipped = 0; $done = 0
+    if ($progress) { $progress.Total = $files.Count }
+    try {
+        foreach ($file in $files) {
+            $done++; if ($progress) { $progress.Hecho = $done }
+            $to = $target + $file.FullName.Substring($source.Length)
+            try { [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($to)); [IO.File]::Copy($file.FullName, $to, $true); $copied += $file.Length }
+            catch { if ([IO.File]::Exists($file.FullName)) { $skipped++ } }
+        }
+        $entry = @{
+            Id = $id; Nombre = "Datos de $($app.Corto)"; Categoria = 'restos'; Bytes = $copied; Saltados = $skipped; Papelera = $false
+            Motivo = 'Copia de sus datos: para restaurarla, primero volvé a instalarla'
+            Fecha = (Get-Date).ToString('o'); Vence = (Get-Date).AddDays([int]$settings.DiasCuarentena).ToString('o')
+            Elementos = @(@{ Original = $source; Guardado = $target; Mezclar = $true })
+        }
+        Save-Quarantine (@(Get-Quarantine) + $entry)
+    } catch {
+        if ([IO.Directory]::Exists($base)) { try { [IO.Directory]::Delete($base, $true) } catch { } }
+        throw
+    } finally { if ($progress) { $progress.Total = 0 } }
+    Write-CleanupLog 'Datos guardados' $app.Nombre $copied "$skipped en uso"
+    return $entry
+}
+
+# Devuelve la copia a su lugar. La app tiene que estar instalada otra vez y cerrada.
+function Restore-StoreData($element, [string]$name) {
+    if ([IO.Path]::GetDirectoryName($element.Original) -ne "$localAppData\Packages") { throw 'Ruta no permitida.' }
+    if (-not [IO.Directory]::Exists($element.Original)) { throw "Primero instalá la aplicación desde la Store y abrila una vez. Después restaurá «$name»." }
+    $busy = 0
+    foreach ($file in [IO.Directory]::GetFiles($element.Guardado, '*', 'AllDirectories')) {
+        $to = $element.Original + $file.Substring($element.Guardado.Length)
+        try { [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($to)); [IO.File]::Copy($file, $to, $true) } catch { $busy++ }
+    }
+    if ($busy) { throw "$busy archivos estaban en uso. Cerrá la aplicación y volvé a restaurar: la copia sigue en la cuarentena." }
+}
+
+# Un programa que no figura en la lista de Windows, a partir de su carpeta. Si no se puede, explica por qué.
+function New-ManualProgram([string]$folder, $apps) {
+    $folder = [IO.Path]::GetFullPath($folder).TrimEnd('\')
+    if (-not (Test-AppPath $folder) -or -not (Test-SafePath $folder)) { throw 'Esa carpeta es de Windows, es tuya o la comparten varios programas. Elegí la del programa que querés quitar.' }
+    foreach ($other in @($apps | Where-Object { $_.Carpeta })) {
+        if (("$folder\").StartsWith("$($other.Carpeta)\", [StringComparison]::OrdinalIgnoreCase)) { throw "Esa carpeta es de $($other.Corto), que está en la lista. Desinstalala desde ahí." }
+        if (("$($other.Carpeta)\").StartsWith("$folder\", [StringComparison]::OrdinalIgnoreCase)) { throw "Adentro de esa carpeta está $($other.Corto), que sigue instalada. Elegí una carpeta más chica." }
+    }
+    $programs = @(Get-ChildItem -LiteralPath $folder -Filter *.exe -File -Recurse -Depth 3 -ErrorAction SilentlyContinue | Select-Object -First 200 | Sort-Object Length -Descending)
+    if (-not $programs.Count) { throw 'No veo ningún programa en esa carpeta. Si son archivos tuyos, borralos desde Disco.' }
+    foreach ($process in [Diagnostics.Process]::GetProcesses()) {
+        $path = try { $process.MainModule.FileName } catch { '' } finally { $process.Dispose() }
+        if ($path -and $path.StartsWith("$folder\", [StringComparison]::OrdinalIgnoreCase)) { throw "Está abierto ahora: cerrá $([IO.Path]::GetFileName($path)) y probá de nuevo." }
+    }
+    $name = [IO.Path]::GetFileName($folder)
+    $main = @($programs | Where-Object { $_.Name -notmatch '(?i)(unins|setup|install|update|crash|helper|redist)' }) + $programs | Select-Object -First 1
+    $info = [Diagnostics.FileVersionInfo]::GetVersionInfo($main.FullName)
+    # Con una carpeta llamada «bin» o «app», el nombre lo dice el programa.
+    if ((ConvertTo-AppToken $name) -in $genericTokens -or $name -match '^[\d\._-]+$') {
+        $name = if ($info.ProductName) { $info.ProductName.Trim() } else { [IO.Path]::GetFileNameWithoutExtension($main.Name) }
+    }
+    return [pscustomobject]@{
+        Id = "Manual\$folder"; Tipo = 'Manual'; Nombre = $name; Corto = (Get-CleanAppName $name); Editor = ([string]$info.CompanyName).Trim(); Version = [string]$info.ProductVersion
+        Instalada = $null; Carpeta = $folder; Programas = @($programs | Where-Object { $_.DirectoryName -eq $folder } | ForEach-Object { $_.FullName }); Bytes = 0L; Comando = ''; Clave = $name
+        SteamId = $null; Paquete = $null; Componente = $false; Ignorada = $false; Icono = "$($main.FullName)|0"; EnUso = $false
+    }
+}
+
 # ---------------------------------------------------------------- Restos
 
 function Get-PublisherToken([string]$publisher) {
@@ -640,7 +817,8 @@ function Find-AppLeftovers($app, $others, $progress) {
     if ($app.Carpeta -and (Test-AppPath $app.Carpeta)) {
         $folder = $app.Carpeta
         $standard = [bool]@($env:ProgramFiles, ${env:ProgramFiles(x86)}, $localAppData, $roamingAppData, $env:ProgramData | Where-Object { $_ -and $folder.StartsWith("$_\", [StringComparison]::OrdinalIgnoreCase) }).Count
-        & $addPath $folder $standard $(if ($standard) { 'Era su carpeta de instalación' } else { 'Era su carpeta de instalación; está en un lugar elegido a mano, fijate que no tenga cosas tuyas' })
+        # Si la eligió el usuario, no hay duda de que es esa.
+        & $addPath $folder ($standard -or $app.Tipo -eq 'Manual') $(if ($app.Tipo -eq 'Manual') { 'Es la carpeta que elegiste' } elseif ($standard) { 'Era su carpeta de instalación' } else { 'Era su carpeta de instalación; está en un lugar elegido a mano, fijate que no tenga cosas tuyas' })
         # Programs\Empresa\Application: la carpeta de arriba también es suya si lleva su nombre.
         $parent = [IO.Path]::GetDirectoryName($folder)
         if ($standard -and (& $isOurs ([IO.Path]::GetFileName($parent)) $true) -eq 'Seguro') { & $addPath $parent $true 'Lleva su nombre y contenía su instalación' }
@@ -802,21 +980,47 @@ function Find-AppLeftovers($app, $others, $progress) {
     })
 }
 
-# Guarda una copia de cada clave que se va a tocar. Con doble clic en el .reg se vuelve atrás.
+# Guarda una copia de todo lo que se va a tocar fuera de los archivos. Devuelve la carpeta y, por cada cosa,
+# lo que hace falta para volver atrás: la clave entera, el valor suelto o la tarea programada.
 function Backup-AppRegistry($app, $items) {
-    $keys = @($items | Where-Object { $_.Tipo -in 'Clave', 'Valor', 'Path' } | ForEach-Object { $_.Ruta }) +
-            @($items | Where-Object { $_.Tipo -eq 'Servicio' } | ForEach-Object { "HKLM\SYSTEM\CurrentControlSet\Services\$($_.Ruta)" }) | Select-Object -Unique
-    if (-not @($keys).Count) { return $null }
+    $items = @($items | Where-Object { $_.Tipo -in 'Clave', 'Valor', 'Path', 'Servicio', 'Tarea' })
+    if (-not $items.Count) { return $null }
     $safe = ($app.Corto -replace '[^\w\- ]', '').Trim()
     $folder = Join-Path $backupFolder ("{0} {1}" -f (Get-Date -Format 'yyyy-MM-dd HHmmss'), $safe)
     [void][IO.Directory]::CreateDirectory($folder)
-    $number = 0
-    foreach ($key in $keys) {
-        $number++
-        $process = Start-Process -FilePath "$env:SystemRoot\System32\reg.exe" -ArgumentList ('export "{0}" "{1}" /y' -f $key, (Join-Path $folder ('{0:00}.reg' -f $number))) -WindowStyle Hidden -Wait -PassThru
-        if ($process.ExitCode -ne 0) { throw "No pude guardar una copia de $key, así que no toqué nada." }
-    }
-    return $folder
+    $number = 0; $files = @{}
+    $steps = @(foreach ($item in $items) {
+        $step = @{ Tipo = $item.Tipo; Ruta = $item.Ruta; Valor = $item.Valor; Admin = [bool]$item.Admin }
+        if ($item.Tipo -eq 'Tarea') {
+            $number++
+            $step.Archivo = Join-Path $folder ('{0:00}.xml' -f $number)
+            $cut = $item.Ruta.LastIndexOf('\')
+            try { [IO.File]::WriteAllText($step.Archivo, [string](Export-ScheduledTask -TaskPath $item.Ruta.Substring(0, $cut + 1) -TaskName $item.Ruta.Substring($cut + 1) -ErrorAction Stop), [Text.Encoding]::Unicode) }
+            catch { throw "No pude guardar una copia de la tarea $($item.Ruta), así que no toqué nada." }
+            $step; continue
+        }
+        $key = if ($item.Tipo -eq 'Servicio') { "HKLM\SYSTEM\CurrentControlSet\Services\$($item.Ruta)" } else { $item.Ruta }
+        if (-not $files[$key]) {
+            $number++
+            $files[$key] = Join-Path $folder ('{0:00}.reg' -f $number)
+            $process = Start-Process -FilePath "$env:SystemRoot\System32\reg.exe" -ArgumentList ('export "{0}" "{1}" /y' -f $key, $files[$key]) -WindowStyle Hidden -Wait -PassThru
+            if ($process.ExitCode -ne 0) { throw "No pude guardar una copia de $key, así que no toqué nada." }
+        }
+        $step.Archivo = $files[$key]
+        if ($item.Tipo -eq 'Valor') {
+            $hive = if ($key -like 'HKLM*') { [Microsoft.Win32.Registry]::LocalMachine } else { [Microsoft.Win32.Registry]::CurrentUser }
+            $open = $hive.OpenSubKey(($key -replace '^HK(LM|CU)\\', ''))
+            if (-not $open) { continue }
+            try {
+                $data = $open.GetValue($item.Valor, $null, 'DoNotExpandEnvironmentNames')
+                if ($null -eq $data) { continue }
+                $step.Clase = [string]$open.GetValueKind($item.Valor)
+                $step.Dato = if ($data -is [byte[]]) { [Convert]::ToBase64String($data) } else { $data }
+            } finally { $open.Dispose() }
+        }
+        $step
+    })
+    return @{ Carpeta = $folder; Pasos = $steps }
 }
 
 # Lo que necesita permisos va en un PowerShell aparte, con un solo pedido de administrador. Corre las mismas
@@ -829,13 +1033,14 @@ $sha = [Security.Cryptography.SHA256]::Create()
 if ([BitConverter]::ToString($sha.ComputeHash($bytes)) -ne __HASH__) { exit 5 }
 $results = foreach ($item in (ConvertFrom-Json ([Text.Encoding]::UTF8.GetString($bytes))).Lista) {
     $failure = ''
-    try { Remove-LeftoverItem $item __OWNER__ } catch { $failure = $_.Exception.Message }
+    try { __ACTION__ $item __OWNER__ } catch { $failure = $_.Exception.Message }
     @{ Indice = $item.Indice; Error = $failure }
 }
 [IO.File]::WriteAllText(__RESULT__, (ConvertTo-Json @{ Lista = @($results) } -Depth 4), (New-Object Text.UTF8Encoding($false)))
 '@
 
-function Invoke-ElevatedRemoval($items) {
+# $action: Remove-LeftoverItem, Restore-LeftoverItem o Set-StartupItem.
+function Invoke-ElevatedRemoval($items, [string]$action = 'Remove-LeftoverItem') {
     $folder = Join-Path $dataFolder 'desinstalar'
     [void][IO.Directory]::CreateDirectory($folder)
     $list = Join-Path $folder 'lista.json'; $result = Join-Path $folder 'resultado.json'; $scriptFile = Join-Path $folder 'quitar.ps1'
@@ -843,8 +1048,8 @@ function Invoke-ElevatedRemoval($items) {
     $bytes = [Text.Encoding]::UTF8.GetBytes((ConvertTo-Json @{ Lista = @($items) } -Depth 5))
     [IO.File]::WriteAllBytes($list, $bytes)
     $sha = [Security.Cryptography.SHA256]::Create()
-    $functions = @(foreach ($name in 'Test-AppPath', 'Test-AppKey', 'Remove-LeftoverItem') { "function $name {`r`n$((Get-Command $name -CommandType Function).Definition)`r`n}" }) -join "`r`n"
-    $script = $elevatedScript.Replace('__FUNCTIONS__', $functions).Replace('__FILE__', (ConvertTo-Literal $list)).Replace('__RESULT__', (ConvertTo-Literal $result)).
+    $functions = @(foreach ($name in 'Test-AppPath', 'Test-AppKey', $action) { "function $name {`r`n$((Get-Command $name -CommandType Function).Definition)`r`n}" }) -join "`r`n"
+    $script = $elevatedScript.Replace('__FUNCTIONS__', $functions).Replace('__ACTION__', $action).Replace('__FILE__', (ConvertTo-Literal $list)).Replace('__RESULT__', (ConvertTo-Literal $result)).
         Replace('__HASH__', (ConvertTo-Literal ([BitConverter]::ToString($sha.ComputeHash($bytes))))).Replace('__OWNER__', (ConvertTo-Literal ([Security.Principal.WindowsIdentity]::GetCurrent().User.Value)))
     # El script es largo para la línea de comandos: va en un archivo y la línea lleva su huella.
     $body = [Text.Encoding]::UTF8.GetBytes($script)
@@ -856,7 +1061,7 @@ function Invoke-ElevatedRemoval($items) {
         $process = Start-Process -FilePath $shell -Verb RunAs -WindowStyle Hidden -PassThru -ArgumentList "-NoProfile -ExecutionPolicy Bypass -EncodedCommand $encoded"
         $process.WaitForExit()
         $answer = Read-Json $result $null
-        if (-not $answer) { throw 'No terminó la limpieza con permisos de administrador.' }
+        if (-not $answer) { throw 'No terminó el trabajo con permisos de administrador.' }
         return @($answer.Lista)
     } finally {
         foreach ($file in $list, $result, $scriptFile) { try { [IO.File]::Delete($file) } catch { } }
@@ -894,20 +1099,25 @@ function Remove-AppLeftovers($app, $items, $progress) {
     }
     $elements = @($work | Where-Object { $_.Destino -and (Test-PathExists $_.Destino) } | ForEach-Object { @{ Original = $_.Ruta; Guardado = $_.Destino } })
     $bytes = [long](($items | Where-Object { $_.Tipo -in 'Carpeta', 'Archivo' } | Where-Object { -not (Test-PathExists $_.Ruta) } | Measure-Object Bytes -Sum).Sum)
+    # Solo se puede deshacer lo que de verdad se quitó.
+    $failed = @(foreach ($index in $errors.Keys) { "$($items[$index].Tipo)|$($items[$index].Ruta)|$($items[$index].Valor)" })
+    $steps = @(if ($backup) { $backup.Pasos | Where-Object { "$($_.Tipo)|$($_.Ruta)|$($_.Valor)" -notin $failed } })
     if (-not $elements.Count) {
         # No se movió nada: no dejo carpetas vacías en la cuarentena.
         foreach ($item in $work) { if ($item.Destino) { try { $slot = [IO.Path]::GetDirectoryName($item.Destino); [IO.Directory]::Delete($slot); [IO.Directory]::Delete([IO.Path]::GetDirectoryName($slot)) } catch { } } }
-    } else {
+    }
+    if ($elements.Count -or $steps.Count) {
         $entry = @{
-            Id = $id; Nombre = "Restos de $($app.Corto)"; Motivo = 'Lo que dejó al desinstalarla'; Categoria = 'restos'; Bytes = $bytes
+            Id = $id; Nombre = "Restos de $($app.Corto)"; Motivo = $(if ($steps.Count) { 'Sus archivos y su registro: Restaurar devuelve todo' } else { 'Lo que dejó al desinstalarla' }); Categoria = 'restos'; Bytes = $bytes
             Fecha = (Get-Date).ToString('o'); Vence = (Get-Date).AddDays([int]$settings.DiasCuarentena).ToString('o'); Elementos = $elements; Papelera = $false
+            Registro = $steps
         }
         Save-Quarantine (@(Get-Quarantine) + $entry)
-        Add-FreedRecord $bytes 'Cuarentena (Desinstalación)'
+        if ($bytes) { Add-FreedRecord $bytes 'Cuarentena (Desinstalación)' }
     }
     Write-CleanupLog 'Restos quitados' $app.Nombre $bytes "$($items.Count - $errors.Count) de $($items.Count)"
     return [pscustomobject]@{
-        Quitados = $items.Count - $errors.Count; Bytes = $bytes; Respaldo = $backup
+        Quitados = $items.Count - $errors.Count; Bytes = $bytes; Respaldo = $(if ($backup) { $backup.Carpeta })
         Errores = @(foreach ($index in $errors.Keys) { "$($items[$index].Ruta): $($errors[$index])" })
     }
 }
@@ -979,4 +1189,117 @@ function Get-OrphanSuggestions($settings, $learning, $apps) {
             $suggestion
         }
     }
+}
+
+# ---------------------------------------------------------------- Programas que arrancan con Windows
+
+function Get-StartupState([Microsoft.Win32.RegistryKey]$hive, [string]$place, [string]$name) {
+    $key = $hive.OpenSubKey("SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\$place")
+    if (-not $key) { return $true }
+    try { $data = $key.GetValue($name) } finally { $key.Dispose() }
+    # Sin dato, o con el primer número par, está encendido.
+    return -not ($data -is [byte[]] -and $data.Length -and ($data[0] -band 1))
+}
+
+# Todo lo que se abre solo al iniciar sesión. Con la lista de aplicaciones agrega cuánto se usa cada una.
+function Get-StartupItems($apps) {
+    $user = [Microsoft.Win32.Registry]::CurrentUser; $machine = [Microsoft.Win32.Registry]::LocalMachine
+    $found = New-Object Collections.Generic.List[object]
+    $add = {
+        param($type, $title, $command, $place, $name, $on, $admin, $source, $icon)
+        $file = ''
+        if ($command) {
+            $file = [string](Split-UninstallCommand ([Environment]::ExpandEnvironmentVariables($command))).Archivo
+            if ($file -and -not [IO.Path]::IsPathRooted($file)) { $full = Join-Path ([Environment]::SystemDirectory) $file; if ([IO.File]::Exists($full)) { $file = $full } }
+        }
+        $found.Add([pscustomobject]@{
+            Id = "$place|$name"; Tipo = $type; Nombre = $title; Comando = $command; Programa = $file; Ruta = $place; Valor = $name
+            Encendido = [bool]$on; Admin = [bool]$admin; Origen = $source; Icono = $(if ($icon) { $icon } elseif ($file) { "$file|0" } else { '' })
+            Editor = ''; UltimoUso = $null; EnUso = $false; Motivo = ''; Cuidado = $false; Sobra = $false
+        })
+    }
+    $approved = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved'
+    foreach ($entry in @(@($user, 'HKCU', 'SOFTWARE\Microsoft\Windows\CurrentVersion\Run', 'Run', 'Solo vos'),
+                         @($machine, 'HKLM', 'SOFTWARE\Microsoft\Windows\CurrentVersion\Run', 'Run', 'Todos los usuarios'),
+                         @($machine, 'HKLM', 'SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run', 'Run32', 'Todos los usuarios'))) {
+        $key = $entry[0].OpenSubKey($entry[2])
+        if (-not $key) { continue }
+        foreach ($name in $key.GetValueNames()) {
+            $command = [string]$key.GetValue($name)
+            # La propia app se maneja desde Ajustes.
+            if (-not $name -or -not $command.Trim() -or $name -eq 'LimpiadorIA') { continue }
+            & $add 'Registro' $name $command "$($entry[1])\$approved\$($entry[3])" $name (Get-StartupState $entry[0] $entry[3] $name) ($entry[1] -eq 'HKLM') $entry[4] ''
+        }
+        $key.Dispose()
+    }
+    $shell = New-Object -ComObject WScript.Shell
+    foreach ($entry in @(@($user, 'HKCU', 'Startup', 'Solo vos'), @($machine, 'HKLM', 'CommonStartup', 'Todos los usuarios'))) {
+        $folder = [Environment]::GetFolderPath($entry[2])
+        if (-not $folder -or -not [IO.Directory]::Exists($folder)) { continue }
+        foreach ($file in [IO.Directory]::GetFiles($folder)) {
+            $name = [IO.Path]::GetFileName($file)
+            if ($name -eq 'desktop.ini') { continue }
+            $target = $file
+            if ($file -match '(?i)\.lnk$') { try { $link = $shell.CreateShortcut($file).TargetPath; if ($link) { $target = $link } } catch { } }
+            & $add 'Carpeta' ([IO.Path]::GetFileNameWithoutExtension($name)) "`"$target`"" "$($entry[1])\$approved\StartupFolder" $name (Get-StartupState $entry[0] 'StartupFolder' $name) ($entry[1] -eq 'HKLM') $entry[3] ''
+        }
+    }
+    [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($shell)
+    # Apps de la Store: cada una anota sus tareas de arranque con un estado (2 = encendida).
+    $names = @{}; $ids = @{}
+    try { foreach ($entry in Get-StartApps) { if ($entry.AppID -match '^(.+_[a-z0-9]{13})!' -and -not $names[$Matches[1]]) { $names[$Matches[1]] = $entry.Name; $ids[$Matches[1]] = $entry.AppID } } } catch { }
+    $base = 'Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\SystemAppData'
+    $root = $user.OpenSubKey($base)
+    if ($root) {
+        foreach ($family in $root.GetSubKeyNames()) {
+            if (-not $names[$family]) { continue }
+            $package = $root.OpenSubKey($family)
+            foreach ($task in $package.GetSubKeyNames()) {
+                $key = $package.OpenSubKey($task)
+                if (-not $key) { continue }
+                $state = $key.GetValue('State'); $key.Dispose()
+                # 3 y 4 los fija una directiva de la empresa: no se pueden cambiar.
+                if ($null -eq $state -or $state -notin 0, 1, 2) { continue }
+                & $add 'Store' $names[$family] '' "HKCU\$base\$family\$task" $family ($state -eq 2) $false 'Microsoft Store' "shell:AppsFolder\$($ids[$family])"
+            }
+            $package.Dispose()
+        }
+        $root.Dispose()
+    }
+
+    foreach ($item in $found) {
+        $owner = $null
+        if ($item.Tipo -eq 'Store') { $owner = @($apps | Where-Object { $_.Paquete -eq $item.Valor }) | Select-Object -First 1 }
+        elseif ($item.Programa) {
+            $owner = @($apps | Where-Object { $_.Carpeta -and $item.Programa.StartsWith("$($_.Carpeta)\", [StringComparison]::OrdinalIgnoreCase) } | Sort-Object { $_.Carpeta.Length } -Descending) | Select-Object -First 1
+            if ([IO.File]::Exists($item.Programa)) { try { $item.Editor = ([string][Diagnostics.FileVersionInfo]::GetVersionInfo($item.Programa).CompanyName).Trim() } catch { } }
+        }
+        if ($owner) { $item.UltimoUso = $owner.UltimoUso; $item.EnUso = $owner.EnUso; if (-not $item.Editor) { $item.Editor = [string]$owner.Editor } }
+        # «SecurityHealth» o «electron.app.X» dicen poco: si sé de quién es, va su nombre.
+        if ($item.Nombre -eq 'SecurityHealth') { $item.Nombre = 'Seguridad de Windows' }
+        elseif ($owner -and $item.Tipo -eq 'Registro' -and $item.Nombre -notmatch ' ') { $item.Nombre = $owner.Corto }
+        $item.Cuidado = $item.Programa.StartsWith($windowsPrefix, [StringComparison]::OrdinalIgnoreCase) -or
+            "$($item.Nombre) $($item.Editor)" -match '(?i)security|defender|antivirus|realtek|rtk|synaptics|\belan\b|nahimic|dolby|kaspersky|bitdefender|avast|\bavg\b|\beset\b|malwarebytes|mcafee|norton'
+        $days = if ($item.UltimoUso) { ((Get-Date) - $item.UltimoUso).TotalDays } else { $null }
+        # Con la unidad desenchufada no sé si el programa sigue ahí.
+        $gone = $false
+        try { $gone = $item.Programa -match '^[A-Za-z]:\\' -and -not [IO.File]::Exists($item.Programa) -and [IO.Directory]::Exists([IO.Path]::GetPathRoot($item.Programa)) } catch { }
+        if (-not $item.Encendido) { $item.Motivo = 'Apagada: no se abre sola.' }
+        elseif ($gone) { $item.Motivo = 'Su programa ya no existe: podés apagarla sin problema.'; $item.Sobra = $true }
+        elseif ($item.Cuidado) { $item.Motivo = 'Es de Windows, de la seguridad o del sonido: mejor dejala encendida.' }
+        elseif ($owner -and $owner.Nivel -eq 'Poco' -and $null -ne $days -and $days -ge $unusedAppDays) { $item.Motivo = "No la abrís desde $(Format-Age $item.UltimoUso). Apagada, la abrís vos cuando la necesites."; $item.Sobra = $true }
+        elseif ($owner -and $owner.Nivel -eq 'Mucho') { $item.Motivo = 'La usás mucho: te conviene que ya esté abierta.' }
+        else { $item.Motivo = 'Si la apagás, sigue instalada: solo deja de abrirse sola.' }
+    }
+    return @($found | Sort-Object Nombre)
+}
+
+# Prende o apaga uno. Lo de todos los usuarios necesita permiso de administrador.
+function Switch-StartupItem($item, [bool]$on) {
+    $change = @{ Indice = 0; Tipo = $item.Tipo; Ruta = $item.Ruta; Valor = $item.Valor; Encender = $on }
+    if ($item.Admin) {
+        try { $answer = @(Invoke-ElevatedRemoval @($change) 'Set-StartupItem') } catch { throw 'Hacía falta permiso de administrador, así que no cambié nada.' }
+        if ($answer[0].Error) { throw $answer[0].Error }
+    } else { Set-StartupItem $change '' }
+    Write-CleanupLog $(if ($on) { 'Arranque encendido' } else { 'Arranque apagado' }) $item.Nombre 0 $item.Comando
 }
