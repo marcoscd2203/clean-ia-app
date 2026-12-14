@@ -17,8 +17,8 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 
 | Qué | Dónde |
 |---|---|
-| Código al día | `D:\Clean App\.claude\worktrees\project-status-check-0de100` (rama `claude/project-status-check-0de100`: tiene la 2.1.2 sin commit ni publicar) |
-| Carpeta principal | `D:\Clean App`: rama `main`, al día con GitHub (2.1.1) |
+| Código al día | `D:\Clean App\.claude\worktrees\project-status-check-0de100` (rama `claude/project-status-check-0de100`: tiene la 2.2.0, igual a `main` de GitHub) |
+| Carpeta principal | `D:\Clean App`: rama `main`. Antes de trabajar ahí, traer lo último de GitHub |
 | GitHub | `https://github.com/marcoscd2203/clean-ia-app` (**público**), rama principal `main` |
 | Nombres viejos del repo | `shana2203/limpiador-ia` y `marcoscd2203/limpiador-ia` (redirigen) |
 | App instalada | `C:\Program Files\Clean IA App` (2.1.1, instalador Inno, para todos los usuarios) |
@@ -33,14 +33,16 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 |---|---|
 | `version.txt` | Versión única: de acá la toman todos los scripts |
 | `Motor.ps1` | Lógica sin interfaz: catálogo de cachés, seguridad de rutas, sugerencias, aprendizaje, cuarentena, historial, limpieza automática, actualizaciones |
+| `Aplicaciones.ps1` | Aplicaciones instaladas, cuánto se usan, recomendaciones, desinstalación y búsqueda de restos. Se carga después de `Motor.ps1` |
+| `Novedades.txt` | Lo que cambió en cada versión: lo muestra la app y sale en el Release |
 | `Limpiador-IA.ps1` | Ventana, bandeja, navegación y acciones. Los trabajos largos corren en otro runspace con `Start-Work` |
 | `Ayudantes.cs` | Controles propios, medición y borrado de archivos (`FileTools`, `DriveUsage`), Papelera, atajo global, bajo consumo (`Frugal`) |
-| `Launcher.cs` | El `.exe`: carga los dos `.ps1` embebidos y limpia `PSModulePath` |
+| `Launcher.cs` | El `.exe`: carga los tres `.ps1` y las novedades, embebidos, y limpia `PSModulePath` |
 | `Compilar.ps1` | Genera `CleanIAApp.exe` |
 | `Compilar-Instalador.ps1` | Genera el MSI |
 | `Compilar-Setup.ps1` + `Limpiador-IA.iss` | Generan el instalador de Inno Setup |
 | `Firmar.ps1` | Firma si hay certificado; si no, no hace nada |
-| `Pruebas\` | Pruebas de Pester 5 (seguridad, cuarentena, interfaz, mejoras de la 2.1, actualizaciones): 70 en total |
+| `Pruebas\` | Pruebas de Pester 5 (seguridad, cuarentena, interfaz, mejoras de la 2.1, actualizaciones, aplicaciones, historial): 144 en total |
 
 `.github\workflows\compilar.yml` corre las pruebas en cada PR y en cada push a `main`, y publica los Releases.
 
@@ -60,6 +62,10 @@ Del proyecto:
 - **No probar contra los datos reales** de `%LOCALAPPDATA%\LimpiadorIA`. Usar una carpeta temporal; si no queda otra,
   respaldar antes y limpiar después.
 - Ejecutar y probar con `powershell.exe` 5.1, no con `pwsh` 7: `Add-Type` de `Ayudantes.cs` falla ahí.
+- PowerShell no distingue mayúsculas: en `Limpiador-IA.ps1` ninguna variable puede llamarse `$app`, porque taparía a `$App`.
+- **No desinstalar aplicaciones reales para probar.** `Aplicaciones.Tests.ps1` usa una de mentira («Zorzal Prueba CIA»).
+- `Test-AppPath`, `Test-AppKey` y `Remove-LeftoverItem` también corren como administrador: no pueden depender de otras
+  funciones ni variables del motor, y cualquier cambio ahí necesita su prueba.
 - El repo es público: nada de claves, certificados ni datos personales, tampoco en estos documentos.
 - Hacer commit, subir a GitHub o publicar una versión solo cuando el usuario lo pida.
 - Con `gh`, pasar siempre `--repo marcoscd2203/clean-ia-app` (y `--head <rama>` al crear un PR).
@@ -98,7 +104,7 @@ temporal, cambiando la carpeta de datos y todo `LimpiadorIA`, y apuntar `$repoUr
 
 ### Publicar una versión (solo si el usuario lo pide)
 
-1. Cambiar `Codigo fuente\version.txt`.
+1. Cambiar `Codigo fuente\version.txt` y escribir lo nuevo en `Codigo fuente\Novedades.txt`.
 2. PR a `main`, esperar que pasen las pruebas y fusionar.
 3. Subir la etiqueta `vX.Y.Z`, igual a `version.txt`. GitHub Actions compila los tres archivos y crea el Release.
 
@@ -114,15 +120,29 @@ Las apps instaladas buscan versiones nuevas cada 6 horas: publicar un Release le
 - Consumo en la bandeja: unos 13 MB después del recorte de memoria y 0 % de CPU entre chequeos.
 
 - Actualizador probado de punta a punta el 14/12 con una copia aislada: portátil, Inno por usuario y rechazo de un archivo
-  con el SHA-256 incorrecto. También la búsqueda y la descarga reales desde GitHub.
+  con el SHA-256 incorrecto.
+- **Actualizador online comprobado el 14/12:** la 2.1.1 oficial (portátil) bajó la 2.1.2 de GitHub, se instaló y se reabrió
+  en 75 segundos, idéntica a la publicada. Con «No molestar» y algo en pantalla completa la baja y espera. En la 2.1.x
+  esa espera no se ve; la 2.2.0 muestra el aviso.
 
-**En la 2.1.1 publicada la cuarentena falla con dos o más elementos.** Está arreglado en la 2.1.2.
+### Lo nuevo de la 2.2.0
+
+- **Aplicaciones:** el uso sale de `PcaAppLaunchDic.txt` (último arranque), `FeatureUsage\AppSwitched` (veces al frente),
+  UserAssist, Steam y `uso.json` (lo que ve la app desde la bandeja). Recomienda solo con evidencia: 30 días sin abrir, o
+  muy poco uso después de 14. Lo ignorado queda en `AppsIgnoradas`.
+- **Desinstalar:** abre el desinstalador propio, espera a que desaparezca de la lista y recién ahí busca restos. Los seguros
+  vienen marcados; los probables, no. Archivos a la cuarentena y registro copiado en `respaldos\`. Lo que necesita permisos
+  va en un solo PowerShell elevado, con la lista comprobada por SHA-256.
+- **Aviso de versión nueva:** con la ventana abierta nunca se cierra sola. En la bandeja instala sola, salvo que Windows
+  tenga que pedir permiso: ahí notifica una vez por día.
+- **Historial, comparador de duplicados, «¿Por qué?» y novedades.** Las fotos y los videos repetidos se buscan desde 1 MB.
 
 ## 6. Historia
 
 | Fecha | Qué |
 |---|---|
-| 14/12/2026 | **2.1.2 (sin publicar):** cuarentena arreglada y con reparación automática, reintento del actualizador, teclado de los botones, íconos. Repo local ordenado |
+| 14/12/2026 | **2.2.0 (publicada):** desinstalador con uso y recomendaciones, aviso antes de actualizar, comparador de duplicados, historial, novedades y explicación de cada sugerencia |
+| 14/12/2026 | **2.1.2 (PR 5, publicada):** cuarentena arreglada y con reparación automática, reintento del actualizador, teclado de los botones, íconos. Repo local ordenado |
 | 14/12/2026 | Revisión general. Encontrado y reproducido el bug de la cuarentena, con un arreglo probado en una copia temporal. Creados estos documentos |
 | 13/12/2026 | **2.1.1:** el actualizador fallaba si la app se abría desde PowerShell 7 (PR 4) |
 | 13/12/2026 | **2.1.0:** actualizador, IA local opcional, mejoras de limpieza, menos consumo. Releases armados por Actions (PR 3) |
@@ -131,8 +151,6 @@ Las apps instaladas buscan versiones nuevas cada 6 horas: publicar un Release le
 
 ## 7. Qué sigue
 
-1. Publicar la 2.1.2, cuando el usuario lo pida.
-2. Elegir mejoras de la lista de PENDIENTES.
-3. Hacer las pruebas que faltan.
+1. Hacer las pruebas que faltan, sobre todo el desinstalador con aplicaciones reales.
 
 El detalle está en [`PENDIENTES.md`](PENDIENTES.md).

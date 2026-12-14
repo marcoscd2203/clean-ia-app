@@ -21,7 +21,7 @@ internal static class Launcher
         {
             UseWindowsPowerShellModules();
             string ui = ReadResource("Limpiador.ps1");
-            string motor = ReadResource("Motor.ps1");
+            string motor = ReadResource("Motor.ps1") + "\r\n" + ReadResource("Aplicaciones.ps1");
             using (var runspace = RunspaceFactory.CreateRunspace())
             using (var shell = PowerShell.Create())
             using (var icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath))
@@ -33,6 +33,7 @@ internal static class Launcher
                 runspace.SessionStateProxy.SetVariable("launcherArgs", args);
                 runspace.SessionStateProxy.SetVariable("launcherPath", Application.ExecutablePath);
                 runspace.SessionStateProxy.SetVariable("motorScript", motor);
+                runspace.SessionStateProxy.SetVariable("newsText", ReadResource("Novedades.txt"));
                 shell.Runspace = runspace;
                 shell.AddScript(ui);
                 shell.Invoke();

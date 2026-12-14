@@ -1277,6 +1277,19 @@ public class ModernList : ListView
     protected override void WndProc(ref Message m)
     {
         base.WndProc(ref m);
+        // En tema oscuro Windows escribe en negro el nombre de la fila elegida: lo repaso con el color de la lista.
+        if ((m.Msg == 0x000F || m.Msg == 0x0317) && SelectedIndices.Count > 0 && ForeColor.GetBrightness() > BackColor.GetBrightness())
+        {
+            using (Graphics g = m.Msg == 0x0317 ? Graphics.FromHdc(m.WParam) : CreateGraphics())
+                foreach (int index in SelectedIndices)
+                {
+                    Rectangle row = GetItemRect(index, ItemBoundsPortion.Label);
+                    if (row.Bottom < 0 || row.Top > ClientSize.Height || (TopItem != null && row.Top < Font.Height)) continue;
+                    row.X += 2; row.Width -= 4;
+                    TextRenderer.DrawText(g, Items[index].Text, Font, row, ForeColor, TextFormatFlags.Left | TextFormatFlags.VerticalCenter |
+                        TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
+                }
+        }
         if (m.Msg == 0x000F && Items.Count == 0 && emptyText.Length > 0)
         {
             using (Graphics g = CreateGraphics())
@@ -1402,4 +1415,229 @@ public static class Frugal
     {
         return SetThreadPriority(GetCurrentThread(), ThreadModeBackgroundEnd);
     }
+}
+
+// ---------------------------------------------------------------- Miniaturas
+
+// La misma miniatura que muestra el Explorador: sirve para fotos, videos y PDF.
+public static class ShellThumbnail
+{
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeSize { public int Width; public int Height; }
+
+    [ComImport, Guid("bcc18b79-ba16-442f-80c4-8a59c30c463b"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IShellItemImageFactory
+    {
+        [PreserveSig]
+        int GetImage(NativeSize size, int flags, out IntPtr bitmap);
+    }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = false)]
+    private static extern void SHCreateItemFromParsingName(string path, IntPtr context, [MarshalAs(UnmanagedType.LPStruct)] Guid id,
+        [MarshalAs(UnmanagedType.Interface)] out IShellItemImageFactory item);
+
+    [DllImport("gdi32.dll")]
+    private static extern bool DeleteObject(IntPtr handle);
+
+    // Devuelve null si Windows no sabe mostrar ese archivo.
+    public static Bitmap Get(string path, int width, int height)
+    {
+        IShellItemImageFactory item = null;
+        IntPtr handle = IntPtr.Zero;
+        try
+        {
+            SHCreateItemFromParsingName(path, IntPtr.Zero, typeof(IShellItemImageFactory).GUID, out item);
+            var size = new NativeSize { Width = width, Height = height };
+            // 1 = puede ser más grande; 8 = solo la miniatura, sin caer en el ícono.
+            if (item.GetImage(size, 1 | 8, out handle) != 0 && item.GetImage(size, 1, out handle) != 0) return null;
+            using (var shared = Image.FromHbitmap(handle)) return new Bitmap(shared);
+        }
+        catch (Exception) { return null; }
+        finally
+        {
+            if (handle != IntPtr.Zero) DeleteObject(handle);
+            if (item != null) Marshal.ReleaseComObject(item);
+        }
+    }
+}
+
+// ---------------------------------------------------------------- Gráficos
+
+// Una sola serie: línea (espacio libre en el tiempo) o barras (liberado por mes).
+// Al pasar el mouse muestra el valor exacto.
+public class HistoryChart : Control
+{
+    private double[] values = new double[0];
+    private string[] labels = new string[0];
+    private string[] details = new string[0];
+    private double[] positions = new double[0];
+    private int hover = -1;
+
+    public bool Bars { get; set; }
+    public string EmptyText { get; set; }
+    public Color LineColor { get; set; }
+    public Color MutedColor { get; set; }
+    public Color AccentColor { get; set; }
+    public Font SmallFont { get; set; }
+
+    public HistoryChart()
+    {
+        EmptyText = "";
+        LineColor = Color.Gainsboro; MutedColor = Color.Gray; AccentColor = Color.SeaGreen;
+        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
+                 ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);
+    }
+
+    // labels: texto del eje; details: texto al pasar el mouse; positions: de 0 a 1 en el eje horizontal (solo línea).
+    public void SetData(double[] newValues, string[] newLabels, string[] newDetails, double[] newPositions)
+    {
+        values = newValues ?? new double[0];
+        labels = newLabels ?? new string[0];
+        details = newDetails ?? new string[0];
+        positions = newPositions ?? new double[0];
+        hover = -1;
+        AccessibleName = string.Join("; ", details.Length > 60 ? new string[0] : details);
+        Invalidate();
+    }
+
+    public static string FormatBytes(double bytes)
+    {
+        string[] units = { "B", "KB", "MB", "GB", "TB" };
+        int unit = 0;
+        while (bytes >= 1024 && unit < units.Length - 1) { bytes /= 1024; unit++; }
+        return bytes.ToString(bytes >= 100 || bytes == Math.Floor(bytes) ? "N0" : "N1") + " " + units[unit];
+    }
+
+    // Un paso redondo en la unidad en la que se lee el valor (1, 2, 5, 10… GB).
+    private static double NiceStep(double range, int lines)
+    {
+        double raw = Math.Max(range, 1) / lines, unit = 1;
+        while (raw / unit >= 1024) unit *= 1024;
+        double scaled = raw / unit, power = Math.Pow(10, Math.Floor(Math.Log10(Math.Max(scaled, 1))));
+        foreach (double nice in new double[] { 1, 2, 5, 10 })
+            if (scaled <= nice * power) return nice * power * unit;
+        return 10 * power * unit;
+    }
+
+    private RectangleF Plot()
+    {
+        float left = Font.Height * 4.2f, bottom = Font.Height * 1.7f;
+        return new RectangleF(left, Font.Height * 1.4f, Math.Max(1, Width - left - Font.Height), Math.Max(1, Height - bottom - Font.Height * 1.4f));
+    }
+
+    private float XOf(int index, RectangleF plot)
+    {
+        if (Bars) return plot.Left + plot.Width * (index + 0.5f) / values.Length;
+        return plot.Left + plot.Width * (float)(index < positions.Length ? positions[index] : 0);
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        Graphics g = e.Graphics;
+        Color back = Parent != null ? Parent.BackColor : BackColor;
+        g.Clear(back);
+        Font small = SmallFont ?? Font;
+        double top = 0;
+        foreach (double v in values) top = Math.Max(top, v);
+        if (values.Length < (Bars ? 1 : 2) || (Bars && top <= 0))
+        {
+            TextRenderer.DrawText(g, EmptyText, Font, ClientRectangle, MutedColor,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak);
+            return;
+        }
+        RectangleF plot = Plot();
+        double low = 0;
+        if (!Bars)
+        {
+            // Una línea puede empezar en otro valor: lo que importa es cómo cambia.
+            low = double.MaxValue;
+            foreach (double v in values) low = Math.Min(low, v);
+            double room = Math.Max((top - low) * 0.15, top * 0.02);
+            low = Math.Max(0, low - room); top += room;
+        }
+        double step = NiceStep(top - low, 4);
+        low = Math.Floor(low / step) * step;
+        top = Math.Ceiling(top / step) * step;
+        using (var grid = new Pen(LineColor, 1))
+            for (double v = low; v <= top + step / 2; v += step)
+            {
+                float y = plot.Bottom - (float)((v - low) / (top - low)) * plot.Height;
+                g.DrawLine(grid, plot.Left, y, plot.Right, y);
+                TextRenderer.DrawText(g, FormatBytes(v), small, new Rectangle(0, (int)y - small.Height / 2, (int)plot.Left - 8, small.Height + 2),
+                    MutedColor, TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+            }
+
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        int lastRight = int.MinValue;
+        if (Bars)
+        {
+            float slot = plot.Width / values.Length, width = Math.Min(slot * 0.55f, Font.Height * 2.4f);
+            for (int i = 0; i < values.Length; i++)
+            {
+                float height = (float)(values[i] / top) * plot.Height, x = XOf(i, plot);
+                if (height >= 1)
+                {
+                    var bar = new RectangleF(x - width / 2, plot.Bottom - height, width, height);
+                    float radius = Math.Min(4f, height / 2);
+                    Color color = hover >= 0 && hover != i ? Color.FromArgb(140, AccentColor) : AccentColor;
+                    using (var brush = new SolidBrush(color))
+                    using (var path = Shapes.Rounded(new RectangleF(bar.X, bar.Y, bar.Width, bar.Height), radius))
+                    {
+                        g.FillPath(brush, path);
+                        if (height > radius * 2) g.FillRectangle(brush, bar.X, bar.Bottom - radius, bar.Width, radius);
+                    }
+                }
+                string text = FormatBytes(values[i]);
+                Size size = TextRenderer.MeasureText(text, small);
+                TextRenderer.DrawText(g, text, small, new Point((int)(x - size.Width / 2f), (int)(plot.Bottom - height - size.Height - 1)), values[i] > 0 ? ForeColor : MutedColor);
+            }
+        }
+        else
+        {
+            var points = new PointF[values.Length];
+            for (int i = 0; i < values.Length; i++)
+                points[i] = new PointF(XOf(i, plot), plot.Bottom - (float)((values[i] - low) / (top - low)) * plot.Height);
+            using (var pen = new Pen(AccentColor, 2f) { LineJoin = LineJoin.Round }) g.DrawLines(pen, points);
+            int mark = hover >= 0 ? hover : values.Length - 1;
+            if (hover >= 0)
+                using (var guide = new Pen(MutedColor, 1) { DashStyle = DashStyle.Dot }) g.DrawLine(guide, points[mark].X, plot.Top, points[mark].X, plot.Bottom);
+            using (var ring = new SolidBrush(back)) g.FillEllipse(ring, points[mark].X - 6, points[mark].Y - 6, 12, 12);
+            using (var dot = new SolidBrush(AccentColor)) g.FillEllipse(dot, points[mark].X - 4, points[mark].Y - 4, 8, 8);
+        }
+        for (int i = 0; i < labels.Length && i < values.Length; i++)
+        {
+            if (string.IsNullOrEmpty(labels[i])) continue;
+            Size size = TextRenderer.MeasureText(labels[i], small);
+            int x = (int)Math.Max(plot.Left - 4, Math.Min(plot.Right - size.Width + 4, XOf(i, plot) - size.Width / 2f));
+            if (x < lastRight + 6) continue;
+            TextRenderer.DrawText(g, labels[i], small, new Point(x, (int)plot.Bottom + 6), MutedColor);
+            lastRight = x + size.Width;
+        }
+        if (hover >= 0 && hover < details.Length)
+        {
+            Size size = TextRenderer.MeasureText(details[hover], small);
+            int x = (int)Math.Max(plot.Left, Math.Min(plot.Right - size.Width - 12, XOf(hover, plot) - size.Width / 2f - 6));
+            var box = new Rectangle(x, 0, size.Width + 12, size.Height + 6);
+            using (var fill = new SolidBrush(back)) g.FillRectangle(fill, box);
+            using (var border = new Pen(LineColor)) g.DrawRectangle(border, box);
+            TextRenderer.DrawText(g, details[hover], small, new Point(box.X + 6, box.Y + 3), ForeColor);
+        }
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+        int best = -1;
+        float distance = float.MaxValue;
+        RectangleF plot = Plot();
+        if (e.X >= plot.Left - 10)
+            for (int i = 0; i < values.Length; i++)
+            {
+                float d = Math.Abs(XOf(i, plot) - e.X);
+                if (d < distance) { distance = d; best = i; }
+            }
+        if (best != hover) { hover = best; Invalidate(); }
+    }
+
+    protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); hover = -1; Invalidate(); }
 }
