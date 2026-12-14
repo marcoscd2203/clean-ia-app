@@ -17,8 +17,8 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 
 | Qué | Dónde |
 |---|---|
-| Código al día | `D:\Clean App\.claude\worktrees\project-status-check-0de100` (rama `claude/project-status-check-0de100`: el código es igual al de `main` en GitHub; estos documentos están solo en la rama hasta que se fusione) |
-| Carpeta principal | `D:\Clean App`: **desactualizada**, su `main` local quedó en la 1.0.0 y sin archivos (ver PENDIENTES) |
+| Código al día | `D:\Clean App\.claude\worktrees\project-status-check-0de100` (rama `claude/project-status-check-0de100`: tiene la 2.1.2 sin commit ni publicar) |
+| Carpeta principal | `D:\Clean App`: rama `main`, al día con GitHub (2.1.1) |
 | GitHub | `https://github.com/marcoscd2203/clean-ia-app` (**público**), rama principal `main` |
 | Nombres viejos del repo | `shana2203/limpiador-ia` y `marcoscd2203/limpiador-ia` (redirigen) |
 | App instalada | `C:\Program Files\Clean IA App` (2.1.1, instalador Inno, para todos los usuarios) |
@@ -40,7 +40,7 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 | `Compilar-Instalador.ps1` | Genera el MSI |
 | `Compilar-Setup.ps1` + `Limpiador-IA.iss` | Generan el instalador de Inno Setup |
 | `Firmar.ps1` | Firma si hay certificado; si no, no hace nada |
-| `Pruebas\` | Pruebas de Pester 5 (seguridad, mejoras de la 2.1, actualizaciones) |
+| `Pruebas\` | Pruebas de Pester 5 (seguridad, cuarentena, interfaz, mejoras de la 2.1, actualizaciones): 70 en total |
 
 `.github\workflows\compilar.yml` corre las pruebas en cada PR y en cada push a `main`, y publica los Releases.
 
@@ -92,7 +92,9 @@ Capturas de todas las páginas, para revisar la interfaz:
 Otros parámetros: `--bandeja` (arranca minimizada), `--auto` (limpia sin ventana) y `--auto --forzar`.
 
 **Probar el actualizador sin tocar la instalación real:** compilar una copia con una versión menor en una carpeta
-temporal, cambiando la carpeta de datos y los nombres del mutex y del evento, y abrirla con `--bandeja`.
+temporal, cambiando la carpeta de datos y todo `LimpiadorIA`, y apuntar `$repoUrl` y `$releasesApi` a un servidor en
+`http://localhost`. Para Inno, cambiar también AppId, nombre y carpeta. **Antes de abrirla, crear su `ajustes.json` con
+`AutoLimpieza` en `false`:** si no, limpia las cachés y la Papelera reales. Al terminar, quitar su valor `Run`.
 
 ### Publicar una versión (solo si el usuario lo pide)
 
@@ -111,12 +113,16 @@ Las apps instaladas buscan versiones nuevas cada 6 horas: publicar un Release le
 - Actualización automática: portátil (2.0.9 → 2.1.1) e Inno (2.0.0 → 2.1.1) comprobadas el 13/12.
 - Consumo en la bandeja: unos 13 MB después del recorte de memoria y 0 % de CPU entre chequeos.
 
-**No funciona bien: la cuarentena con dos o más elementos.** Es el primer punto de PENDIENTES.
+- Actualizador probado de punta a punta el 14/12 con una copia aislada: portátil, Inno por usuario y rechazo de un archivo
+  con el SHA-256 incorrecto. También la búsqueda y la descarga reales desde GitHub.
+
+**En la 2.1.1 publicada la cuarentena falla con dos o más elementos.** Está arreglado en la 2.1.2.
 
 ## 6. Historia
 
 | Fecha | Qué |
 |---|---|
+| 14/12/2026 | **2.1.2 (sin publicar):** cuarentena arreglada y con reparación automática, reintento del actualizador, teclado de los botones, íconos. Repo local ordenado |
 | 14/12/2026 | Revisión general. Encontrado y reproducido el bug de la cuarentena, con un arreglo probado en una copia temporal. Creados estos documentos |
 | 13/12/2026 | **2.1.1:** el actualizador fallaba si la app se abría desde PowerShell 7 (PR 4) |
 | 13/12/2026 | **2.1.0:** actualizador, IA local opcional, mejoras de limpieza, menos consumo. Releases armados por Actions (PR 3) |
@@ -125,8 +131,8 @@ Las apps instaladas buscan versiones nuevas cada 6 horas: publicar un Release le
 
 ## 7. Qué sigue
 
-1. Arreglar la cuarentena y publicar una versión con el arreglo.
-2. Ordenar el repo local de `D:\Clean App`.
+1. Publicar la 2.1.2, cuando el usuario lo pida.
+2. Elegir mejoras de la lista de PENDIENTES.
 3. Hacer las pruebas que faltan.
 
 El detalle está en [`PENDIENTES.md`](PENDIENTES.md).

@@ -965,7 +965,22 @@ function Reset-Learning {
 
 # ---------------------------------------------------------------- Cuarentena
 
-function Get-Quarantine { @(Read-Json $quarantineFile @()) | Where-Object { $_ } }
+# Read-Json devuelve la lista como un solo objeto, así que se recorre para entregar los elementos de a uno.
+# Hasta la 2.1.1 eso faltaba y la lista anterior se guardaba anidada en { value, Count }: también se desarma.
+function Expand-QuarantineList($list) {
+    foreach ($item in @($list)) {
+        if ($item -is [array]) { Expand-QuarantineList $item }
+        elseif ($item -is [hashtable]) {
+            if ($item.ContainsKey('Id')) { $item }
+            elseif ($item.ContainsKey('value')) { Expand-QuarantineList $item['value'] }
+        }
+    }
+}
+
+function Get-Quarantine {
+    $data = Read-Json $quarantineFile @()
+    Expand-QuarantineList $data
+}
 
 function Save-Quarantine($items) { Write-Json $quarantineFile @($items) }
 
@@ -1045,6 +1060,9 @@ function Restore-Quarantine($id) {
     $items = @(Get-Quarantine)
     $item = $items | Where-Object { $_.Id -eq $id } | Select-Object -First 1
     if (-not $item) { throw 'Ese elemento ya no está en la cuarentena.' }
+    if (-not @($item.Elementos | Where-Object { $_.Guardado -and (Test-PathExists $_.Guardado) }).Count) {
+        throw 'No encuentro sus archivos en la cuarentena. Si están en una unidad externa, conectala y probá de nuevo.'
+    }
     foreach ($element in $item.Elementos) {
         if (-not $element.Guardado) { continue }
         if ([IO.File]::Exists($element.Original) -or [IO.Directory]::Exists($element.Original)) {
@@ -1090,6 +1108,87 @@ function Remove-ExpiredQuarantine {
         }
     }
     return $count
+}
+
+function Test-PathExists([string]$path) { [IO.File]::Exists($path) -or [IO.Directory]::Exists($path) }
+
+# De dónde salió un archivo de la cuarentena, según el registro. Si no figura, una carpeta de recuperados.
+function Find-QuarantineOrigin([string]$stored, [DateTime]$date) {
+    $name = [IO.Path]::GetFileName($stored)
+    $root = [IO.Path]::GetPathRoot($stored)
+    if ([IO.File]::Exists($logFile)) {
+        foreach ($line in [IO.File]::ReadAllLines($logFile)) {
+            if ($line -notmatch '^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) \S+ \| Cuarentena \(') { continue }
+            $when = [DateTime]::ParseExact($Matches[1], 'yyyy-MM-dd HH:mm:ss', [Globalization.CultureInfo]::InvariantCulture)
+            if ($when -lt $date -or $when -gt $date.AddMinutes(10)) { continue }
+            foreach ($path in (($line -split ' \| ', 5)[4] -split '; ')) {
+                try {
+                    if ([IO.Path]::GetFileName($path) -eq $name -and [IO.Path]::GetPathRoot($path) -eq $root) { return $path }
+                } catch { }
+            }
+        }
+    }
+    $base = if ($root -eq $systemRoot) { $userProfile } else { $root }
+    return (Join-Path $base "Recuperado de la cuarentena\$name")
+}
+
+# Fuera de la unidad del sistema, la carpeta de cuarentena es la misma para todos los usuarios de la PC.
+function Test-ForeignOwner([string]$folder) {
+    try {
+        $owner = [IO.Directory]::GetAccessControl($folder, 'Owner').GetOwner([Security.Principal.SecurityIdentifier]).Value
+        return $owner.StartsWith('S-1-5-21-') -and $owner -ne [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    } catch { return $false }
+}
+
+# Deja la lista de acuerdo con lo que hay en disco: vuelve a anotar lo que quedó afuera (pasaba hasta la 2.1.1)
+# y quita lo que ya no existe. Lo recuperado vence a partir de hoy, para que haya tiempo de revisarlo.
+function Repair-Quarantine([string[]]$folders) {
+    $settings = Get-Settings
+    if (-not $folders) {
+        $folders = @($driveRoots | ForEach-Object {
+            if ($_ -eq $systemRoot) { Join-Path $dataFolder 'Cuarentena' } else { Join-Path $_ 'LimpiadorIA.Cuarentena' }
+        })
+    }
+    $items = @(Get-Quarantine)
+    $known = @($items | ForEach-Object { $_.Id })
+    $keep = @($items | Where-Object {
+        $stored = @($_.Elementos | Where-Object { $_.Guardado } | ForEach-Object { $_.Guardado })
+        # Con la unidad desconectada no se sabe si están: se conservan.
+        @($stored | Where-Object { (Test-PathExists $_) -or -not [IO.Directory]::Exists([IO.Path]::GetPathRoot($_)) }).Count
+    })
+    $found = [ordered]@{}
+    foreach ($folder in $folders) {
+        foreach ($entry in @(Get-ChildFolders $folder)) {
+            $id = [IO.Path]::GetFileName($entry)
+            if ($id -notmatch '^(\d{8}-\d{6})-[0-9a-f]{6}$' -or $id -in $known) { continue }
+            $date = [DateTime]::MinValue
+            if (-not [DateTime]::TryParseExact($Matches[1], 'yyyyMMdd-HHmmss', [Globalization.CultureInfo]::InvariantCulture, 'None', [ref]$date)) { continue }
+            # Lo recién movido puede ser de una limpieza en curso que todavía no lo anotó.
+            if ($date -gt (Get-Date).AddMinutes(-10)) { continue }
+            if (Test-ForeignOwner $entry) { continue }
+            foreach ($slot in @(Get-ChildFolders $entry)) {
+                foreach ($path in @([IO.Directory]::GetFileSystemEntries($slot))) {
+                    if (-not $found.Contains($id)) { $found[$id] = @{ Fecha = $date; Elementos = @(); Bytes = 0L } }
+                    $found[$id].Elementos += @{ Original = (Find-QuarantineOrigin $path $date); Guardado = $path }
+                    $found[$id].Bytes += [long][FileTools]::Measure($path, 0).Bytes
+                }
+            }
+        }
+    }
+    $recovered = @(foreach ($id in $found.Keys) {
+        $data = $found[$id]
+        @{
+            Id = $id; Nombre = [IO.Path]::GetFileName($data.Elementos[0].Guardado); Motivo = 'Recuperado: no figuraba en la lista'
+            Categoria = ''; Bytes = $data.Bytes; Fecha = $data.Fecha.ToString('o')
+            Vence = (Get-Date).AddDays([int]$settings.DiasCuarentena).ToString('o')
+            Elementos = $data.Elementos; Papelera = $false
+        }
+    })
+    if ($recovered.Count -or $keep.Count -ne $items.Count) {
+        Save-Quarantine (@($keep) + $recovered)
+        foreach ($item in $recovered) { Write-CleanupLog 'Recuperado en la cuarentena' $item.Nombre $item.Bytes '' }
+    }
+    return $recovered.Count
 }
 
 # ---------------------------------------------------------------- Historial y pronóstico
@@ -1204,6 +1303,7 @@ function Invoke-AutoCleanup($progress, [string]$origin = 'Automática') {
         if ($summary.Papelera) { Add-FreedRecord $summary.Papelera "Papelera ($origin)" }
     }
 
+    try { [void](Repair-Quarantine) } catch { }
     $summary.Vencidos = Remove-ExpiredQuarantine
 
     $autoSuggestions = @($Categories.Keys | Where-Object {
