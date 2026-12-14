@@ -1,4 +1,8 @@
 ﻿# Novedades de cada versión. La app las muestra después de actualizarse y salen en el Release de GitHub.
+## 2.3.0
+- Aplicaciones tiene dos secciones: Programas y Microsoft Store.
+- Cada aplicación aparece con su ícono, y la lista es más grande y se lee mejor.
+- Elegís cómo verlas: lista, cuadrícula o íconos grandes. La próxima vez abro la que dejaste.
 ## 2.2.0
 - Nueva página Aplicaciones: te muestra cuáles usás más, cuáles menos y cuáles conviene desinstalar. Si no estás de acuerdo, ignorás la sugerencia.
 - Al desinstalar una aplicación busco lo que dejó en carpetas, registro, accesos directos, tareas y servicios, y lo quito si querés. Los archivos van a la cuarentena y del registro guardo una copia.

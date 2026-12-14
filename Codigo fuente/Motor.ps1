@@ -117,6 +117,7 @@ function Get-Settings {
         NoMolestar = $true
         UltimoResumenMensual = $null
         AppsIgnoradas = @()
+        VistaAplicaciones = 'Lista'
         UltimaVersionVista = $null
     }
     $saved = Read-Json $settingsFile @{}
@@ -124,6 +125,7 @@ function Get-Settings {
     if ($defaults.Niveles -isnot [hashtable]) { $defaults.Niveles = @{} }
     $defaults.Exclusiones = @($defaults.Exclusiones | Where-Object { $_ })
     $defaults.CarpetasVigiladas = @($defaults.CarpetasVigiladas | Where-Object { $_ })
+    if ($defaults.VistaAplicaciones -notin 'Lista', 'Cuadricula', 'Iconos') { $defaults.VistaAplicaciones = 'Lista' }
     $defaults.AppsIgnoradas = @($defaults.AppsIgnoradas | Where-Object { $_ })
     return $defaults
 }

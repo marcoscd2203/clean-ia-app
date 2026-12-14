@@ -3,9 +3,11 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
@@ -888,7 +890,7 @@ public class ModernButton : Control, IButtonControl
     private bool hover, pressed, armed;
     private Color accentColor = Color.SeaGreen, onAccentColor = Color.White, surfaceColor = Color.White,
         hoverColor = Color.Gainsboro, borderColor = Color.Silver, mutedColor = Color.Gray;
-    private bool accent;
+    private bool accent, selected;
     private string glyph = "";
 
     public DialogResult DialogResult { get; set; }
@@ -896,6 +898,8 @@ public class ModernButton : Control, IButtonControl
     public Font GlyphFont { get; set; }
     public string Glyph { get { return glyph; } set { glyph = value ?? ""; Invalidate(); } }
     public bool Accent { get { return accent; } set { accent = value; Invalidate(); } }
+    // Para grupos de botones donde uno queda elegido.
+    public bool Selected { get { return selected; } set { selected = value; Invalidate(); } }
     public Color AccentColor { get { return accentColor; } set { accentColor = value; Invalidate(); } }
     public Color OnAccentColor { get { return onAccentColor; } set { onAccentColor = value; Invalidate(); } }
     public Color SurfaceColor { get { return surfaceColor; } set { surfaceColor = value; Invalidate(); } }
@@ -990,6 +994,7 @@ public class ModernButton : Control, IButtonControl
         {
             back = pressed ? Blend(hoverColor, ForeColor, 0.08f) : hover ? hoverColor : surfaceColor;
             fore = ForeColor; border = borderColor;
+            if (selected) { back = hoverColor; fore = border = accentColor; }
         }
         var bounds = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
         using (var path = Shapes.Rounded(bounds, Radius))
@@ -1212,6 +1217,7 @@ public class ModernList : ListView
     public string EmptyText { get { return emptyText; } set { emptyText = value ?? ""; Invalidate(); } }
     // Columna que se estira para llenar el ancho (-1 = ninguna).
     public int FillColumn { get; set; }
+    protected virtual bool RepaintSelected { get { return true; } }
 
     public ModernList()
     {
@@ -1278,7 +1284,7 @@ public class ModernList : ListView
     {
         base.WndProc(ref m);
         // En tema oscuro Windows escribe en negro el nombre de la fila elegida: lo repaso con el color de la lista.
-        if ((m.Msg == 0x000F || m.Msg == 0x0317) && SelectedIndices.Count > 0 && ForeColor.GetBrightness() > BackColor.GetBrightness())
+        if ((m.Msg == 0x000F || m.Msg == 0x0317) && SelectedIndices.Count > 0 && RepaintSelected && ForeColor.GetBrightness() > BackColor.GetBrightness())
         {
             using (Graphics g = m.Msg == 0x0317 ? Graphics.FromHdc(m.WParam) : CreateGraphics())
                 foreach (int index in SelectedIndices)
@@ -1299,6 +1305,423 @@ public class ModernList : ListView
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.Top | TextFormatFlags.WordBreak);
             }
         }
+    }
+}
+
+// ---------------------------------------------------------------- Íconos de las aplicaciones
+
+public static class AppIcons
+{
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeSize { public int Width; public int Height; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct BitmapInfo
+    {
+        public int Size, Width, Height; public short Planes, BitCount;
+        public int Compression, SizeImage, XPels, YPels, ClrUsed, ClrImportant, Colors;
+    }
+
+    [ComImport, Guid("bcc18b79-ba16-442f-80c4-8a59c30c463b"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IShellItemImageFactory
+    {
+        [PreserveSig]
+        int GetImage(NativeSize size, int flags, out IntPtr bitmap);
+    }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = false)]
+    private static extern void SHCreateItemFromParsingName(string path, IntPtr context, [MarshalAs(UnmanagedType.LPStruct)] Guid id,
+        [MarshalAs(UnmanagedType.Interface)] out IShellItemImageFactory item);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int PrivateExtractIconsW(string file, int index, int width, int height, IntPtr[] icons, IntPtr ids, int count, int flags);
+    [DllImport("user32.dll")]
+    private static extern bool DestroyIcon(IntPtr icon);
+    [DllImport("gdi32.dll")]
+    private static extern bool DeleteObject(IntPtr handle);
+    [DllImport("gdi32.dll")]
+    private static extern int GetDIBits(IntPtr dc, IntPtr bitmap, int start, int lines, byte[] bits, ref BitmapInfo info, int usage);
+
+    // sources: rutas posibles separadas por saltos de línea, de la mejor a la peor. Cada una es «archivo|índice» o «shell:AppsFolder\…».
+    // Devuelve null si ninguna tiene ícono. No ejecuta nada: solo lee el dibujo.
+    public static Bitmap Load(string sources, int size)
+    {
+        foreach (string source in (sources ?? "").Split('\n'))
+        {
+            if (source.Length == 0) continue;
+            try
+            {
+                Bitmap found = source.StartsWith("shell:", StringComparison.OrdinalIgnoreCase) ? FromShell(source, size) : FromFile(source, size);
+                if (found != null) return found;
+            }
+            catch (Exception) { }
+        }
+        return null;
+    }
+
+    private static Bitmap FromFile(string source, int size)
+    {
+        int index = 0, cut = source.LastIndexOf('|');
+        string file = source;
+        if (cut >= 0) { int.TryParse(source.Substring(cut + 1), out index); file = source.Substring(0, cut); }
+        // Las rutas de red pueden trabar la lista varios segundos.
+        if (file.StartsWith(@"\\") || !File.Exists(file)) return null;
+        var icons = new IntPtr[1];
+        int count = PrivateExtractIconsW(file, index, size, size, icons, IntPtr.Zero, 1, 0);
+        if (count <= 0 || icons[0] == IntPtr.Zero) return null;
+        try { using (Icon icon = Icon.FromHandle(icons[0])) return icon.ToBitmap(); }
+        finally { DestroyIcon(icons[0]); }
+    }
+
+    private static Bitmap FromShell(string path, int size)
+    {
+        IShellItemImageFactory item = null;
+        IntPtr handle = IntPtr.Zero;
+        try
+        {
+            SHCreateItemFromParsingName(path, IntPtr.Zero, typeof(IShellItemImageFactory).GUID, out item);
+            // 4 = ícono, no miniatura.
+            if (item.GetImage(new NativeSize { Width = size, Height = size }, 4, out handle) != 0) return null;
+            int width, height;
+            using (var plain = Image.FromHbitmap(handle)) { width = plain.Width; height = plain.Height; }
+            // FromHbitmap pierde la transparencia: se copian los puntos tal cual, de arriba hacia abajo.
+            var info = new BitmapInfo { Size = 40, Width = width, Height = -height, Planes = 1, BitCount = 32 };
+            var bits = new byte[width * height * 4];
+            using (var screen = Graphics.FromHwnd(IntPtr.Zero))
+            {
+                IntPtr dc = screen.GetHdc();
+                try { if (GetDIBits(dc, handle, 0, height, bits, ref info, 0) == 0) return null; }
+                finally { screen.ReleaseHdc(dc); }
+            }
+            bool visible = false;
+            for (int i = 3; i < bits.Length && !visible; i += 4) visible = bits[i] != 0;
+            if (!visible) for (int i = 3; i < bits.Length; i += 4) bits[i] = 255;
+            using (var raw = new Bitmap(width, height, PixelFormat.Format32bppPArgb))
+            {
+                BitmapData data = raw.LockBits(new Rectangle(0, 0, width, height), ImageLockMode.WriteOnly, raw.PixelFormat);
+                for (int y = 0; y < height; y++) Marshal.Copy(bits, y * width * 4, IntPtr.Add(data.Scan0, y * data.Stride), width * 4);
+                raw.UnlockBits(data);
+                return new Bitmap(raw);
+            }
+        }
+        finally
+        {
+            if (handle != IntPtr.Zero) DeleteObject(handle);
+            if (item != null) Marshal.ReleaseComObject(item);
+        }
+    }
+}
+
+// Lista de aplicaciones con tres vistas: lista, cuadrícula e íconos grandes.
+// Columnas: nombre, uso, último uso, tamaño y opinión. El Name de cada fila identifica su ícono.
+public class AppList : ModernList
+{
+    private readonly Dictionary<string, Bitmap> icons = new Dictionary<string, Bitmap>();
+    private readonly Dictionary<string, float> brightness = new Dictionary<string, float>();
+    private readonly HashSet<string> pending = new HashSet<string>();
+    private string layout = "Lista";
+    private int hover = -1;
+
+    public Color HoverColor { get; set; }
+    public Color SelectedColor { get; set; }
+    public Color AccentColor { get; set; }
+    public Font StrongFont { get; set; }
+    public Font SmallFont { get; set; }
+    public float Zoom { get; set; }
+    protected override bool RepaintSelected { get { return false; } }
+    public int IconCount { get { return icons.Count; } }
+
+    public AppList() { Zoom = 1; HoverColor = Color.Gainsboro; SelectedColor = Color.LightGray; AccentColor = Color.SeaGreen; }
+
+    private int Px(double value) { return (int)Math.Round(value * Zoom); }
+
+    public string LayoutName
+    {
+        get { return layout; }
+        set
+        {
+            layout = value == "Cuadricula" || value == "Iconos" ? value : "Lista";
+            hover = -1;
+            if (layout == "Lista") { View = View.Details; FitColumns(); }
+            else
+            {
+                TileSize = layout == "Iconos" ? new Size(Px(156), Px(168)) : new Size(Px(276), Px(84));
+                View = View.Tile;
+            }
+            Invalidate();
+            if (SelectedItems.Count > 0) SelectedItems[0].EnsureVisible();
+        }
+    }
+
+    // Los íconos se leen en otro hilo: la lista aparece enseguida y se van completando.
+    public void LoadIcons(string[] keys, string[] sources, bool wait)
+    {
+        var work = new List<KeyValuePair<string, string>>();
+        for (int i = 0; i < keys.Length; i++)
+            if (!icons.ContainsKey(keys[i]) && pending.Add(keys[i])) work.Add(new KeyValuePair<string, string>(keys[i], sources[i]));
+        if (work.Count == 0) return;
+        int size = Px(72);
+        if (!IsHandleCreated) CreateHandle();
+        var thread = new Thread(() =>
+        {
+            var batch = new Dictionary<string, Bitmap>();
+            for (int i = 0; i < work.Count; i++)
+            {
+                batch[work[i].Key] = AppIcons.Load(work[i].Value, size);
+                if (wait || (batch.Count < 24 && i < work.Count - 1)) continue;
+                var done = batch; batch = new Dictionary<string, Bitmap>();
+                try { BeginInvoke((Action)(() => Store(done))); } catch (InvalidOperationException) { return; }
+            }
+            if (wait) foreach (var entry in batch) icons[entry.Key] = entry.Value;
+        });
+        thread.IsBackground = true;
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        if (wait) { thread.Join(); pending.Clear(); }
+    }
+
+    private void Store(Dictionary<string, Bitmap> batch)
+    {
+        foreach (var entry in batch) { icons[entry.Key] = entry.Value; pending.Remove(entry.Key); }
+        Invalidate();
+    }
+
+    private float Brightness(string key, Bitmap icon)
+    {
+        float value;
+        if (brightness.TryGetValue(key, out value)) return value;
+        double sum = 0, weight = 0;
+        int step = Math.Max(1, icon.Width / 24);
+        for (int y = 0; y < icon.Height; y += step)
+            for (int x = 0; x < icon.Width; x += step)
+            {
+                Color c = icon.GetPixel(x, y);
+                sum += (0.3 * c.R + 0.59 * c.G + 0.11 * c.B) / 255 * c.A; weight += c.A;
+            }
+        value = weight == 0 ? 0.5f : (float)(sum / weight);
+        brightness[key] = value;
+        return value;
+    }
+
+    // Sin ícono propio se dibuja un cuadro con la inicial.
+    private void DrawIcon(Graphics g, ListViewItem item, Rectangle bounds)
+    {
+        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+        g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        Bitmap icon;
+        if (!icons.TryGetValue(item.Name, out icon)) return;
+        if (icon != null)
+        {
+            // Un ícono todo blanco sobre fondo claro (o todo negro sobre oscuro) no se vería: va sobre una placa.
+            float light = Brightness(item.Name, icon);
+            bool dark = BackColor.GetBrightness() < 0.5f;
+            if (dark ? light < 0.12f : light > 0.9f)
+            {
+                using (var path = Shapes.Rounded(bounds, bounds.Width * 0.2f))
+                using (var fill = new SolidBrush(dark ? Color.FromArgb(0xE8, 0xEE, 0xEC) : Color.FromArgb(0x2E, 0x37, 0x35))) g.FillPath(fill, path);
+                int inset = bounds.Width / 7;
+                bounds = Rectangle.Inflate(bounds, -inset, -inset);
+            }
+            g.DrawImage(icon, bounds);
+            return;
+        }
+        using (var path = Shapes.Rounded(bounds, bounds.Width * 0.2f))
+        using (var fill = new SolidBrush(Color.FromArgb(0x5E, 0x7C, 0x74)))
+        using (var font = new Font("Segoe UI", bounds.Height * 0.45f, FontStyle.Bold, GraphicsUnit.Pixel))
+        using (var center = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
+        {
+            g.FillPath(fill, path);
+            string letter = "?";
+            foreach (char c in item.Text) if (char.IsLetterOrDigit(c)) { letter = char.ToUpper(c).ToString(); break; }
+            g.DrawString(letter, font, Brushes.White, bounds, center);
+        }
+    }
+
+    protected override void OnDrawItem(DrawListViewItemEventArgs e)
+    {
+        if (View != View.Tile) { DrawRow(e); return; }
+        Graphics g = e.Graphics;
+        ListViewItem item = e.Item;
+        Rectangle area = e.Bounds;
+        using (var back = new SolidBrush(BackColor)) g.FillRectangle(back, area);
+        area = Rectangle.Inflate(area, -Px(3), -Px(3));
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        using (var path = Shapes.Rounded(new RectangleF(area.X + 0.5f, area.Y + 0.5f, area.Width - 1, area.Height - 1), Px(8)))
+        using (var fill = new SolidBrush(item.Selected ? SelectedColor : e.ItemIndex == hover ? HoverColor : BackColor))
+        using (var pen = new Pen(item.Selected ? AccentColor : LineColor))
+        {
+            g.FillPath(fill, path);
+            g.DrawPath(pen, path);
+        }
+        string use = item.SubItems[1].Text, last = item.SubItems[2].Text, size = item.SubItems[3].Text;
+        Color useColor = item.SubItems[1].ForeColor;
+        var flags = TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding;
+        Font strong = StrongFont ?? Font, small = SmallFont ?? Font;
+        if (layout == "Iconos")
+        {
+            int icon = Px(72), inside = area.Width - Px(16);
+            DrawIcon(g, item, new Rectangle(area.X + (area.Width - icon) / 2, area.Y + Px(12), icon, icon));
+            var name = new Rectangle(area.X + Px(8), area.Y + Px(90), inside, strong.Height * 2);
+            TextRenderer.DrawText(g, item.Text, strong, name, ForeColor, flags | TextFormatFlags.HorizontalCenter | TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl);
+            var foot = new Rectangle(area.X + Px(8), area.Bottom - small.Height - Px(7), inside, small.Height);
+            TextRenderer.DrawText(g, use == "\u2014" ? size : use, small, foot, useColor, flags | TextFormatFlags.HorizontalCenter);
+            return;
+        }
+        int side = Px(48);
+        DrawIcon(g, item, new Rectangle(area.X + Px(12), area.Y + (area.Height - side) / 2, side, side));
+        int left = area.X + Px(72), width = area.Right - left - Px(10), top = area.Y + (area.Height - strong.Height - small.Height * 2 - Px(4)) / 2;
+        TextRenderer.DrawText(g, item.Text, strong, new Rectangle(left, top, width, strong.Height), ForeColor, flags);
+        top += strong.Height + Px(2);
+        TextRenderer.DrawText(g, use == "\u2014" ? "Componente" : "Uso: " + use.ToLower(), small, new Rectangle(left, top, width, small.Height), useColor, flags);
+        top += small.Height + Px(2);
+        string detail = last == "\u2014" ? size : size == "\u2014" ? last : last + " \u00B7 " + size;
+        TextRenderer.DrawText(g, detail, small, new Rectangle(left, top, width, small.Height), MutedColor, flags);
+    }
+
+    private void DrawRow(DrawListViewItemEventArgs e)
+    {
+        for (int i = 0; i < Columns.Count; i++) DrawCell(e.Graphics, e.Item, e.ItemIndex, i);
+    }
+
+    // Se dibuja por fila y otra vez por columna: entre una cosa y la otra Windows pinta encima su color de selección,
+    // y al pasar el mouse a veces avisa solo de la fila.
+    protected override void OnDrawSubItem(DrawListViewSubItemEventArgs e) { DrawCell(e.Graphics, e.Item, e.ItemIndex, e.ColumnIndex); }
+
+    private void DrawCell(Graphics g, ListViewItem item, int index, int column)
+    {
+        if (column >= item.SubItems.Count) return;
+        Rectangle row = GetItemRect(index);
+        int x = row.X;
+        for (int i = 0; i < column; i++) x += Columns[i].Width;
+        int width = Columns[column].Width, side = Px(34);
+        var area = new Rectangle(x, row.Y, column == Columns.Count - 1 ? Math.Max(width, ClientSize.Width - x) : width, row.Height);
+        using (var back = new SolidBrush(item.Selected ? SelectedColor : index == hover ? HoverColor : BackColor)) g.FillRectangle(back, area);
+        using (var pen = new Pen(LineColor)) g.DrawLine(pen, area.Left, area.Bottom - 1, area.Right, area.Bottom - 1);
+        var cell = new Rectangle(x + Px(8), row.Y, width - Px(16), row.Height);
+        if (column == 0)
+        {
+            if (item.Selected) using (var mark = new SolidBrush(AccentColor)) g.FillRectangle(mark, area.Left, area.Top, Px(3), area.Height);
+            DrawIcon(g, item, new Rectangle(cell.X + Px(2), row.Y + (row.Height - side) / 2, side, side));
+            cell.X += side + Px(14); cell.Width -= side + Px(14);
+        }
+        if (cell.Width < 8) return;
+        Font font = column == 0 ? StrongFont ?? Font : column == 4 ? SmallFont ?? Font : Font;
+        string text = item.SubItems[column].Text;
+        var flags = TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding |
+            (Columns[column].TextAlign == HorizontalAlignment.Right ? TextFormatFlags.Right : TextFormatFlags.Left);
+        if (column == 0 || column == 4)
+        {
+            // Hasta dos renglones, centrados en la fila.
+            flags |= TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl;
+            int height = Math.Min(font.Height * 2, TextRenderer.MeasureText(g, text, font, new Size(cell.Width, 0), flags).Height);
+            cell.Y += (row.Height - height) / 2; cell.Height = height;
+        }
+        else flags |= TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine;
+        TextRenderer.DrawText(g, text, font, cell, column == 0 ? ForeColor : item.SubItems[column].ForeColor, flags);
+    }
+
+    // ---- Títulos de los grupos. Windows no los adapta al tema oscuro.
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeRect { public int Left, Top, Right, Bottom; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NotifyHeader { public IntPtr Window, Id; public int Code; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ListCustomDraw
+    {
+        public NotifyHeader Header; public int Stage; public IntPtr Dc; public NativeRect Area; public IntPtr Item;
+        public int State; public IntPtr Param; public int TextColor, BackColor, SubItem, ItemType;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wParam, ref NativeRect area);
+
+    private static readonly System.Reflection.PropertyInfo GroupId =
+        typeof(ListViewGroup).GetProperty("ID", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+
+    private bool DrawGroupTitle(ref Message m)
+    {
+        if (m.Msg != 0x204E || GroupId == null || Marshal.ReadInt32(m.LParam, IntPtr.Size * 2) != -12) return false;
+        var info = (ListCustomDraw)Marshal.PtrToStructure(m.LParam, typeof(ListCustomDraw));
+        // 1 = por dibujar; tipo 1 = grupo.
+        if (info.Stage != 1 || info.ItemType != 1) return false;
+        ListViewGroup group = null;
+        foreach (ListViewGroup candidate in Groups) if ((int)GroupId.GetValue(candidate, null) == info.Item.ToInt64()) group = candidate;
+        var area = new NativeRect { Top = 1 };
+        if (group == null || SendMessage(Handle, 0x1062, info.Item, ref area) == IntPtr.Zero) return false;
+        using (Graphics g = Graphics.FromHdc(info.Dc))
+        {
+            var bounds = Rectangle.FromLTRB(0, area.Top, ClientSize.Width, area.Bottom);
+            using (var back = new SolidBrush(BackColor)) g.FillRectangle(back, bounds);
+            string text = group.Header + "  (" + group.Items.Count + ")";
+            var flags = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding;
+            bounds.X += Px(10);
+            TextRenderer.DrawText(g, text, SmallFont ?? Font, bounds, group.Name == "Rec" ? AccentColor : MutedColor, flags);
+            int from = bounds.X + TextRenderer.MeasureText(g, text, SmallFont ?? Font, Size.Empty, flags).Width + Px(10), middle = bounds.Y + bounds.Height / 2;
+            using (var pen = new Pen(LineColor)) if (from < ClientSize.Width - Px(10)) g.DrawLine(pen, from, middle, ClientSize.Width - Px(10), middle);
+        }
+        // 4 = ya está dibujado.
+        m.Result = (IntPtr)4;
+        return true;
+    }
+
+    private ListViewItem ItemUnder(Point point)
+    {
+        if (View == View.Details) return GetItemAt(Px(20), point.Y);
+        return TileAt(point);
+    }
+
+    private ListViewItem TileAt(Point point)
+    {
+        if (View != View.Tile) return null;
+        foreach (ListViewItem item in Items) if (item.Bounds.Contains(point)) return item;
+        return null;
+    }
+
+    private void SetHover(int index)
+    {
+        if (index == hover) return;
+        int old = hover; hover = index;
+        if (old >= 0 && old < Items.Count) Invalidate(Items[old].Bounds);
+        if (hover >= 0) Invalidate(Items[hover].Bounds);
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+        ListViewItem over = ItemUnder(e.Location);
+        SetHover(over == null ? -1 : over.Index);
+    }
+
+    protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); SetHover(-1); }
+
+    protected override void WndProc(ref Message m)
+    {
+        if (DrawGroupTitle(ref m)) return;
+        // Windows solo toma el clic sobre su propio ícono y texto: acá vale toda la tarjeta.
+        if ((m.Msg == 0x0201 || m.Msg == 0x0203 || m.Msg == 0x0204) && View == View.Tile)
+        {
+            long value = m.LParam.ToInt64();
+            ListViewItem item = TileAt(new Point((short)(value & 0xFFFF), (short)((value >> 16) & 0xFFFF)));
+            if (item != null)
+            {
+                Focus();
+                item.Selected = true; item.Focused = true;
+                if (m.Msg != 0x0204) { m.Result = IntPtr.Zero; return; }
+                Rectangle spot = GetItemRect(item.Index, ItemBoundsPortion.Icon);
+                int x = spot.Left + spot.Width / 2, y = spot.Top + spot.Height / 2;
+                if (spot.Width > 0) m.LParam = (IntPtr)((y << 16) | (x & 0xFFFF));
+            }
+        }
+        base.WndProc(ref m);
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) foreach (Bitmap icon in icons.Values) if (icon != null) icon.Dispose();
+        base.Dispose(disposing);
     }
 }
 

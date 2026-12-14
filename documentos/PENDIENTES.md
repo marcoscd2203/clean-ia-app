@@ -1,12 +1,11 @@
 # Pendientes de Clean IA App
 
-Actualizado el **14/12/2026**. Versión publicada: **2.2.0**. El contexto general está
+Actualizado el **14/12/2026**. Versión publicada: **2.3.0**. El contexto general está
 en [`TRASPASO.md`](TRASPASO.md).
 
-## 1. Después de publicar la 2.2.0
+## 1. Publicación
 
-- [ ] La app instalada para todos los usuarios sigue en la 2.1.1. Se actualiza cuando no haya nada en pantalla completa (o
-  con «Buscar ahora») y Windows pide permiso: lo tiene que aceptar el usuario.
+Nada pendiente: la 2.3.0 está en GitHub y en la PC del usuario. En esta PC no hay Pester: la suite completa corre en el PR.
 
 ## 2. Pruebas sin hacer
 
@@ -41,6 +40,13 @@ No queda ninguna: las cinco propuestas el 14/12 están en la 2.2.0.
 
 ## 6. Terminado
 
+### 14/12/2026 (2.3.0, publicada)
+
+- [x] Aplicaciones en dos secciones: Programas y Microsoft Store.
+- [x] Ícono de cada aplicación (75 de 92 en esta PC; el resto no tiene y muestra su inicial).
+- [x] Lista más grande y vistas de cuadrícula e íconos grandes, que se recuerdan. Probado con clics en una ventana real.
+- [x] Pruebas nuevas: `Vistas.Tests.ps1` (7).
+
 ### 14/12/2026 (2.2.0, publicada)
 
 - [x] Página Aplicaciones: uso de cada una, recomendaciones, ignorar y volver a sugerir.
@@ -52,6 +58,9 @@ No queda ninguna: las cinco propuestas el 14/12 están en la 2.2.0.
 - [x] El nombre de la fila elegida se veía negro en tema oscuro.
 - [x] Actualizador online comprobado con la versión oficial. El primer intento no se instaló porque había algo en pantalla
   completa y «No molestar» lo hacía esperar sin decirlo.
+- [x] Arrancar con Windows fallaba en silencio en las cuentas que no tienen la clave `Run`. Lo mostraron las pruebas en GitHub.
+- [x] Instalada en la PC del usuario con el Setup oficial: mismos ajustes, 68 programas y 24 apps de la Store en la lista.
+- [x] Antes se había actualizado sola de la 2.1.1 a la 2.1.2, instalada para todos los usuarios.
 - [x] Pruebas nuevas: `Aplicaciones.Tests.ps1` e `Historial.Tests.ps1`. La suite pasó de 70 a 144.
 
 ### 14/12/2026 (2.1.2, publicada)

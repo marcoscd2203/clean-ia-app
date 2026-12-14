@@ -305,6 +305,47 @@ $componentPattern = '(?i)redistributable|\bruntime\b|\.net\b|\bsdk\b|driver|cont
     '\bjdk\b|openjdk|\bjre\b|java \d|python|add-?on|fonts|compatibility fix|update for|actualizaci[oó]n de seguridad|webview|edge update|visual studio installer|' +
     'xbox service|\bllvm\b|\bcmake\b|\bninja\b|programming language|github cli|^git$|nvidia (app|frameview)|virtualhid|chipset|realtek|intel\(r\)|amd software|microsoft edge|node\.js'
 
+# Windows Installer guarda el ícono de cada producto con su código «empaquetado» (los grupos del GUID al revés).
+function Get-MsiIcon([string]$code) {
+    $hex = $code -replace '[{}-]', ''
+    if ($hex -notmatch '^[0-9A-Fa-f]{32}$') { return $null }
+    $packed = ''; $at = 0
+    foreach ($size in 8, 4, 4, 2, 2, 2, 2, 2, 2, 2, 2) {
+        $part = $hex.Substring($at, $size).ToCharArray(); [Array]::Reverse($part)
+        $packed += -join $part; $at += $size
+    }
+    foreach ($hive in [Microsoft.Win32.Registry]::CurrentUser, [Microsoft.Win32.Registry]::LocalMachine) {
+        foreach ($root in 'SOFTWARE\Classes\Installer\Products', 'SOFTWARE\Microsoft\Installer\Products') {
+            $key = $hive.OpenSubKey("$root\$packed")
+            if (-not $key) { continue }
+            $icon = [string]$key.GetValue('ProductIcon'); $key.Dispose()
+            if ($icon) { return $icon }
+        }
+    }
+    return $null
+}
+
+# De dónde sacar el dibujo de una aplicación, de lo mejor a lo peor. Es un renglón por lugar: «archivo|índice».
+function Get-AppIconSources([string]$display, [string[]]$programs, [string]$folder, [string]$token, [string]$msiCode) {
+    $good = @(); $poor = @()
+    foreach ($text in @($display) + @($programs) + @(if ($msiCode) { Get-MsiIcon $msiCode })) {
+        if (-not $text) { continue }
+        $file = [Environment]::ExpandEnvironmentVariables($text).Trim(); $index = 0
+        if ($file -match '^(.*),\s*(-?\d+)$') { $file = $Matches[1]; $index = $Matches[2] }
+        $entry = '{0}|{1}' -f $file.Trim().Trim('"'), $index
+        # El desinstalador suele traer un ícono genérico: queda para el final.
+        if ($file -match '(?i)(unins|uninst|setup|msiexec)[^\\]*$') { $poor += $entry } else { $good += $entry }
+    }
+    if ($folder) {
+        try {
+            $files = @([IO.Directory]::EnumerateFiles($folder, '*.exe') | Select-Object -First 60 | Where-Object { $_ -notmatch '(?i)(unins|setup|crash|update|helper|service)[^\\]*$' })
+            $same = @($files | Where-Object { $name = ConvertTo-AppToken ([IO.Path]::GetFileNameWithoutExtension($_)); $name -and ($token.StartsWith($name) -or $name.StartsWith($token)) })
+            foreach ($file in @($same) + @($files | Select-Object -First 2)) { $good += "$file|0" }
+        } catch { }
+    }
+    return (@($good) + @($poor) | Select-Object -Unique) -join "`n"
+}
+
 function Get-InstalledApps($progress) {
     $shortcuts = Get-StartShortcuts
     $played = Get-SteamPlayed
@@ -347,6 +388,7 @@ function Get-InstalledApps($progress) {
                 Comando = $(if ($isMsi) { "msiexec.exe /x $name" } else { [string]$values.UninstallString }); Clave = $name; SteamId = $steamId; Paquete = $null
                 Componente = ($title -match $componentPattern); UltimoUso = $null; Veces = 0; EnUso = $false; Servicio = $false
                 Nivel = ''; Recomendada = $false; Motivo = ''; Ignorada = $false; TieneVentana = $false
+                Icono = (Get-AppIconSources $values.DisplayIcon $programs $folder $token $(if ($isMsi) { $name }))
             })
             $apps[$apps.Count - 1].TieneVentana = [bool]($shortcuts[$token] -or @($programs | Where-Object { $shortcuts.Values -contains $_ }).Count -or $steamId)
         }
@@ -358,8 +400,8 @@ function Get-InstalledApps($progress) {
 }
 
 function Get-StoreApps {
-    $names = @{}
-    try { foreach ($entry in Get-StartApps) { if ($entry.AppID -match '^(.+_[a-z0-9]{13})!') { if (-not $names[$Matches[1]]) { $names[$Matches[1]] = $entry.Name } } } } catch { }
+    $names = @{}; $ids = @{}
+    try { foreach ($entry in Get-StartApps) { if ($entry.AppID -match '^(.+_[a-z0-9]{13})!') { if (-not $names[$Matches[1]]) { $names[$Matches[1]] = $entry.Name; $ids[$Matches[1]] = $entry.AppID } } } } catch { }
     try { $packages = @(Get-AppxPackage -ErrorAction Stop) } catch { return }
     foreach ($package in $packages) {
         if ($package.IsFramework -or $package.NonRemovable -or $package.IsResourcePackage -or [string]$package.SignatureKind -eq 'System') { continue }
@@ -374,6 +416,7 @@ function Get-StoreApps {
             # Las de Microsoft son parte de Windows para casi todo el mundo: se listan, pero no se recomienda quitarlas.
             Componente = ($package.Name -match '^(Microsoft\.(?!MinecraftUWP|Office)|MicrosoftWindows|MicrosoftCorporationII|NVIDIACorp|AppUp\.Intel|RealtekSemi|PythonSoftware|AD2F1837|DolbyLab)')
             UltimoUso = $null; Veces = 0; EnUso = $false; Servicio = $false; Nivel = ''; Recomendada = $false; Motivo = ''; Ignorada = $false; TieneVentana = $true
+            Icono = "shell:AppsFolder\$($ids[$package.PackageFamilyName])"
         }
     }
 }
