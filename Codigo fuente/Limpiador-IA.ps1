@@ -44,7 +44,7 @@ if ($modeAuto) {
 # ---------------------------------------------------------------- Una sola instancia
 
 $App = @{
-    Job = $null; Actions = New-Object Collections.Generic.List[object]; CacheRows = @(); Suggestions = @(); Apps = @(); AppsSince = $null
+    Job = $null; Actions = New-Object Collections.Generic.List[object]; CacheRows = @(); Suggestions = @(); Apps = @(); AppsSince = $null; AppSection = 'Programa'
     Loaded = $false; Filling = $false; Exiting = $false; ExitAfterJob = $false; TrayHint = $false
     DiskFolder = $null; DiskResult = $null; Page = 'Inicio'; Dark = $false; P = $null; ProgressTotal = -1
 }
@@ -94,6 +94,7 @@ function New-AppFont([string[]]$families, [single]$size, [string]$style = 'Regul
 $Fonts = @{
     Body = New-AppFont 'Segoe UI Variable Text', 'Segoe UI' 10
     Strong = New-AppFont 'Segoe UI Variable Text Semibold', 'Segoe UI Semibold' 10
+    List = New-AppFont 'Segoe UI Variable Text', 'Segoe UI' 10.5
     Small = New-AppFont 'Segoe UI Variable Small', 'Segoe UI' 9
     Section = New-AppFont 'Segoe UI Variable Text Semibold', 'Segoe UI Semibold' 11.5
     Title = New-AppFont 'Segoe UI Variable Display Semib', 'Segoe UI Semibold' 21
@@ -110,6 +111,7 @@ $G = @{
     Sun = Glyph 0xE706; Up = Glyph 0xE74A; Check = Glyph 0xE73E; Close = Glyph 0xE711; Add = Glyph 0xE710
     Remove = Glyph 0xE738; Bolt = Glyph 0xE945; Info = Glyph 0xE946; Warning = Glyph 0xE7BA; Recycle = Glyph 0xE74D
     Robot = Glyph 0xE99A; Document = Glyph 0xE8A5; Move = Glyph 0xE8DE; Chart = Glyph 0xE9D2; Save = Glyph 0xE74E
+    ViewList = Glyph 0xE8FD; ViewGrid = Glyph 0xE80A; ViewIcons = Glyph 0xF0E2; Store = Glyph 0xE719
     Apps = Glyph 0xE71D; Compare = Glyph 0xE89A; History = Glyph 0xE81C; Download = Glyph 0xE896
 }
 
@@ -179,8 +181,8 @@ function Add-Stack($parent, [object[]]$controls) {
     foreach ($control in $controls) { $parent.Controls.Add($control); $control.BringToFront() }
 }
 
-function New-List([object[]]$columns, [int]$fill, [bool]$checks = $false) {
-    $list = New-Object ModernList
+function New-List([object[]]$columns, [int]$fill, [bool]$checks = $false, [string]$type = 'ModernList') {
+    $list = New-Object $type
     $list.Dock = 'Fill'
     $list.CheckBoxes = $checks
     $list.Font = $Fonts.Body
@@ -239,8 +241,10 @@ function Set-Colors($control) {
     } elseif ($control -is [ModernList]) {
         $control.BackColor = $p.Surface; $control.ForeColor = $p.Ink; $control.HeaderBack = $p.Surface
         $control.HeaderFore = $p.Muted; $control.LineColor = $p.Border; $control.MutedColor = $p.Muted
+        if ($control -is [AppList]) { $control.HoverColor = $p.Hover; $control.SelectedColor = $p.Selected; $control.AccentColor = $p.Accent }
         [WindowAppearance]::SetControlTheme($control.Handle, $App.Dark)
-        [WindowAppearance]::SetTheme($control.Handle, $(if ($App.Dark) { 'DarkMode_ItemsView' } else { 'ItemsView' }))
+        # La de aplicaciones dibuja todo sola: se queda con el tema que trae la barra de desplazamiento oscura.
+        if ($control -isnot [AppList]) { [WindowAppearance]::SetTheme($control.Handle, $(if ($App.Dark) { 'DarkMode_ItemsView' } else { 'ItemsView' })) }
     } elseif ($control -is [UsageBar]) {
         $control.BackColor = $parentBack; $control.TrackColor = $p.Track
         $control.ForeColor = if ($role -eq 'warn') { $p.Warn } else { $p.Accent }
@@ -851,11 +855,36 @@ $UI.AppRemove.Add_Click({ Invoke-AppRemoval })
 $header.Actions.Controls.AddRange(@($UI.AppAnalyze, $UI.AppIgnore, $UI.AppRemove))
 $card = New-Card 6
 $card.Dock = 'Fill'
-$UI.AppList = New-List @(@('Aplicación', 240), @('Uso', 90), @('Último uso', 100, $true), @('Tamaño', 90, $true), @('Qué pienso', 340)) 0
+$bar = New-Box 'Top' 46
+$sections = New-Flow 'Left'; $views = New-Flow 'Right'
+foreach ($flow in $sections, $views) { $flow.Padding = Pad 0 2 0 0 }
+$UI.AppSections = [ordered]@{}
+foreach ($entry in @(@('Programa', 'Programas', $G.Apps), @('Store', 'Microsoft Store', $G.Store))) {
+    $button = New-Button $entry[1] $entry[2] $false $false
+    $button.Name = $entry[0]
+    $button.Margin = Pad 4 0 4 0
+    $button.Add_Click({ Show-AppSection $this.Name })
+    $UI.AppSections[$entry[0]] = $button
+    $sections.Controls.Add($button)
+}
+$UI.AppViews = [ordered]@{}
+foreach ($entry in @(@('Lista', 'Lista', $G.ViewList), @('Cuadricula', 'Cuadrícula', $G.ViewGrid), @('Iconos', 'Íconos grandes', $G.ViewIcons))) {
+    $button = New-Button $entry[1] $entry[2] $false $false
+    $button.Name = $entry[0]
+    $button.Margin = Pad 4 0 4 0
+    $button.Add_Click({ Set-AppView $this.Name; Update-Setting 'VistaAplicaciones' $this.Name })
+    $UI.AppViews[$entry[0]] = $button
+    $views.Controls.Add($button)
+}
+$bar.Controls.AddRange(@($sections, $views))
+$UI.AppList = New-List @(@('Aplicación', 300), @('Uso', 100), @('Último uso', 120, $true), @('Tamaño', 100, $true), @('Qué pienso', 320)) 0 $false 'AppList'
+$UI.AppList.Font = $Fonts.List
+$UI.AppList.StrongFont = $Fonts.Strong; $UI.AppList.SmallFont = $Fonts.Small; $UI.AppList.Zoom = $App.Scale
+$UI.AppList.SmallImageList.ImageSize = New-Object Drawing.Size(1, (S 52))
 $UI.AppList.MultiSelect = $false
 $UI.AppList.EmptyText = 'Analizando…'
 $UI.AppList.Add_SelectedIndexChanged({ Update-AppButtons })
-$card.Controls.Add($UI.AppList)
+Add-Stack $card @($bar, $UI.AppList)
 Add-Stack $page @($header.Panel, (New-Box 'Bottom' 12), $card)
 
 # ---------------------------------------------------------------- Disco
@@ -1314,6 +1343,7 @@ function Show-Page([string]$name) {
     if ($name -eq 'Disco') { Update-DriveCombo; Update-RecycleCard; Update-VDiskCard }
     if ($name -eq 'Inicio') { Update-Home }
     if ($name -eq 'Historial') { Update-HistoryPage }
+    if ($name -eq 'Aplicaciones') { Update-AppIcons }
 }
 
 function Update-Views {
@@ -2036,6 +2066,34 @@ function Start-AppScan {
     })
 }
 
+# Los dibujos se leen recién cuando se abre la página y quedan guardados mientras la app esté abierta.
+function Update-AppIcons {
+    if ($App.Page -ne 'Aplicaciones' -or -not $UI.AppList.Items.Count) { return }
+    $shown = @($UI.AppList.Items | ForEach-Object { $_.Tag })
+    $UI.AppList.LoadIcons([string[]]@($shown | ForEach-Object { $_.Id }), [string[]]@($shown | ForEach-Object { [string]$_.Icono }), [bool]$captureDir)
+}
+
+function Set-AppView([string]$view) {
+    $UI.AppList.LayoutName = $view
+    foreach ($key in $UI.AppViews.Keys) { $UI.AppViews[$key].Selected = ($key -eq $view) }
+}
+
+function Show-AppSection([string]$kind) {
+    $App.AppSection = $kind
+    Fill-AppList
+}
+
+function Update-AppSections {
+    foreach ($key in $UI.AppSections.Keys) {
+        $button = $UI.AppSections[$key]
+        $mine = @($App.Apps | Where-Object { $_.Tipo -eq $key })
+        $advised = @($mine | Where-Object { $_.Recomendada -and -not $_.Ignorada }).Count
+        $button.Selected = ($key -eq $App.AppSection)
+        $button.Text = "$(if ($key -eq 'Store') { 'Microsoft Store' } else { 'Programas' })$(if ($mine.Count) { " ($($mine.Count))" })$(if ($advised) { " · $advised para revisar" })"
+        $button.Size = $button.GetPreferredSize([Drawing.Size]::Empty)
+    }
+}
+
 function Fill-AppList {
     $list = $UI.AppList
     $list.BeginUpdate()
@@ -2046,12 +2104,13 @@ function Fill-AppList {
         $groups[$entry[0]] = New-Object Windows.Forms.ListViewGroup($entry[0], $entry[1])
         [void]$list.Groups.Add($groups[$entry[0]])
     }
-    foreach ($program in @($App.Apps)) {
+    foreach ($program in @($App.Apps | Where-Object { $_.Tipo -eq $App.AppSection })) {
         $advise = $program.Recomendada -and -not $program.Ignorada
         $item = New-Object Windows.Forms.ListViewItem([string]$program.Nombre)
         $item.UseItemStyleForSubItems = $false
         $item.ForeColor = $App.P.Ink
         $item.Tag = $program
+        $item.Name = $program.Id
         $item.Group = $groups[$(if ($advise) { 'Rec' } else { $program.Nivel })]
         $item.ToolTipText = (@($program.Nombre, $program.Editor, $(if ($program.Version) { "Versión $($program.Version)" }),
             $(if ($program.Instalada) { "Instalada el $($program.Instalada.ToString('d/M/yyyy'))" }),
@@ -2065,10 +2124,12 @@ function Fill-AppList {
         $cell.ForeColor = if ($advise) { $App.P.Ink } else { $App.P.Muted }
         [void]$list.Items.Add($item)
     }
-    $list.EmptyText = if ($App.Loaded) { 'No pude leer tus aplicaciones. Tocá «Analizar» para probar de nuevo.' } else { 'Analizando…' }
+    $list.EmptyText = if ($App.Loaded -and $App.Apps.Count) { 'No encontré aplicaciones de este tipo.' } elseif ($App.Loaded) { 'No pude leer tus aplicaciones. Tocá «Analizar» para probar de nuevo.' } else { 'Analizando…' }
     $list.SortBy(1, $true)
     $list.EndUpdate()
-    $list.FitColumns()
+    if ($list.LayoutName -eq 'Lista') { $list.FitColumns() }
+    Update-AppSections
+    Update-AppIcons
     $advised = @($App.Apps | Where-Object { $_.Recomendada -and -not $_.Ignorada })
     $bytes = [long](($advised | Measure-Object Bytes -Sum).Sum)
     $since = if ($App.AppsSince) { " Windows anota el uso desde el $(([DateTime]$App.AppsSince).ToString('d/M/yyyy'))." } else { '' }
@@ -2607,6 +2668,8 @@ $App.Filling = $true
 Set-Theme $dark
 $App.Filling = $false
 Sync-SettingsPage
+Set-AppView $startSettings.VistaAplicaciones
+Update-AppSections
 Show-Page 'Inicio'
 
 if ($captureDir) {

@@ -17,11 +17,11 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 
 | Qué | Dónde |
 |---|---|
-| Código al día | `D:\Clean App\.claude\worktrees\project-status-check-0de100` (rama `claude/project-status-check-0de100`: tiene la 2.2.0, igual a `main` de GitHub) |
+| Código al día | `D:\Clean App\.claude\worktrees\project-status-check-0de100` (rama `claude/project-status-check-0de100`: tiene la 2.3.0, igual a `main` de GitHub) |
 | Carpeta principal | `D:\Clean App`: rama `main`. Antes de trabajar ahí, traer lo último de GitHub |
 | GitHub | `https://github.com/marcoscd2203/clean-ia-app` (**público**), rama principal `main` |
 | Nombres viejos del repo | `shana2203/limpiador-ia` y `marcoscd2203/limpiador-ia` (redirigen) |
-| App instalada | `C:\Program Files\Clean IA App` (2.1.1, instalador Inno, para todos los usuarios) |
+| App instalada | `C:\Program Files\Clean IA App` (2.3.0, instalador Inno, para todos los usuarios) |
 | Datos reales del usuario | `%LOCALAPPDATA%\LimpiadorIA` (ajustes, historial, índice de cuarentena, registro, IA) |
 | Cuarentena | Unidad del sistema: `%LOCALAPPDATA%\LimpiadorIA\Cuarentena`. Otras unidades: `X:\LimpiadorIA.Cuarentena` (oculta) |
 | Inno Setup 6 | `%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe` |
@@ -42,7 +42,7 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 | `Compilar-Instalador.ps1` | Genera el MSI |
 | `Compilar-Setup.ps1` + `Limpiador-IA.iss` | Generan el instalador de Inno Setup |
 | `Firmar.ps1` | Firma si hay certificado; si no, no hace nada |
-| `Pruebas\` | Pruebas de Pester 5 (seguridad, cuarentena, interfaz, mejoras de la 2.1, actualizaciones, aplicaciones, historial): 144 en total |
+| `Pruebas\` | Pruebas de Pester 5 (seguridad, cuarentena, interfaz, mejoras de la 2.1, actualizaciones, aplicaciones, historial, vistas): 151 en total |
 
 `.github\workflows\compilar.yml` corre las pruebas en cada PR y en cada push a `main`, y publica los Releases.
 
@@ -87,7 +87,9 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File '.\Codigo fuente\Pruebas
 ```
 
 El PowerShellGet 1.0 de esta PC no baja módulos. La vez anterior se bajó el `.nupkg` de Pester a una carpeta temporal
-y se agregó esa carpeta a `PSModulePath`.
+y se agregó esa carpeta a `PSModulePath`. Si está en `%TEMP%`, la propia app la borra al limpiar los temporales.
+GitHub usa Pester 6: ahí, todo `Mock` con `-ParameterFilter` necesita también uno general para las demás llamadas.
+Sus máquinas tampoco traen la clave `Run` de `HKCU`.
 
 Capturas de todas las páginas, para revisar la interfaz:
 
@@ -137,11 +139,20 @@ Las apps instaladas buscan versiones nuevas cada 6 horas: publicar un Release le
   tenga que pedir permiso: ahí notifica una vez por día.
 - **Historial, comparador de duplicados, «¿Por qué?» y novedades.** Las fotos y los videos repetidos se buscan desde 1 MB.
 
+### Lo nuevo de la 2.3.0
+
+- **Vistas e íconos:** la clase `AppList` de `Ayudantes.cs` dibuja filas, tarjetas y títulos de grupo. No usa el dibujo de
+  Windows porque en tema oscuro deja textos negros y una barra de desplazamiento blanca. La vista queda en `VistaAplicaciones`.
+- **De dónde sale cada ícono:** `Get-AppIconSources` arma la lista de lugares (registro, acceso directo, Windows Installer,
+  carpeta) y `AppIcons.Load` los prueba en orden, en otro hilo. Los de la Store salen de `shell:AppsFolder`. Sin ícono, se
+  dibuja la inicial.
+
 ## 6. Historia
 
 | Fecha | Qué |
 |---|---|
-| 14/12/2026 | **2.2.0 (publicada):** desinstalador con uso y recomendaciones, aviso antes de actualizar, comparador de duplicados, historial, novedades y explicación de cada sugerencia |
+| 14/12/2026 | **2.3.0 (PR 7, publicada):** íconos, tres vistas y secciones Programas y Microsoft Store en Aplicaciones |
+| 14/12/2026 | **2.2.0 (PR 6, publicada):** desinstalador con uso y recomendaciones, aviso antes de actualizar, comparador de duplicados, historial, novedades y explicación de cada sugerencia |
 | 14/12/2026 | **2.1.2 (PR 5, publicada):** cuarentena arreglada y con reparación automática, reintento del actualizador, teclado de los botones, íconos. Repo local ordenado |
 | 14/12/2026 | Revisión general. Encontrado y reproducido el bug de la cuarentena, con un arreglo probado en una copia temporal. Creados estos documentos |
 | 13/12/2026 | **2.1.1:** el actualizador fallaba si la app se abría desde PowerShell 7 (PR 4) |
