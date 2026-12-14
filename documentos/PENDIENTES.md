@@ -1,16 +1,18 @@
 # Pendientes de Clean IA App
 
-Actualizado el **14/12/2026**. Versión publicada: **2.1.1**. Lista para publicar: **2.1.2**. El contexto general está
+Actualizado el **14/12/2026**. Versión publicada: **2.2.0**. El contexto general está
 en [`TRASPASO.md`](TRASPASO.md).
 
-## 1. Para publicar la 2.1.2
+## 1. Después de publicar la 2.2.0
 
-- [ ] Commit, PR a `main` y etiqueta `v2.1.2`, cuando el usuario lo pida. Hasta entonces la app instalada (2.1.1) sigue
-  con el bug de la cuarentena: no mandar más de un elemento.
-- [ ] Después de publicar, comprobar que la app instalada para todos los usuarios se actualiza sola (Windows pide permiso).
+- [ ] La app instalada para todos los usuarios sigue en la 2.1.1. Se actualiza cuando no haya nada en pantalla completa (o
+  con «Buscar ahora») y Windows pide permiso: lo tiene que aceptar el usuario.
 
 ## 2. Pruebas sin hacer
 
+- [ ] Desinstalador con aplicaciones reales: MSI, Store, Steam y las que necesitan permiso de administrador. Está probado de
+  punta a punta con una aplicación de mentira por usuario, y el proceso con permisos sin el pedido de Windows.
+- [ ] Comparador de duplicados con videos reales (con fotos se vio en pantalla) y elegir «Quedarme con esta» a mano.
 - [ ] Pantallas del asistente de Inno Setup y el aviso que ofrece quitar la versión MSI.
 - [ ] Texto nuevo del desinstalador sobre la cuarentena de otras unidades (compila; no se vio en pantalla).
 - [ ] Actualizar desde la 1.0 (MSI) y actualización automática por MSI: necesitan permisos de administrador.
@@ -28,18 +30,31 @@ en [`TRASPASO.md`](TRASPASO.md).
 - La carpeta `X:\LimpiadorIA.Cuarentena` es común a todos los usuarios de la PC. Por eso el desinstalador no la borra y la
   reparación solo toma lo que es del usuario actual.
 
-## 5. Mejoras propuestas (sin decidir)
+- Ningún desinstalador puede garantizar el 100 %: lo que una aplicación guarda con otro nombre y sin apuntar a su carpeta no
+  se puede reconocer. Los datos adentro de Documentos no se buscan, para no tocar archivos del usuario.
+- El uso de aplicaciones se conoce desde que Windows lo anota (Windows 11 22H2 o posterior). En esta PC, desde el 26/11/2026.
+- Steam se desinstala desde su propia ventana: si se tarda más de 2 minutos en confirmar, la app pregunta si ya terminó.
 
-1. **Avisar antes de actualizar con la ventana abierta.** Hoy una actualización automática cierra la app mientras la estás
-   usando. Mejor: mostrar «Hay una versión nueva» con un botón, e instalar sola solo si está en la bandeja.
-2. **Buscar duplicados en las carpetas que elijas**, con vista previa de imágenes y videos.
-3. **Novedades de cada versión** dentro de la app, después de actualizar.
-4. **Restos de programas desinstalados:** ampliar la categoría que ya existe con un detalle de por qué se sugiere cada uno.
-5. **Historial visual:** gráfico de espacio libre y de lo liberado por mes.
+## 5. Mejoras propuestas
+
+No queda ninguna: las cinco propuestas el 14/12 están en la 2.2.0.
 
 ## 6. Terminado
 
-### 14/12/2026 (en la 2.1.2, sin publicar)
+### 14/12/2026 (2.2.0, publicada)
+
+- [x] Página Aplicaciones: uso de cada una, recomendaciones, ignorar y volver a sugerir.
+- [x] Desinstalación con búsqueda de restos (carpetas, registro, accesos directos, arranque, tareas, servicios, firewall, PATH).
+- [x] Aviso antes de actualizar. Probado con el `.exe`: con la ventana abierta espera; desde la bandeja se instala y reabre.
+- [x] Comparador de duplicados, y fotos y videos repetidos desde 1 MB.
+- [x] Página Historial. Las mediciones se guardan un año (después de 90 días, una por día).
+- [x] Novedades de cada versión y explicación de cada sugerencia. Restos de programas que ya no están.
+- [x] El nombre de la fila elegida se veía negro en tema oscuro.
+- [x] Actualizador online comprobado con la versión oficial. El primer intento no se instaló porque había algo en pantalla
+  completa y «No molestar» lo hacía esperar sin decirlo.
+- [x] Pruebas nuevas: `Aplicaciones.Tests.ps1` e `Historial.Tests.ps1`. La suite pasó de 70 a 144.
+
+### 14/12/2026 (2.1.2, publicada)
 
 - [x] **Cuarentena:** perdía del índice todos los elementos menos el último. Arreglado, y las listas dañadas se leen bien.
 - [x] **Reparación de la cuarentena** al abrir la app y en cada limpieza: vuelve a anotar los archivos que quedaron fuera de

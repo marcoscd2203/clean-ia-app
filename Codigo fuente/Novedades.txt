@@ -1,0 +1,12 @@
+﻿# Novedades de cada versión. La app las muestra después de actualizarse y salen en el Release de GitHub.
+## 2.2.0
+- Nueva página Aplicaciones: te muestra cuáles usás más, cuáles menos y cuáles conviene desinstalar. Si no estás de acuerdo, ignorás la sugerencia.
+- Al desinstalar una aplicación busco lo que dejó en carpetas, registro, accesos directos, tareas y servicios, y lo quito si querés. Los archivos van a la cuarentena y del registro guardo una copia.
+- Ya no me actualizo mientras me estás usando: te aviso y elegís cuándo.
+- Comparador de duplicados: ves las dos fotos o los dos videos lado a lado antes de decidir. Ahora también encuentro fotos y videos repetidos desde 1 MB.
+- Nueva página Historial, con el espacio libre de cada unidad y lo que liberé por mes.
+- Cada sugerencia explica por qué aparece, y encuentro restos de programas que ya no están instalados.
+- Después de cada actualización te cuento qué cambió.
+## 2.1.2
+- La cuarentena mostraba solo una parte de lo guardado: ahora aparece todo y se puede restaurar.
+- Si falla la búsqueda de versiones nuevas, vuelvo a probar en una hora.

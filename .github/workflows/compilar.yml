@@ -70,7 +70,12 @@ jobs:
           $tag = '${{ github.ref_name }}'
           $version = $tag.TrimStart('v')
           $files = @('CleanIAApp.exe', 'Setup-Clean-IA-App.msi', "Setup-Clean-IA-App-$version.exe")
+          # Las novedades salen del mismo archivo que muestra la app.
+          . '.\Codigo fuente\Motor.ps1'
+          $news = Get-ReleaseNotes ([IO.File]::ReadAllText((Resolve-Path '.\Codigo fuente\Novedades.txt'))) $version
+          $notes = Join-Path $env:RUNNER_TEMP 'novedades.md'
+          [IO.File]::WriteAllText($notes, (($news.Cambios | ForEach-Object { "- $_" }) -join "`n"))
           cmd /c "gh release view $tag >nul 2>&1"
-          if ($LASTEXITCODE) { gh release create $tag @files --title "Clean IA App $version" --generate-notes }
+          if ($LASTEXITCODE) { gh release create $tag @files --title "Clean IA App $version" --notes-file $notes }
           else { gh release upload $tag @files --clobber }
           if ($LASTEXITCODE) { throw 'No se pudo publicar el Release.' }

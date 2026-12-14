@@ -116,12 +116,15 @@ function Get-Settings {
         AtajoGlobal = $true
         NoMolestar = $true
         UltimoResumenMensual = $null
+        AppsIgnoradas = @()
+        UltimaVersionVista = $null
     }
     $saved = Read-Json $settingsFile @{}
     foreach ($key in @($saved.Keys)) { $defaults[$key] = $saved[$key] }
     if ($defaults.Niveles -isnot [hashtable]) { $defaults.Niveles = @{} }
     $defaults.Exclusiones = @($defaults.Exclusiones | Where-Object { $_ })
     $defaults.CarpetasVigiladas = @($defaults.CarpetasVigiladas | Where-Object { $_ })
+    $defaults.AppsIgnoradas = @($defaults.AppsIgnoradas | Where-Object { $_ })
     return $defaults
 }
 
@@ -541,6 +544,9 @@ function Test-ProjectFolder($path) {
 }
 
 # Archivos de las carpetas vigiladas, sin entrar en proyectos ni carpetas protegidas.
+$mediaExtensions = '.jpg', '.jpeg', '.png', '.heic', '.webp', '.bmp', '.gif', '.tif', '.tiff', '.raw', '.cr2', '.nef', '.arw', '.dng',
+    '.mp4', '.mov', '.mkv', '.avi', '.webm', '.m4v', '.wmv', '.mpg', '.mpeg', '.3gp', '.mts', '.m2ts'
+
 function Get-WatchedFiles($settings, [long]$minBytes) {
     $files = New-Object Collections.Generic.List[IO.FileInfo]
     foreach ($root in $settings.CarpetasVigiladas) {
@@ -738,17 +744,27 @@ function Get-Suggestions($settings, $progress) {
             $use = Get-LastUse $wim
             if ($use.Bytes -gt 0 -and ((Get-Date) - $use.Ultimo).TotalDays -ge 1) {
                 & $add (New-Suggestion 'restos' 'Imagen de Winhance' @($wim) $use.Bytes $use.Ultimo 'Imagen de Windows que Winhance dejó en Temp' 80 $learning)
+                $list[$list.Count - 1] | Add-Member NoteProperty Detalle @('Winhance copia ahí la imagen de Windows mientras la modifica y no la borra al terminar.',
+                    'Está en la carpeta de temporales: la imagen que guardaste vos está en otro lado.', "Nadie la usa desde el $($use.Ultimo.ToString('d/M/yyyy')).")
             }
         }
         foreach ($backup in Get-ChildFolders $roamingAppData 'suyu.backup-*') {
             $use = Get-LastUse $backup
             & $add (New-Suggestion 'restos' "Copia de Suyu ($(Split-Path $backup -Leaf))" @($backup) $use.Bytes $use.Ultimo 'Copia de seguridad vieja de un emulador' 70 $learning)
+            $list[$list.Count - 1] | Add-Member NoteProperty Detalle @('El nombre («suyu.backup-…») es el que usa el emulador Suyu cuando guarda una copia antes de actualizarse.',
+                'Es una copia: la carpeta que usa el emulador es otra y no la toco.', "Nadie la usa desde el $($use.Ultimo.ToString('d/M/yyyy')).", 'Puede tener partidas guardadas. Si no estás seguro, abrí la ubicación y mirá.')
         }
+    }
+
+    if (-not (& $skipCategory 'restos') -and (Get-Command Get-OrphanSuggestions -ErrorAction SilentlyContinue)) {
+        if ($progress) { $progress.Texto = 'Buscando restos de programas que ya no están…' }
+        # Si falla la lista de programas, el resto de las sugerencias sigue.
+        try { & $add @(Get-OrphanSuggestions $settings $learning $script:installedApps) } catch { }
     }
 
     if (-not (& $skipCategory 'grandes') -or -not (& $skipCategory 'duplicados')) {
         if ($progress) { $progress.Texto = 'Revisando carpetas vigiladas…' }
-        $watched = Get-WatchedFiles $settings 50MB
+        $watched = Get-WatchedFiles $settings 1MB
     }
 
     if ($watched -and -not (& $skipCategory 'grandes')) {
@@ -762,7 +778,9 @@ function Get-Suggestions($settings, $progress) {
 
     if ($watched -and -not (& $skipCategory 'duplicados')) {
         if ($progress) { $progress.Texto = 'Buscando duplicados…' }
-        foreach ($group in ($watched | Group-Object Length | Where-Object Count -gt 1)) {
+        # Las fotos y los videos se comparan desde 1 MB; lo demás, desde 50 MB.
+        $candidates = @($watched | Where-Object { $_.Length -ge 50MB -or $mediaExtensions -contains $_.Extension })
+        foreach ($group in ($candidates | Group-Object Length | Where-Object Count -gt 1)) {
             $byHash = @{}
             foreach ($file in $group.Group) {
                 try { $hash = [FileTools]::SampleHash($file.FullName) } catch { continue }
@@ -1219,7 +1237,15 @@ function Add-FreeSpaceSample {
     foreach ($drive in [IO.DriveInfo]::GetDrives()) {
         if ($drive.IsReady -and $drive.DriveType -eq 'Fixed') { $drives[$drive.Name] = $drive.AvailableFreeSpace }
     }
-    $history.Muestras = @($history.Muestras | Where-Object { [DateTime]::Parse($_.Fecha) -gt (Get-Date).AddDays(-90) }) +
+    # Los últimos 90 días quedan completos; de ahí hasta un año, una medición por día para el gráfico.
+    $days = @{}
+    $history.Muestras = @(foreach ($sample in $history.Muestras) {
+        $date = [DateTime]::Parse($sample.Fecha)
+        if ($date -gt (Get-Date).AddDays(-90)) { $sample; continue }
+        if ($date -lt (Get-Date).AddDays(-365) -or $days[$date.Date]) { continue }
+        $days[$date.Date] = $true
+        $sample
+    }) +
         @{ Fecha = (Get-Date).ToString('o'); Libre = $drives }
     Write-Json $historyFile $history
 }
@@ -1435,6 +1461,44 @@ function Get-MonthlyFreed([int]$months = 6) {
     }
 }
 
+# Espacio libre de una unidad a lo largo del tiempo, para el gráfico: como mucho $max puntos.
+function Get-FreeSeries([string]$drive, [int]$days = 90, [int]$max = 400) {
+    $limit = (Get-Date).AddDays(-$days)
+    $points = @(foreach ($sample in (Get-History).Muestras) {
+        $free = $sample.Libre[$drive]
+        if ($null -eq $free) { continue }
+        $date = [DateTime]::Parse($sample.Fecha)
+        if ($date -ge $limit) { [pscustomobject]@{ Fecha = $date; Libre = [double]$free } }
+    })
+    if ($points.Count -le $max) { return $points }
+    $step = ($points.Count - 1) / [double]($max - 1)
+    return @(for ($i = 0; $i -lt $max; $i++) { $points[[int][Math]::Round($i * $step)] })
+}
+
+# Las novedades de cada versión vienen dentro de la app: «## 2.2.0» y debajo una línea «- …» por cambio.
+# Devuelve las versiones posteriores a $since (o solo la actual) hasta $current, de la más nueva a la más vieja.
+function Get-ReleaseNotes([string]$text, [string]$current, [string]$since = '') {
+    $now = $null; $from = $null
+    if (-not [version]::TryParse($current, [ref]$now)) { return }
+    [void][version]::TryParse($since, [ref]$from)
+    $entry = $null
+    $all = New-Object Collections.Generic.List[object]
+    foreach ($line in ($text -split "`r?`n")) {
+        if ($line -match '^##\s+v?(\d+\.\d+\.\d+)') { $entry = [pscustomobject]@{ Version = $Matches[1]; Cambios = New-Object Collections.Generic.List[string] }; $all.Add($entry) }
+        elseif ($entry -and $line -match '^\s*-\s+(.+)$') { $entry.Cambios.Add($Matches[1].Trim()) }
+    }
+    return @($all | Where-Object { $v = [version]$_.Version; $_.Cambios.Count -and $v -le $now -and $(if ($from) { $v -gt $from } else { $v -eq $now }) } | Sort-Object { [version]$_.Version } -Descending)
+}
+
+# El texto de un Release de GitHub, sin las marcas de Markdown.
+function ConvertFrom-ReleaseBody([string]$body) {
+    $lines = @(foreach ($line in ($body -split "`r?`n")) {
+        $plain = $line -replace '^\s*#+\s*', '' -replace '\*\*|`', '' -replace '\[([^\]]+)\]\([^)]+\)', '$1' -replace '^\s*[-*]\s+', '• '
+        if ($plain.Trim() -and $plain -notmatch '(?i)^(full changelog|what''s changed)') { $plain.Trim() }
+    })
+    return ($lines | Select-Object -First 14) -join "`n"
+}
+
 # ---------------------------------------------------------------- Formato
 
 function Format-Size([long]$bytes) {
@@ -1561,7 +1625,7 @@ function Find-Update($request) {
     if (-not $asset) { throw "La versión $text no tiene un archivo verificable para esta instalación." }
     $file = Save-UpdateFile $asset $updateFolder
     Test-UpdateSignature $request.Exe $file
-    return @{ Estado = 'Descargada'; Version = $text; Archivo = $file; Tipo = $kind.Tipo; Todos = $kind.Todos }
+    return @{ Estado = 'Descargada'; Version = $text; Archivo = $file; Tipo = $kind.Tipo; Todos = $kind.Todos; Notas = [string]$release.body }
 }
 
 # Un PowerShell aparte espera a que la app se cierre, instala, deja el resultado y la vuelve a abrir.

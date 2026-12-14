@@ -1,0 +1,289 @@
+﻿# Pruebas del desinstalador (Pester 5, Windows PowerShell 5.1). Usan una aplicación de mentira que se
+# registra en HKCU y se borra al terminar. Nunca abren el desinstalador de una aplicación de verdad.
+
+BeforeAll {
+    $source = Split-Path -Parent $PSScriptRoot
+    if (-not ('FileTools' -as [type])) {
+        Add-Type -Path (Join-Path $source 'Ayudantes.cs') -ReferencedAssemblies System.Windows.Forms, System.Drawing
+    }
+    . (Join-Path $source 'Motor.ps1')
+    . (Join-Path $source 'Aplicaciones.ps1')
+    $dataFolder = Join-Path $TestDrive 'datos'
+    $store = Join-Path $localAppData 'PruebaCIA-cuarentena'
+    $settingsFile = Join-Path $dataFolder 'ajustes.json'
+    $learningFile = Join-Path $dataFolder 'aprendizaje.json'
+    $historyFile = Join-Path $dataFolder 'historial.json'
+    $quarantineFile = Join-Path $dataFolder 'cuarentena.json'
+    $logFile = Join-Path $dataFolder 'registro.log'
+    $usageFile = Join-Path $dataFolder 'uso.json'
+    $backupFolder = Join-Path $dataFolder 'respaldos'
+    [void][IO.Directory]::CreateDirectory($dataFolder)
+
+    $fakeName = 'Zorzal Prueba CIA'
+    $fakeFolder = Join-Path $localAppData "Programs\$fakeName"
+    $fakeData = Join-Path $roamingAppData $fakeName
+    $fakeUninstall = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\ZorzalPruebaCIA"
+    $fakeKey = "HKCU:\Software\$fakeName"
+    $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+    $fakeLink = Join-Path ([Environment]::GetFolderPath('Programs')) "$fakeName.lnk"
+
+    function Remove-FakeApp {
+        foreach ($folder in $fakeFolder, $fakeData, $store) { if ([IO.Directory]::Exists($folder)) { [IO.Directory]::Delete($folder, $true) } }
+        foreach ($key in $fakeUninstall, $fakeKey) { if (Test-Path -LiteralPath $key) { Remove-Item -LiteralPath $key -Recurse -Force } }
+        Remove-ItemProperty -LiteralPath $runKey -Name 'ZorzalPruebaCIA' -ErrorAction SilentlyContinue
+        if ([IO.File]::Exists($fakeLink)) { [IO.File]::Delete($fakeLink) }
+    }
+    # Su desinstalador borra la clave y deja todo lo demás, como hacen muchos.
+    function Install-FakeApp([string]$uninstaller = 'reg delete "HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\ZorzalPruebaCIA" /f') {
+        Remove-FakeApp
+        foreach ($folder in $fakeFolder, $fakeData) { [void][IO.Directory]::CreateDirectory($folder) }
+        Copy-Item "$env:SystemRoot\System32\where.exe" "$fakeFolder\zorzal.exe"
+        [IO.File]::WriteAllText("$fakeFolder\quitar.cmd", "@echo off`r`n$uninstaller >nul`r`n")
+        [IO.File]::WriteAllText("$fakeData\perfil.txt", 'datos')
+        [void](New-Item $fakeUninstall -Force)
+        Set-ItemProperty $fakeUninstall DisplayName "$fakeName 1.2.3"
+        Set-ItemProperty $fakeUninstall InstallLocation $fakeFolder
+        Set-ItemProperty $fakeUninstall UninstallString "`"$fakeFolder\quitar.cmd`""
+        [void](New-Item $fakeKey -Force)
+        Set-ItemProperty $fakeKey Idioma 'es'
+        Set-ItemProperty $runKey 'ZorzalPruebaCIA' "`"$fakeFolder\zorzal.exe`" -min"
+        $shell = New-Object -ComObject WScript.Shell
+        $link = $shell.CreateShortcut($fakeLink); $link.TargetPath = "$fakeFolder\zorzal.exe"; $link.Save()
+    }
+    function Get-FakeApp { Get-InstalledApps $null | Where-Object { $_.Clave -eq 'ZorzalPruebaCIA' } }
+    function New-AppRecord([hashtable]$values) {
+        $record = @{ Id = 'x'; Tipo = 'Programa'; Nombre = 'Zorzal'; Corto = 'Zorzal'; Componente = $false; EnUso = $false; Servicio = $false; TieneVentana = $true
+            Veces = 0; UltimoUso = $null; Instalada = (Get-Date).AddDays(-200); Programas = @(); Nivel = ''; Recomendada = $false; Motivo = ''; Ignorada = $false }
+        foreach ($key in $values.Keys) { $record[$key] = $values[$key] }
+        return [pscustomobject]$record
+    }
+}
+
+AfterAll { Remove-FakeApp }
+
+Describe 'Qué se puede borrar' {
+    It 'protege <_>' -ForEach @(
+        'C:\', 'C:\Windows', 'C:\Windows\System32\drivers', 'C:\Program Files', 'C:\Program Files (x86)', 'C:\Program Files\Common Files',
+        'C:\Program Files\WindowsApps\Algo', 'C:\ProgramData', 'C:\ProgramData\Microsoft', 'C:\ProgramData\Package Cache\x', 'C:\Users', '\\servidor\carpeta\app', 'relativa\app',
+        'C:\Program Files\..\Windows\Temp', 'C:\ProgramData\Microsoft\Windows\Start Menu\Programs'
+    ) { Test-AppPath $_ | Should -BeFalse }
+
+    It 'protege las carpetas del usuario y lo que las contiene' {
+        foreach ($path in @($userProfile, $localAppData, "$localAppData\Programs", "$localAppData\Microsoft", "$localAppData\Packages\x", $roamingAppData, "$localAppData\LimpiadorIA",
+                [Environment]::GetFolderPath('MyDocuments'), [Environment]::GetFolderPath('DesktopDirectory'), [Environment]::GetFolderPath('Programs'))) {
+            Test-AppPath $path | Should -BeFalse -Because $path
+        }
+    }
+
+    It 'acepta la carpeta de una aplicación' {
+        Test-AppPath 'C:\Program Files\Zorzal' | Should -BeTrue
+        Test-AppPath "$localAppData\Zorzal" | Should -BeTrue
+    }
+
+    It 'no toca una carpeta con un proyecto adentro' {
+        $project = Join-Path $TestDrive 'proyecto'
+        [void][IO.Directory]::CreateDirectory("$project\.git")
+        Test-AppPath $project | Should -BeFalse
+    }
+
+    It 'no sigue enlaces' {
+        $target = Join-Path $TestDrive 'real'; $link = Join-Path $TestDrive 'enlace'
+        [void][IO.Directory]::CreateDirectory("$target\app")
+        cmd /c "mklink /J `"$link`" `"$target`"" | Out-Null
+        Test-AppPath "$link\app" | Should -BeFalse
+        [IO.Directory]::Delete($link)
+    }
+
+    It 'protege la clave <_>' -ForEach @(
+        'HKLM\SOFTWARE', 'HKLM\SOFTWARE\Microsoft', 'HKLM\SOFTWARE\Microsoft\Windows', 'HKCU\SOFTWARE\Microsoft\Office', 'HKLM\SOFTWARE\WOW6432Node', 'HKLM\SOFTWARE\WOW6432Node\Microsoft\Windows',
+        'HKLM\SOFTWARE\Classes', 'HKLM\SOFTWARE\Classes\.txt', 'HKLM\SOFTWARE\Classes\CLSID', 'HKLM\SOFTWARE\Classes\Directory', 'HKLM\SOFTWARE\Classes\exefile', 'HKLM\SOFTWARE\Classes\*',
+        'HKLM\SYSTEM\CurrentControlSet\Services\x', 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall', 'HKLM\SOFTWARE\Policies\x', 'HKLM\SOFTWARE\Clients\Media', 'HKCU\SOFTWARE\\Microsoft'
+    ) { Test-AppKey $_ | Should -BeFalse }
+
+    It 'acepta la clave <_>' -ForEach @(
+        'HKCU\SOFTWARE\Zorzal', 'HKLM\SOFTWARE\WOW6432Node\Empresa\Zorzal', 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Zorzal', 'HKLM\SOFTWARE\Classes\Zorzal.mp3'
+    ) { Test-AppKey $_ | Should -BeTrue }
+}
+
+Describe 'Recomendaciones' {
+    BeforeAll { $since = (Get-Date).AddDays(-300) }
+
+    It 'recomienda lo que no se abre hace mucho' {
+        $record = New-AppRecord @{ UltimoUso = (Get-Date).AddDays(-60); Veces = 20 }
+        Set-AppLevel $record $since
+        $record.Recomendada | Should -BeTrue
+    }
+    It 'recomienda lo que no dejó ningún rastro de uso' {
+        $record = New-AppRecord @{}
+        Set-AppLevel $record $since
+        $record.Recomendada | Should -BeTrue
+    }
+    It 'no recomienda si <Caso>' -ForEach @(
+        @{ Caso = 'está abierta'; Datos = @{ EnUso = $true } }, @{ Caso = 'es un componente'; Datos = @{ Componente = $true } }, @{ Caso = 'tiene un servicio'; Datos = @{ Servicio = $true } },
+        @{ Caso = 'se instaló hace poco'; Datos = @{ Instalada = (Get-Date).AddDays(-3) } }, @{ Caso = 'se usó esta semana'; Datos = @{ UltimoUso = (Get-Date).AddDays(-2) } },
+        @{ Caso = 'no tiene programa para abrir'; Datos = @{ TieneVentana = $false } }, @{ Caso = 'se usó y no se sabe cuándo'; Datos = @{ Veces = 3 } }
+    ) {
+        $record = New-AppRecord $Datos
+        Set-AppLevel $record $since
+        $record.Recomendada | Should -BeFalse
+    }
+    It 'sin historia suficiente no opina' {
+        $record = New-AppRecord @{}
+        Set-AppLevel $record (Get-Date).AddDays(-5)
+        $record.Recomendada | Should -BeFalse
+    }
+    It 'guarda y deshace lo que ignorás' {
+        Set-AppIgnored 'HKCU\x' $true; Set-AppIgnored 'HKCU\y' $true
+        @((Get-Settings).AppsIgnoradas).Count | Should -Be 2
+        Set-AppIgnored 'HKCU\x' $false
+        @((Get-Settings).AppsIgnoradas) | Should -Be @('HKCU\y')
+    }
+}
+
+Describe 'Comandos de desinstalación' {
+    It 'separa <Comando>' -ForEach @(
+        @{ Comando = '"C:\Program Files\A\unins000.exe" /X'; Archivo = 'C:\Program Files\A\unins000.exe'; Argumentos = '/X' }
+        @{ Comando = 'C:\Program Files\A\uninst.exe'; Archivo = 'C:\Program Files\A\uninst.exe'; Argumentos = '' }
+        @{ Comando = 'C:\Program Files\A B\uninst.exe --quitar'; Archivo = 'C:\Program Files\A B\uninst.exe'; Argumentos = '--quitar' }
+        @{ Comando = 'MsiExec.exe /I{00000000-0000-0000-0000-000000000000}'; Archivo = 'MsiExec.exe'; Argumentos = '/I{00000000-0000-0000-0000-000000000000}' }
+    ) {
+        $parts = Split-UninstallCommand $Comando
+        $parts.Archivo | Should -Be $Archivo
+        $parts.Argumentos | Should -Be $Argumentos
+    }
+}
+
+Describe 'Desinstalar de punta a punta' {
+    BeforeEach {
+        foreach ($file in $quarantineFile, $historyFile) { if ([IO.File]::Exists($file)) { [IO.File]::Delete($file) } }
+        Mock Get-QuarantineRoot { $store }
+    }
+
+    It 'encuentra la aplicación con su carpeta y su programa' {
+        Install-FakeApp
+        $found = Get-FakeApp
+        $found.Corto | Should -Be $fakeName
+        $found.Carpeta | Should -Be $fakeFolder
+        $found.Programas | Should -Contain "$fakeFolder\zorzal.exe"
+    }
+
+    It 'desinstala, encuentra todos los restos y no deja nada' {
+        Install-FakeApp
+        $found = Get-FakeApp
+        Invoke-AppUninstall $found $null | Should -Be 'Desinstalada'
+        $left = @(Find-AppLeftovers $found @() $null)
+        $left.Ruta | Should -Contain $fakeFolder
+        $left.Ruta | Should -Contain $fakeData
+        $left.Ruta | Should -Contain $fakeLink
+        $left.Ruta | Should -Contain "HKCU\SOFTWARE\$fakeName"
+        $left.Valor | Should -Contain 'ZorzalPruebaCIA'
+        @($left | Where-Object { -not $_.Motivo }).Count | Should -Be 0
+        @($left | Where-Object { -not $_.Seguro }).Count | Should -Be 0
+
+        $done = Remove-AppLeftovers $found $left $null
+        $done.Errores | Should -BeNullOrEmpty
+        [IO.Directory]::Exists($fakeFolder) | Should -BeFalse
+        [IO.Directory]::Exists($fakeData) | Should -BeFalse
+        [IO.File]::Exists($fakeLink) | Should -BeFalse
+        Test-Path -LiteralPath $fakeKey | Should -BeFalse
+        (Get-ItemProperty $runKey).PSObject.Properties['ZorzalPruebaCIA'] | Should -BeNullOrEmpty
+        @(Find-AppLeftovers $found @() $null).Count | Should -Be 0
+
+        # Se puede volver atrás: los archivos desde la cuarentena y el registro desde la copia.
+        $entry = @(Get-Quarantine)
+        $entry.Count | Should -Be 1
+        Restore-Quarantine $entry[0].Id
+        [IO.File]::ReadAllText("$fakeData\perfil.txt") | Should -Be 'datos'
+        [IO.File]::Exists("$fakeFolder\zorzal.exe") | Should -BeTrue
+        @(Get-ChildItem -LiteralPath $done.Respaldo -Filter *.reg | Where-Object { [IO.File]::ReadAllText($_.FullName) -match 'Idioma' }).Count | Should -BeGreaterThan 0
+    }
+
+    It 'si el desinstalador no la quita, no toca nada' {
+        Install-FakeApp 'rem nada'
+        $found = Get-FakeApp
+        Mock Start-Sleep { }
+        Invoke-AppUninstall $found $null | Should -Be 'Cancelada'
+        [IO.Directory]::Exists($fakeFolder) | Should -BeTrue
+    }
+
+    It 'si falta el desinstalador, la quita igual con su entrada' {
+        Install-FakeApp
+        [IO.File]::Delete("$fakeFolder\quitar.cmd")
+        $found = Get-FakeApp
+        Invoke-AppUninstall $found $null | Should -Be 'Rota'
+        $left = @(Find-AppLeftovers $found @() $null)
+        $left.Ruta | Should -Contain 'HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\ZorzalPruebaCIA'
+        [void](Remove-AppLeftovers $found $left $null)
+        Test-Path -LiteralPath $fakeUninstall | Should -BeFalse
+    }
+
+    It 'no toca lo que es de otra aplicación instalada' {
+        Install-FakeApp
+        $found = Get-FakeApp
+        $other = $found.PSObject.Copy(); $other.Id = 'otra'
+        $left = @(Find-AppLeftovers $found @($other) $null)
+        $left.Ruta | Should -Not -Contain $fakeFolder
+        $left.Ruta | Should -Not -Contain $fakeData
+        $left.Ruta | Should -Not -Contain "HKCU\SOFTWARE\$fakeName"
+    }
+
+    It 'lo que necesita permisos pasa por el PowerShell aparte y vuelve con su resultado' {
+        Install-FakeApp
+        # Igual que de verdad, pero sin el pedido de administrador.
+        Mock Start-Process -ParameterFilter { $Verb -eq 'RunAs' } { Microsoft.PowerShell.Management\Start-Process -FilePath $FilePath -ArgumentList $ArgumentList -WindowStyle Hidden -PassThru }
+        $found = Get-FakeApp
+        $left = @(Find-AppLeftovers $found @() $null | Where-Object { $_.Tipo -in 'Carpeta', 'Clave' })
+        foreach ($item in $left) { $item.Admin = $true }
+        $bad = [pscustomobject]@{ Tipo = 'Carpeta'; Ruta = 'C:\Windows\System32'; Valor = ''; Seguro = $true; Motivo = 'x'; Admin = $true; Bytes = 0L; Destino = '' }
+        $done = Remove-AppLeftovers $found (@($left) + $bad) $null
+        Should -Invoke Start-Process -Times 1 -Exactly -ParameterFilter { $Verb -eq 'RunAs' }
+        @($done.Errores).Count | Should -Be 1
+        $done.Errores[0] | Should -BeLike 'C:\Windows\System32*'
+        [IO.Directory]::Exists($fakeData) | Should -BeFalse
+        Test-Path -LiteralPath $fakeKey | Should -BeFalse
+        [IO.Directory]::GetFiles((Join-Path $dataFolder 'desinstalar')).Count | Should -Be 0
+    }
+
+    It 'si decís que no al permiso, lo cuenta y no deja carpetas vacías en la cuarentena' {
+        Install-FakeApp
+        Mock Start-Process -ParameterFilter { $Verb -eq 'RunAs' } { throw 'cancelado' }
+        $found = Get-FakeApp
+        $left = @(Find-AppLeftovers $found @() $null | Where-Object { $_.Ruta -eq $fakeData })
+        $left[0].Admin = $true
+        $done = Remove-AppLeftovers $found $left $null
+        $done.Quitados | Should -Be 0
+        [IO.Directory]::Exists($fakeData) | Should -BeTrue
+        @(Get-Quarantine).Count | Should -Be 0
+        @(Get-ChildItem $store -ErrorAction SilentlyContinue).Count | Should -Be 0
+    }
+}
+
+Describe 'Restos de programas que ya no están' {
+    It 'los encuentra por el rastro que dejaron y explica por qué' {
+        Remove-FakeApp
+        [void][IO.Directory]::CreateDirectory($fakeData)
+        [IO.File]::WriteAllBytes("$fakeData\datos.bin", (New-Object byte[] 2MB))
+        $old = (Get-Date).AddDays(-60)
+        [IO.File]::SetLastWriteTime("$fakeData\datos.bin", $old); [IO.File]::SetLastAccessTime("$fakeData\datos.bin", $old); [IO.Directory]::SetLastWriteTime($fakeData, $old)
+        Mock Get-GonePrograms { @{ 'zorzalpruebacia' = @{ Ruta = "$fakeFolder\zorzal.exe"; Fecha = $old } } }
+        $settings = Get-Settings
+        $found = @(Get-OrphanSuggestions $settings (Get-Learning) @())
+        $found.Count | Should -Be 1
+        $found[0].Rutas | Should -Be @($fakeData)
+        $found[0].Confianza | Should -Not -Be 'Alta'
+        ($found[0].Detalle -join ' ') | Should -Match 'por última vez'
+
+        $installed = New-AppRecord @{ Nombre = $fakeName; Corto = $fakeName; Clave = 'z'; Editor = ''; Carpeta = $null; Paquete = $null }
+        @(Get-OrphanSuggestions $settings (Get-Learning) @($installed)).Count | Should -Be 0
+    }
+}
+
+Describe 'Registro de uso' {
+    It 'decodifica los nombres de UserAssist' { ConvertFrom-Rot13 'P:\Cebtenz Svyrf\iyp.rkr' | Should -Be 'C:\Program Files\vlc.exe' }
+    It 'anota cada programa una vez por día' {
+        Add-UsageSample; Add-UsageSample
+        $data = Read-Json $usageFile @{}
+        $data.Desde | Should -Not -BeNullOrEmpty
+        foreach ($entry in $data.Apps.Values) { $entry.Dias | Should -Be 1 }
+    }
+}
