@@ -885,7 +885,7 @@ public class CardPanel : Panel
 
 public class ModernButton : Control, IButtonControl
 {
-    private bool hover, pressed;
+    private bool hover, pressed, armed;
     private Color accentColor = Color.SeaGreen, onAccentColor = Color.White, surfaceColor = Color.White,
         hoverColor = Color.Gainsboro, borderColor = Color.Silver, mutedColor = Color.Gray;
     private bool accent;
@@ -945,16 +945,23 @@ public class ModernButton : Control, IButtonControl
     protected override void OnMouseDown(MouseEventArgs e) { if (e.Button == MouseButtons.Left) { pressed = true; Focus(); Invalidate(); } base.OnMouseDown(e); }
     protected override void OnMouseUp(MouseEventArgs e) { pressed = false; Invalidate(); base.OnMouseUp(e); }
     protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
-    protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
+    protected override void OnLostFocus(EventArgs e) { armed = false; Invalidate(); base.OnLostFocus(e); }
 
     protected override bool IsInputKey(Keys keyData)
     {
         return keyData == Keys.Enter || keyData == Keys.Space || base.IsInputKey(keyData);
     }
 
+    // La tecla tiene que apretarse acá: si se apretó en otra ventana y se suelta en esta, no cuenta.
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        if (e.KeyCode == Keys.Enter || e.KeyCode == Keys.Space) armed = true;
+        base.OnKeyDown(e);
+    }
+
     protected override void OnKeyUp(KeyEventArgs e)
     {
-        if (e.KeyCode == Keys.Enter || e.KeyCode == Keys.Space) PerformClick();
+        if (armed && (e.KeyCode == Keys.Enter || e.KeyCode == Keys.Space)) { armed = false; PerformClick(); }
         base.OnKeyUp(e);
     }
 
@@ -1010,7 +1017,7 @@ public class ModernButton : Control, IButtonControl
 // Botón de la barra lateral: ícono, texto y marca de sección activa.
 public class NavButton : Control
 {
-    private bool hover, selected;
+    private bool hover, selected, armed;
     private string glyph = "";
     private Color accentColor = Color.SeaGreen, hoverColor = Color.Gainsboro, selectedColor = Color.Honeydew, mutedColor = Color.Gray;
 
@@ -1033,9 +1040,14 @@ public class NavButton : Control
     protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); base.OnMouseEnter(e); }
     protected override void OnMouseLeave(EventArgs e) { hover = false; Invalidate(); base.OnMouseLeave(e); }
     protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
-    protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
+    protected override void OnLostFocus(EventArgs e) { armed = false; Invalidate(); base.OnLostFocus(e); }
     protected override bool IsInputKey(Keys keyData) { return keyData == Keys.Enter || keyData == Keys.Space || base.IsInputKey(keyData); }
-    protected override void OnKeyUp(KeyEventArgs e) { if (e.KeyCode == Keys.Enter || e.KeyCode == Keys.Space) OnClick(EventArgs.Empty); base.OnKeyUp(e); }
+    protected override void OnKeyDown(KeyEventArgs e) { if (e.KeyCode == Keys.Enter || e.KeyCode == Keys.Space) armed = true; base.OnKeyDown(e); }
+    protected override void OnKeyUp(KeyEventArgs e)
+    {
+        if (armed && (e.KeyCode == Keys.Enter || e.KeyCode == Keys.Space)) { armed = false; OnClick(EventArgs.Empty); }
+        base.OnKeyUp(e);
+    }
 
     protected override void OnPaint(PaintEventArgs e)
     {
@@ -1060,7 +1072,7 @@ public class NavButton : Control
         if (GlyphFont != null && glyph.Length > 0)
         {
             TextRenderer.DrawText(e.Graphics, glyph, GlyphFont, new Rectangle(left, 0, 26, Height),
-                selected ? accentColor : ForeColor, flags);
+                selected ? accentColor : ForeColor, (flags & ~TextFormatFlags.EndEllipsis) | TextFormatFlags.NoClipping);
             left += 34;
         }
         int right = Width - 12;

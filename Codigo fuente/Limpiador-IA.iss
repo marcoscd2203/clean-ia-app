@@ -55,7 +55,7 @@ es.DesktopIcon=Crear un acceso directo en el escritorio
 es.Launch=Abrir {#AppName}
 es.MsiFound=Ya tenés instalada la versión de {#AppName} (antes «Limpiador de IA») que usa el instalador MSI.%n%nPara no tener dos copias conviene desinstalarla primero. Tus ajustes y la cuarentena se conservan.%n%n¿La desinstalo ahora?
 es.MsiFailed=No se pudo desinstalar la versión MSI (código %1). Podés quitarla desde Configuración > Aplicaciones y volver a abrir este instalador.
-es.RemoveData=¿Borrar también tus datos de {#AppName}?%n%nIncluye los ajustes, el historial y la cuarentena: lo que esté en la cuarentena se pierde para siempre.%n%nSi elegís No, quedan en %1.
+es.RemoveData=¿Borrar también tus datos de {#AppName}?%n%nIncluye los ajustes, el historial y la cuarentena: lo que esté ahí se pierde para siempre.%n%nLo que hayas mandado a la cuarentena desde otras unidades no se borra: queda en la carpeta oculta LimpiadorIA.Cuarentena de cada una.%n%nSi elegís No, quedan en %1.
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:DesktopIcon}"; Flags: unchecked

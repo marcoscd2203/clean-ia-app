@@ -1211,7 +1211,7 @@ function Update-Home {
     $UI.HomeHeader.Subtitle.Text = if ($autonomous -and $settings.AutoLimpieza) { "Modo autónomo activo · última limpieza automática: $last" }
                                    elseif ($autonomous) { 'Modo autónomo activo, pero la limpieza automática está apagada en Ajustes.' }
                                    else { "Modo autónomo apagado · última limpieza completa: $last" }
-    $UI.AutoState.Text = if ($autonomous) { "$($G.Bolt)  Piloto automático activo`nÚltima limpieza: $last" } else { 'Piloto automático apagado' }
+    $UI.AutoState.Text = if ($autonomous -and -not $settings.AutoLimpieza) { "Limpieza automática apagada`nÚltima limpieza: $last" } elseif ($autonomous) { "Piloto automático activo`nÚltima limpieza: $last" } else { 'Piloto automático apagado' }
     $UI.AutoState.Font = $Fonts.Small
 
     # Disco del sistema.
@@ -2028,6 +2028,9 @@ function Complete-UpdateCheck {
     catch { $failure = if ($_.Exception.InnerException) { $_.Exception.InnerException.Message } else { $_.Exception.Message } }
     $check.Shell.Dispose(); $check.Runspace.Dispose()
     if ($failure -or -not $result) {
+        # Sin conexión o con GitHub ocupado no espero las 6 horas: vuelvo a probar en una.
+        Update-Setting 'UltimaBusquedaActualizacion' (Get-Date).AddHours(-5).ToString('o')
+        if ($failure -match '\((403|429)\)') { $failure = 'GitHub recibió demasiadas consultas desde tu conexión. Probá de nuevo en una hora.' }
         if ($check.Manual) { Set-Status "No pude buscar versiones nuevas: $failure" 'warn' }
         return
     }
@@ -2115,6 +2118,10 @@ if ($settings.Bandeja) { Set-StartWithWindows $true }
 $UI.Tray.Visible = [bool]$settings.Bandeja -or $modeTray
 if ($settings.Bandeja -or $modeTray) { $UI.AutoTimer.Start() }
 if ($settings.AtajoGlobal -and -not $captureDir) { Set-HotKey $true }
+try {
+    $recovered = Repair-Quarantine
+    if ($recovered) { $App.AfterRefreshStatus = "Encontré $recovered $(if ($recovered -eq 1) { 'elemento' } else { 'elementos' }) en la cuarentena que no figuraban en la lista. Ya los podés restaurar." }
+} catch { }
 $outcome = Get-UpdateOutcome
 if ($outcome) {
     if ($outcome.Ok) {
