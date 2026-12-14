@@ -473,6 +473,8 @@ function Update-Setting([string]$name, $value) {
 function Set-StartWithWindows([bool]$on) {
     $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
     try {
+        # Una cuenta nueva de Windows puede no tener esta clave todavía.
+        if ($on -and -not (Test-Path -LiteralPath $key)) { [void](New-Item -Path $key -Force) }
         if ($on -and $launcherPath) { Set-ItemProperty -LiteralPath $key -Name 'LimpiadorIA' -Value ('"{0}" --bandeja' -f $launcherPath) }
         elseif (-not $on) { Remove-ItemProperty -LiteralPath $key -Name 'LimpiadorIA' -ErrorAction Stop }
     } catch { }

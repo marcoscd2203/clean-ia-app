@@ -46,6 +46,8 @@ BeforeAll {
         Set-ItemProperty $fakeUninstall UninstallString "`"$fakeFolder\quitar.cmd`""
         [void](New-Item $fakeKey -Force)
         Set-ItemProperty $fakeKey Idioma 'es'
+        # Las máquinas de GitHub no traen esta clave.
+        if (-not (Test-Path -LiteralPath $runKey)) { [void](New-Item $runKey -Force) }
         Set-ItemProperty $runKey 'ZorzalPruebaCIA' "`"$fakeFolder\zorzal.exe`" -min"
         $shell = New-Object -ComObject WScript.Shell
         $link = $shell.CreateShortcut($fakeLink); $link.TargetPath = "$fakeFolder\zorzal.exe"; $link.Save()

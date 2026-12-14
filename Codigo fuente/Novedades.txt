@@ -7,6 +7,7 @@
 - Nueva página Historial, con el espacio libre de cada unidad y lo que liberé por mes.
 - Cada sugerencia explica por qué aparece, y encuentro restos de programas que ya no están instalados.
 - Después de cada actualización te cuento qué cambió.
+- Arrancar con Windows no funcionaba en algunas cuentas nuevas.
 ## 2.1.2
 - La cuarentena mostraba solo una parte de lo guardado: ahora aparece todo y se puede restaurar.
 - Si falla la búsqueda de versiones nuevas, vuelvo a probar en una hora.
