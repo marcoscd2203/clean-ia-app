@@ -231,6 +231,8 @@ Describe 'Desinstalar de punta a punta' {
 
     It 'lo que necesita permisos pasa por el PowerShell aparte y vuelve con su resultado' {
         Install-FakeApp
+        # Pester 6 pide decir qué hacer con las demás llamadas (la copia del registro): pasan de largo.
+        Mock Start-Process { Microsoft.PowerShell.Management\Start-Process -FilePath $FilePath -ArgumentList $ArgumentList -WindowStyle Hidden -Wait:$Wait -PassThru }
         # Igual que de verdad, pero sin el pedido de administrador.
         Mock Start-Process -ParameterFilter { $Verb -eq 'RunAs' } { Microsoft.PowerShell.Management\Start-Process -FilePath $FilePath -ArgumentList $ArgumentList -WindowStyle Hidden -PassThru }
         $found = Get-FakeApp
