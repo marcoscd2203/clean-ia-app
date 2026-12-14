@@ -31,6 +31,8 @@ $Categories = [ordered]@{
     'temporales'   = @{ Nombre = 'Archivos temporales';        Tipo = 'cache';     Nivel = 'Automatico' }
     'modelos'      = @{ Nombre = 'Modelos de IA sin usar';     Tipo = 'sugerencia'; Nivel = 'Sugerido' }
     'duplicados'   = @{ Nombre = 'Archivos duplicados';        Tipo = 'sugerencia'; Nivel = 'Sugerido' }
+    # A pedido, con un botón: nunca entra en la limpieza automática ni tiene nivel propio.
+    'parecidas'    = @{ Nombre = 'Fotos parecidas';            Tipo = 'sugerencia'; Nivel = 'Sugerido'; APedido = $true }
     'modelos-dup'  = @{ Nombre = 'Modelos repetidos';          Tipo = 'sugerencia'; Nivel = 'Sugerido' }
     'entornos'     = @{ Nombre = 'Entornos de Python sin usar'; Tipo = 'sugerencia'; Nivel = 'Sugerido' }
     'instaladores' = @{ Nombre = 'Instaladores viejos';        Tipo = 'sugerencia'; Nivel = 'Sugerido' }
@@ -118,6 +120,7 @@ function Get-Settings {
         UltimoResumenMensual = $null
         AppsIgnoradas = @()
         VistaAplicaciones = 'Lista'
+        OrdenAplicaciones = 'Uso'
         UltimaVersionVista = $null
     }
     $saved = Read-Json $settingsFile @{}
@@ -126,6 +129,7 @@ function Get-Settings {
     $defaults.Exclusiones = @($defaults.Exclusiones | Where-Object { $_ })
     $defaults.CarpetasVigiladas = @($defaults.CarpetasVigiladas | Where-Object { $_ })
     if ($defaults.VistaAplicaciones -notin 'Lista', 'Cuadricula', 'Iconos') { $defaults.VistaAplicaciones = 'Lista' }
+    if ($defaults.OrdenAplicaciones -notin 'Uso', 'Nombre', 'Tamaño', 'Último uso', 'Instalada') { $defaults.OrdenAplicaciones = 'Uso' }
     $defaults.AppsIgnoradas = @($defaults.AppsIgnoradas | Where-Object { $_ })
     return $defaults
 }
@@ -471,7 +475,7 @@ function Get-LastUse($path) {
 function New-Suggestion($category, $name, $paths, [long]$bytes, $lastUse, $reason, [int]$base, $learning) {
     $days = if ($lastUse) { [int]((Get-Date) - $lastUse).TotalDays } else { 0 }
     # Cuanto más tiempo pasó desde el umbral de la categoría, más seguro es sugerirlo.
-    $threshold = switch ($category) { 'instaladores' { 30 } 'duplicados' { 0 } 'modelos-dup' { 0 } 'restos' { 0 } default { $script:unusedDays } }
+    $threshold = switch ($category) { 'instaladores' { 30 } 'duplicados' { 0 } 'parecidas' { 0 } 'modelos-dup' { 0 } 'restos' { 0 } default { $script:unusedDays } }
     $score = $base + [Math]::Min(20, [Math]::Max(0, ($days - $threshold) / 6))
     if ($bytes -ge 1GB) { $score += 5 }
     $accepted = [int]$learning.Aceptaciones[$category]
@@ -830,6 +834,31 @@ function Get-Suggestions($settings, $progress) {
 
 # ---------------------------------------------------------------- Aprendizaje
 
+# Fotos que son la misma con otro tamaño o calidad. Se conserva la de más resolución.
+# Nunca vienen marcadas: dos tomas casi iguales pueden ser dos recuerdos.
+function Get-SimilarPhotos($progress) {
+    $settings = Get-Settings; $learning = Get-Learning
+    $pictures = [Environment]::GetFolderPath('MyPictures')
+    $roots = @($settings.CarpetasVigiladas)
+    if ($pictures -and $pictures -notin $roots -and -not (Test-InsideAny $pictures $roots)) { $roots = @($roots | Where-Object { -not (Test-InsideAny $_ @($pictures)) }) + $pictures }
+    if ($progress) { $progress.Texto = 'Buscando fotos…' }
+    $files = @((Get-WatchedFiles @{ CarpetasVigiladas = $roots; Exclusiones = $settings.Exclusiones } 30KB) |
+        Where-Object { $_.Extension -in '.jpg', '.jpeg', '.png', '.bmp', '.tif', '.tiff' } | ForEach-Object { $_.FullName } | Select-Object -Unique)
+    if ($progress) { $progress.Texto = "Comparando $($files.Count) fotos…" }
+    $list = @(foreach ($pair in [PhotoIndex]::FindSimilar([string[]]$files, (Join-Path $dataFolder 'fotos.txt'), $progress)) {
+        $copy = [IO.FileInfo]$pair.Copy.Path
+        $why = if ($pair.Copy.Width -eq $pair.Keep.Width -and $pair.Copy.Height -eq $pair.Keep.Height) { "Igual de grande que «$([IO.Path]::GetFileName($pair.Keep.Path))», pero con menos calidad" }
+               else { "Es de $($pair.Copy.Width) × $($pair.Copy.Height); «$([IO.Path]::GetFileName($pair.Keep.Path))» es de $($pair.Keep.Width) × $($pair.Keep.Height)" }
+        $suggestion = New-Suggestion 'parecidas' $copy.Name @($copy.FullName) $copy.Length $copy.LastWriteTime $why 55 $learning
+        if ([int]$learning.Rechazos[$suggestion.Id] -ge 2) { continue }
+        $suggestion.Puntaje = [Math]::Min(70, $suggestion.Puntaje)
+        if ($suggestion.Confianza -eq 'Alta') { $suggestion.Confianza = 'Media' }
+        $suggestion | Add-Member NoteProperty Parecida $pair.Keep.Path
+        $suggestion
+    })
+    return [pscustomobject]@{ Fotos = $files.Count; Lista = $list }
+}
+
 function Get-Learning {
     $data = Read-Json $learningFile @{}
     if ($data.Rechazos -isnot [hashtable]) { $data.Rechazos = @{} }
@@ -965,7 +994,7 @@ function Get-PromotionOffer($settings) {
     foreach ($category in $learning.Aceptaciones.Keys) {
         if ([int]$learning.Aceptaciones[$category] -lt 3) { continue }
         if ($learning.Promociones[$category]) { continue }
-        if (-not $Categories.Contains($category)) { continue }
+        if (-not $Categories.Contains($category) -or $Categories[$category].APedido) { continue }
         if ((Get-CategoryLevel $settings $category) -ne 'Sugerido') { continue }
         return $category
     }
@@ -1022,6 +1051,7 @@ function Move-ToQuarantine($suggestion, $settings, [string]$origin = 'Manual') {
         if (-not (Test-SafePath $path)) { throw "Ruta no permitida: $path" }
         if (Test-Excluded $settings $path) { throw "Ruta excluida: $path" }
     }
+    if ($suggestion.Parecida -and -not [IO.File]::Exists($suggestion.Parecida)) { throw 'La otra foto ya no existe, así que esta no la toco.' }
     if ($suggestion.Original -and -not [IO.File]::Exists($suggestion.Original)) { throw 'El original del duplicado ya no existe.' }
     if ($suggestion.Original -and -not [FileTools]::SameContent($suggestion.Original, $suggestion.Rutas[0])) { throw 'El archivo ya no es idéntico al original.' }
 
@@ -1076,29 +1106,70 @@ function Move-ToQuarantine($suggestion, $settings, [string]$origin = 'Manual') {
     return $item
 }
 
+# Devuelve todo a su lugar: los archivos y, si vino de una desinstalación, también el registro.
+# Lo que no se pudo queda en la cuarentena para probar de nuevo.
 function Restore-Quarantine($id) {
     $items = @(Get-Quarantine)
     $item = $items | Where-Object { $_.Id -eq $id } | Select-Object -First 1
     if (-not $item) { throw 'Ese elemento ya no está en la cuarentena.' }
-    if (-not @($item.Elementos | Where-Object { $_.Guardado -and (Test-PathExists $_.Guardado) }).Count) {
+    $registry = @($item.Registro | Where-Object { $_ })
+    $stored = @($item.Elementos | Where-Object { $_ -and $_.Guardado })
+    if (-not @($stored | Where-Object { Test-PathExists $_.Guardado }).Count -and ($stored.Count -or -not $registry.Count)) {
         throw 'No encuentro sus archivos en la cuarentena. Si están en una unidad externa, conectala y probá de nuevo.'
     }
-    foreach ($element in $item.Elementos) {
-        if (-not $element.Guardado) { continue }
-        if ([IO.File]::Exists($element.Original) -or [IO.Directory]::Exists($element.Original)) {
+    foreach ($element in $stored) {
+        if (-not $element.Mezclar -and (Test-PathExists $element.Original)) {
             throw "Ya existe algo en $($element.Original). Movelo o renombralo antes de restaurar."
         }
     }
-    foreach ($element in $item.Elementos) {
-        if (-not $element.Guardado) { continue }
-        [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($element.Original))
-        if ([IO.File]::Exists($element.Guardado)) { [IO.File]::Move($element.Guardado, $element.Original) }
-        elseif ([IO.Directory]::Exists($element.Guardado)) { [IO.Directory]::Move($element.Guardado, $element.Original) }
+    $errors = @(); $pending = @(); $leftFiles = @(); $leftKeys = @()
+    foreach ($element in $stored) {
+        if (-not (Test-PathExists $element.Guardado)) { continue }
+        if ($element.Mezclar) {
+            try { Restore-StoreData $element $item.Nombre } catch { $errors += $_.Exception.Message; $leftFiles += $element }
+            continue
+        }
+        try {
+            [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($element.Original))
+            if ([IO.File]::Exists($element.Guardado)) { [IO.File]::Move($element.Guardado, $element.Original) }
+            else { [IO.Directory]::Move($element.Guardado, $element.Original) }
+        } catch {
+            $cause = if ($_.Exception.InnerException) { $_.Exception.InnerException } else { $_.Exception }
+            # Lo que estaba en Archivos de programa vuelve con permiso de administrador.
+            if ($cause -is [UnauthorizedAccessException] -and $item.Categoria -eq 'restos') {
+                $pending += @{ Tipo = 'Elemento'; Ruta = $element.Original; Guardado = $element.Guardado; Origen = $element }
+            } else { $errors += "$($element.Original): $($cause.Message)"; $leftFiles += $element }
+        }
+    }
+    foreach ($step in $registry) {
+        if ($step.Admin) { $pending += $step; continue }
+        try { Restore-LeftoverItem $step '' } catch { $errors += "$($step.Ruta): $($_.Exception.Message)"; $leftKeys += $step }
+    }
+    if ($pending.Count) {
+        $answers = @{}; $denied = $false
+        $send = @(for ($i = 0; $i -lt $pending.Count; $i++) {
+            $copy = @{ Indice = $i }
+            foreach ($key in $pending[$i].Keys) { if ($key -ne 'Origen') { $copy[$key] = $pending[$i][$key] } }
+            $copy
+        })
+        try { foreach ($answer in @(Invoke-ElevatedRemoval $send 'Restore-LeftoverItem')) { $answers[[int]$answer.Indice] = [string]$answer.Error } } catch { $denied = $true }
+        if ($denied) { $errors += 'Hacía falta permiso de administrador para devolver una parte.' }
+        for ($i = 0; $i -lt $pending.Count; $i++) {
+            if ($answers.ContainsKey($i) -and -not $answers[$i]) { continue }
+            if (-not $denied) { $errors += "$($pending[$i].Ruta): $(if ($answers[$i]) { $answers[$i] } else { 'no se pudo' })" }
+            if ($pending[$i].Origen) { $leftFiles += $pending[$i].Origen } else { $leftKeys += $pending[$i] }
+        }
+    }
+    if ($leftFiles.Count -or $leftKeys.Count) {
+        $item.Elementos = @($leftFiles); $item.Registro = @($leftKeys)
+        Save-Quarantine $items
+        throw ((@($errors | Select-Object -First 4) -join "`n") + "`nLo que falta sigue en la cuarentena.")
     }
     Remove-QuarantineFolder $item
     Save-Quarantine @($items | Where-Object { $_.Id -ne $id })
     Write-CleanupLog 'Restaurado' $item.Nombre $item.Bytes ''
-    Add-FreedRecord (-[long]$item.Bytes) 'Restaurado'
+    # Una copia de datos nunca contó como espacio liberado.
+    if ([long]$item.Bytes -and -not @($stored | Where-Object { $_.Mezclar }).Count) { Add-FreedRecord (-[long]$item.Bytes) 'Restaurado' }
 }
 
 function Remove-QuarantineFolder($item) {
@@ -1173,8 +1244,8 @@ function Repair-Quarantine([string[]]$folders) {
     $known = @($items | ForEach-Object { $_.Id })
     $keep = @($items | Where-Object {
         $stored = @($_.Elementos | Where-Object { $_.Guardado } | ForEach-Object { $_.Guardado })
-        # Con la unidad desconectada no se sabe si están: se conservan.
-        @($stored | Where-Object { (Test-PathExists $_) -or -not [IO.Directory]::Exists([IO.Path]::GetPathRoot($_)) }).Count
+        # Con la unidad desconectada no se sabe si están: se conservan. Y hay desinstalaciones que solo tocaron el registro.
+        (-not $stored.Count -and @($_.Registro | Where-Object { $_ }).Count) -or @($stored | Where-Object { (Test-PathExists $_) -or -not [IO.Directory]::Exists([IO.Path]::GetPathRoot($_)) }).Count
     })
     $found = [ordered]@{}
     foreach ($folder in $folders) {

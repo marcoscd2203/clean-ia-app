@@ -44,7 +44,7 @@ if ($modeAuto) {
 # ---------------------------------------------------------------- Una sola instancia
 
 $App = @{
-    Job = $null; Actions = New-Object Collections.Generic.List[object]; CacheRows = @(); Suggestions = @(); Apps = @(); AppsSince = $null; AppSection = 'Programa'
+    Job = $null; Actions = New-Object Collections.Generic.List[object]; CacheRows = @(); Suggestions = @(); Apps = @(); AppsSince = $null; AppSection = 'Programa'; Startup = @(); Similar = @(); Queue = @(); RemovalLog = @(); AppSort = 'Uso'
     Loaded = $false; Filling = $false; Exiting = $false; ExitAfterJob = $false; TrayHint = $false
     DiskFolder = $null; DiskResult = $null; Page = 'Inicio'; Dark = $false; P = $null; ProgressTotal = -1
 }
@@ -112,7 +112,7 @@ $G = @{
     Remove = Glyph 0xE738; Bolt = Glyph 0xE945; Info = Glyph 0xE946; Warning = Glyph 0xE7BA; Recycle = Glyph 0xE74D
     Robot = Glyph 0xE99A; Document = Glyph 0xE8A5; Move = Glyph 0xE8DE; Chart = Glyph 0xE9D2; Save = Glyph 0xE74E
     ViewList = Glyph 0xE8FD; ViewGrid = Glyph 0xE80A; ViewIcons = Glyph 0xF0E2; Store = Glyph 0xE719
-    Apps = Glyph 0xE71D; Compare = Glyph 0xE89A; History = Glyph 0xE81C; Download = Glyph 0xE896
+    Apps = Glyph 0xE71D; Power = Glyph 0xE7E8; Photo = Glyph 0xE91B; Compare = Glyph 0xE89A; History = Glyph 0xE81C; Download = Glyph 0xE896
 }
 
 function Get-SystemDark {
@@ -186,6 +186,7 @@ function New-List([object[]]$columns, [int]$fill, [bool]$checks = $false, [strin
     $list.Dock = 'Fill'
     $list.CheckBoxes = $checks
     $list.Font = $Fonts.Body
+    $list.SmallFont = $Fonts.Small; $list.Zoom = $App.Scale
     $list.ShowItemToolTips = $true
     foreach ($column in $columns) {
         $header = $list.Columns.Add($column[0], (S $column[1]))
@@ -241,10 +242,8 @@ function Set-Colors($control) {
     } elseif ($control -is [ModernList]) {
         $control.BackColor = $p.Surface; $control.ForeColor = $p.Ink; $control.HeaderBack = $p.Surface
         $control.HeaderFore = $p.Muted; $control.LineColor = $p.Border; $control.MutedColor = $p.Muted
-        if ($control -is [AppList]) { $control.HoverColor = $p.Hover; $control.SelectedColor = $p.Selected; $control.AccentColor = $p.Accent }
+        $control.HoverColor = $p.Hover; $control.SelectedColor = $p.Selected; $control.AccentColor = $p.Accent
         [WindowAppearance]::SetControlTheme($control.Handle, $App.Dark)
-        # La de aplicaciones dibuja todo sola: se queda con el tema que trae la barra de desplazamiento oscura.
-        if ($control -isnot [AppList]) { [WindowAppearance]::SetTheme($control.Handle, $(if ($App.Dark) { 'DarkMode_ItemsView' } else { 'ItemsView' })) }
     } elseif ($control -is [UsageBar]) {
         $control.BackColor = $parentBack; $control.TrackColor = $p.Track
         $control.ForeColor = if ($role -eq 'warn') { $p.Warn } else { $p.Accent }
@@ -565,7 +564,7 @@ $brand.Controls.AddRange(@($brandIcon, $brandName, $brandVersion))
 $UI.Nav = [ordered]@{}
 $navItems = @(
     @('Inicio', $G.Home), @('Limpieza', $G.Clean), @('Sugerencias', $G.Idea),
-    @('Aplicaciones', $G.Apps), @('Disco', $G.Disk), @('Cuarentena', $G.Shield), @('Historial', $G.History), @('Ajustes', $G.Settings)
+    @('Aplicaciones', $G.Apps), @('Arranque', $G.Power), @('Disco', $G.Disk), @('Cuarentena', $G.Shield), @('Historial', $G.History), @('Ajustes', $G.Settings)
 )
 $navControls = @()
 foreach ($entry in $navItems) {
@@ -832,12 +831,21 @@ $UI.SuggestList.EmptyText = 'Analizando…'
 $UI.SuggestList.Add_ItemChecked({ if (-not $App.Filling) { Update-SuggestSummary } })
 $UI.SuggestList.Add_SelectedIndexChanged({
     $chosen = $UI.SuggestList.SelectedItems | Select-Object -First 1
-    $compare = [bool]($chosen -and $chosen.Tag.Categoria -eq 'duplicados')
+    $compare = [bool]($chosen -and $chosen.Tag.Categoria -in 'duplicados', 'parecidas')
     $UI.SuggestWhy.Text = if ($compare) { 'Comparar' } else { '¿Por qué?' }
     $UI.SuggestWhy.Glyph = if ($compare) { $G.Compare } else { $G.Info }
     $UI.SuggestWhy.Size = $UI.SuggestWhy.GetPreferredSize([Drawing.Size]::Empty)
 })
-$card.Controls.Add($UI.SuggestList)
+$photoBar = New-Box 'Bottom' 48
+$photoFlow = New-Flow 'Right'
+$photoFlow.Padding = Pad 0 6 0 0
+$UI.SuggestPhotos = New-Button 'Buscar fotos parecidas' $G.Photo
+$UI.SuggestPhotos.Add_Click({ Invoke-PhotoSearch })
+$photoFlow.Controls.Add($UI.SuggestPhotos)
+$photoNote = New-Label 'La misma foto en otro tamaño o con menos calidad: la busco en Imágenes y en tus carpetas vigiladas.' $Fonts.Small 'muted' $false
+$photoNote.Dock = 'Fill'; $photoNote.TextAlign = 'MiddleLeft'; $photoNote.AutoEllipsis = $true; $photoNote.Padding = Pad 10 0 8 0
+Add-Stack $photoBar @($photoFlow, $photoNote)
+Add-Stack $card @($photoBar, $UI.SuggestList)
 $UI.PromoGap = New-Box 'Top' 12
 Add-Stack $page @($header.Panel, $UI.PromoBanner, $UI.PromoGap, (New-Box 'Bottom' 12), $card)
 
@@ -877,14 +885,76 @@ foreach ($entry in @(@('Lista', 'Lista', $G.ViewList), @('Cuadricula', 'Cuadríc
     $views.Controls.Add($button)
 }
 $bar.Controls.AddRange(@($sections, $views))
+$tools = New-Box 'Top' 46
+$search = New-Box 'Fill'
+$UI.AppSearch = New-Object Windows.Forms.TextBox
+$UI.AppSearch.Font = $Fonts.Body; $UI.AppSearch.BorderStyle = 'FixedSingle'
+$UI.AppSearch.Location = New-Object Drawing.Point((S 4), (S 8)); $UI.AppSearch.Width = S 280
+$UI.AppSearch.Add_HandleCreated({ [WindowAppearance]::SetCue($this.Handle, 'Buscar por nombre o empresa') })
+$UI.AppSearch.Add_TextChanged({ if (-not $App.Filling) { Fill-AppList } })
+$UI.AppSearch.Add_KeyDown({ param($box, $press) if ($press.KeyCode -eq 'Escape') { $UI.AppSearch.Text = ''; $press.SuppressKeyPress = $true } })
+$search.Controls.Add($UI.AppSearch)
+$toolFlow = New-Flow 'Right'
+$toolFlow.Padding = Pad 0 2 0 0
+$sortLabel = New-Label 'Ordenar por' $Fonts.Small 'muted'
+$sortLabel.Margin = Pad 0 11 6 0
+$UI.AppSort = New-Object Windows.Forms.ComboBox
+$UI.AppSort.DropDownStyle = 'DropDownList'; $UI.AppSort.Font = $Fonts.Body
+$UI.AppSort.Width = S 130; $UI.AppSort.Margin = Pad 0 6 10 0
+foreach ($order in 'Uso', 'Nombre', 'Tamaño', 'Último uso', 'Instalada') { [void]$UI.AppSort.Items.Add($order) }
+$UI.AppSort.Add_SelectedIndexChanged({
+    if ($App.Filling) { return }
+    $App.AppSort = [string]$this.SelectedItem
+    Update-Setting 'OrdenAplicaciones' $App.AppSort
+    Set-AppSort
+})
+$UI.AppManual = New-Button '¿No está en la lista?' $G.Folder
+$UI.AppManual.Margin = Pad 4 0 4 0
+$UI.AppManual.Add_Click({ Invoke-ManualRemoval })
+$toolFlow.Controls.AddRange(@($sortLabel, $UI.AppSort, $UI.AppManual))
+$tools.Controls.AddRange(@($search, $toolFlow))
+$search.BringToFront()
 $UI.AppList = New-List @(@('Aplicación', 300), @('Uso', 100), @('Último uso', 120, $true), @('Tamaño', 100, $true), @('Qué pienso', 320)) 0 $false 'AppList'
 $UI.AppList.Font = $Fonts.List
 $UI.AppList.StrongFont = $Fonts.Strong; $UI.AppList.SmallFont = $Fonts.Small; $UI.AppList.Zoom = $App.Scale
 $UI.AppList.SmallImageList.ImageSize = New-Object Drawing.Size(1, (S 52))
 $UI.AppList.MultiSelect = $false
 $UI.AppList.EmptyText = 'Analizando…'
+$UI.AppList.AllowMarks = $true
 $UI.AppList.Add_SelectedIndexChanged({ Update-AppButtons })
-Add-Stack $card @($bar, $UI.AppList)
+$UI.AppList.Add_MarkedChanged({ Update-AppButtons })
+# Tocar un encabezado también cambia el orden elegido.
+$UI.AppList.Add_ColumnClick({
+    param($list, $click)
+    $name = @('Nombre', 'Uso', 'Último uso', 'Tamaño', '')[$click.Column]
+    if (-not $name) { return }
+    $App.AppSort = $name
+    $App.Filling = $true; $UI.AppSort.SelectedItem = $name; $App.Filling = $false
+    Update-Setting 'OrdenAplicaciones' $name
+})
+Add-Stack $card @($bar, $tools, $UI.AppList)
+Add-Stack $page @($header.Panel, (New-Box 'Bottom' 12), $card)
+
+# ---------------------------------------------------------------- Arranque
+
+$page = New-Page 'Arranque'
+$header = New-PageHeader 'Arranque' 'Lo que se abre solo cuando prendés la compu. Apagar algo no lo desinstala: lo abrís vos cuando lo necesites.'
+$UI.StartupSummary = $header.Subtitle
+$UI.StartupAnalyze = New-Button 'Analizar' $G.Refresh
+$UI.StartupAnalyze.Add_Click({ Start-StartupScan })
+$UI.StartupSwitch = New-Button 'Apagar' $G.Power $true
+$UI.StartupSwitch.Add_Click({ Switch-SelectedStartup })
+$header.Actions.Controls.AddRange(@($UI.StartupAnalyze, $UI.StartupSwitch))
+$card = New-Card 6
+$card.Dock = 'Fill'
+$UI.StartupList = New-List @(@('Programa', 280), @('Estado', 92), @('Último uso', 100, $true), @('Para quién', 142), @('Qué pienso', 290)) 0 $false 'AppList'
+$UI.StartupList.Font = $Fonts.List; $UI.StartupList.StrongFont = $Fonts.Strong
+$UI.StartupList.SmallImageList.ImageSize = New-Object Drawing.Size(1, (S 52))
+$UI.StartupList.MultiSelect = $false
+$UI.StartupList.EmptyText = 'Analizando…'
+$UI.StartupList.Add_SelectedIndexChanged({ Update-StartupButton })
+$UI.StartupList.Add_DoubleClick({ Switch-SelectedStartup })
+$card.Controls.Add($UI.StartupList)
 Add-Stack $page @($header.Panel, (New-Box 'Bottom' 12), $card)
 
 # ---------------------------------------------------------------- Disco
@@ -1092,11 +1162,12 @@ $UI.ChkHotkey.Add_CheckedChanged({ if (-not $App.Filling) { Update-Setting 'Ataj
 $autoCard.Controls.AddRange(@($UI.ChkQuiet, $UI.ChkHotkey))
 
 # Niveles por categoría.
-$levelCard = New-SettingsCard 'Qué hacer con cada categoría' 'Automático: lo hago solo.  Sugerido: te lo muestro y decidís vos.  Nunca: no lo toco.' (84 + 38 * $Categories.Count)
+$levelCard = New-SettingsCard 'Qué hacer con cada categoría' 'Automático: lo hago solo.  Sugerido: te lo muestro y decidís vos.  Nunca: no lo toco.' (84 + 38 * @($Categories.Keys | Where-Object { -not $Categories[$_].APedido }).Count)
 $UI.LevelCombos = @{}
 $y = 80
 foreach ($key in $Categories.Keys) {
     $info = $Categories[$key]
+    if ($info.APedido) { continue }
     $name = New-Label $info.Nombre $Fonts.Body
     $name.Location = New-Object Drawing.Point((S 22), (S ($y + 4)))
     $kind = New-Label $(if ($info.Tipo -eq 'cache') { 'caché' } else { 'sugerencia' }) $Fonts.Small 'muted'
@@ -1315,9 +1386,22 @@ $UI.AppMenuIgnore = $appMenu.Items.Add('Ignorar sugerencia')
 $UI.AppMenuIgnore.Add_Click({ Switch-AppIgnored })
 $appUninstall = $appMenu.Items.Add('Desinstalar')
 $appUninstall.Add_Click({ Invoke-AppRemoval })
+[void]$appMenu.Items.Add('-')
+$appMark = $appMenu.Items.Add('Marcar o desmarcar')
+$appMark.Add_Click({ $program = Get-SelectedApp; if ($program) { $UI.AppList.SetMarked($program.Id, ($UI.AppList.Marked -notcontains $program.Id)) } })
+$appClear = $appMenu.Items.Add('Desmarcar todas')
+$appClear.Add_Click({ foreach ($id in $UI.AppList.Marked) { $UI.AppList.SetMarked($id, $false) } })
 $UI.AppList.ContextMenuStrip = $appMenu
 $App.Menus.Add($appMenu)
 New-ContextMenu $UI.QuarantineList $false $false
+$startupMenu = New-Object Windows.Forms.ContextMenuStrip
+$startupMenu.Font = $Fonts.Body
+$UI.StartupMenuSwitch = $startupMenu.Items.Add('Apagar')
+$UI.StartupMenuSwitch.Add_Click({ Switch-SelectedStartup })
+$startupOpen = $startupMenu.Items.Add('Abrir ubicación')
+$startupOpen.Add_Click({ $entry = Get-SelectedStartup; if ($entry -and $entry.Programa) { Open-Location $entry.Programa } else { Set-Status 'No sé en qué carpeta está.' 'warn' } })
+$UI.StartupList.ContextMenuStrip = $startupMenu
+$App.Menus.Add($startupMenu)
 
 # ---------------------------------------------------------------- Armado final
 
@@ -1344,12 +1428,14 @@ function Show-Page([string]$name) {
     if ($name -eq 'Inicio') { Update-Home }
     if ($name -eq 'Historial') { Update-HistoryPage }
     if ($name -eq 'Aplicaciones') { Update-AppIcons }
+    if ($name -eq 'Arranque') { Update-StartupIcons }
 }
 
 function Update-Views {
     Fill-CacheList
     Fill-SuggestionList
     Fill-AppList
+    Fill-StartupList
     Fill-QuarantineList
     if ($App.Page -eq 'Historial') { Update-HistoryPage }
     Update-Home
@@ -1625,7 +1711,8 @@ $progress.Texto = 'Buscando sugerencias…'
 $usage = @{ Apps = @(); Desde = $null }
 try { $usage = Get-AppUsage $progress; $script:installedApps = $usage.Apps } catch { }
 $suggestions = @(Get-Suggestions $settings $progress)
-[pscustomobject]@{ Caches = $rows; Sugerencias = $suggestions; Apps = $usage.Apps; Desde = $usage.Desde }
+$startup = @(); try { $startup = @(Get-StartupItems $usage.Apps) } catch { }
+[pscustomobject]@{ Caches = $rows; Sugerencias = $suggestions; Apps = $usage.Apps; Desde = $usage.Desde; Arranque = $startup }
 '@
 
 function Start-Refresh([bool]$notify = $false) {
@@ -1634,7 +1721,8 @@ function Start-Refresh([bool]$notify = $false) {
         param($result)
         $data = $result | Select-Object -Last 1
         $App.CacheRows = @($data.Caches)
-        $App.Suggestions = @($data.Sugerencias)
+        $App.Suggestions = @(@($data.Sugerencias) + (Get-KnownSimilar $data.Sugerencias) | Where-Object { $_ })
+        $App.Startup = @($data.Arranque | Where-Object { $_ })
         $App.Apps = @($data.Apps); $App.AppsSince = $data.Desde
         $App.Loaded = $true
         Update-Views
@@ -1736,6 +1824,7 @@ function Invoke-Dismiss {
     Register-Decision $items $false
     $ids = @($items | ForEach-Object Id)
     $App.Suggestions = @($App.Suggestions | Where-Object { $ids -notcontains $_.Id })
+    $App.Similar = @($App.Similar | Where-Object { $ids -notcontains $_.Id })
     Fill-SuggestionList
     Update-Home
     Set-Status 'Descartado. Si lo descartás otra vez, no te lo vuelvo a sugerir.' 'accent'
@@ -1745,14 +1834,24 @@ function Invoke-Restore {
     $items = @(Get-ListTags $UI.QuarantineList)
     if (-not $items.Count) { $items = @(Get-ListTags $UI.QuarantineList $false) }
     if (-not $items.Count) { Set-Status 'Marcá lo que querés restaurar.' 'warn'; return }
-    $errors = @()
-    foreach ($entry in $items) {
-        try { Restore-Quarantine $entry.Id } catch { $errors += "• $($entry.Nombre): $($_.Exception.Message)" }
-    }
-    Fill-QuarantineList
-    Update-Home
-    if ($errors.Count) { Show-Error ("No pude restaurar:`n" + ($errors -join "`n")) }
-    else { Set-Status "Restauré $($items.Count) $(if ($items.Count -eq 1) { 'elemento' } else { 'elementos' }) a su lugar." 'accent' }
+    $work = @'
+foreach ($entry in @($entrada)) {
+    $progress.Texto = "Restaurando $($entry.Nombre)…"
+    try { Restore-Quarantine $entry.Id } catch { "• $($entry.Nombre): $($_.Exception.Message)" }
+}
+'@
+    $App.RestoreCount = $items.Count
+    $App.RestoreRegistry = [bool]@($items | Where-Object { @($_.Registro | Where-Object { $_ }).Count }).Count
+    [void](Start-Work 'Restaurando…' $work @($items | ForEach-Object { @{ Id = $_.Id; Nombre = $_.Nombre } }) {
+        param($r)
+        $errors = @($r | Where-Object { $_ -is [string] })
+        Fill-QuarantineList
+        Update-Home
+        if ($errors.Count) { Show-Error ("No pude restaurar todo:`n" + ($errors -join "`n")); return }
+        $text = "Restauré $($App.RestoreCount) $(if ($App.RestoreCount -eq 1) { 'elemento' } else { 'elementos' }) a su lugar."
+        if ($App.RestoreRegistry) { $text += ' También volvió lo que tenía en el registro.' }
+        Set-Status $text 'accent'
+    })
 }
 
 function Invoke-QuarantineDelete([bool]$all) {
@@ -1964,7 +2063,7 @@ function Show-SuggestionDetail {
     $item = $UI.SuggestList.SelectedItems | Select-Object -First 1
     if (-not $item) { Set-Status 'Elegí una sugerencia de la lista y te cuento por qué aparece.' 'warn'; return }
     $suggestion = $item.Tag
-    if ($suggestion.Categoria -eq 'duplicados') { Show-Comparison $suggestion; return }
+    if ($suggestion.Categoria -in 'duplicados', 'parecidas') { Show-Comparison $suggestion; return }
     $lines = @(if ($suggestion.PSObject.Properties['Detalle']) { $suggestion.Detalle } else { "$($suggestion.Motivo)." })
     $lines += "Confianza $($suggestion.Confianza.ToLower()): $($suggestion.Puntaje) de 100. $(if ($suggestion.Confianza -eq 'Alta') { 'Por eso viene marcada.' } else { 'Por eso no viene marcada: decidís vos.' })"
     $paths = @($suggestion.Rutas)
@@ -1991,14 +2090,15 @@ function Get-MediaDetail([IO.FileInfo]$file) {
 
 # Los dos archivos lado a lado. Se elige cuál conservar; el otro va a la cuarentena.
 function Show-Comparison($suggestion) {
-    $original = [string]$suggestion.Original; $copy = [string]$suggestion.Rutas[0]
+    $similar = $suggestion.Categoria -eq 'parecidas'
+    $original = [string]$(if ($similar) { $suggestion.Parecida } else { $suggestion.Original }); $copy = [string]$suggestion.Rutas[0]
     foreach ($path in $original, $copy) { if (-not [IO.File]::Exists($path)) { Show-Error "Ya no existe:`n$path`n`nTocá «Analizar» para actualizar la lista."; return } }
     $panel = New-Object Windows.Forms.Panel
     $panel.Size = New-Object Drawing.Size((S 752), (S 386))
     $App.Keep = ''
     $images = @()
     $x = 0
-    foreach ($side in @(@('El más antiguo', $original), @('La copia', $copy))) {
+    foreach ($side in @(@($(if ($similar) { 'La de más calidad' } else { 'El más antiguo' }), $original), @($(if ($similar) { 'La parecida' } else { 'La copia' }), $copy))) {
         $file = [IO.FileInfo]$side[1]
         $caption = New-Label $side[0] $Fonts.Strong 'accent'
         $caption.Location = New-Object Drawing.Point((S $x), 0)
@@ -2027,7 +2127,8 @@ function Show-Comparison($suggestion) {
         $x += 386
     }
     $text = 'Tienen el mismo contenido. Elegí con cuál te quedás: la otra va a la cuarentena y la podés restaurar. Antes de moverla las comparo byte por byte.'
-    [void](Show-Dialog 'Comparar duplicados' $text 'Cerrar' '' $false $panel 800)
+    if ($similar) { $text = 'Parecen la misma foto, pero no son archivos iguales. Miralas bien y elegí con cuál te quedás: la otra va a la cuarentena y la podés restaurar.' }
+    [void](Show-Dialog $(if ($similar) { 'Comparar fotos parecidas' } else { 'Comparar duplicados' }) $text 'Cerrar' '' $false $panel 800)
     foreach ($image in $images) { $image.Dispose() }
     if (-not $App.Keep) { return }
     $drop = if ($App.Keep -eq $original) { $copy } else { $original }
@@ -2035,11 +2136,40 @@ function Show-Comparison($suggestion) {
         Id = $suggestion.Id; Categoria = 'duplicados'; Nombre = [IO.Path]::GetFileName($drop); Rutas = @($drop); Original = $App.Keep
         Bytes = [long]$suggestion.Bytes; Motivo = "Copia idéntica de $($App.Keep)"; Puntaje = $suggestion.Puntaje; Confianza = $suggestion.Confianza; Dias = $suggestion.Dias
     }
+    if ($similar) {
+        $choice.Categoria = 'parecidas'; $choice.Original = $null; $choice.Bytes = [long](New-Object IO.FileInfo($drop)).Length
+        $choice.Motivo = "Parecida a $($App.Keep), la que elegiste conservar"
+        $choice | Add-Member NoteProperty Parecida $App.Keep
+    }
     [void](Start-Work 'Comparando y moviendo a la cuarentena…' $quarantineWork @{ Items = @($choice); Learn = $true } {
         param($r)
         # Si había más copias del archivo que se fue, sus sugerencias ya no sirven.
-        $App.Suggestions = @($App.Suggestions | Where-Object { -not $_.PSObject.Properties['Original'] -or [IO.File]::Exists([string]$_.Original) })
+        $App.Suggestions = @($App.Suggestions | Where-Object { (-not $_.Original -or [IO.File]::Exists([string]$_.Original)) -and (-not $_.Parecida -or [IO.File]::Exists([string]$_.Parecida)) })
         Complete-Quarantine $r
+    })
+}
+
+# Las fotos parecidas se buscan a pedido: entre un análisis y otro quedan las que siguen en su lugar.
+function Get-KnownSimilar($current) {
+    $ids = @($current | ForEach-Object { $_.Id })
+    return @($App.Similar | Where-Object { $_ -and $ids -notcontains $_.Id -and [IO.File]::Exists($_.Rutas[0]) -and [IO.File]::Exists($_.Parecida) })
+}
+
+function Invoke-PhotoSearch {
+    [void](Start-Work 'Buscando fotos…' 'Get-SimilarPhotos $progress' $null {
+        param($r)
+        $data = $r | Select-Object -Last 1
+        $App.Similar = @($data.Lista | Where-Object { $_ })
+        $others = @($App.Suggestions | Where-Object { $_.Categoria -ne 'parecidas' })
+        $App.Suggestions = @($others + (Get-KnownSimilar $others) | Where-Object { $_ })
+        Fill-SuggestionList
+        Update-Home
+        Update-Badges
+        $count = $App.Similar.Count
+        Set-Status $(if ($count) { "Comparé $($data.Fotos) fotos y encontré $count $(if ($count -eq 1) { 'parecida' } else { 'parecidas' }) a otra mejor. No las marqué: elegí una y tocá «Comparar»." }
+                     else { "Comparé $($data.Fotos) fotos y no encontré ninguna repetida en otro tamaño." }) 'accent'
+        $first = @($UI.SuggestList.Items | Where-Object { $_.Tag.Categoria -eq 'parecidas' }) | Select-Object -First 1
+        if ($first) { $first.EnsureVisible() }
     })
 }
 
@@ -2060,6 +2190,8 @@ function Start-AppScan {
         param($result)
         $data = $result | Select-Object -Last 1
         $App.Apps = @($data.Apps); $App.AppsSince = $data.Desde
+        $there = @($App.Apps | ForEach-Object { $_.Id })
+        foreach ($id in $UI.AppList.Marked) { if ($there -notcontains $id) { $UI.AppList.SetMarked($id, $false) } }
         Fill-AppList
         Update-Badges
         if ($App.AfterAppScan) { Set-Status $App.AfterAppScan 'accent'; $App.AfterAppScan = $null }
@@ -2104,7 +2236,13 @@ function Fill-AppList {
         $groups[$entry[0]] = New-Object Windows.Forms.ListViewGroup($entry[0], $entry[1])
         [void]$list.Groups.Add($groups[$entry[0]])
     }
-    foreach ($program in @($App.Apps | Where-Object { $_.Tipo -eq $App.AppSection })) {
+    $wanted = $UI.AppSearch.Text.Trim()
+    $compare = [Globalization.CultureInfo]::CurrentCulture.CompareInfo
+    $shown = @($App.Apps | Where-Object { $_.Tipo -eq $App.AppSection } | Where-Object {
+        # Sin distinguir mayúsculas ni acentos.
+        -not $wanted -or $compare.IndexOf("$($_.Nombre) $($_.Editor)", $wanted, [Globalization.CompareOptions]'IgnoreCase, IgnoreNonSpace') -ge 0
+    })
+    foreach ($program in $shown) {
         $advise = $program.Recomendada -and -not $program.Ignorada
         $item = New-Object Windows.Forms.ListViewItem([string]$program.Nombre)
         $item.UseItemStyleForSubItems = $false
@@ -2122,10 +2260,12 @@ function Fill-AppList {
         [void](Add-Cell $item $(if ($program.Bytes) { Format-Size $program.Bytes } else { '—' }) ([long]$program.Bytes))
         $cell = Add-Cell $item $(if ($program.Recomendada -and $program.Ignorada) { "Ignorás la sugerencia. $($program.Motivo)" } else { $program.Motivo })
         $cell.ForeColor = if ($advise) { $App.P.Ink } else { $App.P.Muted }
+        # Sin columna propia: solo sirve para ordenar por fecha de instalación.
+        [void](Add-Cell $item '' $(if ($program.Instalada) { [DateTime]$program.Instalada } else { [DateTime]::MinValue }))
         [void]$list.Items.Add($item)
     }
-    $list.EmptyText = if ($App.Loaded -and $App.Apps.Count) { 'No encontré aplicaciones de este tipo.' } elseif ($App.Loaded) { 'No pude leer tus aplicaciones. Tocá «Analizar» para probar de nuevo.' } else { 'Analizando…' }
-    $list.SortBy(1, $true)
+    $list.EmptyText = if ($wanted -and $App.Loaded) { 'No encontré ninguna con ese nombre en esta sección.' } elseif ($App.Loaded -and $App.Apps.Count) { 'No encontré aplicaciones de este tipo.' } elseif ($App.Loaded) { 'No pude leer tus aplicaciones. Tocá «Analizar» para probar de nuevo.' } else { 'Analizando…' }
+    Set-AppSort
     $list.EndUpdate()
     if ($list.LayoutName -eq 'Lista') { $list.FitColumns() }
     Update-AppSections
@@ -2137,6 +2277,18 @@ function Fill-AppList {
         elseif ($advised.Count) { "Te recomiendo desinstalar $($advised.Count)$(if ($bytes) { " ($(Format-Size $bytes))" }). Si no querés, ignorá la sugerencia.$since" }
         else { "No hay nada para recomendarte.$since" }
     Update-AppButtons
+}
+
+# Por uso se ven los grupos; con cualquier otro orden, una sola lista.
+function Set-AppSort {
+    $order = @{ 'Uso' = @(1, $true); 'Nombre' = @(0, $false); 'Tamaño' = @(3, $true); 'Último uso' = @(2, $true); 'Instalada' = @(5, $true) }[$App.AppSort]
+    $UI.AppList.ShowGroups = $App.AppSort -eq 'Uso'
+    $UI.AppList.SortBy($order[0], $order[1])
+}
+
+function Get-MarkedApps {
+    $ids = $UI.AppList.Marked
+    return @($App.Apps | Where-Object { $ids -contains $_.Id })
 }
 
 function Get-SelectedApp {
@@ -2152,6 +2304,9 @@ function Update-AppButtons {
     $can = [bool]($program -and ($program.Recomendada -or $program.Ignorada))
     $UI.AppMenuIgnore.Enabled = $can
     $UI.AppIgnore.Enabled = $can -and -not $App.Job
+    $count = @(Get-MarkedApps).Count
+    $UI.AppRemove.Text = if ($count) { "Desinstalar ($count)" } else { 'Desinstalar' }
+    $UI.AppRemove.Size = $UI.AppRemove.GetPreferredSize([Drawing.Size]::Empty)
 }
 
 function Switch-AppIgnored {
@@ -2165,59 +2320,141 @@ function Switch-AppIgnored {
 }
 
 $removalWork = @'
-$state = if ($entrada.Revisar) { if (Test-AppInstalled $entrada.Programa) { 'Cancelada' } else { 'Desinstalada' } } else { Invoke-AppUninstall $entrada.Programa $progress }
-$left = @(if ($state -ne 'Cancelada') { Find-AppLeftovers $entrada.Programa $entrada.Otras $progress })
-[pscustomobject]@{ Estado = $state; Restos = $left }
+$state = ''; $message = ''; $saved = $null; $left = @()
+try {
+    if ($entrada.Programa.Tipo -eq 'Manual') { $state = 'Manual' }
+    elseif ($entrada.Revisar) { $state = if (Test-AppInstalled $entrada.Programa) { 'Cancelada' } else { 'Desinstalada' } }
+    else {
+        if ($entrada.Guardar -and $entrada.Programa.Tipo -eq 'Store') { $saved = Backup-StoreData $entrada.Programa $progress }
+        try { $state = Invoke-AppUninstall $entrada.Programa $progress }
+        finally {
+            # Si al final no se desinstaló, la copia sobra.
+            if ($saved -and $state -ne 'Desinstalada') { Remove-Quarantine $saved.Id; $saved = $null }
+        }
+    }
+    if ($state -ne 'Cancelada') { $left = @(Find-AppLeftovers $entrada.Programa $entrada.Otras $progress) }
+} catch { if ($state -ne 'Desinstalada') { $state = 'Error' }; $message = $_.Exception.Message }
+[pscustomobject]@{ Estado = $state; Restos = $left; Mensaje = $message; Copia = $saved }
 '@
 
+# Las marcadas o, si no hay ninguna, la elegida. Con varias, van una atrás de otra.
 function Invoke-AppRemoval {
-    $program = Get-SelectedApp
-    if (-not $program) { Set-Status 'Elegí una aplicación de la lista.' 'warn'; return }
+    $programs = @(Get-MarkedApps)
+    if (-not $programs.Count) { $programs = @(Get-SelectedApp | Where-Object { $_ }) }
+    if (-not $programs.Count) { Set-Status 'Elegí una aplicación de la lista o marcá varias.' 'warn'; return }
     if ($App.Job) { Set-Status 'Esperá a que termine lo que estoy haciendo.' 'warn'; return }
-    $text = if ($program.Tipo -eq 'Store') { 'Windows la quita junto con sus datos. La podés volver a instalar desde la Store.' }
-            else { 'Abro su propio desinstalador: seguí los pasos en su ventana. Cuando termine, busco lo que haya dejado y te lo muestro antes de quitarlo.' }
-    if ($program.Componente) { $text = "Ojo: $($program.Corto) es un componente o una herramienta, y otras aplicaciones pueden dejar de andar sin él.`n`n$text" }
-    elseif ($program.EnUso) { $text = "Está abierta: guardá lo que estés haciendo y cerrala antes de seguir.`n`n$text" }
-    if (-not (Show-Dialog "Desinstalar $($program.Corto)" $text 'Desinstalar' 'Cancelar' $true)) { return }
+    $store = @($programs | Where-Object { $_.Tipo -eq 'Store' }); $classic = @($programs | Where-Object { $_.Tipo -ne 'Store' })
+    $parts = @()
+    $risky = @($programs | Where-Object { $_.Componente }); $open = @($programs | Where-Object { $_.EnUso -and -not $_.Componente })
+    if ($programs.Count -gt 1) {
+        $names = @($programs | Select-Object -First 10 | ForEach-Object { "•  $($_.Corto)" })
+        if ($programs.Count -gt 10) { $names += "…y $($programs.Count - 10) más" }
+        $parts += $names -join "`n"
+    }
+    if ($risky.Count) { $parts += "Ojo: $(@($risky | ForEach-Object { $_.Corto }) -join ', ') $(if ($risky.Count -eq 1) { 'es un componente o una herramienta' } else { 'son componentes o herramientas' }), y otras aplicaciones pueden dejar de andar." }
+    if ($open.Count) { $parts += "$(if ($open.Count -eq 1) { 'Está abierta' } else { 'Están abiertas' }): $(@($open | ForEach-Object { $_.Corto }) -join ', '). Guardá lo que estés haciendo y cerrá antes de seguir." }
+    if ($classic.Count) { $parts += "Abro $(if ($programs.Count -gt 1) { 'el desinstalador de cada una, de a una por vez' } else { 'su propio desinstalador' }): seguí los pasos en su ventana. Cuando termine, busco lo que haya dejado y te lo muestro antes de quitarlo." }
+    if ($store.Count) { $parts += "$(if ($classic.Count) { 'Las de la Store las quita Windows' } else { 'Windows la quita' }) junto con sus datos. $(if ($store.Count -eq 1) { 'La podés' } else { 'Las podés' }) volver a instalar desde la Store." }
+    $keep = $null
+    if ($store.Count) {
+        $keep = New-Object Windows.Forms.CheckBox
+        $keep.Text = "Guardar una copia de sus datos en la cuarentena ($((Get-Settings).DiasCuarentena) días)"
+        $keep.AutoSize = $true; $keep.Font = $Fonts.Body; $keep.Checked = $true
+        $App.KeepStoreData = $true
+        $keep.Add_CheckedChanged({ $App.KeepStoreData = $this.Checked })
+    }
+    $title = if ($programs.Count -gt 1) { "Desinstalar $($programs.Count) aplicaciones" } else { "Desinstalar $($programs[0].Corto)" }
+    if (-not (Show-Dialog $title ($parts -join "`n`n") 'Desinstalar' 'Cancelar' $true $keep $(if ($programs.Count -gt 1) { 540 } else { 500 }))) { return }
+    $App.Queue = @($programs | Select-Object -Skip 1)
+    $App.RemovalLog = @()
+    Start-AppRemoval $programs[0] $false
+}
+
+# Un programa que Windows no tiene anotado: se elige su carpeta y busco todo lo suyo.
+function Invoke-ManualRemoval {
+    if (-not $App.Loaded) { Set-Status 'Esperá a que termine de analizar.' 'warn'; return }
+    $dialog = New-Object Windows.Forms.FolderBrowserDialog
+    $dialog.Description = 'Elegí la carpeta del programa que querés quitar'
+    $dialog.ShowNewFolderButton = $false
+    if ($dialog.ShowDialog($form) -ne 'OK') { return }
+    try { $program = New-ManualProgram $dialog.SelectedPath $App.Apps }
+    catch { [void](Show-Dialog 'Esa carpeta no' $_.Exception.Message 'Entendido'); return }
+    $App.Queue = @(); $App.RemovalLog = @()
     Start-AppRemoval $program $false
 }
 
 function Start-AppRemoval($program, [bool]$check) {
     $App.Removing = $program
     $others = @($App.Apps | Where-Object { $_.Id -ne $program.Id })
-    [void](Start-Work "Desinstalando $($program.Corto)…" $removalWork @{ Programa = $program; Otras = $others; Revisar = $check } {
+    $text = if ($program.Tipo -eq 'Manual') { "Buscando lo que es de $($program.Corto)…" } else { "Desinstalando $($program.Corto)…" }
+    [void](Start-Work $text $removalWork @{ Programa = $program; Otras = $others; Revisar = $check; Guardar = [bool]$App.KeepStoreData } {
         param($r)
         Complete-AppRemoval ($r | Select-Object -Last 1)
     })
 }
 
+# Cierra una desinstalación y sigue con la próxima de la cola.
+function Step-AppRemoval([string]$text) {
+    $App.RemovalLog = @($App.RemovalLog) + $text
+    $program = $App.Removing
+    $UI.AppList.SetMarked($program.Id, $false)
+    $next = @($App.Queue) | Select-Object -First 1
+    if ($next) {
+        $App.Queue = @($App.Queue | Select-Object -Skip 1)
+        Start-AppRemoval $next $false
+        return
+    }
+    if ($App.RemovalLog.Count -gt 1) {
+        [void](Show-Dialog 'Terminé' (($App.RemovalLog | ForEach-Object { "•  $_" }) -join "`n`n") 'Entendido' '' $false $null 560)
+        $App.AfterAppScan = "Terminé con las $($App.RemovalLog.Count) aplicaciones."
+    } else { $App.AfterAppScan = $text }
+    $App.RemovalLog = @()
+    Start-AppScan
+}
+
 function Complete-AppRemoval($result) {
     $program = $App.Removing
-    $broken = $result.Estado -eq 'Rota'
-    if ($result.Estado -eq 'Cancelada') {
-        $text = "$($program.Corto) sigue en la lista de programas, así que no toqué nada. Si su desinstalador todavía está trabajando, esperá a que termine y tocá «Ya terminó»."
-        if (Show-Dialog 'No se desinstaló' $text 'Ya terminó' 'Dejarla') { Start-AppRemoval $program $true } else { Set-Status "No desinstalé $($program.Corto)." }
+    $state = $result.Estado
+    if ($state -eq 'Error') {
+        Show-Error "No pude desinstalar $($program.Corto): $($result.Mensaje)"
+        Step-AppRemoval "No pude desinstalar $($program.Corto)."
         return
     }
-    if (-not $broken) { Write-CleanupLog 'Desinstalada' $program.Nombre 0 $program.Version }
+    if ($state -eq 'Cancelada') {
+        $text = "$($program.Corto) sigue en la lista de programas, así que no toqué nada. Si su desinstalador todavía está trabajando, esperá a que termine y tocá «Ya terminó»."
+        if (Show-Dialog 'No se desinstaló' $text 'Ya terminó' $(if ($App.Queue.Count) { 'Seguir con la próxima' } else { 'Dejarla' })) { Start-AppRemoval $program $true }
+        else { Step-AppRemoval "No desinstalé $($program.Corto)." }
+        return
+    }
+    $kept = if ($result.Copia) { " Guardé una copia de sus datos ($(Format-Size ([long]$result.Copia.Bytes)))$(if ($result.Copia.Saltados) { ", menos $($result.Copia.Saltados) archivos que estaban en uso" })." } else { '' }
+    if ($state -eq 'Desinstalada') {
+        Write-CleanupLog 'Desinstalada' $program.Nombre 0 $program.Version
+        # Ya no está: lo que comparta su nombre no la protege más.
+        $App.Apps = @($App.Apps | Where-Object { $_.Id -ne $program.Id })
+        if ($kept) { Fill-QuarantineList }
+    }
     $left = @($result.Restos | Where-Object { $_ })
     if (-not $left.Count) {
-        $App.AfterAppScan = if ($broken) { "El desinstalador de $($program.Corto) ya no existe y no encontré nada suyo." } else { "Desinstalé $($program.Corto) y no encontré restos." }
-        Start-AppScan
+        Step-AppRemoval $(switch ($state) {
+            'Rota' { "El desinstalador de $($program.Corto) ya no existe y no encontré nada suyo." }
+            'Manual' { "No encontré nada de $($program.Corto) que pueda quitar sin riesgo." }
+            default { "Desinstalé $($program.Corto) y no encontré restos.$kept" }
+        })
         return
     }
-    $chosen = @(Show-Leftovers $program $left $broken | Where-Object { $_ })
+    $chosen = @(Show-Leftovers $program $left $state | Where-Object { $_ })
     if (-not $chosen.Count) {
-        $App.AfterAppScan = if ($broken) { 'No toqué nada.' } else { "Desinstalé $($program.Corto) y dejé sus restos como estaban." }
-        Start-AppScan
+        Step-AppRemoval $(if ($state -eq 'Desinstalada') { "Desinstalé $($program.Corto) y dejé sus restos como estaban." } else { "No toqué nada de $($program.Corto)." })
         return
     }
-    [void](Start-Work "Quitando lo que dejó $($program.Corto)…" 'Remove-AppLeftovers $entrada.Programa $entrada.Restos $progress' @{ Programa = $program; Restos = $chosen } {
+    [void](Start-Work "Quitando lo que dejó $($program.Corto)…" 'try { Remove-AppLeftovers $entrada.Programa $entrada.Restos $progress } catch { [pscustomobject]@{ Fallo = $_.Exception.Message } }' @{ Programa = $program; Restos = $chosen } {
         param($r)
         $done = $r | Select-Object -Last 1
-        $text = "Quité $($done.Quitados) $(if ($done.Quitados -eq 1) { 'resto' } else { 'restos' }) de $($App.Removing.Corto)"
-        if ($done.Bytes) { $text += " ($(Format-Size $done.Bytes)). Los archivos quedan $((Get-Settings).DiasCuarentena) días en la cuarentena" }
-        $App.AfterAppScan = "$text."
+        $name = $App.Removing.Corto
+        if ($done.Fallo) { Show-Error $done.Fallo; Step-AppRemoval "No quité los restos de $name."; return }
+        $text = "Quité $($done.Quitados) $(if ($done.Quitados -eq 1) { 'resto' } else { 'restos' }) de $name"
+        if ($done.Bytes) { $text += " ($(Format-Size $done.Bytes))" }
+        $text += ". Si te arrepentís, restauralos desde Cuarentena: tenés $((Get-Settings).DiasCuarentena) días."
         Fill-QuarantineList
         Update-Home
         $errors = @($done.Errores | Where-Object { $_ })
@@ -2226,12 +2463,12 @@ function Complete-AppRemoval($result) {
             if ($errors.Count -gt 6) { $shown += "`n…y $($errors.Count - 6) más" }
             Show-Error "Quité $($done.Quitados), pero esto no pude:`n$shown`n`nSuele pasar cuando algo sigue en uso. Reiniciá la compu y borralo desde Disco."
         }
-        Start-AppScan
+        Step-AppRemoval $text
     })
 }
 
 # Muestra los restos agrupados y devuelve los que el usuario dejó marcados.
-function Show-Leftovers($program, $items, [bool]$broken) {
+function Show-Leftovers($program, $items, [string]$state) {
     $panel = New-Object Windows.Forms.Panel
     $panel.Size = New-Object Drawing.Size((S 852), (S 360))
     $list = New-List @(@('Qué', 380), @('Por qué creo que es suyo', 350), @('Tamaño', 90, $true)) 0 $true
@@ -2269,12 +2506,100 @@ function Show-Leftovers($program, $items, [bool]$broken) {
     $App.Leftovers = $list
     $App.LeftoverChoice = @()
     $folders = @($items | Where-Object { $_.Tipo -eq 'Carpeta' }).Count
-    $text = if ($broken) { "El desinstalador de $($program.Corto) ya no existe, pero la puedo quitar igual. Esto es todo lo suyo que encontré." }
+    $broken = $state -in 'Rota', 'Manual'
+    $text = if ($state -eq 'Manual') { "Esto es lo que encontré de $($program.Corto). Fijate que no haya archivos tuyos antes de quitarlo." }
+            elseif ($broken) { "El desinstalador de $($program.Corto) ya no existe, pero la puedo quitar igual. Esto es todo lo suyo que encontré." }
             else { "$($program.Corto) ya se desinstaló. Esto es lo que dejó$(if ($folders) { ', incluidos sus datos y tu configuración' })." }
     $text += ' Los archivos van a la cuarentena y del registro guardo una copia, así que se puede volver atrás.'
     if (@($items | Where-Object Admin).Count) { $text += ' Windows te va a pedir permiso.' }
     $title = if ($broken) { "Quitar $($program.Corto)" } else { "Lo que dejó $($program.Corto)" }
     if (Show-Dialog $title $text 'Quitar lo marcado' 'Dejar todo' $false $panel 900) { return $App.LeftoverChoice }
+}
+
+# ---- Arranque
+
+function Start-StartupScan {
+    [void](Start-Work 'Mirando qué arranca con Windows…' 'Get-StartupItems $entrada' $App.Apps {
+        param($r)
+        $App.Startup = @($r | Where-Object { $_ })
+        Fill-StartupList
+    })
+}
+
+function Update-StartupIcons {
+    if ($App.Page -ne 'Arranque' -or -not $UI.StartupList.Items.Count) { return }
+    $shown = @($UI.StartupList.Items | ForEach-Object { $_.Tag })
+    $UI.StartupList.LoadIcons([string[]]@($shown | ForEach-Object { $_.Id }), [string[]]@($shown | ForEach-Object { [string]$_.Icono }), [bool]$captureDir)
+}
+
+function Fill-StartupList {
+    $list = $UI.StartupList
+    $chosen = Get-SelectedStartup
+    $list.BeginUpdate()
+    $list.Items.Clear(); $list.Groups.Clear()
+    $groups = @{}
+    foreach ($entry in @(@('Rec', 'Te conviene apagarlas'), @('Si', 'Se abren solas'), @('No', 'Apagadas'))) {
+        $groups[$entry[0]] = New-Object Windows.Forms.ListViewGroup($entry[0], $entry[1])
+        [void]$list.Groups.Add($groups[$entry[0]])
+    }
+    foreach ($entry in @($App.Startup)) {
+        $item = New-Object Windows.Forms.ListViewItem([string]$entry.Nombre)
+        $item.UseItemStyleForSubItems = $false
+        $item.ForeColor = $App.P.Ink
+        $item.Tag = $entry; $item.Name = $entry.Id
+        $item.Group = $groups[$(if ($entry.Sobra) { 'Rec' } elseif ($entry.Encendido) { 'Si' } else { 'No' })]
+        $item.ToolTipText = (@($entry.Nombre, $entry.Editor, $entry.Comando) | Where-Object { $_ }) -join "`n"
+        $cell = Add-Cell $item $(if ($entry.Encendido) { 'Encendida' } else { 'Apagada' }) ([int]$entry.Encendido)
+        $cell.ForeColor = if ($entry.Sobra) { $App.P.Warn } elseif ($entry.Encendido) { $App.P.Accent } else { $App.P.Muted }
+        $last = if ($entry.EnUso) { Get-Date } elseif ($entry.UltimoUso) { [DateTime]$entry.UltimoUso } else { [DateTime]::MinValue }
+        $cell = Add-Cell $item $(if ($entry.EnUso) { 'ahora' } elseif ($entry.UltimoUso) { Format-Age $entry.UltimoUso } else { '—' }) $last
+        $cell.ForeColor = $App.P.Muted
+        $cell = Add-Cell $item $entry.Origen
+        $cell.ForeColor = $App.P.Muted
+        $cell = Add-Cell $item $entry.Motivo
+        $cell.ForeColor = if ($entry.Sobra) { $App.P.Ink } else { $App.P.Muted }
+        [void]$list.Items.Add($item)
+        if ($chosen -and $chosen.Id -eq $entry.Id) { $item.Selected = $true }
+    }
+    $list.EmptyText = if ($App.Loaded) { 'Nada se abre solo con Windows.' } else { 'Analizando…' }
+    $list.SortBy(0, $false)
+    $list.EndUpdate()
+    $list.FitColumns()
+    Update-StartupIcons
+    $on = @($App.Startup | Where-Object { $_.Encendido }).Count; $spare = @($App.Startup | Where-Object { $_.Sobra }).Count
+    $UI.StartupSummary.Text = if (-not $App.Loaded) { 'Analizando…' }
+        else { "$(if ($on -eq 1) { 'Se abre 1 aplicación sola' } else { "Se abren $on aplicaciones solas" }) al prender la compu$(if ($spare) { "; te conviene apagar $spare" }). Apagar algo no lo desinstala." }
+    Update-StartupButton
+}
+
+function Get-SelectedStartup {
+    $item = $UI.StartupList.SelectedItems | Select-Object -First 1
+    if ($item) { return $item.Tag }
+}
+
+function Update-StartupButton {
+    $entry = Get-SelectedStartup
+    $text = if ($entry -and -not $entry.Encendido) { 'Encender' } else { 'Apagar' }
+    $UI.StartupSwitch.Text = $text; $UI.StartupMenuSwitch.Text = $text
+    $UI.StartupSwitch.Size = $UI.StartupSwitch.GetPreferredSize([Drawing.Size]::Empty)
+}
+
+function Switch-SelectedStartup {
+    $entry = Get-SelectedStartup
+    if (-not $entry) { Set-Status 'Elegí una de la lista.' 'warn'; return }
+    if ($App.Job) { Set-Status 'Esperá a que termine lo que estoy haciendo.' 'warn'; return }
+    $on = -not $entry.Encendido
+    if (-not $on -and $entry.Cuidado) {
+        $text = "$($entry.Nombre) es de Windows, de la seguridad o del sonido. Si la apagás, algo puede dejar de andar hasta que la vuelvas a encender."
+        if (-not (Show-Dialog "Apagar $($entry.Nombre)" $text 'Apagar igual' 'Cancelar' $true)) { return }
+    }
+    $App.Switched = @{ Nombre = $entry.Nombre; On = $on }
+    [void](Start-Work $(if ($entry.Admin) { 'Windows te va a pedir permiso…' } else { 'Cambiando el arranque…' }) 'Switch-StartupItem $entrada.Item $entrada.On; Get-StartupItems $entrada.Apps' @{ Item = $entry; On = $on; Apps = $App.Apps } {
+        param($r)
+        $App.Startup = @($r | Where-Object { $_ })
+        Fill-StartupList
+        Set-Status $(if ($App.Switched.On) { "Listo: $($App.Switched.Nombre) se abre sola la próxima vez que prendas la compu." } else { "Listo: $($App.Switched.Nombre) ya no se abre sola." }) 'accent'
+    })
 }
 
 # ---- Novedades
@@ -2669,6 +2994,7 @@ Set-Theme $dark
 $App.Filling = $false
 Sync-SettingsPage
 Set-AppView $startSettings.VistaAplicaciones
+$App.Filling = $true; $App.AppSort = $startSettings.OrdenAplicaciones; $UI.AppSort.SelectedItem = $App.AppSort; $App.Filling = $false
 Update-AppSections
 Show-Page 'Inicio'
 
@@ -2686,6 +3012,7 @@ if ($captureDir) {
     $App.Suggestions = @(Get-Suggestions $settings $null)
     $usage = Get-AppUsage $null
     $App.Apps = @($usage.Apps); $App.AppsSince = $usage.Desde
+    $App.Startup = @(Get-StartupItems $App.Apps)
     $App.Loaded = $true
     $App.DiskResult = [DriveUsage]::ScanAsync((Get-DownloadsFolder)).GetAwaiter().GetResult()
     $App.DiskFolder = $App.DiskResult.Folder

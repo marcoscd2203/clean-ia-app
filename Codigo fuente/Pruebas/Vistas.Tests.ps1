@@ -83,3 +83,64 @@ Describe 'Vistas de Aplicaciones' {
         } finally { $form.Close(); $form.Dispose() }
     }
 }
+
+Describe 'Marcar varias y ordenar' {
+    It 'el clic en la casilla marca sin perder la elección, en las tres vistas' {
+        $form = New-Object Windows.Forms.Form
+        $form.ShowInTaskbar = $false; $form.StartPosition = 'Manual'; $form.Location = New-Object Drawing.Point(-3000, -3000)
+        $form.Size = New-Object Drawing.Size(900, 600)
+        $list = New-Object AppList
+        $list.Dock = 'Fill'; $list.MultiSelect = $false; $list.AllowMarks = $true
+        foreach ($title in 'Nombre', 'Uso', 'Último', 'Tamaño', 'Opinión') { [void]$list.Columns.Add($title, 120) }
+        foreach ($name in 'Uno', 'Dos', 'Tres') {
+            $item = New-Object Windows.Forms.ListViewItem($name); $item.Name = $name
+            foreach ($text in 'Mucho', 'hoy', '1 MB', 'x') { [void]$item.SubItems.Add($text) }
+            [void]$list.Items.Add($item)
+        }
+        $form.Controls.Add($list)
+        try {
+            $form.Show()
+            foreach ($view in 'Lista', 'Cuadricula', 'Iconos') {
+                $list.LayoutName = $view
+                [Windows.Forms.Application]::DoEvents()
+                $box = $list.Items[1].Bounds
+                $x = if ($view -eq 'Lista') { $box.Left + 18 } else { $box.Right - 20 }
+                $y = if ($view -eq 'Lista') { $box.Top + [int]($box.Height / 2) } else { $box.Top + 20 }
+                $point = [IntPtr](($y -shl 16) -bor $x)
+                [void][TestMessages]::SendMessage($list.Handle, 0x0201, [IntPtr]1, $point)
+                ($list.Marked -join ',') | Should -Be 'Dos'
+                $list.SelectedItems[0].Text | Should -Be 'Dos'
+                [void][TestMessages]::SendMessage($list.Handle, 0x0201, [IntPtr]1, $point)
+                $list.Marked.Count | Should -Be 0
+            }
+        } finally { $form.Close(); $form.Dispose() }
+    }
+    It 'las listas comunes marcan con su propia casilla' {
+        $form = New-Object Windows.Forms.Form
+        $form.ShowInTaskbar = $false; $form.StartPosition = 'Manual'; $form.Location = New-Object Drawing.Point(-3000, -3000)
+        $list = New-Object ModernList
+        $list.Dock = 'Fill'; $list.CheckBoxes = $true
+        [void]$list.Columns.Add('Nombre', 200)
+        [void]$list.Items.Add('Uno'); [void]$list.Items.Add('Dos')
+        $form.Controls.Add($list)
+        try {
+            $form.Show()
+            [Windows.Forms.Application]::DoEvents()
+            $box = $list.Items[1].Bounds
+            $point = [IntPtr]((($box.Top + [int]($box.Height / 2)) -shl 16) -bor ($box.Left + 16))
+            [void][TestMessages]::SendMessage($list.Handle, 0x0201, [IntPtr]1, $point)
+            $list.Items[1].Checked | Should -Be $true
+            $list.Items[0].Checked | Should -Be $false
+            [void][TestMessages]::SendMessage($list.Handle, 0x0201, [IntPtr]1, $point)
+            $list.Items[1].Checked | Should -Be $false
+        } finally { $form.Close(); $form.Dispose() }
+    }
+    It 'recuerda el orden elegido y descarta uno que no existe' {
+        $settings = Get-Settings
+        $settings.OrdenAplicaciones | Should -Be 'Uso'
+        $settings.OrdenAplicaciones = 'Tamaño'; Save-Settings $settings
+        (Get-Settings).OrdenAplicaciones | Should -Be 'Tamaño'
+        $settings.OrdenAplicaciones = 'Color'; Save-Settings $settings
+        (Get-Settings).OrdenAplicaciones | Should -Be 'Uso'
+    }
+}

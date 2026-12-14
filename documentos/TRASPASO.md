@@ -17,7 +17,7 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 
 | Qué | Dónde |
 |---|---|
-| Código al día | `D:\Clean App\.claude\worktrees\project-status-check-0de100` (rama `claude/project-status-check-0de100`: tiene la 2.3.0, igual a `main` de GitHub) |
+| Código al día | `D:\Clean App\.claude\worktrees\project-status-check-0de100` (rama `claude/project-status-check-0de100`: tiene la 2.4.0, igual a `main` de GitHub) |
 | Carpeta principal | `D:\Clean App`: rama `main`. Antes de trabajar ahí, traer lo último de GitHub |
 | GitHub | `https://github.com/marcoscd2203/clean-ia-app` (**público**), rama principal `main` |
 | Nombres viejos del repo | `shana2203/limpiador-ia` y `marcoscd2203/limpiador-ia` (redirigen) |
@@ -33,7 +33,7 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 |---|---|
 | `version.txt` | Versión única: de acá la toman todos los scripts |
 | `Motor.ps1` | Lógica sin interfaz: catálogo de cachés, seguridad de rutas, sugerencias, aprendizaje, cuarentena, historial, limpieza automática, actualizaciones |
-| `Aplicaciones.ps1` | Aplicaciones instaladas, cuánto se usan, recomendaciones, desinstalación y búsqueda de restos. Se carga después de `Motor.ps1` |
+| `Aplicaciones.ps1` | Aplicaciones instaladas, cuánto se usan, recomendaciones, desinstalación, búsqueda de restos, deshacer y programas de arranque. Se carga después de `Motor.ps1` |
 | `Novedades.txt` | Lo que cambió en cada versión: lo muestra la app y sale en el Release |
 | `Limpiador-IA.ps1` | Ventana, bandeja, navegación y acciones. Los trabajos largos corren en otro runspace con `Start-Work` |
 | `Ayudantes.cs` | Controles propios, medición y borrado de archivos (`FileTools`, `DriveUsage`), Papelera, atajo global, bajo consumo (`Frugal`) |
@@ -42,7 +42,7 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 | `Compilar-Instalador.ps1` | Genera el MSI |
 | `Compilar-Setup.ps1` + `Limpiador-IA.iss` | Generan el instalador de Inno Setup |
 | `Firmar.ps1` | Firma si hay certificado; si no, no hace nada |
-| `Pruebas\` | Pruebas de Pester 5 (seguridad, cuarentena, interfaz, mejoras de la 2.1, actualizaciones, aplicaciones, historial, vistas): 151 en total |
+| `Pruebas\` | Pruebas de Pester 5 (seguridad, cuarentena, interfaz, mejoras de la 2.1, actualizaciones, aplicaciones, historial, vistas, fotos): 171 en total |
 
 `.github\workflows\compilar.yml` corre las pruebas en cada PR y en cada push a `main`, y publica los Releases.
 
@@ -64,7 +64,7 @@ Del proyecto:
 - Ejecutar y probar con `powershell.exe` 5.1, no con `pwsh` 7: `Add-Type` de `Ayudantes.cs` falla ahí.
 - PowerShell no distingue mayúsculas: en `Limpiador-IA.ps1` ninguna variable puede llamarse `$app`, porque taparía a `$App`.
 - **No desinstalar aplicaciones reales para probar.** `Aplicaciones.Tests.ps1` usa una de mentira («Zorzal Prueba CIA»).
-- `Test-AppPath`, `Test-AppKey` y `Remove-LeftoverItem` también corren como administrador: no pueden depender de otras
+- `Test-AppPath`, `Test-AppKey`, `Remove-LeftoverItem`, `Restore-LeftoverItem` y `Set-StartupItem` también corren como administrador: no pueden depender de otras
   funciones ni variables del motor, y cualquier cambio ahí necesita su prueba.
 - El repo es público: nada de claves, certificados ni datos personales, tampoco en estos documentos.
 - Hacer commit, subir a GitHub o publicar una versión solo cuando el usuario lo pida.
@@ -147,10 +147,25 @@ Las apps instaladas buscan versiones nuevas cada 6 horas: publicar un Release le
   carpeta) y `AppIcons.Load` los prueba en orden, en otro hilo. Los de la Store salen de `shell:AppsFolder`. Sin ícono, se
   dibuja la inicial.
 
+### Lo nuevo de la 2.4.0
+
+- **Listas:** el dibujo de filas, casillas y títulos pasó de `AppList` a `ModernList`: lo usan todas. `AppList` agrega íconos,
+  tarjetas y marcas propias (`AllowMarks`, `Marked`, `SetMarked`), porque Windows no tiene casillas en las tarjetas.
+- **Varias a la vez:** `$App.Queue` y `Step-AppRemoval` pasan a la siguiente; al final hay un resumen.
+- **Deshacer:** la entrada de la cuarentena lleva `Registro` con un paso por cada cosa quitada. Las claves vuelven de su `.reg`
+  (se comprueba que solo toque esa clave); los valores sueltos y el PATH se agregan de a uno, para no pisar cambios posteriores.
+- **Datos de la Store:** entrada de la cuarentena con `Mezclar`: es una copia y no cuenta como espacio liberado.
+- **Programas fuera de la lista:** `New-ManualProgram` arma uno de tipo `Manual` a partir de la carpeta.
+- **Arranque:** usa `StartupApproved` (el mismo lugar que el Administrador de tareas) y `SystemAppData` para la Store. No borra
+  nada. La propia app no aparece: se maneja en Ajustes.
+- **Fotos parecidas:** `PhotoIndex` en `Ayudantes.cs`; los resúmenes quedan en `fotos.txt`. La categoría `parecidas` tiene
+  `APedido`: no entra en la limpieza automática ni en los niveles. Dos fotos con distinta fecha de captura nunca coinciden.
+
 ## 6. Historia
 
 | Fecha | Qué |
 |---|---|
+| 14/12/2026 | **2.4.0 (PR 8, publicada):** buscador, varias a la vez, deshacer completo, datos de la Store, programas fuera de la lista, Arranque, fotos parecidas y listas unificadas |
 | 14/12/2026 | **2.3.0 (PR 7, publicada):** íconos, tres vistas y secciones Programas y Microsoft Store en Aplicaciones |
 | 14/12/2026 | **2.2.0 (PR 6, publicada):** desinstalador con uso y recomendaciones, aviso antes de actualizar, comparador de duplicados, historial, novedades y explicación de cada sugerencia |
 | 14/12/2026 | **2.1.2 (PR 5, publicada):** cuarentena arreglada y con reparación automática, reintento del actualizador, teclado de los botones, íconos. Repo local ordenado |
