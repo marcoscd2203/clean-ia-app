@@ -1,17 +1,19 @@
 # Pendientes de Clean IA App
 
-Actualizado el **14/12/2026**. Versión publicada: **2.4.0**. El contexto general está
+Actualizado el **16/12/2026**. Versión publicada: **2.4.0**. El contexto general está
 en [`TRASPASO.md`](TRASPASO.md).
 
 ## 1. Publicación
 
-La 2.4.0 está en GitHub. La PC del usuario tiene la 2.3.0: le llega sola (avisa y Windows pide permiso) o con el Setup nuevo.
+Nada pendiente: la 2.4.0 está en GitHub y en la PC del usuario (instalada el 14/12 con el Setup publicado, en modo silencioso).
 En esta PC no hay Pester: la suite completa corre en el PR.
 
 ## 2. Pruebas sin hacer
 
 - [ ] Desinstalador con aplicaciones reales: MSI, Store, Steam y las que necesitan permiso de administrador. Está probado de
   punta a punta con una aplicación de mentira por usuario, y el proceso con permisos sin el pedido de Windows.
+  El 16/12 el usuario quitó con la 2.4.0 un juego real (los restos, 19 GB, fueron a la cuarentena de E:) y una entrada suelta
+  del registro: el registro de la app no muestra errores. Falta probar Restaurar con algo real.
 - [ ] Comparador de duplicados con videos reales (con fotos se probó entero).
 - [ ] Arranque: apagar algo de «Todos los usuarios» (pide permiso) y una app de la Store. Lo del usuario está probado en la app.
 - [ ] Copia de datos de una app real de la Store y su restauración. Está probada con una carpeta de mentira.
