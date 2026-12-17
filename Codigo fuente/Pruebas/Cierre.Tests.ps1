@@ -7,6 +7,8 @@ BeforeAll {
         Add-Type -Path (Join-Path $source 'Ayudantes.cs') -ReferencedAssemblies System.Windows.Forms, System.Drawing
     }
     . (Join-Path $source 'Motor.ps1')
+    # GitHub corre las pruebas como administrador y sin escritorio: acá se prueba el camino común.
+    function Test-Elevated { $false }
     $dataFolder = Join-Path $TestDrive 'datos'
     [void][IO.Directory]::CreateDirectory($dataFolder)
     $settingsFile = Join-Path $dataFolder 'ajustes.json'
@@ -134,5 +136,26 @@ Describe 'Argumentos para volver a abrir' {
         Get-ReopenArguments '"C:\X\Discord.exe" --start-minimized' $true $false | Should -Be ''
         Get-ReopenArguments '"C:\X\Discord.exe" --start-minimized' $false $false | Should -Be '--start-minimized'
         Get-ReopenArguments 'C:\X\app.exe archivo.txt' $true $false | Should -Be 'archivo.txt'
+    }
+}
+
+Describe 'Permisos de administrador' {
+    It 'viene apagado y no se exporta con los ajustes' {
+        [IO.File]::Delete($settingsFile)
+        (Get-Settings).Administrador | Should -BeFalse
+        $machineSettings -contains 'Administrador' | Should -BeTrue
+    }
+    It 'el bloqueo compartido lo puede abrir la misma cuenta' {
+        $name = 'Local\Zorzal.' + [guid]::NewGuid().ToString('N')
+        $mutex = New-SharedMutex $name
+        try {
+            $mutex.WaitOne(0) | Should -BeTrue
+            $again = [Threading.Mutex]::OpenExisting($name); $again.Dispose()
+            $me = [Security.Principal.WindowsIdentity]::GetCurrent().User
+            @($mutex.GetAccessControl().GetAccessRules($true, $false, [Security.Principal.SecurityIdentifier]) | Where-Object { $_.IdentityReference -eq $me }).Count | Should -Be 1
+            $mutex.ReleaseMutex()
+        } finally { $mutex.Dispose() }
+        $signal = New-SharedEvent $name.Replace('Zorzal', 'Aviso')
+        try { [void]$signal.Set(); $signal.WaitOne(0) | Should -BeTrue } finally { $signal.Dispose() }
     }
 }

@@ -149,6 +149,33 @@ Describe 'Reparación de la cuarentena' {
         Test-ForeignOwner $dataFolder | Should -BeFalse
     }
 
+    It 'elimina carpetas y archivos de solo lectura, sin seguir enlaces' {
+        $folder = Join-Path $origin 'Juego'; $outside = Join-Path $TestDrive 'afuera'
+        [void][IO.Directory]::CreateDirectory("$folder\datos\mas"); [void][IO.Directory]::CreateDirectory($outside)
+        [IO.File]::WriteAllText("$folder\datos\a.bin", 'x'); [IO.File]::WriteAllText("$outside\importante.txt", 'x')
+        cmd /c mklink /J "$folder\datos\enlace" "$outside" | Out-Null
+        foreach ($path in "$folder\datos\a.bin", "$folder\datos\mas", "$folder\datos") { [IO.File]::SetAttributes($path, ([IO.File]::GetAttributes($path) -bor [IO.FileAttributes]::ReadOnly)) }
+        Save-Quarantine @(@{ Id = 'solo-lectura'; Nombre = 'Juego'; Bytes = 1; Elementos = @(@{ Original = $folder; Guardado = "$store\solo-lectura\1\Juego" }) })
+        [void][IO.Directory]::CreateDirectory("$store\solo-lectura\1")
+        [IO.Directory]::Move($folder, "$store\solo-lectura\1\Juego")
+        Remove-Quarantine 'solo-lectura'
+        [IO.Directory]::Exists("$store\solo-lectura") | Should -BeFalse
+        [IO.File]::Exists("$outside\importante.txt") | Should -BeTrue
+        @(Get-Quarantine | Where-Object { $_.Id -eq 'solo-lectura' }).Count | Should -Be 0
+    }
+
+    It 'si algo está en uso borra el resto y lo deja en la lista con lo que queda' {
+        [void][IO.Directory]::CreateDirectory("$store\en-uso\1\Juego")
+        [IO.File]::WriteAllText("$store\en-uso\1\Juego\libre.bin", '12345'); [IO.File]::WriteAllText("$store\en-uso\1\Juego\usado.bin", '123')
+        Save-Quarantine @(@{ Id = 'en-uso'; Nombre = 'Juego'; Bytes = 8; Elementos = @(@{ Original = "$origin\Juego"; Guardado = "$store\en-uso\1\Juego" }) })
+        $open = [IO.File]::Open("$store\en-uso\1\Juego\usado.bin", 'Open', 'Read', 'None')
+        try { { Remove-Quarantine 'en-uso' } | Should -Throw } finally { $open.Dispose() }
+        [IO.File]::Exists("$store\en-uso\1\Juego\libre.bin") | Should -BeFalse
+        [long]@(Get-Quarantine | Where-Object { $_.Id -eq 'en-uso' })[0].Bytes | Should -Be 3
+        Remove-Quarantine 'en-uso'
+        [IO.Directory]::Exists("$store\en-uso") | Should -BeFalse
+    }
+
     It 'quita lo que ya no está en disco y conserva el resto' {
         $items = @(Add-Items 2)
         [IO.File]::Delete($items[0].Elementos[0].Guardado)

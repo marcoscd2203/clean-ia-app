@@ -1,4 +1,14 @@
 ﻿# Novedades de cada versión. La app las muestra después de actualizarse y salen en el Release de GitHub.
+## 2.5.0
+- Limpieza más profunda: temporales que nadie usa hace 2 días, descargas viejas de NVIDIA, más cachés de navegadores y Steam, y registros viejos.
+- Limpieza de Windows: actualizaciones ya descargadas, registros y componentes viejos. Siempre te pregunto y Windows te pide permiso.
+- Si una app está abierta y la marcás, la cierro, la limpio y la vuelvo a abrir.
+- Forzar: quita programas que no se dejan desinstalar, y lo podés deshacer desde Cuarentena.
+- Aplicaciones: aparecen muchos más íconos, la empresa va debajo del nombre y los componentes se distinguen por su sigla.
+- Arreglado: la cuarentena no podía borrar carpetas de solo lectura y mostraba «Acceso denegado».
+- Nueva opción en Ajustes para abrirme siempre como administrador.
+- Emuladores de Android y versiones de Gradle sin usar, como sugerencia.
+- La interfaz se acomoda mejor en ventanas chicas.
 ## 2.4.0
 - Aplicaciones: buscá por nombre, ordená por uso, tamaño, último uso o fecha de instalación, y marcá varias para desinstalarlas una atrás de otra.
 - Deshacer completo: Restaurar, en Cuarentena, devuelve juntos los archivos y el registro de lo que quitaste.

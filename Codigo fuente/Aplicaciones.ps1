@@ -461,8 +461,33 @@ function Get-MsiIcon([string]$code) {
     return $null
 }
 
+# Componentes que traen el dibujo de un instalador cualquiera: un cuadro con su sigla los distingue mejor.
+$iconFamilies = @(
+    @('(?i)visual c\+\+', 'C++|#00599C'), @('(?i)\.net\b', '.NET|#512BD4'), @('(?i)\bsdk\b|software development kit', 'SDK|#0F6CBD'),
+    @('(?i)gameinput|\bxbox\b', 'XB|#107C10'), @('(?i)fonts?$', 'Aa|#7A5C99')
+)
+
+# Programas e íconos de las subcarpetas (hasta 3 niveles), para los que no tienen nada en la principal.
+function Find-InnerIcons([string]$folder, [string]$token) {
+    $found = New-Object Collections.Generic.List[string]
+    $pending = New-Object Collections.Generic.Queue[object]
+    $pending.Enqueue(@($folder, 0)); $seen = 0
+    while ($pending.Count -and $seen -lt 150 -and $found.Count -lt 40) {
+        $here = $pending.Dequeue(); $seen++
+        try {
+            foreach ($pattern in '*.exe', '*.ico') { foreach ($file in [IO.Directory]::EnumerateFiles($here[0], $pattern)) { if ($found.Count -lt 40) { $found.Add($file) } } }
+            if ($here[1] -lt 3) {
+                foreach ($child in (New-Object IO.DirectoryInfo($here[0])).GetDirectories()) { if (-not ($child.Attributes -band [IO.FileAttributes]::ReparsePoint)) { $pending.Enqueue(@($child.FullName, ($here[1] + 1))) } }
+            }
+        } catch { }
+    }
+    $usable = @($found | Where-Object { $_ -notmatch '(?i)(unins|setup|crash|update|helper|service)[^\\]*$' })
+    $same = @($usable | Where-Object { $name = ConvertTo-AppToken ([IO.Path]::GetFileNameWithoutExtension($_)); $name -and ($token.StartsWith($name) -or $name.StartsWith($token)) })
+    return @(@($same) + @($usable) | Select-Object -Unique -First 12)
+}
+
 # De dónde sacar el dibujo de una aplicación, de lo mejor a lo peor. Es un renglón por lugar: «archivo|índice».
-function Get-AppIconSources([string]$display, [string[]]$programs, [string]$folder, [string]$token, [string]$msiCode) {
+function Get-AppIconSources([string]$display, [string[]]$programs, [string]$folder, [string]$token, [string]$msiCode, [string]$title) {
     $good = @(); $poor = @()
     foreach ($text in @($display) + @($programs) + @(if ($msiCode) { Get-MsiIcon $msiCode })) {
         if (-not $text) { continue }
@@ -470,7 +495,7 @@ function Get-AppIconSources([string]$display, [string[]]$programs, [string]$fold
         if ($file -match '^(.*),\s*(-?\d+)$') { $file = $Matches[1]; $index = $Matches[2] }
         $entry = '{0}|{1}' -f $file.Trim().Trim('"'), $index
         # El desinstalador suele traer un ícono genérico: queda para el final.
-        if ($file -match '(?i)(unins|uninst|setup|msiexec)[^\\]*$') { $poor += $entry } else { $good += $entry }
+        if ($file -match '(?i)(unins|uninst|setup|msiexec)[^\\]*$|\\Package Cache\\') { $poor += $entry } else { $good += $entry }
     }
     if ($folder) {
         try {
@@ -478,7 +503,9 @@ function Get-AppIconSources([string]$display, [string[]]$programs, [string]$fold
             $same = @($files | Where-Object { $name = ConvertTo-AppToken ([IO.Path]::GetFileNameWithoutExtension($_)); $name -and ($token.StartsWith($name) -or $name.StartsWith($token)) })
             foreach ($file in @($same) + @($files | Select-Object -First 2)) { $good += "$file|0" }
         } catch { }
+        if (-not $good.Count) { foreach ($file in @(Find-InnerIcons $folder $token)) { $good += "$file|0" } }
     }
+    foreach ($family in $iconFamilies) { if ($title -match $family[0]) { $good += "texto:$($family[1])"; break } }
     return (@($good) + @($poor) | Select-Object -Unique) -join "`n"
 }
 
@@ -524,7 +551,7 @@ function Get-InstalledApps($progress) {
                 Comando = $(if ($isMsi) { "msiexec.exe /x $name" } else { [string]$values.UninstallString }); Clave = $name; SteamId = $steamId; Paquete = $null
                 Componente = ($title -match $componentPattern); UltimoUso = $null; Veces = 0; EnUso = $false; Servicio = $false
                 Nivel = ''; Recomendada = $false; Motivo = ''; Ignorada = $false; TieneVentana = $false
-                Icono = (Get-AppIconSources $values.DisplayIcon $programs $folder $token $(if ($isMsi) { $name }))
+                Icono = (Get-AppIconSources $values.DisplayIcon $programs $folder $token $(if ($isMsi) { $name }) $title)
             })
             $apps[$apps.Count - 1].TieneVentana = [bool]($shortcuts[$token] -or @($programs | Where-Object { $shortcuts.Values -contains $_ }).Count -or $steamId)
         }
@@ -545,8 +572,12 @@ function Get-StoreApps {
         if (-not $title) { continue }
         $installed = $null
         try { $installed = [IO.Directory]::GetCreationTime($package.InstallLocation) } catch { }
+        # El certificado suele traer un código en vez del nombre de la empresa: para mostrar se usa el del manifiesto.
+        $company = ''
+        try { if ([IO.File]::ReadAllText("$($package.InstallLocation)\AppxManifest.xml") -match '<PublisherDisplayName>\s*([^<]+?)\s*<') { $company = [Net.WebUtility]::HtmlDecode($Matches[1]) } } catch { }
+        if ($company -like 'ms-resource:*') { $company = '' }
         [pscustomobject]@{
-            Id = "Store\$($package.PackageFamilyName)"; Tipo = 'Store'; Nombre = $title; Corto = $title; Editor = (([string]$package.Publisher) -replace '^CN=([^,]+).*$', '$1')
+            Id = "Store\$($package.PackageFamilyName)"; Tipo = 'Store'; Nombre = $title; Corto = $title; Editor = (([string]$package.Publisher) -replace '^CN=([^,]+).*$', '$1'); Empresa = $company
             Version = [string]$package.Version; Instalada = $installed; Carpeta = $package.InstallLocation; Programas = @(); Bytes = 0L
             Comando = $package.PackageFullName; Clave = $package.PackageFamilyName; SteamId = $null; Paquete = $package.PackageFamilyName
             # Las de Microsoft son parte de Windows para casi todo el mundo: se listan, pero no se recomienda quitarlas.

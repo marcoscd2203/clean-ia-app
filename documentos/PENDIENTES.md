@@ -5,7 +5,7 @@ en [`TRASPASO.md`](TRASPASO.md).
 
 ## 1. Publicación
 
-Sin publicar ni commitear: cerrar y volver a abrir las apps al limpiar, la interfaz revisada, forzar la desinstalación y la limpieza profunda (punto 6). La 2.4.0 está en GitHub y en la PC del usuario (instalada el 14/12 con el Setup publicado, en modo silencioso).
+La **2.5.0** está armada en el PR 10 y sin publicar: cerrar y volver a abrir las apps al limpiar, la interfaz revisada, forzar la desinstalación, la limpieza profunda, los íconos y el modo administrador (punto 6). La 2.4.0 está en GitHub y en la PC del usuario (instalada el 14/12 con el Setup publicado, en modo silencioso).
 En esta PC no hay Pester: la suite completa corre en el PR.
 
 ## 2. Pruebas sin hacer
@@ -22,6 +22,8 @@ En esta PC no hay Pester: la suite completa corre en el PR.
   después de perder sus descargas viejas.
 - [ ] Limpieza de Windows con el permiso de Windows de verdad: el pedido, detener Windows Update y DISM. Probado sin permisos,
   contra una carpeta de mentira.
+- [ ] «Abrirme siempre como administrador» con el permiso de Windows de verdad, y que las apps que cierro vuelvan a abrirse sin
+  ese permiso. Probado sin permisos, incluida la forma de abrir desde el escritorio.
 - [ ] Interfaz con otras escalas de pantalla (100 %, 150 %): las capturas se hicieron en la escala de esta PC.
 - [ ] Comparador de duplicados con videos reales (con fotos se probó entero).
 - [ ] Arranque: apagar algo de «Todos los usuarios» (pide permiso) y una app de la Store. Lo del usuario está probado en la app.
@@ -54,6 +56,9 @@ En esta PC no hay Pester: la suite completa corre en el PR.
   por qué. Un controlador que esté fuera de la carpeta del programa no se detecta.
 - Steam se desinstala desde su propia ventana: si se tarda más de 2 minutos en confirmar, la app pregunta si ya terminó.
 
+- Como administrador, la app confía en sus propios archivos de `%LOCALAPPDATA%\LimpiadorIA`, que cualquier programa del usuario
+  puede cambiar. Por eso la opción viene apagada. Desde la bandeja arranca siempre sin ese permiso.
+
 ## 5. Mejoras propuestas
 
 La firma digital espera el certificado (punto 3). Propuestas **sin aprobar**:
@@ -78,8 +83,13 @@ La firma digital espera el certificado (punto 3). Propuestas **sin aprobar**:
   - Más cachés de Chrome, Edge, Brave, Firefox y Steam.
   - Emuladores de Android y versiones de Gradle sin usar hace 7 días: solo como sugerencia, a la cuarentena.
   - Windows: descargas de actualizaciones, registros y componentes viejos. Pide permiso una vez y nunca corre solo.
+- [x] Cuarentena: «Acceso denegado» al eliminar carpetas de solo lectura (informado por el usuario). Ahora las borra, un elemento
+  con problemas no frena a los demás, y si algo queda la lista muestra solo lo que falta.
+- [x] Aplicaciones: en la PC del usuario quedaban 15 de 92 sin ícono y 9 con el del instalador; ahora 3, que llevan sus iniciales.
+  La empresa va debajo del nombre.
+- [x] Ajustes: «Abrirme siempre como administrador», apagado de fábrica.
 - [x] «Nunca tocar» ahora también se respeta cuando la carpeta está adentro de una caché.
-- [x] Pruebas nuevas: `Profunda.Tests.ps1` (13), `Cierre.Tests.ps1` (9) y el forzado en `Aplicaciones.Tests.ps1` (6). Pasaron acá con una imitación de
+- [x] Pruebas nuevas: `Profunda.Tests.ps1` (13), `Cierre.Tests.ps1` (11), el forzado en `Aplicaciones.Tests.ps1` (6), íconos (4) y cuarentena (2). Pasaron acá con una imitación de
   Pester; falta la suite completa en GitHub.
 
 ### 14/12/2026 (2.4.0, publicada)

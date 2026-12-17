@@ -266,6 +266,7 @@ Describe 'Forzar la desinstalación' {
     BeforeEach {
         foreach ($file in $quarantineFile, $historyFile) { if ([IO.File]::Exists($file)) { [IO.File]::Delete($file) } }
         Mock Get-QuarantineRoot { $store }
+        Mock Start-Process { Microsoft.PowerShell.Management\Start-Process -FilePath $FilePath -ArgumentList $ArgumentList -WindowStyle Hidden -Wait:$Wait -PassThru }
         # Sin pedido de administrador: lo que lo necesite falla como si dijeras que no.
         Mock Start-Process -ParameterFilter { $Verb -eq 'RunAs' } { throw 'cancelado' }
     }

@@ -154,7 +154,10 @@ public static class DriveRecycleBin
                     continue;
                 string content = Path.Combine(folder, "$R" + Path.GetFileName(info).Substring(2));
                 if (Directory.Exists(content))
-                    Directory.Delete(content, true);
+                {
+                    string failed = FileTools.DeleteTree(content);
+                    if (failed != null) throw new IOException(failed);
+                }
                 else if (File.Exists(content))
                 {
                     File.SetAttributes(content, FileAttributes.Normal);
@@ -590,6 +593,39 @@ public static class FileTools
         return result;
     }
 
+    // Borra una carpeta entera, también lo marcado como solo lectura: Directory.Delete se frena ahí con «Acceso denegado».
+    // Sigue aunque algo falle y no entra en los enlaces: quita el enlace y deja su destino. Devuelve null o el primer error.
+    public static string DeleteTree(string path)
+    {
+        string error = null;
+        var root = new DirectoryInfo(path);
+        if (!root.Exists) return null;
+        if (!IsLink(root))
+        {
+            try
+            {
+                foreach (FileSystemInfo child in root.GetFileSystemInfos())
+                {
+                    if (child is DirectoryInfo) { string inner = DeleteTree(child.FullName); if (error == null) error = inner; continue; }
+                    try { if (!IsLink(child)) child.Attributes = FileAttributes.Normal; child.Delete(); }
+                    catch (IOException e) { if (error == null) error = child.FullName + " \u2014 " + e.Message; }
+                    catch (UnauthorizedAccessException e) { if (error == null) error = child.FullName + " \u2014 " + e.Message; }
+                }
+            }
+            catch (IOException e) { if (error == null) error = path + " \u2014 " + e.Message; }
+            catch (UnauthorizedAccessException e) { if (error == null) error = path + " \u2014 " + e.Message; }
+        }
+        if (error != null) return error;
+        try
+        {
+            if (!IsLink(root)) root.Attributes = FileAttributes.Directory;
+            root.Delete(false);
+        }
+        catch (IOException e) { return path + " \u2014 " + e.Message; }
+        catch (UnauthorizedAccessException e) { return path + " \u2014 " + e.Message; }
+        return null;
+    }
+
     // ---- Carpetas que se limpian por bloques: cada subcarpeta (o archivo suelto) es una unidad y se va entera si nadie la toca
     // hace idleDays. Así no se rompe por la mitad algo en uso. containers: carpetas que no son unidades, sino que las contienen.
     // Lo demás sigue la regla archivo por archivo de minAgeDays (0: no se toca).
@@ -726,6 +762,7 @@ public static class FileTools
         try
         {
             foreach (DirectoryInfo child in folder.GetDirectories()) if (!IsLink(child)) DeleteEmptyTree(child);
+            if ((folder.Attributes & FileAttributes.ReadOnly) != 0) folder.Attributes &= ~FileAttributes.ReadOnly;
             folder.Delete(false);
         }
         catch (IOException) { }
@@ -1537,6 +1574,8 @@ public class ModernList : ListView
     public int FillColumn { get; set; }
     // Columna de explicaciones: letra chica y hasta dos renglones (-1 = ninguna).
     public int DetailColumn { get; set; }
+    // Dato que va en chico debajo del nombre, si el nombre entra en un renglón. -1: no hay.
+    public int SubtitleColumn { get; set; }
     public Color HoverColor { get; set; }
     public Color SelectedColor { get; set; }
     public Color AccentColor { get; set; }
@@ -1558,6 +1597,7 @@ public class ModernList : ListView
         DoubleBuffered = true;
         FillColumn = -1;
         DetailColumn = -1;
+        SubtitleColumn = -1;
         Zoom = 1; HoverColor = Color.Gainsboro; SelectedColor = Color.LightGray; AccentColor = Color.SeaGreen;
         ListViewItemSorter = null;
     }
@@ -1672,6 +1712,15 @@ public class ModernList : ListView
         string text = item.SubItems[column].Text;
         var flags = TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding |
             (Columns[column].TextAlign == HorizontalAlignment.Right ? TextFormatFlags.Right : TextFormatFlags.Left);
+        string under = column == 0 && SubtitleColumn >= 0 && SubtitleColumn < item.SubItems.Count ? item.SubItems[SubtitleColumn].Text : "";
+        if (under.Length > 0 && TextRenderer.MeasureText(g, text, font, new Size(10000, font.Height), TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Width <= cell.Width)
+        {
+            Font small = SmallFont ?? Font;
+            int top = row.Y + (row.Height - font.Height - small.Height) / 2;
+            TextRenderer.DrawText(g, text, font, new Rectangle(cell.X, top, cell.Width, font.Height), item.ForeColor, flags | TextFormatFlags.SingleLine);
+            TextRenderer.DrawText(g, under, small, new Rectangle(cell.X, top + font.Height, cell.Width, small.Height), MutedColor, flags | TextFormatFlags.SingleLine);
+            return;
+        }
         if ((column == 0 && row.Height > font.Height * 2) || column == DetailColumn)
         {
             // Hasta dos renglones, centrados en la fila.
@@ -1885,12 +1934,61 @@ public static class AppIcons
             if (source.Length == 0) continue;
             try
             {
-                Bitmap found = source.StartsWith("shell:", StringComparison.OrdinalIgnoreCase) ? FromShell(source, size) : FromFile(source, size);
+                Bitmap found = source.StartsWith("texto:", StringComparison.Ordinal) ? FromText(source.Substring(6), size)
+                    : source.StartsWith("shell:", StringComparison.OrdinalIgnoreCase) ? FromShell(source, size) : FromFile(source, size);
                 if (found != null) return found;
             }
             catch (Exception) { }
         }
         return null;
+    }
+
+    // «C++|#00599C»: un cuadro de ese color con el texto.
+    private static Bitmap FromText(string source, int size)
+    {
+        int cut = source.LastIndexOf('|');
+        var bitmap = new Bitmap(size, size, PixelFormat.Format32bppArgb);
+        using (var g = Graphics.FromImage(bitmap)) DrawTile(g, new Rectangle(0, 0, size, size), source.Substring(0, cut), ColorTranslator.FromHtml(source.Substring(cut + 1)));
+        return bitmap;
+    }
+
+    public static void DrawTile(Graphics g, Rectangle bounds, string text, Color color)
+    {
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+        float height = bounds.Height * (text.Length < 2 ? 0.5f : text.Length == 2 ? 0.42f : text.Length == 3 ? 0.36f : 0.28f);
+        using (var path = Shapes.Rounded(bounds, bounds.Width * 0.2f))
+        using (var fill = new SolidBrush(color))
+        using (var font = new Font("Segoe UI", height, FontStyle.Bold, GraphicsUnit.Pixel))
+        using (var center = new StringFormat(StringFormatFlags.NoWrap) { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
+        {
+            g.FillPath(fill, path);
+            g.DrawString(text, font, Brushes.White, bounds, center);
+        }
+    }
+
+    // Iniciales de las dos primeras palabras.
+    public static string Initials(string name)
+    {
+        string text = ""; bool start = true;
+        foreach (char c in name ?? "")
+        {
+            if (!char.IsLetterOrDigit(c)) { start = true; continue; }
+            if (start && (text.Length == 0 || char.IsLetter(c))) text += char.ToUpper(c);
+            if (text.Length == 2) break;
+            start = false;
+        }
+        return text.Length == 0 ? "?" : text;
+    }
+
+    private static readonly string[] tones = { "#4F7A6F", "#5B6FA3", "#8A6A9E", "#A0705A", "#6B7F45", "#4A7F94", "#9A5F74" };
+
+    // Siempre el mismo color para el mismo nombre.
+    public static Color ToneOf(string name)
+    {
+        int sum = 0;
+        foreach (char c in name ?? "") sum = (sum * 31 + c) % 100003;
+        return ColorTranslator.FromHtml(tones[sum % tones.Length]);
     }
 
     private static Bitmap FromFile(string source, int size)
@@ -1953,6 +2051,8 @@ public class AppList : ModernList
     private readonly Dictionary<string, Bitmap> icons = new Dictionary<string, Bitmap>();
     private readonly Dictionary<string, float> brightness = new Dictionary<string, float>();
     private readonly HashSet<string> pending = new HashSet<string>();
+    // Lo que ya leyó el otro hilo y falta pasar a la lista.
+    private readonly Dictionary<string, Bitmap> ready = new Dictionary<string, Bitmap>();
     private string layout = "Lista";
     private readonly HashSet<string> marked = new HashSet<string>();
 
@@ -1984,6 +2084,7 @@ public class AppList : ModernList
     // Los íconos se leen en otro hilo: la lista aparece enseguida y se van completando.
     public void LoadIcons(string[] keys, string[] sources, bool wait)
     {
+        TakeReady();
         var work = new List<KeyValuePair<string, string>>();
         for (int i = 0; i < keys.Length; i++)
             if (!icons.ContainsKey(keys[i]) && pending.Add(keys[i])) work.Add(new KeyValuePair<string, string>(keys[i], sources[i]));
@@ -1992,27 +2093,33 @@ public class AppList : ModernList
         if (!IsHandleCreated) CreateHandle();
         var thread = new Thread(() =>
         {
-            var batch = new Dictionary<string, Bitmap>();
             for (int i = 0; i < work.Count; i++)
             {
-                batch[work[i].Key] = AppIcons.Load(work[i].Value, size);
-                if (wait || (batch.Count < 24 && i < work.Count - 1)) continue;
-                var done = batch; batch = new Dictionary<string, Bitmap>();
-                try { BeginInvoke((Action)(() => Store(done))); } catch (InvalidOperationException) { return; }
+                Bitmap icon = AppIcons.Load(work[i].Value, size);
+                lock (ready) ready[work[i].Key] = icon;
+                if (wait || (i % 12 != 11 && i < work.Count - 1)) continue;
+                // Si la ventana no puede recibir el aviso no se pierde nada: quedan en «ready» y se toman después.
+                try { BeginInvoke((Action)TakeReady); } catch (InvalidOperationException) { }
             }
-            if (wait) foreach (var entry in batch) icons[entry.Key] = entry.Value;
         });
         thread.IsBackground = true;
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
-        if (wait) { thread.Join(); pending.Clear(); }
+        if (wait) { thread.Join(); TakeReady(); }
     }
 
-    private void Store(Dictionary<string, Bitmap> batch)
+    private void TakeReady()
     {
-        foreach (var entry in batch) { icons[entry.Key] = entry.Value; pending.Remove(entry.Key); }
+        lock (ready)
+        {
+            if (ready.Count == 0) return;
+            foreach (var entry in ready) { icons[entry.Key] = entry.Value; pending.Remove(entry.Key); }
+            ready.Clear();
+        }
         Invalidate();
     }
+
+    protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); TakeReady(); }
 
     private float Brightness(string key, Bitmap icon)
     {
@@ -2031,14 +2138,20 @@ public class AppList : ModernList
         return value;
     }
 
-    // Sin ícono propio se dibuja un cuadro con la inicial.
+    // Sin ícono propio se dibuja un cuadro con las iniciales.
     private void DrawIcon(Graphics g, ListViewItem item, Rectangle bounds)
     {
         g.InterpolationMode = InterpolationMode.HighQualityBicubic;
         g.PixelOffsetMode = PixelOffsetMode.HighQuality;
         g.SmoothingMode = SmoothingMode.AntiAlias;
         Bitmap icon;
-        if (!icons.TryGetValue(item.Name, out icon)) return;
+        if (!icons.TryGetValue(item.Name, out icon))
+        {
+            // Todavía se está leyendo: se guarda el lugar.
+            using (var path = Shapes.Rounded(bounds, bounds.Width * 0.2f))
+            using (var fill = new SolidBrush(LineColor)) g.FillPath(fill, path);
+            return;
+        }
         if (icon != null)
         {
             // Un ícono todo blanco sobre fondo claro (o todo negro sobre oscuro) no se vería: va sobre una placa.
@@ -2054,16 +2167,7 @@ public class AppList : ModernList
             g.DrawImage(icon, bounds);
             return;
         }
-        using (var path = Shapes.Rounded(bounds, bounds.Width * 0.2f))
-        using (var fill = new SolidBrush(Color.FromArgb(0x5E, 0x7C, 0x74)))
-        using (var font = new Font("Segoe UI", bounds.Height * 0.45f, FontStyle.Bold, GraphicsUnit.Pixel))
-        using (var center = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
-        {
-            g.FillPath(fill, path);
-            string letter = "?";
-            foreach (char c in item.Text) if (char.IsLetterOrDigit(c)) { letter = char.ToUpper(c).ToString(); break; }
-            g.DrawString(letter, font, Brushes.White, bounds, center);
-        }
+        AppIcons.DrawTile(g, bounds, AppIcons.Initials(item.Text), AppIcons.ToneOf(item.Text));
     }
 
     protected override void OnDrawItem(DrawListViewItemEventArgs e)
@@ -2131,7 +2235,7 @@ public class AppList : ModernList
 
     protected override int DrawLead(Graphics g, ListViewItem item, Rectangle cell)
     {
-        int used = 0, side = Px(34);
+        int used = 0, side = Px(38);
         if (AllowMarks)
         {
             int box = Px(18);

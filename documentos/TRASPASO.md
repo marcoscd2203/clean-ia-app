@@ -180,6 +180,15 @@ Las apps instaladas buscan versiones nuevas cada 6 horas: publicar un Release le
   9.000 caracteres; el máximo de Windows es 32.767). Se saltea si hay un reinicio pendiente. DISM va sin `/ResetBase`.
 - De los navegadores no se toca `Service Worker\ScriptCache`: ahí están las extensiones y dejarían de andar.
 
+### Sin publicar: íconos, cuarentena y administrador
+
+- **Íconos:** `Get-AppIconSources` agrega `Find-InnerIcons` (subcarpetas) y `$iconFamilies` (siglas: C++, SDK…) como `texto:C++|#color`.
+  El hilo que los lee los deja en `ready`, así no se pierden si la ventana se vuelve a crear. `SubtitleColumn` es el renglón chico.
+- **Cuarentena:** `FileTools.DeleteTree` en vez de `Directory.Delete`, que falla con carpetas de solo lectura.
+- **Administrador:** ajuste `Administrador`; la app se relanza con `--administrador` y permiso. No se ofrece si la cuenta no puede
+  serlo. Todo lo que se abre para el usuario va con `Start-AsUser`, para que no herede el permiso; los bloqueos entre instancias,
+  con `New-SharedMutex` y `New-SharedEvent`.
+
 ### Sin publicar: forzar la desinstalación
 
 - `Get-ForceBlock` decide si se puede; `Stop-FolderProcesses` cierra lo suyo; `Remove-AppLeftovers` con `$force` quita primero

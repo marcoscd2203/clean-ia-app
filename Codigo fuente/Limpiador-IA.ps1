@@ -50,14 +50,25 @@ $App = @{
 }
 
 if (-not $captureDir) {
-    $App.Instance = New-Object Threading.Mutex($false, 'Local\LimpiadorIA.Instancia')
+    $App.Instance = New-SharedMutex 'Local\LimpiadorIA.Instancia'
     $owned = $false
-    try { $owned = $App.Instance.WaitOne(0) } catch [Threading.AbandonedMutexException] { $owned = $true }
-    $App.ShowEvent = New-Object Threading.EventWaitHandle($false, [Threading.EventResetMode]::AutoReset, 'Local\LimpiadorIA.Mostrar')
+    # Al reabrirse como administrador espera a que la anterior termine de cerrarse.
+    $patience = if ($argList -contains '--administrador') { 15000 } else { 0 }
+    try { $owned = $App.Instance.WaitOne($patience) } catch [Threading.AbandonedMutexException] { $owned = $true }
+    $App.ShowEvent = New-SharedEvent 'Local\LimpiadorIA.Mostrar'
     if (-not $owned) {
         # Ya está abierto (quizás en la bandeja): se le pide que se muestre.
         if (-not $modeTray) { [void]$App.ShowEvent.Set() }
         return
+    }
+    # «Abrirme siempre como administrador». En la bandeja no: Windows no deja pedir permiso al iniciar sesión.
+    if ($launcherPath -and -not $modeTray -and $argList -notcontains '--administrador' -and (Get-Settings).Administrador -and (Test-CanElevate) -and -not (Test-Elevated)) {
+        $asked = $false
+        $App.Instance.ReleaseMutex()
+        try { Start-Process -FilePath $launcherPath -ArgumentList '--administrador' -Verb RunAs; $asked = $true } catch { }
+        if ($asked) { $App.Instance.Dispose(); $App.ShowEvent.Dispose(); return }
+        # Dijiste que no: se abre igual, sin permisos.
+        try { [void]$App.Instance.WaitOne(0) } catch [Threading.AbandonedMutexException] { }
     }
 }
 
@@ -1011,6 +1022,7 @@ $UI.AppList.SmallImageList.ImageSize = New-Object Drawing.Size(1, (S 52))
 $UI.AppList.MultiSelect = $false
 $UI.AppList.EmptyText = 'Analizando…'
 $UI.AppList.AllowMarks = $true
+$UI.AppList.SubtitleColumn = 5
 $UI.AppList.Add_SelectedIndexChanged({ Update-AppButtons })
 $UI.AppList.Add_MarkedChanged({ Update-AppButtons })
 # Tocar un encabezado también cambia el orden elegido.
@@ -1210,7 +1222,7 @@ function New-NumberRow($card, [double]$y, [string]$before, [string]$after, [stri
 }
 
 # Modo autónomo.
-$autoCard = New-SettingsCard 'Modo autónomo' 'Qué hago solo, sin preguntarte.' 404
+$autoCard = New-SettingsCard 'Modo autónomo' 'Qué hago solo, sin preguntarte.' 462
 $UI.ChkAuto = New-Check 'Limpiar solo lo que está en nivel Automático, sin preguntar' 22 80
 $UI.ChkAuto.Add_CheckedChanged({ if (-not $App.Filling) { Update-Setting 'AutoLimpieza' $this.Checked; Update-Home } })
 $UI.ChkTray = New-Check 'Quedarme en la bandeja y arrancar con Windows' 22 112
@@ -1226,7 +1238,11 @@ $UI.ChkQuiet = New-Check 'No molestar mientras jugás, presentás o usás algo e
 $UI.ChkQuiet.Add_CheckedChanged({ if (-not $App.Filling) { Update-Setting 'NoMolestar' $this.Checked } })
 $UI.ChkHotkey = New-Check 'Abrirme con Ctrl+Alt+L desde cualquier lado' 22 362
 $UI.ChkHotkey.Add_CheckedChanged({ if (-not $App.Filling) { Update-Setting 'AtajoGlobal' $this.Checked; Set-HotKey $this.Checked } })
-$autoCard.Controls.AddRange(@($UI.ChkQuiet, $UI.ChkHotkey))
+$UI.ChkAdmin = New-Check 'Abrirme siempre como administrador' 22 394
+$UI.ChkAdmin.Add_CheckedChanged({ if (-not $App.Filling) { Set-AdminMode $this.Checked } })
+$adminNote = New-Label 'Windows te pregunta una vez al abrirme, y no de nuevo por cada cosa. Desde la bandeja arranco sin ese permiso.' $Fonts.Small 'muted'
+$adminNote.Location = New-Object Drawing.Point((S 42), (S 420))
+$autoCard.Controls.AddRange(@($UI.ChkQuiet, $UI.ChkHotkey, $UI.ChkAdmin, $adminNote))
 
 # Niveles por categoría.
 $levelCard = New-SettingsCard 'Qué hacer con cada categoría' 'Automático: lo hago solo.  Sugerido: te lo muestro y decidís vos.  Nunca: no lo toco.' (84 + 38 * @($Categories.Keys | Where-Object { -not $Categories[$_].APedido }).Count)
@@ -1318,7 +1334,7 @@ $dataCard = New-SettingsCard 'Datos y registro' "Clean IA App $appVersion · los
 $dataFlow = New-Flow 'None'
 $dataFlow.Location = New-Object Drawing.Point((S 14), (S 80))
 $openLog = New-Button 'Abrir registro' $G.Document $false $false
-$openLog.Add_Click({ if ([IO.File]::Exists($logFile)) { Start-Process notepad.exe -ArgumentList ('"{0}"' -f $logFile) } else { Set-Status 'Todavía no hay registro.' } })
+$openLog.Add_Click({ if ([IO.File]::Exists($logFile)) { Start-AsUser "$env:SystemRoot\notepad.exe" ('"{0}"' -f $logFile) } else { Set-Status 'Todavía no hay registro.' } })
 $openData = New-Button 'Abrir carpeta de datos' $G.Folder $false $false
 $openData.Add_Click({ Start-Process explorer.exe -ArgumentList ('"{0}"' -f $dataFolder) })
 $forget = New-Button 'Olvidar lo aprendido' $G.Undo $false $false
@@ -1401,7 +1417,7 @@ $repoLink.Text = ($repoUrl -replace '^https://', '')
 $repoLink.AutoSize = $true; $repoLink.Font = $Fonts.Body; $repoLink.UseMnemonic = $false
 $repoLink.LinkBehavior = 'HoverUnderline'
 $repoLink.Margin = Pad 14 9 0 0
-$repoLink.Add_LinkClicked({ Start-Process $repoUrl })
+$repoLink.Add_LinkClicked({ Start-AsUser $repoUrl })
 $newsButton = New-Button 'Novedades' $G.Info $false $false
 $newsButton.Add_Click({ Show-News '' })
 $updateFlow.Controls.AddRange(@($checkNow, $newsButton, $repoLink))
@@ -1958,11 +1974,13 @@ function Invoke-QuarantineDelete([bool]$all) {
     $bytes = [long](($items | ForEach-Object { [long]$_.Bytes } | Measure-Object -Sum).Sum)
     $text = "Se van a borrar para siempre $($items.Count) elementos ($(Format-Size $bytes)). Esto no se puede deshacer."
     if (-not (Show-Dialog 'Eliminar definitivamente' $text 'Eliminar' 'Cancelar' $true)) { return }
-    $ids = @($items | ForEach-Object { $_.Id })
-    [void](Start-Work 'Eliminando de la cuarentena…' 'foreach ($id in $entrada) { $progress.Texto = "Eliminando…"; Remove-Quarantine $id }' $ids {
+    $ids = @($items | ForEach-Object { @{ Id = $_.Id; Nombre = $_.Nombre } })
+    [void](Start-Work 'Eliminando de la cuarentena…' 'foreach ($one in $entrada) { $progress.Texto = "Eliminando $($one.Nombre)…"; try { Remove-Quarantine $one.Id } catch { "• $($one.Nombre): $($_.Exception.Message)" } }' $ids {
         param($r)
+        $errors = @($r | Where-Object { $_ -is [string] })
         Fill-QuarantineList
         Update-Home
+        if ($errors.Count) { Show-Error ("No pude eliminar todo. Cerrá lo que lo esté usando y probá de nuevo:`n" + ($errors -join "`n")); return }
         Set-Status 'Listo, eliminado.' 'accent'
     })
 }
@@ -2272,7 +2290,7 @@ function Invoke-PhotoSearch {
 
 # Solo abre fotos y videos; cualquier otra cosa se muestra en su carpeta, para no ejecutar nada.
 function Open-Media([string]$path) {
-    if ($mediaExtensions -contains [IO.Path]::GetExtension($path)) { try { Start-Process -FilePath $path; return } catch { } }
+    if ($mediaExtensions -contains [IO.Path]::GetExtension($path)) { try { Start-AsUser $path; return } catch { } }
     Open-Location $path
 }
 
@@ -2337,7 +2355,7 @@ function Fill-AppList {
     $compare = [Globalization.CultureInfo]::CurrentCulture.CompareInfo
     $shown = @($App.Apps | Where-Object { $_.Tipo -eq $App.AppSection } | Where-Object {
         # Sin distinguir mayúsculas ni acentos.
-        -not $wanted -or $compare.IndexOf("$($_.Nombre) $($_.Editor)", $wanted, [Globalization.CompareOptions]'IgnoreCase, IgnoreNonSpace') -ge 0
+        -not $wanted -or $compare.IndexOf("$($_.Nombre) $($_.Editor) $($_.Empresa)", $wanted, [Globalization.CompareOptions]'IgnoreCase, IgnoreNonSpace') -ge 0
     })
     foreach ($program in $shown) {
         $advise = $program.Recomendada -and -not $program.Ignorada
@@ -2357,8 +2375,9 @@ function Fill-AppList {
         [void](Add-Cell $item $(if ($program.Bytes) { Format-Size $program.Bytes } else { '—' }) ([long]$program.Bytes))
         $cell = Add-Cell $item $(if ($program.Recomendada -and $program.Ignorada) { "Ignorás la sugerencia. $($program.Motivo)" } else { $program.Motivo })
         $cell.ForeColor = if ($advise) { $App.P.Ink } else { $App.P.Muted }
-        # Sin columna propia: solo sirve para ordenar por fecha de instalación.
-        [void](Add-Cell $item '' $(if ($program.Instalada) { [DateTime]$program.Instalada } else { [DateTime]::MinValue }))
+        # Sin columna propia: la empresa va debajo del nombre, y el valor sirve para ordenar por fecha de instalación.
+        $company = if ($program.Empresa) { $program.Empresa } elseif ($program.Editor -notmatch '^[0-9A-Fa-f]{8}-') { $program.Editor } else { '' }
+        [void](Add-Cell $item ([string]$company) $(if ($program.Instalada) { [DateTime]$program.Instalada } else { [DateTime]::MinValue }))
         [void]$list.Items.Add($item)
     }
     $list.EmptyText = if ($wanted -and $App.Loaded) { 'No encontré ninguna con ese nombre en esta sección.' } elseif ($App.Loaded -and $App.Apps.Count) { 'No encontré aplicaciones de este tipo.' } elseif ($App.Loaded) { 'No pude leer tus aplicaciones. Tocá «Analizar» para probar de nuevo.' } else { 'Analizando…' }
@@ -2780,6 +2799,7 @@ function Sync-SettingsPage {
     $UI.ChkUpdate.Checked = [bool]$settings.ActualizarSolo
     $UI.ChkQuiet.Checked = [bool]$settings.NoMolestar
     $UI.ChkHotkey.Checked = [bool]$settings.AtajoGlobal
+    $UI.ChkAdmin.Checked = [bool]$settings.Administrador
     $model = Get-ModelStatus
     $UI.AiInstall.Visible = -not $model.Instalada
     $UI.AiUninstall.Visible = $model.Instalada
@@ -2961,6 +2981,21 @@ function Request-Exit {
         Set-Status 'Termino lo que estoy haciendo y me cierro.' 'warn'
         return
     }
+    Exit-App
+}
+
+function Set-AdminMode([bool]$on) {
+    if ($on -and -not (Test-CanElevate)) {
+        Sync-SettingsPage
+        Show-Error 'Tu cuenta de Windows no es de administrador. Con la clave de otra cuenta miraría los archivos de esa cuenta, no los tuyos.'
+        return
+    }
+    Update-Setting 'Administrador' $on
+    if (-not $on) { Set-Status 'Listo: la próxima vez me abro sin permisos de administrador.' 'accent'; return }
+    if ((Test-Elevated) -or -not $launcherPath) { Set-Status 'Listo: me voy a abrir como administrador.' 'accent'; return }
+    if ($App.Job) { Set-Status 'Listo: la próxima vez me abro como administrador.' 'accent'; return }
+    if (-not (Show-Dialog 'Reabrirme como administrador' 'Me cierro y vuelvo a abrirme. Windows te va a pedir permiso.' 'Reabrir ahora' 'Más tarde' $false)) { return }
+    try { Start-Process -FilePath $launcherPath -ArgumentList '--administrador' -Verb RunAs } catch { Set-Status 'No diste permiso: sigo abierta como estaba.' 'warn'; return }
     Exit-App
 }
 

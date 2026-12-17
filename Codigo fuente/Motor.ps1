@@ -119,6 +119,7 @@ function Get-Settings {
         ActualizacionFallida = $null
         InstalacionesIA = $null
         AtajoGlobal = $true
+        Administrador = $false
         NoMolestar = $true
         UltimoResumenMensual = $null
         AppsIgnoradas = @()
@@ -287,18 +288,13 @@ function Open-App($state, $progress) {
         if (-not $state.Abrir.Count) { return $failed }
         if ($progress) { $progress.Texto = "Volviendo a abrir $($state.Nombre)…" }
         # Primero Windows: los navegadores le dejan dicho cómo recuperar sus ventanas.
-        if ($state.Cierre) { [void]$state.Cierre.Restart(); Start-Sleep -Milliseconds 500 }
+        # Con permisos de administrador no: las apps los heredarían.
+        if ($state.Cierre -and -not (Test-Elevated)) { [void]$state.Cierre.Restart(); Start-Sleep -Milliseconds 500 }
         foreach ($item in $state.Abrir) {
             if (Test-ExeRunning $item.Ruta) { continue }
             try {
-                if ($item.Tienda) { Start-Process explorer.exe "shell:AppsFolder\$($item.Tienda)" }
-                else {
-                    $start = New-Object Diagnostics.ProcessStartInfo($item.Ruta, $item.Argumentos)
-                    $start.UseShellExecute = $true
-                    $start.WorkingDirectory = [IO.Path]::GetDirectoryName($item.Ruta)
-                    $opened = [Diagnostics.Process]::Start($start)
-                    if ($opened) { $opened.Dispose() }
-                }
+                if ($item.Tienda) { Start-AsUser "$env:SystemRoot\explorer.exe" "shell:AppsFolder\$($item.Tienda)" }
+                else { Start-AsUser $item.Ruta $item.Argumentos ([IO.Path]::GetDirectoryName($item.Ruta)) }
             } catch { $failed += $state.Nombre }
         }
     } finally { if ($state.Cierre) { $state.Cierre.Dispose(); $state.Cierre = $null } }
@@ -669,8 +665,52 @@ function Write-CleanupLog($action, $source, [long]$bytes, $detail) {
     try { $writer.WriteLine($line) } finally { $writer.Dispose() }
 }
 
+# ---------------------------------------------------------------- Permisos de administrador
+
+function Test-Elevated {
+    return (New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+}
+
+# Solo si esta misma cuenta puede serlo. Con la clave de otra cuenta, la app miraría los archivos y los ajustes de esa otra.
+function Test-CanElevate {
+    return [bool]@([Security.Principal.WindowsIdentity]::GetCurrent().Claims | Where-Object { $_.Value -eq 'S-1-5-32-544' }).Count
+}
+
+# Sin esto, lo que crea la app con permisos no lo puede abrir la misma app sin permisos (la limpieza programada, la bandeja).
+function New-SharedMutex([string]$name) {
+    $rules = New-Object Security.AccessControl.MutexSecurity
+    $rules.AddAccessRule((New-Object Security.AccessControl.MutexAccessRule([Security.Principal.WindowsIdentity]::GetCurrent().User, 'FullControl', 'Allow')))
+    $created = $false
+    return (New-Object Threading.Mutex($false, $name, [ref]$created, $rules))
+}
+
+function New-SharedEvent([string]$name) {
+    $rules = New-Object Security.AccessControl.EventWaitHandleSecurity
+    $rules.AddAccessRule((New-Object Security.AccessControl.EventWaitHandleAccessRule([Security.Principal.WindowsIdentity]::GetCurrent().User, 'FullControl', 'Allow')))
+    $created = $false
+    return (New-Object Threading.EventWaitHandle($false, [Threading.EventResetMode]::AutoReset, $name, [ref]$created, $rules))
+}
+
+# Abre algo sin heredar los permisos de administrador: se lo pide al escritorio de Windows, que corre sin ellos.
+function Start-AsUser([string]$file, [string]$arguments = '', [string]$folder = '') {
+    if (-not (Test-Elevated)) {
+        $start = New-Object Diagnostics.ProcessStartInfo($file, $arguments)
+        $start.UseShellExecute = $true
+        if ($folder) { $start.WorkingDirectory = $folder }
+        $opened = [Diagnostics.Process]::Start($start)
+        if ($opened) { $opened.Dispose() }
+        return
+    }
+    $windows = [Activator]::CreateInstance([Type]::GetTypeFromCLSID([guid]'9BA05972-F6A8-11CF-A442-00A0C90A8F39'))
+    $handle = 0
+    $desktop = $windows.FindWindowSW([ref]0, [ref]$null, 8, [ref]$handle, 1)
+    # Si el escritorio no responde no se abre: peor sería abrirlo con permisos de más.
+    if (-not $desktop) { throw 'No pude abrirlo sin permisos de administrador.' }
+    $desktop.Document.Application.ShellExecute($file, $arguments, $folder, 'open', 1)
+}
+
 function Use-CleanupLock([scriptblock]$work) {
-    $mutex = New-Object Threading.Mutex($false, 'Local\LimpiadorIA.Limpieza')
+    $mutex = New-SharedMutex 'Local\LimpiadorIA.Limpieza'
     $owned = $false
     try {
         try { $owned = $mutex.WaitOne(0) } catch [Threading.AbandonedMutexException] { $owned = $true }
@@ -1492,7 +1532,8 @@ function Remove-QuarantineFolder($item) {
         if (-not $element.Guardado) { continue }
         $folder = [IO.Path]::GetDirectoryName([IO.Path]::GetDirectoryName($element.Guardado))
         if ([IO.Path]::GetFileName($folder) -eq $item.Id -and [IO.Directory]::Exists($folder)) {
-            [IO.Directory]::Delete($folder, $true)
+            $failed = [FileTools]::DeleteTree($folder)
+            if ($failed) { throw $failed }
         }
     }
 }
@@ -1501,7 +1542,17 @@ function Remove-Quarantine($id) {
     $items = @(Get-Quarantine)
     $item = $items | Where-Object { $_.Id -eq $id } | Select-Object -First 1
     if (-not $item) { return }
-    Remove-QuarantineFolder $item
+    try { Remove-QuarantineFolder $item } catch {
+        # Lo que sí se borró deja de contarse.
+        $left = 0L
+        foreach ($element in @($item.Elementos | Where-Object { $_.Guardado })) {
+            if ([IO.File]::Exists($element.Guardado)) { $left += ([IO.FileInfo]$element.Guardado).Length }
+            elseif ([IO.Directory]::Exists($element.Guardado)) { $left += [FileTools]::Measure($element.Guardado, 0).Bytes }
+        }
+        $item.Bytes = $left
+        Save-Quarantine $items
+        throw
+    }
     Save-Quarantine @($items | Where-Object { $_.Id -ne $id })
     Write-CleanupLog 'Eliminado de la cuarentena' $item.Nombre $item.Bytes ''
 }
@@ -1805,7 +1856,7 @@ function Invoke-CompactVirtualDisks($disks) {
 
 # Lo que depende de esta computadora o de esta sesión no se exporta.
 $machineSettings = 'UltimaAutoLimpieza','UltimoAvisoSugerencias','UltimaBusquedaActualizacion','ActualizacionFallida',
-    'InstalacionesIA','UltimoResumenMensual','Ventana'
+    'InstalacionesIA','UltimoResumenMensual','Ventana','Administrador'
 
 function Export-AppSettings([string]$path) {
     $settings = Get-Settings
