@@ -1,6 +1,6 @@
 # Pendientes de Clean IA App
 
-Actualizado el **17/12/2026**. Versión publicada: **2.5.2**. Lista para publicar: **2.6.0**. El contexto general está
+Actualizado el **17/12/2026**. Versión publicada: **2.6.0**. El contexto general está
 en [`TRASPASO.md`](TRASPASO.md).
 
 ## 1. Publicación
@@ -8,7 +8,7 @@ en [`TRASPASO.md`](TRASPASO.md).
 La 2.5.1 (17/12) agrega la actualización automática cada 5 minutos y ya está instalada en la PC del usuario.
 La 2.5.2 (17/12) no cambia el programa: es para ver al actualizador nuevo trabajar de verdad.
 
-La **2.6.0** (17/12) está hecha y probada en la PC. El usuario pidió publicarla el 17/12. Es la primera
+La **2.6.0** (17/12) está publicada (PR 13) e instalada en la PC del usuario, que se actualizó sola. Es la primera
 con Releases firmados: Actions crea el Release como borrador y `Codigo fuente\Firmar-Release.ps1 -Version 2.6.0` lo firma y
 lo publica (ver TRASPASO, «Publicar una versión»). Las apps hasta la 2.5.2 no miran la firma, así que la 2.6.0 les llega igual.
 
@@ -47,7 +47,9 @@ Pester 5.7.1 se bajó a la carpeta temporal de la sesión para correr la suite a
 
 Lo nuevo de la 2.6.0 que falta probar de verdad (todo tiene pruebas automáticas o se probó solo leyendo):
 
-- [ ] **Primer Release firmado:** `Firmar-Release.ps1` de punta a punta con GitHub, y que una 2.6.0 instalada acepte la 2.6.1
+- [x] `Firmar-Release.ps1` de punta a punta con GitHub (17/12): firma válida en los tres archivos. Se firmó con `-SinPublicar`, se
+  verificó y se publicó aparte. La 2.5.2 instalada pasó sola a la 2.6.0 unos 5 minutos después.
+- [ ] **Entre dos versiones firmadas:** que una 2.6.0 instalada acepte la 2.6.1
   firmada y rechace una sin firma. La firma y la verificación con la clave real se probaron en la PC.
 - [ ] **Volver a la versión anterior** con la app instalada (necesita una versión firmada anterior: recién habrá con la 2.6.1).
 - [ ] **Espacio que guarda Windows** con el permiso de Windows: borrar `C:\Windows.old` (del 26/11 en esta PC), apagar la
@@ -181,7 +183,7 @@ Prioridad: 🔴 primero, 🟡 conviene, ⚪ cuando haya tiempo.
 
 ## 6. Terminado
 
-### 17/12/2026 (2.6.0, sin publicar)
+### 17/12/2026 (2.6.0, publicada)
 
 - [x] Releases firmados con una clave propia (RSA 3072) y `Firmar-Release.ps1`; Actions deja el Release en borrador.
 - [x] Volver a la versión anterior y no reinstalar sola la que se dejó.
@@ -192,7 +194,7 @@ Prioridad: 🔴 primero, 🟡 conviene, ⚪ cuando haya tiempo.
 - [x] winget, «Apagar los que sobran», «¿Qué es esto?», menú del Explorador, `--informe` y `--analizar`.
 - [x] Ventana chica sin problemas de diseño (antes había 4) y diálogos nuevos en las capturas.
 - [x] Pruebas nuevas: `Espacio.Tests.ps1` (18), `Proyectos.Tests.ps1` (11), `Mudanzas.Tests.ps1` (4), `Winget.Tests.ps1` (3) y
-  15 más en `Actualizaciones`. Suite completa acá: 260 pasan; 6 fallan solo con Pester 5 (ver TRASPASO).
+  15 más en `Actualizaciones`. Suite completa acá: 260 pasan; 6 fallan solo con Pester 5 (ver TRASPASO). En GitHub pasan las 266.
 
 ### 17/12/2026 (2.5.1, publicada)
 
