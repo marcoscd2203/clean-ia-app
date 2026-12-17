@@ -17,7 +17,7 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 
 | Qué | Dónde |
 |---|---|
-| Código al día | `D:\Clean App\.claude\worktrees\project-status-check-0de100` (rama `claude/project-status-check-0de100`: tiene la 2.5.1, igual a `main` de GitHub) |
+| Código al día | `D:\Clean App\.claude\worktrees\project-status-check-0de100` (rama `claude/project-status-check-0de100`: tiene la 2.5.2, igual a `main` de GitHub) |
 | Carpeta principal | `D:\Clean App`: rama `main`. Antes de trabajar ahí, traer lo último de GitHub |
 | GitHub | `https://github.com/marcoscd2203/clean-ia-app` (**público**), rama principal `main` |
 | Nombres viejos del repo | `shana2203/limpiador-ia` y `marcoscd2203/limpiador-ia` (redirigen) |
@@ -218,6 +218,7 @@ usuarios. No hay forma de frenarlo después.
 
 | Fecha | Qué |
 |---|---|
+| 17/12/2026 | **2.5.2 (PR 12):** sin cambios en el programa, para probar el actualizador |
 | 17/12/2026 | **2.5.1 (PR 11):** se actualiza sola, cada 5 minutos y con la ventana abierta |
 | 16/12/2026 | **2.5.0 (PR 10, publicada):** limpieza profunda, cerrar y volver a abrir, forzar la desinstalación, íconos, cuarentena con carpetas de solo lectura y modo administrador |
 | 14/12/2026 | **2.4.0 (PR 8, publicada):** buscador, varias a la vez, deshacer completo, datos de la Store, programas fuera de la lista, Arranque, fotos parecidas y listas unificadas |
