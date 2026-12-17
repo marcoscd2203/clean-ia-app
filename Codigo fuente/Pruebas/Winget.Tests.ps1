@@ -44,3 +44,35 @@ Describe 'Tabla de winget' {
         @(ConvertFrom-WingetTable @('No installed package found matching input criteria.')).Count | Should -Be 0
     }
 }
+
+Describe 'Volver a instalar desde Restaurar' {
+    It 'busca por el nombre limpio y pone primero el que se llama igual' {
+        Mock Invoke-Winget { [pscustomobject]@{ Codigo = 0; Lineas = @(
+            'Name                       Id                   Version',
+            '-------------------------------------------------------',
+            'VLC media player (Nightly) VideoLAN.VLC.Nightly 4.0.0',
+            'VLC media player           VideoLAN.VLC         3.0.24', '') } }
+        $found = @(Find-WingetPackages @('VLC media player 3.0.24 (64-bit)') $null)
+        $found.Count | Should -Be 2
+        $found[0].Id | Should -Be 'VideoLAN.VLC'
+        $found[0].Exacta | Should -BeTrue
+        $found[1].Exacta | Should -BeFalse
+        Should -Invoke Invoke-Winget -Times 1 -Exactly
+    }
+    It 'si winget no lo tiene no devuelve nada, y si falla lo dice' {
+        Mock Invoke-Winget { [pscustomobject]@{ Codigo = -1978335212; Lineas = @('No package found.') } }
+        @(Find-WingetPackages @('Nada de nada') $null).Count | Should -Be 0
+        Mock Invoke-Winget { [pscustomobject]@{ Codigo = -1; Lineas = @() } }
+        { Find-WingetPackages @('Nada de nada') $null } | Should -Throw '*winget no pudo buscar*'
+    }
+    It 'no acepta un identificador con otras órdenes adentro' {
+        Mock Invoke-Winget { throw 'no tenía que llamarlo' }
+        { Install-WingetPackages @([pscustomobject]@{ Nombre = 'x'; Id = 'a.b --override "algo"'; Version = '1' }) $null } | Should -Throw '*no válido*'
+    }
+    It 'sabe qué entradas necesitan reinstalar el programa' {
+        Get-ReinstallName @{ Nombre = 'Restos de Uno'; Categoria = 'restos'; Registro = @(); Programa = 'Uno' } | Should -Be 'Uno'
+        Get-ReinstallName @{ Nombre = 'Restos de Dos'; Categoria = 'restos'; Registro = @() } | Should -Be 'Dos'
+        Get-ReinstallName @{ Nombre = 'Tres (forzada)'; Categoria = 'restos'; Registro = @() } | Should -BeNullOrEmpty
+        Get-ReinstallName @{ Nombre = 'Restos de foto.jpg'; Categoria = 'duplicados' } | Should -BeNullOrEmpty
+    }
+}

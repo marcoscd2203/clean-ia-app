@@ -84,3 +84,69 @@ Describe 'Llevar a otro disco y traer de vuelta' {
         { Move-FolderToDrive $folder ([IO.Path]::GetPathRoot($TestDrive)) $null } | Should -Throw '*otra unidad*'
     }
 }
+
+Describe 'Enlaces adentro de la carpeta' {
+    BeforeEach {
+        $base = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
+        $from = Join-Path $base 'origen'; $to = Join-Path $base 'copia'
+        New-Tree $from
+        New-Junction (Join-Path $from 'union') (Join-Path $from 'modelos\sub')
+    }
+    It 'la copia conserva las uniones, sin copiar dos veces lo que apuntan' {
+        Copy-FolderVerified $from $to | Out-Null
+        $links = @([FileTools]::FindLinks($to))
+        $links.Count | Should -Be 1
+        $links[0].Path | Should -Be 'union'
+        $links[0].Kind | Should -Be 'union'
+        $links[0].Directory | Should -BeTrue
+        $links[0].Target | Should -Be (Join-Path $from 'modelos\sub')
+        [FileTools]::Measure($to, 0).Files | Should -Be 3
+    }
+    It 'la copia conserva los enlaces simbólicos relativos, o avisa si Windows no deja' {
+        $link = Join-Path $from 'modelos\enlace.bin'
+        if (-not [FileTools]::CreateSymbolicLink($link, 'sub\b.bin', $false)) { Set-ItResult -Skipped -Because 'esta cuenta no puede crear enlaces simbólicos'; return }
+        Copy-FolderVerified $from $to | Out-Null
+        $copied = @([FileTools]::FindLinks($to) | Where-Object Kind -eq 'simbolico')
+        $copied.Count | Should -Be 1
+        $copied[0].Target | Should -Be 'sub\b.bin'
+        [IO.File]::ReadAllText((Join-Path $to 'modelos\enlace.bin')) | Should -BeLike 'contenido de modelos\sub\b.bin*'
+    }
+    It 'ida y vuelta a otro disco: los enlaces siguen y funcionan' {
+        if (-not $script:other) { Set-ItResult -Skipped -Because 'no hay otra unidad fija'; return }
+        Move-FolderToDrive $from $script:other $null | Out-Null
+        [IO.File]::ReadAllText((Join-Path $from 'union\b.bin')) | Should -BeLike 'contenido de modelos\sub\b.bin*'
+        Restore-MovedFolder @(Get-MovedFolders)[-1].Id $null | Out-Null
+        Test-Junction $from | Should -BeFalse
+        Test-Junction (Join-Path $from 'union') | Should -BeTrue
+        [IO.File]::ReadAllText((Join-Path $from 'union\b.bin')) | Should -BeLike 'contenido de modelos\sub\b.bin*'
+    }
+    It 'si falla a mitad, deshacer no borra lo que está del otro lado de un enlace' {
+        if (-not $script:other) { Set-ItResult -Skipped -Because 'no hay otra unidad fija'; return }
+        $outside = Join-Path $base 'afuera'
+        New-Tree $outside
+        New-Junction (Join-Path $from 'externa') $outside
+        $handle = [IO.File]::Open((Join-Path $from 'config.json'), 'Open', 'Read', 'Read')
+        try { { Move-FolderToDrive $from $script:other $null } | Should -Throw '*cambié nada*' } finally { $handle.Dispose() }
+        [FileTools]::Measure($outside, 0).Files | Should -Be 3
+        [FileTools]::Measure($from, 0).Files | Should -Be 3
+        Test-Junction $from | Should -BeFalse
+    }
+}
+
+Describe 'Carpetas de IA' {
+    It 'ofrece las pesadas, de mayor a menor, y no las que ya están detrás de un enlace' {
+        $userProfile = Join-Path $TestDrive 'perfil'; $localAppData = Join-Path $userProfile 'AppData\Local'
+        $keep = @{}; foreach ($name in 'HF_HOME', 'HF_HUB_CACHE', 'HUGGINGFACE_HUB_CACHE', 'OLLAMA_MODELS', 'TORCH_HOME', 'PIP_CACHE_DIR') { $keep[$name] = [Environment]::GetEnvironmentVariable($name); [Environment]::SetEnvironmentVariable($name, $null) }
+        try {
+            New-Tree (Join-Path $userProfile '.cache\huggingface\hub')
+            New-Tree (Join-Path $userProfile '.ollama\models')
+            New-Tree (Join-Path $userProfile '.ollama\models\mas')
+            New-Tree (Join-Path $userProfile 'aparte\torch')
+            New-Junction (Join-Path $userProfile '.cache\torch') (Join-Path $userProfile 'aparte\torch')
+            $install = [pscustomobject]@{ Tipo = 'comfyui'; Ruta = Join-Path $userProfile 'ComfyUI' }
+            [void][IO.Directory]::CreateDirectory((Join-Path $install.Ruta 'models'))
+            $found = @(Get-AIFolders @{} 1KB @($install))
+            $found.Nombre | Should -Be @('Ollama', 'Hugging Face')
+        } finally { foreach ($name in $keep.Keys) { [Environment]::SetEnvironmentVariable($name, $keep[$name]) } }
+    }
+}
