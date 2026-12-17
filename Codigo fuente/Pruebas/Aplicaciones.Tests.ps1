@@ -262,6 +262,103 @@ Describe 'Desinstalar de punta a punta' {
     }
 }
 
+Describe 'Forzar la desinstalación' {
+    BeforeEach {
+        foreach ($file in $quarantineFile, $historyFile) { if ([IO.File]::Exists($file)) { [IO.File]::Delete($file) } }
+        Mock Get-QuarantineRoot { $store }
+        # Sin pedido de administrador: lo que lo necesite falla como si dijeras que no.
+        Mock Start-Process -ParameterFilter { $Verb -eq 'RunAs' } { throw 'cancelado' }
+    }
+
+    It 'cierra el programa, quita todo aunque su desinstalador no ande, y Restaurar lo devuelve' {
+        Install-FakeApp 'rem nada'
+        Copy-Item "$env:SystemRoot\System32\ping.exe" "$fakeFolder\zorzal.exe" -Force
+        $running = Microsoft.PowerShell.Management\Start-Process "$fakeFolder\zorzal.exe" '-n 60 127.0.0.1' -WindowStyle Hidden -PassThru
+        $found = Get-FakeApp
+        Get-ForceBlock $found | Should -Be ''
+        $left = @(Find-AppLeftovers $found @() $null)
+        $done = Remove-AppLeftovers $found $left $null $true
+        $done.Errores | Should -BeNullOrEmpty
+        $running.HasExited | Should -BeTrue
+        [IO.Directory]::Exists($fakeFolder) | Should -BeFalse
+        Test-AppInstalled $found | Should -BeFalse
+        $entry = @(Get-Quarantine)
+        $entry[0].Nombre | Should -Be "$fakeName (forzada)"
+        Restore-Quarantine $entry[0].Id
+        [IO.File]::Exists("$fakeFolder\zorzal.exe") | Should -BeTrue
+        Test-AppInstalled $found | Should -BeTrue
+    }
+
+    It 'si un archivo sigue en uso no deja nada a medias ni la saca de la lista' {
+        Install-FakeApp 'rem nada'
+        $busy = [IO.File]::Open("$fakeFolder\datos.bin", 'Create', 'ReadWrite', 'None')
+        try {
+            $found = Get-FakeApp
+            $done = Remove-AppLeftovers $found @(Find-AppLeftovers $found @() $null) $null $true
+            @($done.Errores).Count | Should -Be 2
+            [IO.File]::Exists("$fakeFolder\zorzal.exe") | Should -BeTrue
+            [IO.File]::Exists("$fakeFolder\quitar.cmd") | Should -BeTrue
+            Test-AppInstalled $found | Should -BeTrue
+            [IO.Directory]::Exists($fakeData) | Should -BeFalse
+        } finally { $busy.Dispose() }
+    }
+
+    It 'mueve archivo por archivo si alguien retiene una biblioteca' {
+        Install-FakeApp
+        $dll = "$fakeFolder\sub\extension.dll"
+        [void][IO.Directory]::CreateDirectory("$fakeFolder\sub")
+        Copy-Item "$env:SystemRoot\System32\version.dll" $dll
+        # Como el Explorador con una extensión: está cargada en otro programa.
+        [IO.File]::WriteAllText("$dataFolder\cargar.ps1", @'
+param($dll, $listo)
+Add-Type -Namespace P -Name L -MemberDefinition '[DllImport("kernel32", CharSet=CharSet.Unicode)] public static extern IntPtr LoadLibrary(string f);'
+if ([P.L]::LoadLibrary($dll) -ne [IntPtr]::Zero) { [IO.File]::WriteAllText($listo, 'ok') }
+Start-Sleep 60
+'@)
+        $holder = Microsoft.PowerShell.Management\Start-Process powershell.exe "-NoProfile -ExecutionPolicy Bypass -File `"$dataFolder\cargar.ps1`" `"$dll`" `"$dataFolder\lista.txt`"" -WindowStyle Hidden -PassThru
+        try {
+            for ($i = 0; $i -lt 100 -and -not [IO.File]::Exists("$dataFolder\lista.txt"); $i++) { Start-Sleep -Milliseconds 200 }
+            [IO.File]::Exists("$dataFolder\lista.txt") | Should -BeTrue
+            { [IO.Directory]::Move($fakeFolder, "$store\directo") } | Should -Throw
+            [void][IO.Directory]::CreateDirectory($store)
+            Move-InUse $fakeFolder "$store\zorzal"
+            [IO.File]::Exists("$store\zorzal\sub\extension.dll") | Should -BeTrue
+            [IO.File]::Exists("$store\zorzal\zorzal.exe") | Should -BeTrue
+            [IO.Directory]::Exists($fakeFolder) | Should -BeFalse
+            $holder.HasExited | Should -BeFalse
+        } finally { $holder.Kill(); [void]$holder.WaitForExit(5000) }
+    }
+
+    It 'la parte con permisos tampoco quita la entrada si la carpeta no salió' {
+        Install-FakeApp 'rem nada'
+        Mock Start-Process -ParameterFilter { $Verb -eq 'RunAs' } { Microsoft.PowerShell.Management\Start-Process -FilePath $FilePath -ArgumentList $ArgumentList -WindowStyle Hidden -PassThru }
+        $busy = [IO.File]::Open("$fakeFolder\datos.bin", 'Create', 'ReadWrite', 'None')
+        try {
+            $found = Get-FakeApp
+            $left = @(Find-AppLeftovers $found @() $null)
+            foreach ($item in $left) { $item.Admin = $true }
+            $done = Remove-AppLeftovers $found $left $null $true
+            @($done.Errores).Count | Should -Be 2
+            Test-AppInstalled $found | Should -BeTrue
+            [IO.File]::Exists("$fakeFolder\zorzal.exe") | Should -BeTrue
+        } finally { $busy.Dispose() }
+    }
+
+    It 'no fuerza componentes ni antivirus' {
+        Get-ForceBlock (New-AppRecord @{ Componente = $true }) | Should -Not -BeNullOrEmpty
+        Mock Get-CimInstance { [pscustomobject]@{ pathToSignedProductExe = 'C:\Program Files\Guardian\av.exe'; pathToSignedReportingExe = '' } }
+        Get-ForceBlock (New-AppRecord @{ Carpeta = 'C:\Program Files\Guardian' }) | Should -BeLike '*antivirus*'
+        Get-ForceBlock (New-AppRecord @{ Carpeta = 'C:\Program Files\Otro' }) | Should -Be ''
+    }
+
+    It 'da vuelta el código de Windows Installer' {
+        ConvertTo-PackedCode '{90160000-008C-0000-1000-0000000FF1CE}' | Should -Be '00006109C80000000100000000F01FEC'
+        Test-AppKey 'HKLM\SOFTWARE\Classes\Installer\Products\00006109C80000000100000000F01FEC' | Should -BeTrue
+        Test-AppKey 'HKLM\SOFTWARE\Classes\Installer\Products' | Should -BeFalse
+        Test-AppKey 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Installer\UserData\S-1-5-18\Products' | Should -BeFalse
+    }
+}
+
 Describe 'Deshacer una desinstalación' {
     BeforeEach {
         foreach ($file in $quarantineFile, $historyFile) { if ([IO.File]::Exists($file)) { [IO.File]::Delete($file) } }

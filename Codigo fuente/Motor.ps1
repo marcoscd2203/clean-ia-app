@@ -29,12 +29,15 @@ $Categories = [ordered]@{
     'sistema'      = @{ Nombre = 'Sombreadores y Windows';     Tipo = 'cache';     Nivel = 'Automatico' }
     'desarrollo'   = @{ Nombre = 'Herramientas de desarrollo'; Tipo = 'cache';     Nivel = 'Automatico' }
     'temporales'   = @{ Nombre = 'Archivos temporales';        Tipo = 'cache';     Nivel = 'Automatico' }
+    # SoloPreguntar: nunca pasa a Automático, ni siquiera importando ajustes.
+    'windows'      = @{ Nombre = 'Windows (pide permiso)';     Tipo = 'cache';     Nivel = 'Sugerido'; SoloPreguntar = $true }
     'modelos'      = @{ Nombre = 'Modelos de IA sin usar';     Tipo = 'sugerencia'; Nivel = 'Sugerido' }
     'duplicados'   = @{ Nombre = 'Archivos duplicados';        Tipo = 'sugerencia'; Nivel = 'Sugerido' }
     # A pedido, con un botón: nunca entra en la limpieza automática ni tiene nivel propio.
     'parecidas'    = @{ Nombre = 'Fotos parecidas';            Tipo = 'sugerencia'; Nivel = 'Sugerido'; APedido = $true }
     'modelos-dup'  = @{ Nombre = 'Modelos repetidos';          Tipo = 'sugerencia'; Nivel = 'Sugerido' }
     'entornos'     = @{ Nombre = 'Entornos de Python sin usar'; Tipo = 'sugerencia'; Nivel = 'Sugerido' }
+    'emuladores'   = @{ Nombre = 'Android y Gradle sin usar';  Tipo = 'sugerencia'; Nivel = 'Sugerido'; SoloPreguntar = $true }
     'instaladores' = @{ Nombre = 'Instaladores viejos';        Tipo = 'sugerencia'; Nivel = 'Sugerido' }
     'grandes'      = @{ Nombre = 'Archivos grandes sin usar';  Tipo = 'sugerencia'; Nivel = 'Sugerido' }
     'restos'       = @{ Nombre = 'Restos de programas';        Tipo = 'sugerencia'; Nivel = 'Sugerido' }
@@ -138,6 +141,7 @@ function Save-Settings($settings) { Write-Json $settingsFile $settings }
 
 function Get-CategoryLevel($settings, $category) {
     $level = $settings.Niveles[$category]
+    if ($level -eq 'Automatico' -and $Categories[$category].SoloPreguntar) { return 'Sugerido' }
     if ($level -and $LevelNames.Contains($level)) { return $level }
     return $Categories[$category].Nivel
 }
@@ -189,6 +193,118 @@ function Test-Running($pattern, $running) {
     return $false
 }
 
+# ComfyUI puede estar a mitad de una imagen, y los servicios de juegos son de Windows: esos no se cierran nunca.
+$neverClose = '^python', '^(gamingservices|xboxpcapp)'
+
+function Test-Closable($entry) { [bool]$entry.Proceso -and $entry.Proceso -notin $neverClose }
+
+# Procesos de la app que se pueden cerrar. $null si hay alguno que no es del usuario, es de administrador o no es seguro que sea de ella.
+function Get-AppProcesses($entry) {
+    if (-not (Test-Closable $entry)) { return $null }
+    $session = [Diagnostics.Process]::GetCurrentProcess().SessionId
+    $found = New-Object Collections.Generic.List[object]
+    foreach ($process in Get-CimInstance Win32_Process -Property ProcessId, ParentProcessId, Name, ExecutablePath, CommandLine, SessionId) {
+        if (($process.Name -replace '\.exe$', '').ToLowerInvariant() -notmatch $entry.Proceso) { continue }
+        if ($process.ProcessId -eq $PID -or $process.SessionId -ne $session -or -not $process.ExecutablePath) { return $null }
+        if ($process.ExecutablePath.StartsWith($windowsPrefix, [StringComparison]::OrdinalIgnoreCase)) { return $null }
+        if ($entry.Clave -and -not ($process.ExecutablePath.ToLowerInvariant() -replace '[^a-z0-9]', '').Contains($entry.Clave)) { return $null }
+        $found.Add($process)
+    }
+    return ,$found.ToArray()
+}
+
+function Get-AliveProcesses($processes) {
+    @(foreach ($process in $processes) {
+        try {
+            $live = [Diagnostics.Process]::GetProcessById([int]$process.ProcessId)
+            # Windows reutiliza los números: tiene que ser el mismo programa.
+            if (-not $live.HasExited -and $live.ProcessName -eq ($process.Name -replace '\.exe$', '')) { [int]$process.ProcessId }
+            $live.Dispose()
+        } catch { }
+    })
+}
+
+# Con qué argumentos se vuelve a abrir. $visible: tenía una ventana a la vista.
+function Get-ReopenArguments([string]$commandLine, [bool]$visible, [bool]$chromium) {
+    $arguments = ($commandLine -replace '^\s*("[^"]*"|\S+)\s*', '').Trim()
+    if ($chromium) {
+        # Se conservan las opciones (por ejemplo, el perfil) y no la página con la que se abrió.
+        $kept = @([regex]::Matches($arguments, '(?:^|\s)(--(?!single-argument|restore-last-session|no-startup-window)[^\s"=]+(?:=(?:"[^"]*"|\S+))?|"--[^"]+")') | ForEach-Object { $_.Groups[1].Value })
+        if ($visible) { $kept += '--restore-last-session' } else { $kept += '--no-startup-window' }
+        return ($kept -join ' ')
+    }
+    # Arrancó escondida con Windows pero la estabas usando: vuelve con su ventana.
+    if ($visible -and $arguments -match 'minimi|hidden|tray|background|startup|autostart|autorun|silent') { return '' }
+    return $arguments
+}
+
+# Cierra la app y devuelve lo necesario para volver a abrirla. Si no se deja, no fuerza y avisa en Motivo.
+function Close-App($entry, $progress) {
+    $state = [pscustomobject]@{ Nombre = $entry.Nombre; Cerrada = $false; Motivo = $null; Abrir = @(); Cierre = $null }
+    $processes = Get-AppProcesses $entry
+    if ($null -eq $processes) { $state.Motivo = 'no la puedo cerrar yo'; return $state }
+    if (-not $processes.Count) { $state.Cerrada = $true; return $state }
+    if ($progress) { $progress.Texto = "Cerrando $($entry.Nombre)…" }
+    $ids = @($processes | ForEach-Object { [int]$_.ProcessId })
+    $visible = @([AppCloser]::WithWindows([int[]]$ids, $true))
+    $mains = @($processes | Where-Object { [int]$_.ParentProcessId -notin $ids })
+    $state.Abrir = @($mains | Group-Object ExecutablePath | ForEach-Object {
+        $first = $_.Group[0]
+        $chromium = [IO.Path]::GetFileName($first.ExecutablePath) -in 'chrome.exe', 'msedge.exe', 'brave.exe', 'vivaldi.exe', 'opera.exe'
+        [pscustomobject]@{
+            Ruta = $first.ExecutablePath; Tienda = [AppCloser]::StoreId([int]$first.ProcessId)
+            Argumentos = (Get-ReopenArguments $first.CommandLine ($visible.Count -gt 0) $chromium)
+        }
+    })
+    $targets = @(@($mains | ForEach-Object { [int]$_.ProcessId }) + @([AppCloser]::WithWindows([int[]]$ids, $false)) | Select-Object -Unique)
+    $state.Cierre = New-Object AppCloser
+    [void]$state.Cierre.Close([int[]]$targets)
+    for ($wait = 0; $wait -lt 20 -and @(Get-AliveProcesses $processes).Count; $wait++) { Start-Sleep -Milliseconds 250 }
+    $alive = @(Get-AliveProcesses $processes)
+    if ($alive.Count) {
+        if (@([AppCloser]::WithWindows([int[]]$alive, $true)).Count) { $state.Motivo = 'no se quiso cerrar (puede tener algo sin guardar)'; return $state }
+        # Quedó solo en la bandeja, sin ninguna ventana: no hay nada sin guardar a la vista.
+        foreach ($id in $alive) { try { Stop-Process -Id $id -Force -ErrorAction Stop } catch { } }
+        for ($wait = 0; $wait -lt 20 -and @(Get-AliveProcesses $processes).Count; $wait++) { Start-Sleep -Milliseconds 250 }
+        if (@(Get-AliveProcesses $processes).Count) { $state.Motivo = 'no se quiso cerrar'; return $state }
+    }
+    $state.Cerrada = $true
+    return $state
+}
+
+function Test-ExeRunning([string]$path) {
+    $name = [IO.Path]::GetFileNameWithoutExtension($path)
+    foreach ($process in [Diagnostics.Process]::GetProcessesByName($name)) {
+        try { if ($process.MainModule.FileName -eq $path) { return $true } } catch { } finally { $process.Dispose() }
+    }
+    return $false
+}
+
+# Devuelve los nombres de lo que no se pudo volver a abrir.
+function Open-App($state, $progress) {
+    $failed = @()
+    try {
+        if (-not $state.Abrir.Count) { return $failed }
+        if ($progress) { $progress.Texto = "Volviendo a abrir $($state.Nombre)…" }
+        # Primero Windows: los navegadores le dejan dicho cómo recuperar sus ventanas.
+        if ($state.Cierre) { [void]$state.Cierre.Restart(); Start-Sleep -Milliseconds 500 }
+        foreach ($item in $state.Abrir) {
+            if (Test-ExeRunning $item.Ruta) { continue }
+            try {
+                if ($item.Tienda) { Start-Process explorer.exe "shell:AppsFolder\$($item.Tienda)" }
+                else {
+                    $start = New-Object Diagnostics.ProcessStartInfo($item.Ruta, $item.Argumentos)
+                    $start.UseShellExecute = $true
+                    $start.WorkingDirectory = [IO.Path]::GetDirectoryName($item.Ruta)
+                    $opened = [Diagnostics.Process]::Start($start)
+                    if ($opened) { $opened.Dispose() }
+                }
+            } catch { $failed += $state.Nombre }
+        }
+    } finally { if ($state.Cierre) { $state.Cierre.Dispose(); $state.Cierre = $null } }
+    return @($failed | Select-Object -Unique)
+}
+
 # ---------------------------------------------------------------- Catálogo de cachés
 
 $cacheNames = 'Cache','Code Cache','GPUCache','GPUPersistentCache','GrShaderCache','ShaderCache','DawnGraphiteCache','DawnWebGPUCache'
@@ -231,7 +347,9 @@ function Add-CatalogPath($table, $id, $name, $category, $process, $path, $age) {
     if (-not $table.Contains($id)) {
         $table[$id] = [pscustomobject]@{
             Id = $id; Nombre = $name; Categoria = $category; Proceso = $process
-            Rutas = New-Object Collections.Generic.List[string]; EdadDias = $age; Excluir = @()
+            Rutas = New-Object Collections.Generic.List[string]; EdadDias = $age; Excluir = @(); Clave = $null
+            # Reposo > 0: se limpia por bloques que nadie toca hace esos días. Contenedores: carpetas que agrupan bloques.
+            Reposo = 0; Contenedores = @(); Admin = $null
         }
     }
     $entry = $table[$id]
@@ -302,16 +420,18 @@ function Get-CacheCatalog($settings) {
         $profiles = @(Get-ChildFolders $base | Where-Object { (Split-Path $_ -Leaf) -match '^(Default|Profile \d+|Guest Profile)$' })
         if ($browser -eq 'Opera') { $profiles = @($base) }
         foreach ($profile in $profiles) {
-            foreach ($name in $cacheNames) {
+            # ScriptCache no: ahí están las extensiones, y borrarlo las deja sin andar.
+            foreach ($name in @($cacheNames) + 'Service Worker\CacheStorage') {
                 Add-CatalogPath $table "app:$($browser.ToLowerInvariant())" $browser 'navegadores' $browsers[$browser][1] (Join-Path $profile $name) 0
             }
         }
-        foreach ($name in 'GrShaderCache','ShaderCache','GraphiteDawnCache') {
+        foreach ($name in 'GrShaderCache','ShaderCache','GraphiteDawnCache','component_crx_cache','extensions_crx_cache','BrowserMetrics','Crashpad\reports') {
             Add-CatalogPath $table "app:$($browser.ToLowerInvariant())" $browser 'navegadores' $browsers[$browser][1] (Join-Path $base $name) 0
         }
     }
     foreach ($profile in Get-ChildFolders "$localAppData\Mozilla\Firefox\Profiles") {
         Add-CatalogPath $table 'app:firefox' 'Firefox' 'navegadores' '^firefox$' (Join-Path $profile 'cache2') 0
+        Add-CatalogPath $table 'app:firefox' 'Firefox' 'navegadores' '^firefox$' (Join-Path $profile 'startupCache') 0
     }
 
     # Apps Electron, CEF y WebView2: se detectan por estructura, no por una lista fija.
@@ -346,8 +466,27 @@ function Get-CacheCatalog($settings) {
             }
             $id = 'app:' + (Get-AppKey $name)
             foreach ($cache in $cacheNames) { Add-CatalogPath $table $id $name $category $process (Join-Path $profile $cache) 0 }
+            # El proceso se adivinó por las primeras letras: para cerrarlo, su ruta tiene que tener el nombre entero.
+            if (-not $known -and $table.Contains($id)) { $table[$id].Clave = $key }
+            foreach ($log in 'logs', 'Crashpad\reports') { Add-CatalogPath $table 'apps:registros' 'Registros viejos de programas' 'apps' $null (Join-Path $profile $log) 14 }
         }
     }
+
+    # Registros de más de dos semanas: los programas los escriben y no los vuelven a leer.
+    $logs = @("$localAppData\Claude\logs", "$localAppData\Google\DriveFS\Logs")
+    $steam = try { [string](Get-ItemProperty -LiteralPath 'HKCU:\Software\Valve\Steam' -ErrorAction Stop).SteamPath } catch { '' }
+    if ($steam) {
+        $steam = [IO.Path]::GetFullPath($steam)
+        $logs += "$steam\logs", "$steam\dumps"
+        Add-CatalogPath $table 'app:steam' 'Steam' 'apps' '^steam' "$steam\appcache\httpcache" 0
+    }
+    foreach ($path in $logs) { Add-CatalogPath $table 'apps:registros' 'Registros viejos de programas' 'apps' $null $path 14 }
+
+    # Instaladores que NVIDIA App ya usó: controlador y app. Si hacen falta, los vuelve a bajar.
+    $ota = "$env:ProgramData\NVIDIA Corporation\NVIDIA App\UpdateFramework\ota-artifacts"
+    Add-CatalogPath $table 'apps:nvidia-descargas' 'NVIDIA App · descargas viejas' 'apps' $null $ota 0
+    $table['apps:nvidia-descargas'].Reposo = 3
+    $table['apps:nvidia-descargas'].Contenedores = @(foreach ($channel in Get-ChildFolders $ota) { $channel; "$channel\post-processing" })
 
     # Sombreadores y Windows: solo lo que no se usó en una semana.
     $localLow = Join-Path (Split-Path $localAppData) 'LocalLow'
@@ -379,14 +518,121 @@ function Get-CacheCatalog($settings) {
     $temp = [IO.Path]::GetTempPath().TrimEnd('\')
     Add-CatalogPath $table 'tmp:usuario' 'Temporales del usuario' 'temporales' $null $temp 7
     $table['tmp:usuario'].Excluir = @("$temp\WinhanceWIM")
+    # Lo que nadie toca hace 2 días se va entero; en lo que sigue en uso, solo los archivos de más de 7.
+    $table['tmp:usuario'].Reposo = 2
+    # Claude guarda cada sesión en su carpeta: se mira una por una, porque la de arriba siempre está en uso.
+    $table['tmp:usuario'].Contenedores = @("$temp\claude") + @(Get-ChildFolders "$temp\claude")
 
     foreach ($entry in @($table.Values)) {
         $paths = @($entry.Rutas | Where-Object { (Test-SafePath $_) -and -not (Test-Excluded $settings $_) })
         $entry.Rutas.Clear()
         foreach ($path in $paths) { $entry.Rutas.Add($path) }
+        # Lo que está en «Nunca tocar» también se respeta si cae adentro de una caché.
+        $entry.Excluir = @(@($entry.Excluir) + @($settings.Exclusiones | ForEach-Object { $_.TrimEnd('\') }) | Where-Object { $_ })
         if ($entry.Rutas.Count -eq 0) { $table.Remove($entry.Id) }
     }
-    return @($table.Values)
+    return @($table.Values) + @(Get-WindowsCatalog)
+}
+
+# ---------------------------------------------------------------- Windows, con permiso de administrador
+
+# Las dos funciones que siguen corren también como administrador: no dependen de nada más que de sí mismas.
+
+# Registros y volcados que Windows ya cerró. No incluye Windows\Temp: ahí escribe cualquiera.
+function Get-WindowsLeftFiles([string]$windows, [string]$part) {
+    $old = (Get-Date).AddDays(-1)
+    $places = @(,@('SoftwareDistribution\Download', '*', $true))
+    if ($part -ne 'descargas') { $places = @(@('Logs\CBS', 'CbsPersist_*', $false), @('Minidump', '*.dmp', $false), @('LiveKernelReports', '*.dmp', $true), @('', 'MEMORY.DMP', $false)) }
+    foreach ($place in $places) {
+        $pending = New-Object Collections.Generic.Stack[string]
+        $pending.Push($(if ($place[0]) { [IO.Path]::Combine($windows, $place[0]) } else { $windows }))
+        while ($pending.Count) {
+            $folder = New-Object IO.DirectoryInfo($pending.Pop())
+            try {
+                if (-not $folder.Exists -or ($folder.Attributes -band [IO.FileAttributes]::ReparsePoint)) { continue }
+                foreach ($file in $folder.GetFiles($place[1])) { if (-not ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -and ($part -eq 'descargas' -or $file.LastWriteTime -lt $old)) { $file } }
+                if ($place[2]) { foreach ($child in $folder.GetDirectories()) { $pending.Push($child.FullName) } }
+            } catch { }
+        }
+    }
+}
+
+# Limpia las partes pedidas y devuelve cuánto liberó cada una.
+function Clear-WindowsPart([string]$windows, [string]$part, [bool]$real) {
+    $result = @{ Parte = $part; Bytes = 0L; Archivos = 0; Fallidos = 0; Motivo = '' }
+    if ($real -and $part -ne 'registros') {
+        $component = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion'
+        if ((Test-Path "$component\Component Based Servicing\RebootPending") -or (Test-Path "$component\WindowsUpdate\Auto Update\RebootRequired")) {
+            $result.Motivo = 'hay una actualización esperando que reinicies'; return $result
+        }
+        $busy = try { (New-Object -ComObject Microsoft.Update.Installer).IsBusy } catch { $false }
+        if ($busy) { $result.Motivo = 'Windows está instalando una actualización'; return $result }
+    }
+    if ($part -eq 'componentes') {
+        if (-not $real) { return $result }
+        $drive = New-Object IO.DriveInfo($windows.Substring(0, 1))
+        $before = $drive.AvailableFreeSpace
+        # Sin /ResetBase: las actualizaciones instaladas se pueden seguir desinstalando.
+        $process = Start-Process -FilePath "$windows\System32\Dism.exe" -ArgumentList '/Online /Cleanup-Image /StartComponentCleanup /NoRestart /Quiet' -WindowStyle Hidden -PassThru
+        $null = $process.Handle
+        $process.WaitForExit()
+        if ($process.ExitCode -notin 0, 3010) { $result.Motivo = "Windows no pudo (código $($process.ExitCode))" }
+        $result.Bytes = [Math]::Max(0L, $drive.AvailableFreeSpace - $before)
+        return $result
+    }
+    $service = $null
+    if ($real -and $part -eq 'descargas') {
+        $service = Get-Service wuauserv -ErrorAction SilentlyContinue
+        if ($service -and $service.Status -eq 'Running') {
+            try { Stop-Service wuauserv -Force -ErrorAction Stop } catch { $result.Motivo = 'Windows Update no se dejó detener'; return $result }
+        } else { $service = $null }
+    }
+    try {
+        foreach ($file in @(Get-WindowsLeftFiles $windows $part)) {
+            $size = $file.Length
+            try { $file.Attributes = 'Normal'; $file.Delete(); $result.Bytes += $size; $result.Archivos++ } catch { $result.Fallidos++ }
+        }
+    } finally { if ($service) { Start-Service wuauserv -ErrorAction SilentlyContinue } }
+    return $result
+}
+
+$windowsParts = [ordered]@{
+    descargas   = @('Actualizaciones ya descargadas', 'Lo que Windows Update bajó. Si falta algo, lo vuelve a bajar.')
+    registros   = @('Registros y volcados de Windows', 'Registros cerrados de actualizaciones y copias de memoria de errores pasados.')
+    componentes = @('Componentes viejos de Windows', 'Versiones reemplazadas por actualizaciones. Las quita Windows y puede tardar varios minutos.')
+}
+
+function Get-WindowsCatalog {
+    $windows = $windowsPrefix.TrimEnd('\')
+    foreach ($part in $windowsParts.Keys) {
+        [pscustomobject]@{ Id = "win:$part"; Nombre = $windowsParts[$part][0]; Categoria = 'windows'; Proceso = $null; Rutas = @($windowsParts[$part][1])
+            EdadDias = 0; Excluir = @(); Clave = $null; Reposo = 0; Contenedores = @(); Admin = $part }
+    }
+}
+
+# Pide permiso una sola vez para todo lo elegido. El trabajo va entero en la línea de comandos: no hay un archivo que otro pueda cambiar.
+function Invoke-WindowsCleanup([string[]]$parts, $progress) {
+    $work = Join-Path $dataFolder 'windows'
+    [void][IO.Directory]::CreateDirectory($work)
+    $answer = Join-Path $work 'resultado.json'
+    if ([IO.File]::Exists($answer)) { [IO.File]::Delete($answer) }
+    $functions = @(foreach ($name in 'Get-WindowsLeftFiles', 'Clear-WindowsPart') { "function $name {$((Get-Command $name -CommandType Function).Definition)}" }) -join "`n"
+    $names = @($parts | Where-Object { $windowsParts.Contains($_) } | ForEach-Object { "'$_'" }) -join ','
+    $script = "`$ErrorActionPreference='Stop'`n$functions`n`$r=@(foreach(`$p in $names){try{Clear-WindowsPart $(ConvertTo-Literal $windowsPrefix.TrimEnd('\')) `$p `$true}catch{@{Parte=`$p;Bytes=0;Archivos=0;Fallidos=0;Motivo=`$_.Exception.Message}}})`n[IO.File]::WriteAllText($(ConvertTo-Literal $answer),(ConvertTo-Json @{Lista=`$r} -Depth 4),(New-Object Text.UTF8Encoding(`$false)))"
+    # Sin comentarios ni sangrías: la línea de comandos de Windows tiene un máximo.
+    $script = (($script -split "`r?`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ -and -not $_.StartsWith('#') }) -join "`n")
+    $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($script))
+    if ($progress) { $progress.Texto = if ($parts -contains 'componentes') { 'Windows está quitando lo viejo. Puede tardar varios minutos…' } else { 'Limpiando lo que dejó Windows…' } }
+    try {
+        $process = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') -Verb RunAs -WindowStyle Hidden -PassThru -ArgumentList "-NoProfile -ExecutionPolicy Bypass -EncodedCommand $encoded"
+        $process.WaitForExit()
+    } catch { return @{} }
+    $read = Read-Json $answer $null
+    try { [IO.File]::Delete($answer) } catch { }
+    $table = @{}
+    if ($read) { foreach ($item in @($read.Lista)) { $table[[string]$item.Parte] = $item } }
+    else { foreach ($part in $parts) { $table[$part] = @{ Bytes = 0L; Archivos = 0; Fallidos = 0; Motivo = 'no terminó' } } }
+    return $table
 }
 
 # Mide cada entrada del catálogo. $progress es un hashtable sincronizado opcional.
@@ -397,13 +643,18 @@ function Measure-Catalog($catalog, $progress) {
         $index++
         if ($progress) { $progress.Texto = "Midiendo $($entry.Nombre)…"; $progress.Hecho = $index; $progress.Total = $catalog.Count }
         $bytes = 0L; $files = 0
-        foreach ($path in $entry.Rutas) {
-            $size = [FileTools]::Measure($path, $entry.EdadDias)
-            $bytes += $size.Bytes; $files += $size.Files
+        if ($entry.Admin) {
+            foreach ($file in @(if ($entry.Admin -ne 'componentes') { Get-WindowsLeftFiles $windowsPrefix.TrimEnd('\') $entry.Admin })) { $bytes += $file.Length; $files++ }
+        } else {
+            foreach ($path in $entry.Rutas) {
+                $size = if ($entry.Reposo) { [FileTools]::MeasureUnits($path, $entry.Reposo, $entry.EdadDias, [string[]]@($entry.Contenedores), [string[]]@($entry.Excluir)) }
+                        else { [FileTools]::Measure($path, $entry.EdadDias) }
+                $bytes += $size.Bytes; $files += $size.Files
+            }
         }
         [pscustomobject]@{
             Id = $entry.Id; Nombre = $entry.Nombre; Categoria = $entry.Categoria; Bytes = $bytes; Archivos = $files
-            Abierta = (Test-Running $entry.Proceso $running); Entrada = $entry
+            Abierta = (Test-Running $entry.Proceso $running); Entrada = $entry; SinMedir = ($entry.Admin -eq 'componentes')
         }
     }
 }
@@ -433,28 +684,51 @@ function Use-CleanupLock([scriptblock]$work) {
 
 # ---------------------------------------------------------------- Limpieza de cachés
 
-function Invoke-CacheClean($rows, $progress, [string]$origin = 'Manual') {
+# $closeApps: lo abierto se cierra, se limpia y se vuelve a abrir. Sin eso (siempre en la limpieza automática), se omite.
+function Invoke-CacheClean($rows, $progress, [string]$origin = 'Manual', [bool]$closeApps = $false) {
     $running = Get-RunningNames
     $results = New-Object Collections.Generic.List[object]
+    $admin = @{}
     Use-CleanupLock {
         $index = 0
         foreach ($row in $rows) {
             $index++
             $entry = $row.Entrada
             if ($progress) { $progress.Texto = "Limpiando $($entry.Nombre)…"; $progress.Hecho = $index; $progress.Total = @($rows).Count }
-            if (Test-Running $entry.Proceso $running) {
-                $results.Add([pscustomobject]@{ Nombre = $entry.Nombre; Bytes = 0L; Archivos = 0; Fallidos = 0; Omitida = $true; Error = $null })
-                continue
+            $closed = $null; $reason = 'abierta'
+            $result = [pscustomobject]@{ Nombre = $entry.Nombre; Bytes = 0L; Archivos = 0; Fallidos = 0; Omitida = $false; Error = $null; Motivo = $null; Cerrada = $false; SinAbrir = $false }
+            $results.Add($result)
+            # Lo de Windows va al final, con un solo pedido de permiso.
+            if ($entry.Admin) { $admin[$entry.Admin] = $result; continue }
+            try {
+                if (Test-Running $entry.Proceso $(if ($closeApps) { Get-RunningNames } else { $running })) {
+                    if ($closeApps) { $closed = Close-App $entry $progress; $reason = $closed.Motivo }
+                    if (-not $closed -or -not $closed.Cerrada) { $result.Omitida = $true; $result.Motivo = $reason; continue }
+                    $result.Cerrada = $closed.Abrir.Count -gt 0
+                    if ($progress) { $progress.Texto = "Limpiando $($entry.Nombre)…" }
+                }
+                foreach ($path in $entry.Rutas) {
+                    if (-not (Test-SafePath $path)) { continue }
+                    $done = if ($entry.Reposo) { [FileTools]::DeleteUnits($path, $entry.Reposo, $entry.EdadDias, [string[]]@($entry.Contenedores), [string[]]@($entry.Excluir)) }
+                            else { [FileTools]::DeleteFiles($path, $entry.EdadDias, [string[]]@($entry.Excluir)) }
+                    $result.Bytes += $done.Bytes; $result.Archivos += $done.Files; $result.Fallidos += $done.Failed
+                    if (-not $result.Error) { $result.Error = $done.FirstError }
+                }
+                if ($result.Archivos -gt 0) { Write-CleanupLog "Caché ($origin)" $entry.Nombre $result.Bytes "$($result.Archivos) archivos$(if ($result.Cerrada) { ', cerrada y vuelta a abrir' })" }
+            } finally {
+                # Pase lo que pase con la limpieza, lo que cerré se vuelve a abrir.
+                if ($closed) { $result.SinAbrir = @(Open-App $closed $progress).Count -gt 0 }
             }
-            $bytes = 0L; $files = 0; $failed = 0; $firstError = $null
-            foreach ($path in $entry.Rutas) {
-                if (-not (Test-SafePath $path)) { continue }
-                $done = [FileTools]::DeleteFiles($path, $entry.EdadDias, [string[]]@($entry.Excluir))
-                $bytes += $done.Bytes; $files += $done.Files; $failed += $done.Failed
-                if (-not $firstError) { $firstError = $done.FirstError }
+        }
+        if ($admin.Count) {
+            $answers = Invoke-WindowsCleanup @($admin.Keys) $progress
+            foreach ($part in @($admin.Keys)) {
+                $result = $admin[$part]; $answer = $answers[$part]
+                if (-not $answer) { $result.Omitida = $true; $result.Motivo = 'no diste permiso'; continue }
+                $result.Bytes = [long]$answer.Bytes; $result.Archivos = [int]$answer.Archivos; $result.Fallidos = [int]$answer.Fallidos
+                if ($answer.Motivo) { $result.Omitida = $true; $result.Motivo = [string]$answer.Motivo }
+                if ($result.Bytes) { Write-CleanupLog "Windows ($origin)" $result.Nombre $result.Bytes "$($result.Archivos) archivos" }
             }
-            if ($files -gt 0) { Write-CleanupLog "Caché ($origin)" $entry.Nombre $bytes "$files archivos" }
-            $results.Add([pscustomobject]@{ Nombre = $entry.Nombre; Bytes = $bytes; Archivos = $files; Fallidos = $failed; Omitida = $false; Error = $firstError })
         }
     }
     $total = ($results | Measure-Object Bytes -Sum).Sum
@@ -475,7 +749,7 @@ function Get-LastUse($path) {
 function New-Suggestion($category, $name, $paths, [long]$bytes, $lastUse, $reason, [int]$base, $learning) {
     $days = if ($lastUse) { [int]((Get-Date) - $lastUse).TotalDays } else { 0 }
     # Cuanto más tiempo pasó desde el umbral de la categoría, más seguro es sugerirlo.
-    $threshold = switch ($category) { 'instaladores' { 30 } 'duplicados' { 0 } 'parecidas' { 0 } 'modelos-dup' { 0 } 'restos' { 0 } default { $script:unusedDays } }
+    $threshold = switch ($category) { 'instaladores' { 30 } 'emuladores' { 7 } 'duplicados' { 0 } 'parecidas' { 0 } 'modelos-dup' { 0 } 'restos' { 0 } default { $script:unusedDays } }
     $score = $base + [Math]::Min(20, [Math]::Max(0, ($days - $threshold) / 6))
     if ($bytes -ge 1GB) { $score += 5 }
     $accepted = [int]$learning.Aceptaciones[$category]
@@ -605,6 +879,42 @@ function Get-VirtualEnvSuggestions($settings, $learning, [int]$minDays, $install
             } else { "Entorno de Python sin usar hace $days días" }
             New-Suggestion 'entornos' "Python · $name" @($path) $use.Bytes $use.Ultimo $reason 55 $learning
         }
+    }
+}
+
+# Teléfonos virtuales de Android y cachés de Gradle sin usar hace una semana. Siempre se pregunta.
+function Get-DevSuggestions($settings, $learning, [int]$minDays = 7) {
+    # Con Android Studio, un emulador o algo de Java abierto no se toca nada.
+    if (Test-Running '^(studio64|idea64|emulator|qemu-system|java|gradle)' (Get-RunningNames)) { return }
+    $home_ = if ($env:ANDROID_AVD_HOME) { $env:ANDROID_AVD_HOME } else { "$userProfile\.android\avd" }
+    if ([IO.Directory]::Exists($home_)) {
+        foreach ($file in [IO.Directory]::GetFiles($home_, '*.ini')) {
+            $name = [IO.Path]::GetFileNameWithoutExtension($file)
+            $text = try { [IO.File]::ReadAllText($file) } catch { continue }
+            $folder = if ($text -match '(?m)^path=(.+?)\s*$') { $Matches[1] } else { "$home_\$name.avd" }
+            if (-not [IO.Directory]::Exists($folder) -or $folder -notmatch '\.avd$' -or -not (Test-SafePath $folder) -or (Test-Excluded $settings $folder)) { continue }
+            $use = Get-LastUse $folder
+            $days = [int][Math]::Floor(((Get-Date) - $use.Ultimo).TotalDays)
+            if ($use.Bytes -lt 100MB -or $days -lt $minDays) { continue }
+            $item = New-Suggestion 'emuladores' "Emulador de Android · $name" @($folder, $file) $use.Bytes $use.Ultimo "Teléfono virtual sin abrir hace $days días" 30 $learning
+            $item | Add-Member NoteProperty Detalle @('Es un teléfono virtual que creaste en Android Studio, con las apps y los datos que le instalaste.',
+                "Nadie lo abre desde el $($use.Ultimo.ToString('d/M/yyyy')).", 'Lo podés crear de nuevo, pero vacío. Si tenés algo adentro que te importe, no lo quites.')
+            $item
+        }
+    }
+    $gradle = if ($env:GRADLE_USER_HOME) { $env:GRADLE_USER_HOME } else { "$userProfile\.gradle" }
+    $versions = @(Get-ChildFolders "$gradle\caches" | Where-Object { [IO.Path]::GetFileName($_) -match '^\d+(\.\d+)+' }) + @(Get-ChildFolders "$gradle\wrapper\dists")
+    foreach ($folder in $versions) {
+        if (-not (Test-SafePath $folder) -or (Test-Excluded $settings $folder)) { continue }
+        $use = Get-LastUse $folder
+        $days = [int][Math]::Floor(((Get-Date) - $use.Ultimo).TotalDays)
+        if ($use.Bytes -lt 50MB -or $days -lt $minDays) { continue }
+        $leaf = [IO.Path]::GetFileName($folder)
+        $name = if ($leaf -match '^\d') { "Gradle $leaf · caché" } else { "$leaf · programa" }
+        $item = New-Suggestion 'emuladores' $name @($folder) $use.Bytes $use.Ultimo "Sin usar hace $days días; se vuelve a bajar al compilar" 45 $learning
+        $item | Add-Member NoteProperty Detalle @('Gradle compila proyectos de Android y Java, y guarda esto para ir más rápido.', 'Tus proyectos están en otro lado: no se tocan.',
+            "Nadie lo usa desde el $($use.Ultimo.ToString('d/M/yyyy')). La próxima compilación va a tardar más y necesita internet.")
+        $item
     }
 }
 
@@ -815,6 +1125,11 @@ function Get-Suggestions($settings, $progress) {
         & $add (Get-VirtualEnvSuggestions $settings $learning $minDays $installs)
     }
 
+    if (-not (& $skipCategory 'emuladores')) {
+        if ($progress) { $progress.Texto = 'Revisando Android y Gradle…' }
+        & $add @(Get-DevSuggestions $settings $learning)
+    }
+
     if (-not (& $skipCategory 'modelos-dup')) {
         if ($progress) { $progress.Texto = 'Buscando modelos repetidos…' }
         if ($null -eq $installs) { $installs = @(Get-AIInstalls $settings) }
@@ -994,7 +1309,7 @@ function Get-PromotionOffer($settings) {
     foreach ($category in $learning.Aceptaciones.Keys) {
         if ([int]$learning.Aceptaciones[$category] -lt 3) { continue }
         if ($learning.Promociones[$category]) { continue }
-        if (-not $Categories.Contains($category) -or $Categories[$category].APedido) { continue }
+        if (-not $Categories.Contains($category) -or $Categories[$category].APedido -or $Categories[$category].SoloPreguntar) { continue }
         if ((Get-CategoryLevel $settings $category) -ne 'Sugerido') { continue }
         return $category
     }
@@ -1380,7 +1695,7 @@ function Invoke-AutoCleanup($progress, [string]$origin = 'Automática') {
     $settings = Get-Settings
     $summary = [pscustomobject]@{ Caches = 0L; Papelera = 0L; Cuarentena = 0L; Vencidos = 0; Omitidas = @(); Movidos = 0 }
 
-    $catalog = @(Get-CacheCatalog $settings | Where-Object { (Get-CategoryLevel $settings $_.Categoria) -eq 'Automatico' })
+    $catalog = @(Get-CacheCatalog $settings | Where-Object { -not $_.Admin -and (Get-CategoryLevel $settings $_.Categoria) -eq 'Automatico' })
     if ($catalog.Count) {
         $rows = @(Measure-Catalog $catalog $progress | Where-Object { $_.Bytes -gt 0 })
         $results = Invoke-CacheClean $rows $progress $origin

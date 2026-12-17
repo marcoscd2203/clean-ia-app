@@ -42,7 +42,7 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 | `Compilar-Instalador.ps1` | Genera el MSI |
 | `Compilar-Setup.ps1` + `Limpiador-IA.iss` | Generan el instalador de Inno Setup |
 | `Firmar.ps1` | Firma si hay certificado; si no, no hace nada |
-| `Pruebas\` | Pruebas de Pester 5 (seguridad, cuarentena, interfaz, mejoras de la 2.1, actualizaciones, aplicaciones, historial, vistas, fotos): 171 en total |
+| `Pruebas\` | Pruebas de Pester 5 (seguridad, cuarentena, interfaz, mejoras de la 2.1, actualizaciones, aplicaciones, historial, vistas, fotos, cierre, limpieza profunda) |
 
 `.github\workflows\compilar.yml` corre las pruebas en cada PR y en cada push a `main`, y publica los Releases.
 
@@ -64,7 +64,7 @@ Del proyecto:
 - Ejecutar y probar con `powershell.exe` 5.1, no con `pwsh` 7: `Add-Type` de `Ayudantes.cs` falla ahí.
 - PowerShell no distingue mayúsculas: en `Limpiador-IA.ps1` ninguna variable puede llamarse `$app`, porque taparía a `$App`.
 - **No desinstalar aplicaciones reales para probar.** `Aplicaciones.Tests.ps1` usa una de mentira («Zorzal Prueba CIA»).
-- `Test-AppPath`, `Test-AppKey`, `Remove-LeftoverItem`, `Restore-LeftoverItem` y `Set-StartupItem` también corren como administrador: no pueden depender de otras
+- `Test-AppPath`, `Test-AppKey`, `Remove-LeftoverItem`, `Restore-LeftoverItem`, `Set-StartupItem`, `Get-WindowsLeftFiles` y `Clear-WindowsPart` también corren como administrador: no pueden depender de otras
   funciones ni variables del motor, y cualquier cambio ahí necesita su prueba.
 - El repo es público: nada de claves, certificados ni datos personales, tampoco en estos documentos.
 - Hacer commit, subir a GitHub o publicar una versión solo cuando el usuario lo pida.
@@ -160,6 +160,40 @@ Las apps instaladas buscan versiones nuevas cada 6 horas: publicar un Release le
   nada. La propia app no aparece: se maneja en Ajustes.
 - **Fotos parecidas:** `PhotoIndex` en `Ayudantes.cs`; los resúmenes quedan en `fotos.txt`. La categoría `parecidas` tiene
   `APedido`: no entra en la limpieza automática ni en los niveles. Dos fotos con distinta fecha de captura nunca coinciden.
+
+### Sin publicar: cerrar y volver a abrir
+
+- `Close-App` y `Open-App` en `Motor.ps1`, y `AppCloser` en `Ayudantes.cs`. Usa el Administrador de reinicio de Windows: los
+  navegadores lo toman como un apagado y guardan todas sus ventanas (cerrarlas de a una perdería las demás).
+- Solo termina un proceso a la fuerza si ya no tiene ninguna ventana a la vista (quedó en la bandeja). Python y los servicios de
+  juegos no se cierran nunca (`$neverClose`), ni lo que es de administrador o de Windows.
+- `Invoke-CacheClean` cierra solo si recibe `$closeApps`: lo usa la página Limpieza, después de que el usuario acepta la lista.
+
+### Sin publicar: limpieza profunda
+
+- **Por bloques:** un origen con `Reposo` usa `MeasureUnits` y `DeleteUnits` (`FileTools`). Cada subcarpeta se va entera si nadie
+  la toca hace esos días, y alcanza un archivo abierto para dejarla. Cuenta también la fecha de creación, porque lo descomprimido
+  conserva fechas viejas. `Contenedores` son las carpetas que agrupan bloques (`Temp\claude`, los canales de NVIDIA).
+- **`SoloPreguntar`** en `$Categories`: nunca pasa a Automático, ni importando ajustes ni con la promoción. Lo usan `windows` y
+  `emuladores` (`Get-DevSuggestions`, que no sugiere nada si Android Studio, un emulador o Java están abiertos).
+- **Windows:** `Invoke-WindowsCleanup` manda `Clear-WindowsPart` entero en la línea de comandos del proceso con permisos (unos
+  9.000 caracteres; el máximo de Windows es 32.767). Se saltea si hay un reinicio pendiente. DISM va sin `/ResetBase`.
+- De los navegadores no se toca `Service Worker\ScriptCache`: ahí están las extensiones y dejarían de andar.
+
+### Sin publicar: forzar la desinstalación
+
+- `Get-ForceBlock` decide si se puede; `Stop-FolderProcesses` cierra lo suyo; `Remove-AppLeftovers` con `$force` quita primero
+  servicios y tareas, después archivos y al final su entrada en la lista. Si la carpeta no sale, la entrada queda (`Tras`).
+- `Move-InUse` también corre como administrador: no puede depender de otra cosa que `Test-AppPath`. Si la carpeta está retenida la
+  mueve archivo por archivo, y si uno no sale devuelve todo a su lugar.
+
+### Sin publicar: interfaz
+
+- `Set-Banner` arma los avisos, `Set-Compact` deja los botones con ícono si no entran y `Set-Shown` muestra un bloque sin que
+  cambie de orden. `FlowLayoutPanel` siempre con `New-Flow`: creado a mano mide 100 px de alto y tapa lo de abajo.
+- `--captura` prueba tres tamaños y los diálogos, y anota en `problemas.txt` lo encimado o cortado. Correrlo después de tocar la
+  interfaz. Quedan 3 avisos conocidos e inofensivos en la ventana mínima. En esas capturas una lista desplegable puede verse fuera
+  de la zona que se desplaza: se atribuye a la captura y no se comprobó en la ventana real.
 
 ## 6. Historia
 

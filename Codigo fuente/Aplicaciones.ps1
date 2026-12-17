@@ -53,6 +53,55 @@ function Test-AppPath([string]$path) {
     return $true
 }
 
+# Cierra lo que corre desde una carpeta y la mueve. Si alguien tiene abierto un archivo (el Explorador suele retener una
+# extensión), la mueve archivo por archivo, que Windows sí permite. O se va entera o queda como estaba.
+function Move-InUse([string]$from, [string]$to) {
+    if (-not (Test-AppPath $from)) { throw 'Ruta no permitida.' }
+    $ours = { param($process) try { $file = $process.MainModule.FileName; $file -eq $from -or $file.StartsWith("$from\", [StringComparison]::OrdinalIgnoreCase) } catch { $false } }
+    for ($try = 0; $try -lt 3; $try++) {
+        $closed = 0
+        foreach ($process in [Diagnostics.Process]::GetProcesses()) {
+            try { if ($process.Id -ne $PID -and (& $ours $process)) { $process.Kill(); [void]$process.WaitForExit(5000); $closed++ } } catch { } finally { $process.Dispose() }
+        }
+        if (-not $closed) { break }
+    }
+    if ([IO.File]::Exists($from)) { [IO.File]::Move($from, $to); return }
+    try { [IO.Directory]::Move($from, $to); return }
+    catch {
+        $cause = if ($_.Exception.InnerException) { $_.Exception.InnerException } else { $_.Exception }
+        # Sin permisos no se prueba archivo por archivo: se vuelve a intentar como administrador.
+        if ($cause -is [UnauthorizedAccessException] -or $cause -is [IO.DirectoryNotFoundException]) { throw $cause }
+    }
+    $moved = New-Object Collections.Generic.List[object]
+    $folders = New-Object Collections.Generic.List[string]
+    $pending = New-Object Collections.Generic.Queue[string]
+    $pending.Enqueue($from)
+    try {
+        while ($pending.Count) {
+            $folder = $pending.Dequeue(); $folders.Add($folder)
+            $target = $to + $folder.Substring($from.Length)
+            [void][IO.Directory]::CreateDirectory($target)
+            foreach ($entry in [IO.Directory]::GetFileSystemEntries($folder)) {
+                $attributes = [IO.File]::GetAttributes($entry)
+                $isFolder = $attributes -band [IO.FileAttributes]::Directory
+                # A un enlace no se entra: se mueve el enlace.
+                if ($isFolder -and -not ($attributes -band [IO.FileAttributes]::ReparsePoint)) { $pending.Enqueue($entry); continue }
+                $place = Join-Path $target ([IO.Path]::GetFileName($entry))
+                try { if ($isFolder) { [IO.Directory]::Move($entry, $place) } else { [IO.File]::Move($entry, $place) } }
+                catch { throw "Otro programa está usando $([IO.Path]::GetFileName($entry))." }
+                $moved.Add(@($entry, $place, [bool]$isFolder))
+            }
+        }
+    } catch {
+        $problem = $_.Exception.Message
+        foreach ($pair in $moved) { try { if ($pair[2]) { [IO.Directory]::Move($pair[1], $pair[0]) } else { [IO.File]::Move($pair[1], $pair[0]) } } catch { $problem += " No pude devolver $($pair[0]): quedó en $($pair[1])." } }
+        for ($i = $folders.Count - 1; $i -ge 0; $i--) { try { [IO.Directory]::Delete($to + $folders[$i].Substring($from.Length)) } catch { } }
+        throw $problem
+    }
+    # Ya está vacía. Si el Explorador la está mostrando puede quedar la carpeta sola, sin nada adentro.
+    for ($i = $folders.Count - 1; $i -ge 0; $i--) { try { [IO.Directory]::Delete($folders[$i]) } catch { } }
+}
+
 # Una clave del registro que puede ser de una sola app.
 function Test-AppKey([string]$key) {
     if ($key -notmatch '^(HKCU|HKLM)\\(.+)$') { return $false }
@@ -60,6 +109,9 @@ function Test-AppKey([string]$key) {
     if ($sub -match '\\\\|[\*\?]') { return $false }
     if ($sub -match '^SOFTWARE\\(WOW6432Node\\)?Microsoft\\Windows\\CurrentVersion\\(Uninstall|App Paths)\\[^\\]+$') { return $true }
     if ($sub -match '^SOFTWARE\\(WOW6432Node\\)?Classes\\(WOW6432Node\\)?(CLSID|Applications)\\[^\\]+$') { return $true }
+    # La ficha de un solo producto en Windows Installer.
+    if ($sub -match '^SOFTWARE\\(Classes|Microsoft)\\Installer\\(Products|Features)\\[0-9A-F]{32}$') { return $true }
+    if ($sub -match '^SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Installer\\UserData\\S-1-5-[\d-]+\\Products\\[0-9A-F]{32}$') { return $true }
     if ($sub -match '^SOFTWARE\\(WOW6432Node\\)?Classes\\(?!(CLSID|Applications|WOW6432Node|Interface|TypeLib|AppID|Directory|Folder|Drive|AllFilesystemObjects|Local Settings|exefile|lnkfile|txtfile|batfile|cmdfile|regfile|Unknown)$)[A-Za-z0-9][^\\]*$') { return $true }
     if ($sub -match '^SOFTWARE\\(WOW6432Node\\)?(?!(Microsoft|Classes|Policies|Clients|WOW6432Node|RegisteredApplications|ODBC|Khronos|Intel|OpenSSH|Windows|DefaultUserEnvironment|AppDataLow)(\\|$))[^\\]+(\\[^\\]+)?$') { return $true }
     return $false
@@ -73,7 +125,8 @@ function Remove-LeftoverItem($item, [string]$owner) {
         { $_ -in 'Carpeta', 'Archivo' } {
             if (-not (Test-AppPath $item.Ruta)) { throw 'Ruta no permitida.' }
             [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($item.Destino))
-            if ([IO.File]::Exists($item.Ruta)) { [IO.File]::Move($item.Ruta, $item.Destino) }
+            if ($item.Forzar) { Move-InUse $item.Ruta.TrimEnd('\') $item.Destino }
+            elseif ([IO.File]::Exists($item.Ruta)) { [IO.File]::Move($item.Ruta, $item.Destino) }
             elseif ([IO.Directory]::Exists($item.Ruta)) { [IO.Directory]::Move($item.Ruta, $item.Destino) }
             if ($owner) {
                 # Lo que era de administrador pasa al usuario, para que la cuarentena lo pueda borrar o restaurar.
@@ -730,6 +783,56 @@ function New-ManualProgram([string]$folder, $apps) {
     }
 }
 
+# ---------------------------------------------------------------- Forzar la desinstalación
+
+# Windows Installer guarda los códigos dados vuelta: {12345678-ABCD-…} es 87654321DCBA…
+function ConvertTo-PackedCode([string]$guid) {
+    $hex = ($guid -replace '[^0-9A-Fa-f]', '').ToUpperInvariant()
+    $text = ''; $start = 0
+    foreach ($size in 8, 4, 4, 2, 2, 2, 2, 2, 2, 2, 2) {
+        $part = $hex.Substring($start, $size).ToCharArray(); [Array]::Reverse($part)
+        $text += -join $part; $start += $size
+    }
+    return $text
+}
+
+# Por qué no se puede forzar. Vacío: se puede.
+function Get-ForceBlock($app) {
+    if ($app.Componente) { return 'Es un componente que usan Windows u otras aplicaciones: quitarlo a la fuerza puede dejarlas sin andar.' }
+    if ($app.Tipo -eq 'Store' -or -not $app.Carpeta) { return '' }
+    $inside = { param($text) $text -and ([string]$text).IndexOf("$($app.Carpeta)\", [StringComparison]::OrdinalIgnoreCase) -ge 0 }
+    $guards = try { @(Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntivirusProduct -ErrorAction Stop) } catch { @() }
+    if (@($guards | Where-Object { (& $inside $_.pathToSignedProductExe) -or (& $inside $_.pathToSignedReportingExe) }).Count) {
+        return 'Es un antivirus: se protege solo y quitarlo a la fuerza puede dejar a Windows sin red o sin arrancar. Usá la herramienta de desinstalación de su fabricante.'
+    }
+    $root = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('SYSTEM\CurrentControlSet\Services')
+    if (-not $root) { return '' }
+    try {
+        foreach ($name in $root.GetSubKeyNames()) {
+            $key = try { $root.OpenSubKey($name) } catch { $null }
+            if (-not $key) { continue }
+            # Tipo 1 y 2: controladores. Inicio 0 y 1: se cargan con Windows.
+            $boot = $key.GetValue('Type') -in 1, 2 -and $key.GetValue('Start') -in 0, 1 -and (& $inside $key.GetValue('ImagePath'))
+            $key.Dispose()
+            if ($boot) { return 'Instaló un controlador que se carga al prender la compu: quitarlo a la fuerza puede hacer que Windows no arranque.' }
+        }
+    } finally { $root.Dispose() }
+    return ''
+}
+
+# Pide a lo que corre desde su carpeta que se cierre y, si no hace caso, lo termina. Lo que es de administrador queda para después.
+function Stop-FolderProcesses([string]$folder, $progress, [string]$name) {
+    if (-not $folder) { return }
+    $find = { @(Get-CimInstance Win32_Process -Property ProcessId, ExecutablePath | Where-Object { $_.ProcessId -ne $PID -and $_.ExecutablePath -and $_.ExecutablePath.StartsWith("$folder\", [StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { [int]$_.ProcessId }) }
+    $ids = & $find
+    if (-not $ids.Count) { return }
+    if ($progress) { $progress.Texto = "Cerrando $name…" }
+    $closer = New-Object AppCloser
+    try { [void]$closer.Close([int[]]$ids) } catch { } finally { $closer.Dispose() }
+    for ($wait = 0; $wait -lt 12 -and @(& $find).Count; $wait++) { Start-Sleep -Milliseconds 250 }
+    foreach ($id in & $find) { try { Stop-Process -Id $id -Force -ErrorAction Stop } catch { } }
+}
+
 # ---------------------------------------------------------------- Restos
 
 function Get-PublisherToken([string]$publisher) {
@@ -890,6 +993,28 @@ function Find-AppLeftovers($app, $others, $progress) {
     if (Test-AppInstalled $app) {
         $path = $app.Id -replace '^(HKCU|HKLM)\\software', '$1\SOFTWARE'
         if (Test-AppKey $path) { & $add 'Clave' $path '' $true 'Su entrada en la lista de programas instalados' $app.Id.StartsWith('HKLM') }
+        if ($app.Comando -match '(?i)msiexec.*(\{[0-9A-F-]{36}\})') {
+            # Si quedan, Windows la sigue creyendo instalada y no deja volver a instalarla.
+            $why = 'Su ficha en el instalador de Windows'
+            $code = ConvertTo-PackedCode $Matches[1]
+            $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+            $data = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Installer\UserData'
+            foreach ($place in "HKLM\SOFTWARE\Classes\Installer\Products\$code", "HKLM\SOFTWARE\Classes\Installer\Features\$code", "HKLM\$data\S-1-5-18\Products\$code",
+                              "HKLM\$data\$sid\Products\$code", "HKCU\SOFTWARE\Microsoft\Installer\Products\$code", "HKCU\SOFTWARE\Microsoft\Installer\Features\$code") {
+                if (Test-Path -LiteralPath ($place -replace '^(HK..)', '$1:')) { & $add 'Clave' $place '' $true $why $place.StartsWith('HKLM') }
+            }
+            foreach ($place in 'SOFTWARE\Classes\Installer\UpgradeCodes', 'SOFTWARE\Microsoft\Windows\CurrentVersion\Installer\UpgradeCodes') {
+                $root = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey($place)
+                if (-not $root) { continue }
+                foreach ($name in $root.GetSubKeyNames()) {
+                    $key = $root.OpenSubKey($name)
+                    if ($key) { if ($key.GetValueNames() -contains $code) { & $add 'Valor' "HKLM\$place\$name" $code $true $why $true }; $key.Dispose() }
+                }
+                $root.Dispose()
+            }
+        }
+        # La ficha del juego: sin esto Steam lo sigue mostrando como instalado.
+        if ($app.SteamId -and $folder -match '^(.+\\steamapps)\\common\\[^\\]+$') { & $addPath "$($Matches[1])\appmanifest_$($app.SteamId).acf" $true 'Le dice a Steam que el juego está instalado' }
     }
 
     if ($folder) {
@@ -1031,9 +1156,13 @@ __FUNCTIONS__
 $bytes = [IO.File]::ReadAllBytes(__FILE__)
 $sha = [Security.Cryptography.SHA256]::Create()
 if ([BitConverter]::ToString($sha.ComputeHash($bytes)) -ne __HASH__) { exit 5 }
+$failed = @()
 $results = foreach ($item in (ConvertFrom-Json ([Text.Encoding]::UTF8.GetString($bytes))).Lista) {
     $failure = ''
-    try { __ACTION__ $item __OWNER__ } catch { $failure = $_.Exception.Message }
+    try {
+        if (@($item.Tras | Where-Object { $failed -contains $_ }).Count) { throw 'La dejo hasta que se pueda quitar su carpeta.' }
+        __ACTION__ $item __OWNER__
+    } catch { $failure = $_.Exception.Message; $failed += $item.Indice }
     @{ Indice = $item.Indice; Error = $failure }
 }
 [IO.File]::WriteAllText(__RESULT__, (ConvertTo-Json @{ Lista = @($results) } -Depth 4), (New-Object Text.UTF8Encoding($false)))
@@ -1048,7 +1177,7 @@ function Invoke-ElevatedRemoval($items, [string]$action = 'Remove-LeftoverItem')
     $bytes = [Text.Encoding]::UTF8.GetBytes((ConvertTo-Json @{ Lista = @($items) } -Depth 5))
     [IO.File]::WriteAllBytes($list, $bytes)
     $sha = [Security.Cryptography.SHA256]::Create()
-    $functions = @(foreach ($name in 'Test-AppPath', 'Test-AppKey', $action) { "function $name {`r`n$((Get-Command $name -CommandType Function).Definition)`r`n}" }) -join "`r`n"
+    $functions = @(foreach ($name in 'Test-AppPath', 'Test-AppKey', 'Move-InUse', $action) { "function $name {`r`n$((Get-Command $name -CommandType Function).Definition)`r`n}" }) -join "`r`n"
     $script = $elevatedScript.Replace('__FUNCTIONS__', $functions).Replace('__ACTION__', $action).Replace('__FILE__', (ConvertTo-Literal $list)).Replace('__RESULT__', (ConvertTo-Literal $result)).
         Replace('__HASH__', (ConvertTo-Literal ([BitConverter]::ToString($sha.ComputeHash($bytes))))).Replace('__OWNER__', (ConvertTo-Literal ([Security.Principal.WindowsIdentity]::GetCurrent().User.Value)))
     # El script es largo para la línea de comandos: va en un archivo y la línea lleva su huella.
@@ -1069,33 +1198,50 @@ function Invoke-ElevatedRemoval($items, [string]$action = 'Remove-LeftoverItem')
 }
 
 # Quita los restos elegidos. Los archivos van a la cuarentena y del registro queda una copia.
-function Remove-AppLeftovers($app, $items, $progress) {
+# $force: cierra lo que la esté usando y deja su entrada en la lista para el final, por si la carpeta no sale.
+function Remove-AppLeftovers($app, $items, $progress, [bool]$force = $false) {
     $settings = Get-Settings
     $items = @($items)
+    if ($force) {
+        $isEntry = { param($item) $item.Tipo -eq 'Clave' -and $item.Ruta -match '\\CurrentVersion\\Uninstall\\[^\\]+$' }
+        # Primero lo que la vuelve a abrir, después sus archivos y al final su entrada.
+        $items = @($items | Where-Object { $_.Tipo -in 'Servicio', 'Tarea' }) + @($items | Where-Object { $_.Tipo -notin 'Servicio', 'Tarea' -and -not (& $isEntry $_) }) + @($items | Where-Object { & $isEntry $_ })
+    }
     if ($progress) { $progress.Texto = 'Guardando una copia del registro…' }
     $backup = Backup-AppRegistry $app $items
     $id = (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [guid]::NewGuid().ToString('N').Substring(0, 6)
     $work = @(for ($i = 0; $i -lt $items.Count; $i++) {
         $item = $items[$i]
         $target = if ($item.Tipo -in 'Carpeta', 'Archivo') { Join-Path (Get-QuarantineRoot $item.Ruta) "$id\$($i + 1)\$([IO.Path]::GetFileName($item.Ruta))" } else { '' }
-        @{ Indice = $i; Tipo = $item.Tipo; Ruta = $item.Ruta; Valor = $item.Valor; Destino = $target; Admin = [bool]$item.Admin }
+        @{ Indice = $i; Tipo = $item.Tipo; Ruta = $item.Ruta; Valor = $item.Valor; Destino = $target; Admin = [bool]$item.Admin; Forzar = $force; Tras = @() }
     })
+    if ($force) {
+        $folders = @($work | Where-Object { $_.Tipo -eq 'Carpeta' -and $app.Carpeta -and ("$($app.Carpeta)\").StartsWith("$($_.Ruta)\", [StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { $_.Indice })
+        foreach ($item in $work) { if (& $isEntry $item) { $item.Tras = $folders } }
+        foreach ($item in @($work | Where-Object { $_.Tipo -eq 'Carpeta' })) { Stop-FolderProcesses $item.Ruta $progress $app.Corto }
+    }
     $errors = @{}
     if ($progress) { $progress.Texto = "Quitando lo que dejó $($app.Corto)…" }
     # Las carpetas de destino las creo yo, sin permisos elevados, para que sean del usuario.
     foreach ($item in $work) { if ($item.Destino) { [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($item.Destino)) } }
     $elevated = @($work | Where-Object { $_.Admin })
-    foreach ($item in @($work | Where-Object { -not $_.Admin })) {
+    foreach ($item in @($work | Where-Object { -not $_.Admin -and -not $_.Tras.Count })) {
         try { Remove-LeftoverItem $item '' }
         catch [UnauthorizedAccessException] { $elevated += $item }
         catch {
-            if ($_.Exception.InnerException -is [UnauthorizedAccessException]) { $elevated += $item } else { $errors[$item.Indice] = $_.Exception.Message }
+            # Al forzar, lo que sigue en uso se vuelve a intentar como administrador: puede ser un programa que yo no puedo cerrar.
+            if ($_.Exception.InnerException -is [UnauthorizedAccessException] -or ($force -and $item.Destino)) { $elevated += $item } else { $errors[$item.Indice] = $_.Exception.Message }
         }
     }
     if ($elevated.Count) {
+        $elevated = @($elevated | Sort-Object { $_.Indice })
         if ($progress) { $progress.Texto = 'Windows te va a pedir permiso para quitar lo que falta…' }
         try { foreach ($answer in (Invoke-ElevatedRemoval $elevated)) { if ($answer.Error) { $errors[[int]$answer.Indice] = $answer.Error } } }
         catch { foreach ($item in $elevated) { $errors[$item.Indice] = 'Hacía falta permiso de administrador.' } }
+    }
+    foreach ($item in @($work | Where-Object { -not $_.Admin -and $_.Tras.Count })) {
+        if (@($item.Tras | Where-Object { $errors.ContainsKey($_) }).Count) { $errors[$item.Indice] = 'La dejo hasta que se pueda quitar su carpeta.'; continue }
+        try { Remove-LeftoverItem $item '' } catch { $errors[$item.Indice] = $_.Exception.Message }
     }
     $elements = @($work | Where-Object { $_.Destino -and (Test-PathExists $_.Destino) } | ForEach-Object { @{ Original = $_.Ruta; Guardado = $_.Destino } })
     $bytes = [long](($items | Where-Object { $_.Tipo -in 'Carpeta', 'Archivo' } | Where-Object { -not (Test-PathExists $_.Ruta) } | Measure-Object Bytes -Sum).Sum)
@@ -1108,14 +1254,14 @@ function Remove-AppLeftovers($app, $items, $progress) {
     }
     if ($elements.Count -or $steps.Count) {
         $entry = @{
-            Id = $id; Nombre = "Restos de $($app.Corto)"; Motivo = $(if ($steps.Count) { 'Sus archivos y su registro: Restaurar devuelve todo' } else { 'Lo que dejó al desinstalarla' }); Categoria = 'restos'; Bytes = $bytes
+            Id = $id; Nombre = $(if ($force) { "$($app.Corto) (forzada)" } else { "Restos de $($app.Corto)" }); Motivo = $(if ($steps.Count) { 'Sus archivos y su registro: Restaurar devuelve todo' } else { 'Lo que dejó al desinstalarla' }); Categoria = 'restos'; Bytes = $bytes
             Fecha = (Get-Date).ToString('o'); Vence = (Get-Date).AddDays([int]$settings.DiasCuarentena).ToString('o'); Elementos = $elements; Papelera = $false
             Registro = $steps
         }
         Save-Quarantine (@(Get-Quarantine) + $entry)
         if ($bytes) { Add-FreedRecord $bytes 'Cuarentena (Desinstalación)' }
     }
-    Write-CleanupLog 'Restos quitados' $app.Nombre $bytes "$($items.Count - $errors.Count) de $($items.Count)"
+    Write-CleanupLog $(if ($force) { 'Desinstalación forzada' } else { 'Restos quitados' }) $app.Nombre $bytes "$($items.Count - $errors.Count) de $($items.Count)"
     return [pscustomobject]@{
         Quitados = $items.Count - $errors.Count; Bytes = $bytes; Respaldo = $(if ($backup) { $backup.Carpeta })
         Errores = @(foreach ($index in $errors.Keys) { "$($items[$index].Ruta): $($errors[$index])" })
