@@ -14,9 +14,30 @@ BeforeAll {
     function New-Release([string]$tag, [bool]$prerelease = $false) {
         [pscustomobject]@{
             tag_name = $tag; draft = $false; prerelease = $prerelease
-            assets = @((New-Asset 'CleanIAApp.exe'), (New-Asset "Setup-Clean-IA-App-$($tag.TrimStart('v')).exe"), (New-Asset 'Setup-Clean-IA-App.msi'))
+            assets = @((New-Asset 'CleanIAApp.exe'), (New-Asset "Setup-Clean-IA-App-$($tag.TrimStart('v')).exe"), (New-Asset 'Setup-Clean-IA-App.msi'),
+                (New-Asset 'firma.json' '' "$repoUrl/releases/download/$tag/firma.json"), (New-Asset 'firma.sig' '' "$repoUrl/releases/download/$tag/firma.sig"))
         }
     }
+
+    # Una clave de prueba hace de la del autor; otra, de alguien que no es el autor.
+    $script:testKey = New-Object Security.Cryptography.RSACryptoServiceProvider(2048)
+    $script:testKey.PersistKeyInCsp = $false
+    $script:otherKey = New-Object Security.Cryptography.RSACryptoServiceProvider(2048)
+    $script:otherKey.PersistKeyInCsp = $false
+    $releaseKeys = @($script:testKey.ToXmlString($false))
+    # Lo que «baja» cada dirección: las firmas se arman al momento, como haría Firmar-Release.ps1.
+    $script:urlData = @{}
+    function Set-Signature([string]$tag, $files, $key = $script:testKey, [string]$version = $tag.TrimStart('v')) {
+        $manifest = [ordered]@{ Programa = 'Clean IA App'; Version = $version; Archivos = $files }
+        $bytes = (New-Object Text.UTF8Encoding($false)).GetBytes((ConvertTo-Json $manifest -Depth 4))
+        $script:urlData["$repoUrl/releases/download/$tag/firma.json"] = $bytes
+        $script:urlData["$repoUrl/releases/download/$tag/firma.sig"] = [Text.Encoding]::ASCII.GetBytes([Convert]::ToBase64String($key.SignData($bytes, 'SHA256')))
+    }
+    function Set-GoodSignature([string]$tag) {
+        $version = $tag.TrimStart('v')
+        Set-Signature $tag ([ordered]@{ 'CleanIAApp.exe' = ('a' * 64); "Setup-Clean-IA-App-$version.exe" = ('a' * 64); 'Setup-Clean-IA-App.msi' = ('a' * 64) })
+    }
+    Mock Get-UrlBytes { $data = $script:urlData[$url]; if (-not $data) { throw "(404) $url" }; ,$data }
 }
 
 Describe 'Select-UpdateAsset' {
@@ -48,6 +69,7 @@ Describe 'Find-Update' {
     }
 
     It 'compara versiones como números, no como texto' {
+        Set-GoodSignature 'v2.10.0'
         Mock Save-UpdateFile { 'C:\descargas\CleanIAApp.exe' }
         Mock Test-UpdateSignature { }
         $result = Find-Update @{ Version = '2.9.0'; Release = (New-Release 'v2.10.0'); Exe = (Join-Path $TestDrive 'CleanIAApp.exe') }
@@ -65,6 +87,95 @@ Describe 'Find-Update' {
     It 'sin número de versión no busca' {
         (Find-Update @{ Version = 'dev' }).Estado | Should -Be 'SinVersion'
     }
+
+    It 'no instala sola la versión que dejaste al volver a la anterior, pero sí una más nueva' {
+        Set-GoodSignature 'v2.7.0'; Set-GoodSignature 'v2.7.1'
+        Mock Save-UpdateFile { 'C:\descargas\CleanIAApp.exe' }
+        Mock Test-UpdateSignature { }
+        $exe = Join-Path $TestDrive 'CleanIAApp.exe'
+        (Find-Update @{ Version = '2.6.0'; Release = (New-Release 'v2.7.0'); Exe = $exe; Omitida = '2.7.0' }).Estado | Should -Be 'Omitida'
+        (Find-Update @{ Version = '2.6.0'; Release = (New-Release 'v2.7.1'); Exe = $exe; Omitida = '2.7.0' }).Estado | Should -Be 'Descargada'
+        (Find-Update @{ Version = '2.6.0'; Release = (New-Release 'v2.7.0'); Exe = $exe; Omitida = '2.7.0'; Forzar = $true }).Estado | Should -Be 'Descargada'
+    }
+}
+
+Describe 'Firma propia de los Releases' {
+    BeforeEach {
+        Mock Save-UpdateFile { 'C:\descargas\CleanIAApp.exe' }
+        Mock Test-UpdateSignature { }
+        $script:exe = Join-Path $TestDrive 'CleanIAApp.exe'
+    }
+    It 'instala una versión firmada por el autor' {
+        Set-GoodSignature 'v3.0.0'
+        (Find-Update @{ Version = '2.6.0'; Release = (New-Release 'v3.0.0'); Exe = $script:exe }).Estado | Should -Be 'Descargada'
+        Should -Invoke Save-UpdateFile -Times 1
+    }
+    It 'rechaza un Release sin firma y no baja nada' {
+        $release = New-Release 'v3.0.1'
+        $release.assets = @($release.assets | Where-Object { $_.name -notlike 'firma.*' })
+        { Find-Update @{ Version = '2.6.0'; Release = $release; Exe = $script:exe } } | Should -Throw '*no está firmada*'
+        Should -Invoke Save-UpdateFile -Times 0
+    }
+    It 'rechaza una firma hecha con otra clave' {
+        Set-Signature 'v3.0.2' @{ 'CleanIAApp.exe' = ('a' * 64) } $script:otherKey
+        { Find-Update @{ Version = '2.6.0'; Release = (New-Release 'v3.0.2'); Exe = $script:exe } } | Should -Throw '*no es válida*'
+        Should -Invoke Save-UpdateFile -Times 0
+    }
+    It 'rechaza una lista firmada que alguien cambió después' {
+        Set-GoodSignature 'v3.0.3'
+        $url = "$repoUrl/releases/download/v3.0.3/firma.json"
+        $script:urlData[$url] = [Text.Encoding]::UTF8.GetBytes(([Text.Encoding]::UTF8.GetString($script:urlData[$url])).Replace('aaaa', 'bbbb'))
+        { Find-Update @{ Version = '2.6.0'; Release = (New-Release 'v3.0.3'); Exe = $script:exe } } | Should -Throw '*no es válida*'
+    }
+    It 'rechaza la firma de otra versión puesta en este Release' {
+        Set-Signature 'v3.0.4' @{ 'CleanIAApp.exe' = ('a' * 64) } $script:testKey '3.0.0'
+        { Find-Update @{ Version = '2.6.0'; Release = (New-Release 'v3.0.4'); Exe = $script:exe } } | Should -Throw '*no corresponde*'
+    }
+    It 'rechaza un archivo distinto del que se firmó' {
+        Set-Signature 'v3.0.5' @{ 'CleanIAApp.exe' = ('c' * 64) }
+        { Find-Update @{ Version = '2.6.0'; Release = (New-Release 'v3.0.5'); Exe = $script:exe } } | Should -Throw '*no es el que firmó*'
+        Should -Invoke Save-UpdateFile -Times 0
+    }
+    It 'no toma una firma que viene de otro lado' {
+        Set-GoodSignature 'v3.0.6'
+        $release = New-Release 'v3.0.6'
+        foreach ($asset in @($release.assets | Where-Object { $_.name -like 'firma.*' })) { $asset.browser_download_url = 'https://ejemplo.com/' + $asset.name }
+        { Find-Update @{ Version = '2.6.0'; Release = $release; Exe = $script:exe } } | Should -Throw '*no está firmada*'
+    }
+    It 'Firmar-Release.ps1 firma de forma que la app lo acepta' {
+        # El mismo cálculo que el script: lista ordenada, UTF-8 sin BOM y firma en base64.
+        $script = [IO.File]::ReadAllText((Join-Path (Split-Path -Parent $PSScriptRoot) 'Firmar-Release.ps1'))
+        $script | Should -Match "SignData\(\`$bytes, 'SHA256'\)"
+        $script | Should -Match "Programa = 'Clean IA App'; Version = \`$Version"
+        $script | Should -Match "--draft=false"
+    }
+}
+
+Describe 'Volver a la versión anterior' {
+    BeforeEach {
+        Mock Save-UpdateFile { 'C:\descargas\Setup.exe' }
+        Mock Test-UpdateSignature { }
+        Mock Get-InstallKind { @{ Tipo = 'Inno'; Todos = $false } }
+    }
+    It 'elige la anterior firmada más nueva, sin borradores ni versiones de prueba' {
+        Set-GoodSignature 'v2.6.1'; Set-GoodSignature 'v2.6.0'
+        $draft = New-Release 'v2.6.2'; $draft.draft = $true
+        $unsigned = New-Release 'v2.5.2'; $unsigned.assets = @($unsigned.assets | Where-Object { $_.name -notlike 'firma.*' })
+        $releases = @((New-Release 'v2.7.0'), $draft, (New-Release 'v2.6.3' $true), (New-Release 'v2.6.0'), (New-Release 'v2.6.1'), $unsigned)
+        $result = Find-Rollback @{ Version = '2.7.0'; Releases = $releases; Exe = 'C:\x\CleanIAApp.exe' }
+        $result.Estado | Should -Be 'Descargada'
+        $result.Version | Should -Be '2.6.1'
+        $result.Anterior | Should -BeTrue
+        $result.Desde | Should -Be '2.7.0'
+    }
+    It 'no vuelve a una versión sin firma' {
+        $unsigned = New-Release 'v2.5.2'; $unsigned.assets = @($unsigned.assets | Where-Object { $_.name -notlike 'firma.*' })
+        (Find-Rollback @{ Version = '2.6.0'; Releases = @((New-Release 'v2.6.0'), $unsigned); Exe = 'C:\x\CleanIAApp.exe' }).Estado | Should -Be 'SinAnterior'
+    }
+    It 'con el MSI no lo intenta' {
+        Mock Get-InstallKind { @{ Tipo = 'Msi'; Todos = $true } }
+        (Find-Rollback @{ Version = '2.7.0'; Releases = @(New-Release 'v2.6.0'); Exe = 'C:\x\CleanIAApp.exe' }).Estado | Should -Be 'NoMsi'
+    }
 }
 
 Describe 'Chequeo liviano' {
@@ -75,6 +186,11 @@ Describe 'Chequeo liviano' {
         Test-NewerRelease "${base}v2.8.0" '2.9.0' $null | Should -BeFalse
         Test-NewerRelease '' '2.9.0' $null | Should -BeFalse
         Test-NewerRelease "${base}v2.10.0" 'dev' $null | Should -BeFalse
+    }
+    It 'no avisa de la versión que dejaste al volver a la anterior' {
+        $base = "$repoUrl/releases/tag/"
+        Test-NewerRelease "${base}v2.7.0" '2.6.0' $null '2.7.0' | Should -BeFalse
+        Test-NewerRelease "${base}v2.7.1" '2.6.0' $null '2.7.0' | Should -BeTrue
     }
     It 'no insiste con una que falló hace poco' {
         $base = "$repoUrl/releases/tag/"
@@ -89,6 +205,7 @@ Describe 'Pasar a una instalación solo para la cuenta' {
         Mock Save-UpdateFile { 'C:\descargas\Setup.exe' }
         Mock Test-UpdateSignature { }
         Mock Get-InstallKind { @{ Tipo = 'Inno'; Todos = $true } }
+        Set-GoodSignature 'v9.9.9'
     }
     It 'acepta la misma versión solo si se pide' {
         (Find-Update @{ Version = '9.9.9'; Release = (New-Release 'v9.9.9') }).Estado | Should -Be 'AlDia'

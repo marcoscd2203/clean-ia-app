@@ -1,17 +1,22 @@
 # Pendientes de Clean IA App
 
-Actualizado el **17/12/2026**. Versión publicada: **2.5.2**. El contexto general está
+Actualizado el **17/12/2026**. Versión publicada: **2.5.2**. Lista para publicar: **2.6.0**. El contexto general está
 en [`TRASPASO.md`](TRASPASO.md).
 
 ## 1. Publicación
 
 La 2.5.1 (17/12) agrega la actualización automática cada 5 minutos y ya está instalada en la PC del usuario.
 La 2.5.2 (17/12) no cambia el programa: es para ver al actualizador nuevo trabajar de verdad.
-En esta PC no hay Pester: la suite completa corre en el PR.
+
+La **2.6.0** (17/12) está hecha y probada en la PC. El usuario pidió publicarla el 17/12. Es la primera
+con Releases firmados: Actions crea el Release como borrador y `Codigo fuente\Firmar-Release.ps1 -Version 2.6.0` lo firma y
+lo publica (ver TRASPASO, «Publicar una versión»). Las apps hasta la 2.5.2 no miran la firma, así que la 2.6.0 les llega igual.
+
+Pester 5.7.1 se bajó a la carpeta temporal de la sesión para correr la suite acá (no se instaló en el sistema).
 
 ## 2. Pruebas sin hacer
 
-- [ ] Confirmar que la 2.5.1 instalada pasó sola a la 2.5.2.
+- [x] La 2.5.1 instalada pasó sola a la 2.5.2 (17/12, 01:27, unos 5 minutos después del Release) y quedó abierta.
 
 - [ ] Desinstalador con aplicaciones reales: MSI, Store, Steam y las que necesitan permiso de administrador. Está probado de
   punta a punta con una aplicación de mentira por usuario, y el proceso con permisos sin el pedido de Windows.
@@ -21,8 +26,8 @@ En esta PC no hay Pester: la suite completa corre en el PR.
   Discord y Steam. Probado con programas de mentira y con un Edge de perfil aislado.
 - [ ] Forzar la desinstalación con un programa real: MSI (su ficha en Windows Installer), Steam, Store, uno con servicio y uno de
   `Archivos de programa` con el permiso de Windows. Probado con el programa de mentira, abierto y con archivos en uso.
-- [ ] Limpieza profunda de verdad: hasta ahora solo se midió, sin borrar nada real. Falta confirmar que NVIDIA App sigue andando
-  después de perder sus descargas viejas.
+- [ ] Limpieza profunda: el 17/12 el usuario borró con ella 4,2 GB de descargas viejas de NVIDIA App y 3 GB de temporales, según el
+  registro de la app. Falta confirmar que NVIDIA App sigue andando.
 - [ ] Limpieza de Windows con el permiso de Windows de verdad: el pedido, detener Windows Update y DISM. Probado sin permisos,
   contra una carpeta de mentira.
 - [ ] «Abrirme siempre como administrador» con el permiso de Windows de verdad, y que las apps que cierro vuelvan a abrirse sin
@@ -38,12 +43,30 @@ En esta PC no hay Pester: la suite completa corre en el PR.
 - [ ] Texto nuevo del desinstalador sobre la cuarentena de otras unidades (compila; no se vio en pantalla).
 - [ ] Actualizar desde la 1.0 (MSI) y actualización automática por MSI: necesitan permisos de administrador.
 - [ ] Piloto automático con el paso del tiempo real. Las reglas (semanal, inactividad, pronóstico) tienen pruebas.
-- [ ] Compactar discos de WSL o Docker (en esta PC no hay).
+- [ ] Compactar discos de WSL o Docker. La tarjeta muestra 2 discos (48,2 GB) en esta PC, pero no se compactaron.
+
+Lo nuevo de la 2.6.0 que falta probar de verdad (todo tiene pruebas automáticas o se probó solo leyendo):
+
+- [ ] **Primer Release firmado:** `Firmar-Release.ps1` de punta a punta con GitHub, y que una 2.6.0 instalada acepte la 2.6.1
+  firmada y rechace una sin firma. La firma y la verificación con la clave real se probaron en la PC.
+- [ ] **Volver a la versión anterior** con la app instalada (necesita una versión firmada anterior: recién habrá con la 2.6.1).
+- [ ] **Espacio que guarda Windows** con el permiso de Windows: borrar `C:\Windows.old` (del 26/11 en esta PC), apagar la
+  hibernación, puntos de restauración y CompactOS. Probado sin permisos, contra carpetas de mentira.
+- [ ] **Llevar a otro disco** una carpeta real de un programa (por ejemplo, modelos) y abrir el programa. Probado con carpetas
+  de prueba en D:, también con un archivo en uso.
+- [ ] **winget:** actualizar una aplicación real. Solo se leyó la lista (6 actualizaciones en esta PC).
+- [ ] **Arranque, «Apagar los que sobran»** con algo de «Todos los usuarios» (pide permiso).
+- [ ] **Menú del Explorador** encendido de verdad y «Analizar con Clean IA App» con la app abierta y cerrada.
+- [ ] **Avisos de la bandeja** nuevos (disco lleno en menos de 30 días, disco con problemas, resumen semanal) con el paso del
+  tiempo real. Las reglas tienen pruebas.
 
 ## 3. Depende del usuario
 
 - [ ] Certificado de firma de código, en los secretos `FIRMA_PFX_BASE64` y `FIRMA_CLAVE` del repo. Sin él, los
   instaladores salen sin firmar.
+- [ ] **Respaldar la clave de los Releases** (`%USERPROFILE%\.clean-ia-app\clave-releases.xml`) fuera de la PC, por ejemplo en
+  un pendrive. Si se pierde, las apps desde la 2.6.0 no aceptan ninguna versión nueva y hay que reinstalarlas a mano.
+  Nunca va al repo ni a GitHub.
 
 ## 4. Limitaciones conocidas
 
@@ -66,13 +89,110 @@ En esta PC no hay Pester: la suite completa corre en el PR.
 
 ## 5. Mejoras propuestas
 
-La firma digital espera el certificado (punto 3). Propuestas **sin aprobar**:
+Lista completa del 17/12/2026. El usuario pidió aplicarla el mismo día: lo hecho está marcado con su versión, y el plan
+con lo descartado y por qué está en [`PLAN.md`](PLAN.md). Antes de armarla se revisó el código para no repetir lo que ya existe
+(exclusiones, carpetas vigiladas, plazo de la cuarentena, temas, atajo, aviso de poco espacio, carpetas de modelos de IA).
+Prioridad: 🔴 primero, 🟡 conviene, ⚪ cuando haya tiempo.
 
-- `C:\Windows.old`: existe en la PC del usuario y no se midió. Borrarla impide volver a la versión anterior de Windows, así que
-  necesita su propia pregunta.
-- Qué creció en el disco, vigilar instalaciones, resumen semanal y simular una limpieza.
+### Orden por versiones
+
+1. **2.6.0:** actualizaciones y seguridad (5.1). Va primero porque desde la 2.5.1 todo Release llega a todos en 5 minutos.
+2. Antes de la 2.7.0: las pruebas reales de la sección 2, sobre todo lo que borra (limpieza profunda, forzar, Restaurar).
+3. **2.7.0:** liberar espacio y confianza (5.2 y 5.3, lo 🔴 y 🟡).
+4. **2.8.0:** prevenir y aplicaciones (5.4 y 5.5).
+5. El resto, según el uso.
+
+### 5.1 Actualizaciones y seguridad
+
+- [x] 🔴 **Firma propia de los Releases.** _Hecho en la 2.6.0._ Hoy el SHA-256 sale del mismo Release que el archivo: detecta una descarga rota, pero
+  no un Release falso. Firmar con una clave que nunca se sube a GitHub; la app trae la clave pública y rechaza lo que no esté
+  firmado con ella. No necesita el certificado del punto 3.
+- [ ] 🔴 **Espera antes de instalar sola:** _Descartada el 17/12: el usuario eligió sin espera._ unas horas, salvo una versión marcada urgente, para retirar un Release con errores.
+- [x] 🔴 **Volver a la versión anterior** _Hecho en la 2.6.0 (baja la anterior firmada; no anda con el MSI)._ desde Ajustes, guardando el instalador anterior.
+- [ ] 🟡 **Versiones retiradas:** _Descartada el 17/12: sin espera, una versión mala se arregla publicando otra._ archivo en el repo con las versiones con errores. Si la instalada figura, se actualiza aunque
+  haya algo en pantalla completa.
+- [ ] 🟡 **Canal de pruebas:** _Descartado el 17/12, por lo mismo._ el usuario recibe primero las versiones nuevas, antes que el resto.
+- [ ] 🟡 **Modo administrador más seguro:** que no confíe en archivos de `%LOCALAPPDATA%` (limitación del punto 4).
+- [ ] ⚪ **Firma Authenticode** de los instaladores, cuando esté el certificado.
+
+### 5.2 Liberar más espacio
+
+- [x] 🔴 **Llevar a otro disco:** _Hecho en la 2.6.0, desde Disco; se trae de vuelta desde ahí, no desde la cuarentena._ mover una carpeta pesada (modelos de ComfyUI u Ollama, juegos, Hugging Face) y dejar un enlace
+  en su lugar. Se deshace desde la cuarentena.
+- [x] 🔴 **Proyectos de programación viejos:** _Hecho en la 2.6.0, con nombre, fecha del último cambio y hace cuánto._ `node_modules`, `target`, `bin`/`obj`, `.next` y `__pycache__` sin tocar hace
+  meses. Hoy el motor los saltea.
+- [x] 🟡 **Hibernación:** _Hecho en la 2.6.0 (solo apagar)._ apagar o achicar `hiberfil.sys` (40 % a 75 % de la RAM).
+- [x] 🟡 **Puntos de restauración:** _Hecho en la 2.6.0._ cuánto ocupan y dejar solo el último.
+- [x] 🟡 **`C:\Windows.old`:** _Hecho en la 2.6.0._ existe en la PC del usuario y no se midió. Su propia pregunta: borrarla impide volver atrás.
+- [ ] 🟡 **Cachés de IA en otra unidad:** `HF_HOME`, `OLLAMA_MODELS` y la caché de pip.
+- [x] ⚪ **CompactOS** _Hecho en la 2.6.0._ (2 a 5 GB, se deshace).
+- [ ] ⚪ **Más programas en el catálogo de cachés:** Adobe, Spotify, Teams, Discord, Unity, Unreal (revisar cuáles faltan).
+- [ ] ⚪ **Archivos grandes sin abrir hace un año**, como sugerencia y nunca marcados.
+
+### 5.3 Confianza y control
+
+- [x] 🔴 **Simular una limpieza:** _Hecho en la 2.6.0: «¿Qué limpiaría?» en Inicio._ qué borraría y cuánto liberaría, sin tocar nada.
+- [x] 🟡 **Por qué no se borró algo:** _Hecho en la 2.6.0: «Detalle» en Limpieza._ en uso, excluido o fuera del nivel.
+- [x] 🟡 **Informe de cada limpieza** _Hecho en la 2.6.0: «Registro» en Historial._ desde el Historial: qué, de dónde y cuánto.
+- [x] ⚪ **Confirmación extra** _Ya existía._ para forzar la desinstalación y la limpieza de Windows.
+
+### 5.4 Prevenir en vez de limpiar
+
+- [x] 🟡 **Aviso por tendencia:** _Hecho en la 2.6.0._ «al ritmo actual, C: se llena en 18 días», con los datos del Historial.
+- [x] 🟡 **Qué creció en el disco** _Hecho en la 2.6.0, semanal, en Historial._ desde la medición anterior.
+- [ ] 🟡 **Vigilar instalaciones:** anotar qué crea cada programa nuevo, para encontrar sus restos completos al quitarlo.
+- [x] 🟡 **Salud del disco (SMART):** _Hecho en la 2.6.0 con el estado que da Windows; desgaste y temperatura solo como administrador._ avisar si un disco empieza a fallar.
+- [x] ⚪ **Resumen semanal** _Hecho en la 2.6.0, opcional._ en la bandeja.
+
+### 5.5 Aplicaciones
+
+- [x] 🟡 **Actualizaciones de programas** _Hecho en la 2.6.0._ con `winget upgrade`.
+- [ ] 🟡 **Reinstalar desde Restaurar** cuando el programa está en winget (hoy vuelven los datos, no el programa).
+- [x] ⚪ **Programas que piden demasiado:** _Ya se marcaban; la 2.6.0 suma «Apagar los que sobran»._ se abren solos y casi no se usan (Arranque cruzado con uso).
+- [ ] ⚪ **Extensiones de navegadores** sin usar, solo para listar.
+
+### 5.6 Archivos y fotos
+
+- [ ] ⚪ **Fotos parecidas con HEIC y WebP.**
+- [ ] ⚪ **Videos parecidos:** el mismo video en otra resolución o recortado.
+- [x] ⚪ **Capturas de pantalla viejas** _Hecho en la 2.6.0._ como sugerencia.
+- [x] ⚪ **Descargas ordenadas:** _Instaladores ya existía; la 2.6.0 suma comprimidos ya descomprimidos._ instaladores, comprimidos ya descomprimidos y documentos viejos.
+
+### 5.7 Interfaz y uso diario
+
+- [x] 🟡 **Menú del botón derecho** _Hecho en la 2.6.0: «Analizar con Clean IA App», opcional. Mover a la cuarentena, no._ del Explorador: «¿Qué ocupa esta carpeta?» y «Mover a la cuarentena».
+- [ ] 🟡 **Mapa del disco** con rectángulos proporcionales en el explorador.
+- [x] 🟡 **Exportar e importar ajustes.** _Ya existía._
+- [x] ⚪ **Accesibilidad:** _En parte, en la 2.6.0: los botones propios se anuncian como botones con su texto._ nombres para lectores de pantalla en los controles propios (hoy casi no hay) y teclado completo.
+- [ ] ⚪ **Interfaz en inglés:** obliga a sacar todos los textos a un archivo.
+- [x] ⚪ **Más comandos:** _`--informe` y `--analizar` en la 2.6.0._ `--medir`, `--informe`, `--cuarentena-vaciar`.
+
+### 5.8 IA local
+
+- [x] 🟡 **Preguntarle a la IA por una carpeta:** _Hecho en la 2.6.0 como reglas («¿Qué es esto?»), no como IA: la IA local clasifica, no conversa._ «¿Qué es esto y se puede borrar?», con la respuesta marcada como opinión.
+- [x] ⚪ **Modelos de IA sin usar:** _Hecho en la 2.6.0._ checkpoints y LoRAs que ningún workflow de ComfyUI usa hace meses.
+
+### 5.9 Calidad del código
+
+- [x] 🟡 **Pester 5 en esta PC** _Hecho: en la carpeta temporal de la sesión._, para correr las 171 pruebas sin esperar al PR.
+- [ ] 🟡 **Separar `Limpiador-IA.ps1`** (unas 3.400 líneas) en un archivo por página.
+- [ ] 🟡 **Prueba de capturas** en GitHub: comparar las 12 páginas entre versiones.
+- [ ] ⚪ **Pruebas con otras escalas de pantalla** (100 %, 150 %).
 
 ## 6. Terminado
+
+### 17/12/2026 (2.6.0, sin publicar)
+
+- [x] Releases firmados con una clave propia (RSA 3072) y `Firmar-Release.ps1`; Actions deja el Release en borrador.
+- [x] Volver a la versión anterior y no reinstalar sola la que se dejó.
+- [x] Proyectos de programación viejos, llevar a otro disco, espacio que guarda Windows, capturas viejas, comprimidos ya
+  descomprimidos y modelos de ComfyUI sin usar.
+- [x] Simular la limpieza automática, detalle de la última limpieza y registro en Historial.
+- [x] Aviso de disco lleno, qué creció, salud de los discos y resumen semanal.
+- [x] winget, «Apagar los que sobran», «¿Qué es esto?», menú del Explorador, `--informe` y `--analizar`.
+- [x] Ventana chica sin problemas de diseño (antes había 4) y diálogos nuevos en las capturas.
+- [x] Pruebas nuevas: `Espacio.Tests.ps1` (18), `Proyectos.Tests.ps1` (11), `Mudanzas.Tests.ps1` (4), `Winget.Tests.ps1` (3) y
+  15 más en `Actualizaciones`. Suite completa acá: 260 pasan; 6 fallan solo con Pester 5 (ver TRASPASO).
 
 ### 17/12/2026 (2.5.1, publicada)
 

@@ -1471,6 +1471,105 @@ function Get-StartupItems($apps) {
     return @($found | Sort-Object Nombre)
 }
 
+# ---------------------------------------------------------------- Actualizar con winget
+
+function Get-WingetPath {
+    $alias = Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps\winget.exe'
+    if ([IO.File]::Exists($alias)) { return $alias }
+    $command = Get-Command winget.exe -ErrorAction SilentlyContinue
+    if ($command) { return $command.Source }
+    return $null
+}
+
+# Lee la tabla de «winget upgrade». Los títulos cambian con el idioma; la posición de las columnas, no.
+function ConvertFrom-WingetTable([string[]]$lines) {
+    $lines = @($lines | ForEach-Object { ([string]$_ -split "`r")[-1] })
+    $rule = -1
+    for ($i = 1; $i -lt $lines.Count; $i++) { if ($lines[$i] -match '^-{10,}\s*$') { $rule = $i; break } }
+    if ($rule -lt 1) { return @() }
+    $starts = @([regex]::Matches($lines[$rule - 1], '\S+') | ForEach-Object { $_.Index })
+    if ($starts.Count -lt 4) { return @() }
+    $cut = {
+        param($line, $column)
+        if ($starts[$column] -ge $line.Length) { return '' }
+        $end = if ($column + 1 -lt $starts.Count) { [Math]::Min($starts[$column + 1], $line.Length) } else { $line.Length }
+        $line.Substring($starts[$column], $end - $starts[$column]).Trim()
+    }
+    for ($i = $rule + 1; $i -lt $lines.Count; $i++) {
+        $line = $lines[$i]
+        # La tabla termina en el primer renglón vacío; después vienen el total y otras listas.
+        if (-not $line.Trim()) { break }
+        if ($line.Length -le $starts[3]) { continue }
+        $id = & $cut $line 1
+        if (-not $id -or $id -match '\s') { continue }
+        [pscustomobject]@{
+            Nombre = (& $cut $line 0) -replace '…$', ''; Id = $id; Version = & $cut $line 2; Nueva = & $cut $line 3
+            Origen = $(if ($starts.Count -gt 4) { & $cut $line 4 } else { '' })
+        }
+    }
+}
+
+function Get-WingetUpgrades {
+    $winget = Get-WingetPath
+    if (-not $winget) { throw 'Esta PC no tiene winget, el instalador de aplicaciones de Windows. Se consigue gratis en la Microsoft Store como «Instalador de aplicación».' }
+    $output = @(& $winget upgrade --include-unknown --accept-source-agreements --disable-interactivity 2>&1 | ForEach-Object { [string]$_ })
+    return @(ConvertFrom-WingetTable $output | Where-Object { $_.Id -notmatch '(?i)CleanIA' })
+}
+
+# Actualiza de a una. Algunas piden permiso de administrador: Windows pregunta por cada una.
+function Update-WingetApps($apps, $progress) {
+    $winget = Get-WingetPath
+    if (-not $winget) { throw 'Esta PC no tiene winget.' }
+    $index = 0
+    foreach ($app in @($apps)) {
+        $index++
+        if ($progress) { $progress.Texto = "Actualizando $($app.Nombre)…"; $progress.Hecho = $index - 1; $progress.Total = @($apps).Count }
+        $output = @(& $winget upgrade --id $app.Id --exact --silent --accept-package-agreements --accept-source-agreements --disable-interactivity 2>&1 | ForEach-Object { [string]$_ })
+        $code = $LASTEXITCODE
+        $reason = switch ($code) {
+            0 { '' }
+            -1978335189 { 'ya estaba al día' }
+            -1978335212 { 'winget ya no la encuentra' }
+            -1978334967 { 'hay que cerrarla primero' }
+            -1978334966 { 'hay que reiniciar la compu para terminar' }
+            -1978335215 { 'no diste permiso' }
+            default { "su instalador terminó con el código $code" }
+        }
+        if (-not $code) { Write-CleanupLog 'Actualizada con winget' $app.Nombre 0 "$($app.Version) -> $($app.Nueva)" }
+        [pscustomobject]@{ Nombre = $app.Nombre; Id = $app.Id; Ok = ($code -eq 0); Motivo = $reason }
+    }
+}
+
+# Apaga varios juntos: lo de todos los usuarios va en un solo pedido de permiso.
+# Devuelve cuáles se apagaron y cuáles no, con el motivo.
+function Disable-StartupItems($items) {
+    $done = New-Object Collections.Generic.List[object]
+    $own = @($items | Where-Object { -not $_.Admin }); $shared = @($items | Where-Object { $_.Admin })
+    foreach ($item in $own) {
+        try {
+            Set-StartupItem @{ Indice = 0; Tipo = $item.Tipo; Ruta = $item.Ruta; Valor = $item.Valor; Encender = $false } ''
+            Write-CleanupLog 'Arranque apagado' $item.Nombre 0 $item.Comando
+            $done.Add([pscustomobject]@{ Nombre = $item.Nombre; Ok = $true; Error = $null })
+        } catch { $done.Add([pscustomobject]@{ Nombre = $item.Nombre; Ok = $false; Error = $_.Exception.Message }) }
+    }
+    if ($shared.Count) {
+        $index = 0
+        $changes = @(foreach ($item in $shared) { @{ Indice = $index++; Tipo = $item.Tipo; Ruta = $item.Ruta; Valor = $item.Valor; Encender = $false } })
+        $answers = @()
+        try { $answers = @(Invoke-ElevatedRemoval $changes 'Set-StartupItem') } catch { }
+        for ($i = 0; $i -lt $shared.Count; $i++) {
+            $answer = @($answers | Where-Object { [int]$_.Indice -eq $i })[0]
+            if ($answer -and -not $answer.Error) {
+                Write-CleanupLog 'Arranque apagado' $shared[$i].Nombre 0 $shared[$i].Comando
+                $done.Add([pscustomobject]@{ Nombre = $shared[$i].Nombre; Ok = $true; Error = $null })
+            } else {
+                $done.Add([pscustomobject]@{ Nombre = $shared[$i].Nombre; Ok = $false; Error = $(if ($answer) { [string]$answer.Error } else { 'no diste permiso' }) })
+            }
+        }
+    }
+    return $done.ToArray()
+}
+
 # Prende o apaga uno. Lo de todos los usuarios necesita permiso de administrador.
 function Switch-StartupItem($item, [bool]$on) {
     $change = @{ Indice = 0; Tipo = $item.Tipo; Ruta = $item.Ruta; Valor = $item.Valor; Encender = $on }

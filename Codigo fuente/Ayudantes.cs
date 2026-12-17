@@ -126,6 +126,37 @@ public static class DriveRecycleBin
             Marshal.ThrowExceptionForHR(result);
     }
 
+    // Cuánto borraría PurgeOlderThan, sin tocar nada.
+    public static PurgeResult MeasureOlderThan(string root, int days)
+    {
+        var result = new PurgeResult();
+        string sid = System.Security.Principal.WindowsIdentity.GetCurrent().User.Value;
+        string folder = Path.Combine(root, "$Recycle.Bin", sid);
+        if (!Directory.Exists(folder))
+            return result;
+        DateTime limit = DateTime.UtcNow.AddDays(-days);
+        foreach (string info in Directory.GetFiles(folder, "$I*"))
+        {
+            try
+            {
+                using (var reader = new BinaryReader(File.OpenRead(info)))
+                {
+                    long version = reader.ReadInt64();
+                    if (version != 1 && version != 2)
+                        continue;
+                    long size = reader.ReadInt64();
+                    if (DateTime.FromFileTimeUtc(reader.ReadInt64()) > limit)
+                        continue;
+                    result.Items++;
+                    result.Bytes += Math.Max(0, size);
+                }
+            }
+            catch (IOException) { result.Failed++; }
+            catch (UnauthorizedAccessException) { result.Failed++; }
+        }
+        return result;
+    }
+
     // Borra de la Papelera del usuario actual lo que se eliminó hace más de "days" días,
     // igual que el Sensor de almacenamiento de Windows. Cada elemento es un par $I (datos) y $R (contenido).
     public static PurgeResult PurgeOlderThan(string root, int days)
@@ -866,6 +897,103 @@ public static class FileTools
             File.Exists(Path.Combine(folder.FullName, "pyvenv.cfg")) ? "venv" : null);
     }
 
+    // Carpetas de proyectos de programación ("node|ruta", "rust|ruta", "dotnet|ruta"...): las reconoce por su archivo de
+    // proyecto. No entra en un proyecto encontrado: lo de adentro es suyo.
+    public static List<string> FindProjects(string root, int maxDepth, string[] skipNames)
+    {
+        return FindFolders(root, maxDepth, skipNames, 80000, folder =>
+        {
+            string path = folder.FullName;
+            if (File.Exists(Path.Combine(path, "package.json"))) return "node";
+            if (File.Exists(Path.Combine(path, "Cargo.toml"))) return "rust";
+            if (File.Exists(Path.Combine(path, "pom.xml"))) return "maven";
+            if (File.Exists(Path.Combine(path, "build.gradle")) || File.Exists(Path.Combine(path, "build.gradle.kts")) ||
+                File.Exists(Path.Combine(path, "settings.gradle")) || File.Exists(Path.Combine(path, "settings.gradle.kts"))) return "gradle";
+            if (folder.GetFiles("*.sln").Length > 0 || folder.GetFiles("*.csproj").Length > 0 ||
+                folder.GetFiles("*.fsproj").Length > 0 || folder.GetFiles("*.vbproj").Length > 0) return "dotnet";
+            if (File.Exists(Path.Combine(path, "pyproject.toml")) || File.Exists(Path.Combine(path, "setup.py"))) return "python";
+            return null;
+        });
+    }
+
+    // El texto que un PNG guarda en sus fragmentos tEXt e iTXt (ComfyUI deja ahí el workflow y el prompt).
+    // Lee solo hasta la imagen: los fragmentos de texto van antes. Si no es un PNG, devuelve "".
+    public static string PngText(string path, int maxBytes)
+    {
+        var text = new System.Text.StringBuilder();
+        try
+        {
+            using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 65536))
+            using (var reader = new BinaryReader(stream))
+            {
+                byte[] signature = reader.ReadBytes(8);
+                if (signature.Length < 8 || signature[0] != 0x89 || signature[1] != 0x50 || signature[2] != 0x4E || signature[3] != 0x47)
+                    return "";
+                long read = 8;
+                while (stream.Position + 8 <= stream.Length && read < maxBytes)
+                {
+                    byte[] head = reader.ReadBytes(8);
+                    int length = (head[0] << 24) | (head[1] << 16) | (head[2] << 8) | head[3];
+                    string type = System.Text.Encoding.ASCII.GetString(head, 4, 4);
+                    if (length < 0 || type == "IDAT" || type == "IEND") break;
+                    if ((type == "tEXt" || type == "iTXt") && length <= maxBytes)
+                    {
+                        byte[] data = reader.ReadBytes(length);
+                        text.Append(System.Text.Encoding.UTF8.GetString(data)).Append('\n');
+                        stream.Seek(4, SeekOrigin.Current);
+                    }
+                    else
+                        stream.Seek((long)length + 4, SeekOrigin.Current);
+                    read += length + 12;
+                }
+            }
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+        return text.ToString();
+    }
+
+    // Cuándo se tocó por última vez el código de un proyecto: el archivo más nuevo, sin mirar lo que se genera solo
+    // (dependencias, compilados, cachés). Devuelve la fecha y el archivo, o MinValue si no hay nada.
+    public class ProjectActivity { public DateTime LastChange; public string File; }
+
+    public static ProjectActivity LastSourceChange(string root, string[] skipNames, int limit)
+    {
+        var result = new ProjectActivity { LastChange = DateTime.MinValue, File = null };
+        var skip = new HashSet<string>(skipNames ?? new string[0], StringComparer.OrdinalIgnoreCase);
+        var pending = new Stack<DirectoryInfo>();
+        pending.Push(new DirectoryInfo(root));
+        int seen = 0;
+        while (pending.Count > 0 && seen < limit)
+        {
+            DirectoryInfo folder = pending.Pop();
+            FileSystemInfo[] children;
+            try { children = folder.GetFileSystemInfos(); }
+            catch (IOException) { continue; }
+            catch (UnauthorizedAccessException) { continue; }
+            foreach (FileSystemInfo child in children)
+            {
+                if ((child.Attributes & FileAttributes.ReparsePoint) != 0) continue;
+                var dir = child as DirectoryInfo;
+                if (dir != null)
+                {
+                    // De .git solo cuenta su registro: cada commit, cambio de rama o pull lo actualiza.
+                    if (string.Equals(dir.Name, ".git", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var head = new FileInfo(Path.Combine(dir.FullName, "logs", "HEAD"));
+                        if (head.Exists && head.LastWriteTimeUtc > result.LastChange) { result.LastChange = head.LastWriteTimeUtc; result.File = head.FullName; }
+                        continue;
+                    }
+                    if (!skip.Contains(dir.Name)) pending.Push(dir);
+                    continue;
+                }
+                seen++;
+                if (child.LastWriteTimeUtc > result.LastChange) { result.LastChange = child.LastWriteTimeUtc; result.File = child.FullName; }
+            }
+        }
+        return result;
+    }
+
     [StructLayout(LayoutKind.Sequential)]
     private struct FileIdInfo
     {
@@ -1097,6 +1225,8 @@ public class ModernButton : Control, IButtonControl
 
     public ModernButton()
     {
+        // Para los lectores de pantalla es un botón, y su nombre es el texto aunque se vea solo el ícono.
+        AccessibleRole = AccessibleRole.PushButton;
         Radius = 8;
         Padding = new Padding(16, 7, 16, 7);
         Cursor = Cursors.Hand;
@@ -1298,6 +1428,7 @@ public class UsageBar : Control
 
     public UsageBar()
     {
+        AccessibleRole = AccessibleRole.ProgressBar;
         Height = 10;
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
                  ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);
