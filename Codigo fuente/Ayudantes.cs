@@ -154,7 +154,10 @@ public static class DriveRecycleBin
                     continue;
                 string content = Path.Combine(folder, "$R" + Path.GetFileName(info).Substring(2));
                 if (Directory.Exists(content))
-                    Directory.Delete(content, true);
+                {
+                    string failed = FileTools.DeleteTree(content);
+                    if (failed != null) throw new IOException(failed);
+                }
                 else if (File.Exists(content))
                 {
                     File.SetAttributes(content, FileAttributes.Normal);
@@ -590,6 +593,182 @@ public static class FileTools
         return result;
     }
 
+    // Borra una carpeta entera, también lo marcado como solo lectura: Directory.Delete se frena ahí con «Acceso denegado».
+    // Sigue aunque algo falle y no entra en los enlaces: quita el enlace y deja su destino. Devuelve null o el primer error.
+    public static string DeleteTree(string path)
+    {
+        string error = null;
+        var root = new DirectoryInfo(path);
+        if (!root.Exists) return null;
+        if (!IsLink(root))
+        {
+            try
+            {
+                foreach (FileSystemInfo child in root.GetFileSystemInfos())
+                {
+                    if (child is DirectoryInfo) { string inner = DeleteTree(child.FullName); if (error == null) error = inner; continue; }
+                    try { if (!IsLink(child)) child.Attributes = FileAttributes.Normal; child.Delete(); }
+                    catch (IOException e) { if (error == null) error = child.FullName + " \u2014 " + e.Message; }
+                    catch (UnauthorizedAccessException e) { if (error == null) error = child.FullName + " \u2014 " + e.Message; }
+                }
+            }
+            catch (IOException e) { if (error == null) error = path + " \u2014 " + e.Message; }
+            catch (UnauthorizedAccessException e) { if (error == null) error = path + " \u2014 " + e.Message; }
+        }
+        if (error != null) return error;
+        try
+        {
+            if (!IsLink(root)) root.Attributes = FileAttributes.Directory;
+            root.Delete(false);
+        }
+        catch (IOException e) { return path + " \u2014 " + e.Message; }
+        catch (UnauthorizedAccessException e) { return path + " \u2014 " + e.Message; }
+        return null;
+    }
+
+    // ---- Carpetas que se limpian por bloques: cada subcarpeta (o archivo suelto) es una unidad y se va entera si nadie la toca
+    // hace idleDays. Así no se rompe por la mitad algo en uso. containers: carpetas que no son unidades, sino que las contienen.
+    // Lo demás sigue la regla archivo por archivo de minAgeDays (0: no se toca).
+
+    private static DateTime NewestOf(FileSystemInfo item)
+    {
+        // Lo descomprimido conserva fechas viejas: cuenta también cuándo llegó acá.
+        DateTime write = item.LastWriteTimeUtc, created = item.CreationTimeUtc;
+        return created > write ? created : write;
+    }
+
+    private static List<FileSystemInfo> UnitsOf(string root, string[] containers, string[] excluded)
+    {
+        var inner = new HashSet<string>(containers ?? new string[0], StringComparer.OrdinalIgnoreCase);
+        var skip = new HashSet<string>(excluded ?? new string[0], StringComparer.OrdinalIgnoreCase);
+        var units = new List<FileSystemInfo>();
+        var pending = new Stack<DirectoryInfo>();
+        pending.Push(new DirectoryInfo(root));
+        while (pending.Count > 0)
+        {
+            FileSystemInfo[] children;
+            try { children = pending.Pop().GetFileSystemInfos(); }
+            catch (IOException) { continue; }
+            catch (UnauthorizedAccessException) { continue; }
+            foreach (FileSystemInfo child in children)
+            {
+                if (IsLink(child) || skip.Contains(child.FullName)) continue;
+                var folder = child as DirectoryInfo;
+                if (folder != null && inner.Contains(folder.FullName)) pending.Push(folder);
+                else
+                {
+                    // Si adentro hay algo que no se toca, la unidad entera se deja.
+                    bool holds = false;
+                    foreach (string path in skip) if (path.StartsWith(child.FullName + "\\", StringComparison.OrdinalIgnoreCase)) holds = true;
+                    if (!holds) units.Add(child);
+                }
+            }
+        }
+        return units;
+    }
+
+    // Suma los archivos de una unidad. idle: nadie la tocó desde idleLimit. Si algo no se puede leer, no se da por quieta.
+    private static SizeInfo ReadUnit(FileSystemInfo unit, DateTime idleLimit, DateTime ageLimit, bool byAge, List<FileInfo> files, out bool idle)
+    {
+        var all = new SizeInfo(); var old = new SizeInfo();
+        var oldFiles = new List<FileInfo>();
+        idle = true;
+        var pending = new Stack<FileSystemInfo>();
+        pending.Push(unit);
+        while (pending.Count > 0)
+        {
+            FileSystemInfo item = pending.Pop();
+            DateTime time = NewestOf(item);
+            var folder = item as DirectoryInfo;
+            if (folder != null)
+            {
+                if (folder.CreationTimeUtc > idleLimit) idle = false;
+                try { foreach (FileSystemInfo child in folder.GetFileSystemInfos()) { if (IsLink(child)) idle = false; else pending.Push(child); } }
+                catch (IOException) { idle = false; }
+                catch (UnauthorizedAccessException) { idle = false; }
+                continue;
+            }
+            var file = (FileInfo)item;
+            if (time > idleLimit || (file.Attributes & FileAttributes.System) != 0) idle = false;
+            all.Bytes += file.Length; all.Files++; files.Add(file);
+            if (byAge && time <= ageLimit && (file.Attributes & FileAttributes.System) == 0) { old.Bytes += file.Length; old.Files++; oldFiles.Add(file); }
+        }
+        if (idle) return all;
+        files.Clear(); files.AddRange(oldFiles);
+        return old;
+    }
+
+    public static SizeInfo MeasureUnits(string root, int idleDays, int minAgeDays, string[] containers, string[] excluded)
+    {
+        var info = new SizeInfo { LastUse = DateTime.MinValue };
+        DateTime idleLimit = DateTime.UtcNow.AddDays(-idleDays), ageLimit = DateTime.UtcNow.AddDays(-minAgeDays);
+        foreach (FileSystemInfo unit in UnitsOf(root, containers, excluded))
+        {
+            bool idle;
+            SizeInfo size = ReadUnit(unit, idleLimit, ageLimit, minAgeDays > 0, new List<FileInfo>(), out idle);
+            info.Bytes += size.Bytes; info.Files += size.Files;
+        }
+        return info;
+    }
+
+    private static bool InUse(FileInfo file)
+    {
+        try { using (new FileStream(file.FullName, FileMode.Open, FileAccess.Read, FileShare.Delete)) return false; }
+        catch (IOException) { return true; }
+        catch (UnauthorizedAccessException) { return true; }
+    }
+
+    public static DeleteResult DeleteUnits(string root, int idleDays, int minAgeDays, string[] containers, string[] excluded)
+    {
+        var result = new DeleteResult();
+        DateTime idleLimit = DateTime.UtcNow.AddDays(-idleDays), ageLimit = DateTime.UtcNow.AddDays(-minAgeDays);
+        foreach (FileSystemInfo unit in UnitsOf(root, containers, excluded))
+        {
+            bool idle;
+            var files = new List<FileInfo>();
+            ReadUnit(unit, idleLimit, ageLimit, minAgeDays > 0, files, out idle);
+            if (files.Count == 0 && !idle) continue;
+            // Un solo archivo abierto alcanza para saber que alguien la está usando: no se toca nada de ella.
+            FileInfo busy = files.Find(InUse);
+            if (busy != null)
+            {
+                result.Failed++;
+                if (result.FirstError == null) result.FirstError = busy.FullName + " — en uso";
+                continue;
+            }
+            foreach (FileInfo file in files)
+            {
+                try
+                {
+                    long length = file.Length;
+                    if ((file.Attributes & FileAttributes.ReadOnly) != 0) file.Attributes &= ~FileAttributes.ReadOnly;
+                    File.Delete(file.FullName);
+                    result.Bytes += length; result.Files++;
+                }
+                catch (Exception error)
+                {
+                    if (!(error is IOException) && !(error is UnauthorizedAccessException)) throw;
+                    result.Failed++;
+                    if (result.FirstError == null) result.FirstError = file.FullName + " — " + error.Message;
+                }
+            }
+            if (idle && unit is DirectoryInfo) DeleteEmptyTree((DirectoryInfo)unit);
+        }
+        return result;
+    }
+
+    private static void DeleteEmptyTree(DirectoryInfo folder)
+    {
+        try
+        {
+            foreach (DirectoryInfo child in folder.GetDirectories()) if (!IsLink(child)) DeleteEmptyTree(child);
+            if ((folder.Attributes & FileAttributes.ReadOnly) != 0) folder.Attributes &= ~FileAttributes.ReadOnly;
+            folder.Delete(false);
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
+
     // Busca perfiles Chromium o Electron (carpetas con GPUCache, Code Cache o Cache\Cache_Data).
     public static List<string> FindChromiumProfiles(string root, int maxDepth, string[] skipNames)
     {
@@ -903,6 +1082,9 @@ public class ModernButton : Control, IButtonControl
     public int Radius { get; set; }
     public Font GlyphFont { get; set; }
     public string Glyph { get { return glyph; } set { glyph = value ?? ""; Invalidate(); } }
+    private bool compact;
+    // Solo el ícono: lo usan las barras cuando no entran todos los botones.
+    public bool Compact { get { return compact; } set { if (compact == value) return; compact = value && glyph.Length > 0; Size = GetPreferredSize(Size.Empty); Invalidate(); } }
     public bool Accent { get { return accent; } set { accent = value; Invalidate(); } }
     // Para grupos de botones donde uno queda elegido.
     public bool Selected { get { return selected; } set { selected = value; Invalidate(); } }
@@ -941,6 +1123,7 @@ public class ModernButton : Control, IButtonControl
     public override Size GetPreferredSize(Size proposed)
     {
         Size text = TextRenderer.MeasureText(Text, Font);
+        if (compact) { int side = Math.Max(text.Height + Padding.Vertical, 34); return new Size(side + 6, side); }
         int width = text.Width + Padding.Horizontal;
         if (glyph.Length > 0 && GlyphFont != null)
             width += TextRenderer.MeasureText(glyph, GlyphFont).Width + 2;
@@ -1011,7 +1194,9 @@ public class ModernButton : Control, IButtonControl
             e.Graphics.DrawPath(pen, path);
         }
         var flags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix;
-        if (glyph.Length > 0 && GlyphFont != null)
+        if (compact && GlyphFont != null)
+            TextRenderer.DrawText(e.Graphics, glyph, GlyphFont, ClientRectangle, fore, flags & ~TextFormatFlags.EndEllipsis);
+        else if (glyph.Length > 0 && GlyphFont != null)
         {
             Size g = TextRenderer.MeasureText(glyph, GlyphFont);
             Size t = TextRenderer.MeasureText(Text, Font);
@@ -1066,7 +1251,7 @@ public class NavButton : Control
         e.Graphics.Clear(outside);
         e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
         var bounds = new RectangleF(4.5f, 1.5f, Width - 9f, Height - 3f);
-        if (selected || hover || Focused)
+        if (selected || hover || (Focused && ShowFocusCues))
         {
             using (var path = Shapes.Rounded(bounds, 8))
             using (var fill = new SolidBrush(selected ? selectedColor : hoverColor))
@@ -1389,6 +1574,8 @@ public class ModernList : ListView
     public int FillColumn { get; set; }
     // Columna de explicaciones: letra chica y hasta dos renglones (-1 = ninguna).
     public int DetailColumn { get; set; }
+    // Dato que va en chico debajo del nombre, si el nombre entra en un renglón. -1: no hay.
+    public int SubtitleColumn { get; set; }
     public Color HoverColor { get; set; }
     public Color SelectedColor { get; set; }
     public Color AccentColor { get; set; }
@@ -1410,6 +1597,7 @@ public class ModernList : ListView
         DoubleBuffered = true;
         FillColumn = -1;
         DetailColumn = -1;
+        SubtitleColumn = -1;
         Zoom = 1; HoverColor = Color.Gainsboro; SelectedColor = Color.LightGray; AccentColor = Color.SeaGreen;
         ListViewItemSorter = null;
     }
@@ -1422,13 +1610,44 @@ public class ModernList : ListView
         Sort();
     }
 
+    // Ancho que eligió el usuario (o el inicial) de cada columna: de ahí se parte siempre, para poder volver a agrandarlas.
+    private int[] wanted;
+    private bool fitting;
+
+    protected override void OnColumnWidthChanged(ColumnWidthChangedEventArgs e)
+    {
+        base.OnColumnWidthChanged(e);
+        // Windows también avisa al recrear la lista (cambio de tema): solo cuenta si la está arrastrando el usuario.
+        if (!fitting && MouseButtons == MouseButtons.Left && wanted != null && e.ColumnIndex < wanted.Length) wanted[e.ColumnIndex] = Columns[e.ColumnIndex].Width;
+    }
+
     public void FitColumns()
     {
-        if (FillColumn < 0 || FillColumn >= Columns.Count) return;
+        if (fitting || FillColumn < 0 || FillColumn >= Columns.Count) return;
+        if (wanted == null || wanted.Length != Columns.Count)
+        {
+            wanted = new int[Columns.Count];
+            for (int i = 0; i < wanted.Length; i++) wanted[i] = Columns[i].Width;
+        }
+        var widths = (int[])wanted.Clone();
         int used = 0;
-        for (int i = 0; i < Columns.Count; i++)
-            if (i != FillColumn) used += Columns[i].Width;
-        Columns[FillColumn].Width = Math.Max(120, ClientSize.Width - used - 2);
+        for (int i = 0; i < widths.Length; i++) if (i != FillColumn) used += widths[i];
+        // Si el nombre queda apretado, cede primero la columna más ancha de las otras.
+        int room = ClientSize.Width - 2, missing = Math.Min(wanted[FillColumn], Px(230)) - (room - used);
+        while (missing > 0)
+        {
+            int widest = -1;
+            for (int i = 0; i < widths.Length; i++)
+                if (i != FillColumn && widths[i] > Px(105) && (widest < 0 || widths[i] > widths[widest])) widest = i;
+            if (widest < 0) break;
+            int cut = Math.Min(missing, Math.Min(Px(20), widths[widest] - Px(105)));
+            if (cut <= 0) break;
+            widths[widest] -= cut; used -= cut; missing -= cut;
+        }
+        widths[FillColumn] = Math.Max(Px(110), room - used);
+        fitting = true;
+        try { for (int i = 0; i < widths.Length; i++) if (Columns[i].Width != widths[i]) Columns[i].Width = widths[i]; }
+        finally { fitting = false; }
     }
 
     protected override void OnResize(EventArgs e) { base.OnResize(e); FitColumns(); }
@@ -1493,6 +1712,15 @@ public class ModernList : ListView
         string text = item.SubItems[column].Text;
         var flags = TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding |
             (Columns[column].TextAlign == HorizontalAlignment.Right ? TextFormatFlags.Right : TextFormatFlags.Left);
+        string under = column == 0 && SubtitleColumn >= 0 && SubtitleColumn < item.SubItems.Count ? item.SubItems[SubtitleColumn].Text : "";
+        if (under.Length > 0 && TextRenderer.MeasureText(g, text, font, new Size(10000, font.Height), TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Width <= cell.Width)
+        {
+            Font small = SmallFont ?? Font;
+            int top = row.Y + (row.Height - font.Height - small.Height) / 2;
+            TextRenderer.DrawText(g, text, font, new Rectangle(cell.X, top, cell.Width, font.Height), item.ForeColor, flags | TextFormatFlags.SingleLine);
+            TextRenderer.DrawText(g, under, small, new Rectangle(cell.X, top + font.Height, cell.Width, small.Height), MutedColor, flags | TextFormatFlags.SingleLine);
+            return;
+        }
         if ((column == 0 && row.Height > font.Height * 2) || column == DetailColumn)
         {
             // Hasta dos renglones, centrados en la fila.
@@ -1652,9 +1880,9 @@ public class ModernList : ListView
         base.WndProc(ref m);
         if (m.Msg == 0x000F) using (Graphics g = CreateGraphics()) ClearBelow(g);
         if (m.Msg == 0x0317) using (Graphics g = Graphics.FromHdc(m.WParam)) ClearBelow(g);
-        if (m.Msg == 0x000F && Items.Count == 0 && emptyText.Length > 0)
+        if ((m.Msg == 0x000F || m.Msg == 0x0317) && Items.Count == 0 && emptyText.Length > 0)
         {
-            using (Graphics g = CreateGraphics())
+            using (Graphics g = m.Msg == 0x0317 ? Graphics.FromHdc(m.WParam) : CreateGraphics())
             {
                 var bounds = new Rectangle(24, 48, Math.Max(0, ClientSize.Width - 48), Math.Max(0, ClientSize.Height - 72));
                 TextRenderer.DrawText(g, emptyText, Font, bounds, mutedColor,
@@ -1706,12 +1934,61 @@ public static class AppIcons
             if (source.Length == 0) continue;
             try
             {
-                Bitmap found = source.StartsWith("shell:", StringComparison.OrdinalIgnoreCase) ? FromShell(source, size) : FromFile(source, size);
+                Bitmap found = source.StartsWith("texto:", StringComparison.Ordinal) ? FromText(source.Substring(6), size)
+                    : source.StartsWith("shell:", StringComparison.OrdinalIgnoreCase) ? FromShell(source, size) : FromFile(source, size);
                 if (found != null) return found;
             }
             catch (Exception) { }
         }
         return null;
+    }
+
+    // «C++|#00599C»: un cuadro de ese color con el texto.
+    private static Bitmap FromText(string source, int size)
+    {
+        int cut = source.LastIndexOf('|');
+        var bitmap = new Bitmap(size, size, PixelFormat.Format32bppArgb);
+        using (var g = Graphics.FromImage(bitmap)) DrawTile(g, new Rectangle(0, 0, size, size), source.Substring(0, cut), ColorTranslator.FromHtml(source.Substring(cut + 1)));
+        return bitmap;
+    }
+
+    public static void DrawTile(Graphics g, Rectangle bounds, string text, Color color)
+    {
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+        float height = bounds.Height * (text.Length < 2 ? 0.5f : text.Length == 2 ? 0.42f : text.Length == 3 ? 0.36f : 0.28f);
+        using (var path = Shapes.Rounded(bounds, bounds.Width * 0.2f))
+        using (var fill = new SolidBrush(color))
+        using (var font = new Font("Segoe UI", height, FontStyle.Bold, GraphicsUnit.Pixel))
+        using (var center = new StringFormat(StringFormatFlags.NoWrap) { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
+        {
+            g.FillPath(fill, path);
+            g.DrawString(text, font, Brushes.White, bounds, center);
+        }
+    }
+
+    // Iniciales de las dos primeras palabras.
+    public static string Initials(string name)
+    {
+        string text = ""; bool start = true;
+        foreach (char c in name ?? "")
+        {
+            if (!char.IsLetterOrDigit(c)) { start = true; continue; }
+            if (start && (text.Length == 0 || char.IsLetter(c))) text += char.ToUpper(c);
+            if (text.Length == 2) break;
+            start = false;
+        }
+        return text.Length == 0 ? "?" : text;
+    }
+
+    private static readonly string[] tones = { "#4F7A6F", "#5B6FA3", "#8A6A9E", "#A0705A", "#6B7F45", "#4A7F94", "#9A5F74" };
+
+    // Siempre el mismo color para el mismo nombre.
+    public static Color ToneOf(string name)
+    {
+        int sum = 0;
+        foreach (char c in name ?? "") sum = (sum * 31 + c) % 100003;
+        return ColorTranslator.FromHtml(tones[sum % tones.Length]);
     }
 
     private static Bitmap FromFile(string source, int size)
@@ -1774,6 +2051,8 @@ public class AppList : ModernList
     private readonly Dictionary<string, Bitmap> icons = new Dictionary<string, Bitmap>();
     private readonly Dictionary<string, float> brightness = new Dictionary<string, float>();
     private readonly HashSet<string> pending = new HashSet<string>();
+    // Lo que ya leyó el otro hilo y falta pasar a la lista.
+    private readonly Dictionary<string, Bitmap> ready = new Dictionary<string, Bitmap>();
     private string layout = "Lista";
     private readonly HashSet<string> marked = new HashSet<string>();
 
@@ -1805,6 +2084,7 @@ public class AppList : ModernList
     // Los íconos se leen en otro hilo: la lista aparece enseguida y se van completando.
     public void LoadIcons(string[] keys, string[] sources, bool wait)
     {
+        TakeReady();
         var work = new List<KeyValuePair<string, string>>();
         for (int i = 0; i < keys.Length; i++)
             if (!icons.ContainsKey(keys[i]) && pending.Add(keys[i])) work.Add(new KeyValuePair<string, string>(keys[i], sources[i]));
@@ -1813,27 +2093,33 @@ public class AppList : ModernList
         if (!IsHandleCreated) CreateHandle();
         var thread = new Thread(() =>
         {
-            var batch = new Dictionary<string, Bitmap>();
             for (int i = 0; i < work.Count; i++)
             {
-                batch[work[i].Key] = AppIcons.Load(work[i].Value, size);
-                if (wait || (batch.Count < 24 && i < work.Count - 1)) continue;
-                var done = batch; batch = new Dictionary<string, Bitmap>();
-                try { BeginInvoke((Action)(() => Store(done))); } catch (InvalidOperationException) { return; }
+                Bitmap icon = AppIcons.Load(work[i].Value, size);
+                lock (ready) ready[work[i].Key] = icon;
+                if (wait || (i % 12 != 11 && i < work.Count - 1)) continue;
+                // Si la ventana no puede recibir el aviso no se pierde nada: quedan en «ready» y se toman después.
+                try { BeginInvoke((Action)TakeReady); } catch (InvalidOperationException) { }
             }
-            if (wait) foreach (var entry in batch) icons[entry.Key] = entry.Value;
         });
         thread.IsBackground = true;
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
-        if (wait) { thread.Join(); pending.Clear(); }
+        if (wait) { thread.Join(); TakeReady(); }
     }
 
-    private void Store(Dictionary<string, Bitmap> batch)
+    private void TakeReady()
     {
-        foreach (var entry in batch) { icons[entry.Key] = entry.Value; pending.Remove(entry.Key); }
+        lock (ready)
+        {
+            if (ready.Count == 0) return;
+            foreach (var entry in ready) { icons[entry.Key] = entry.Value; pending.Remove(entry.Key); }
+            ready.Clear();
+        }
         Invalidate();
     }
+
+    protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); TakeReady(); }
 
     private float Brightness(string key, Bitmap icon)
     {
@@ -1852,14 +2138,20 @@ public class AppList : ModernList
         return value;
     }
 
-    // Sin ícono propio se dibuja un cuadro con la inicial.
+    // Sin ícono propio se dibuja un cuadro con las iniciales.
     private void DrawIcon(Graphics g, ListViewItem item, Rectangle bounds)
     {
         g.InterpolationMode = InterpolationMode.HighQualityBicubic;
         g.PixelOffsetMode = PixelOffsetMode.HighQuality;
         g.SmoothingMode = SmoothingMode.AntiAlias;
         Bitmap icon;
-        if (!icons.TryGetValue(item.Name, out icon)) return;
+        if (!icons.TryGetValue(item.Name, out icon))
+        {
+            // Todavía se está leyendo: se guarda el lugar.
+            using (var path = Shapes.Rounded(bounds, bounds.Width * 0.2f))
+            using (var fill = new SolidBrush(LineColor)) g.FillPath(fill, path);
+            return;
+        }
         if (icon != null)
         {
             // Un ícono todo blanco sobre fondo claro (o todo negro sobre oscuro) no se vería: va sobre una placa.
@@ -1875,16 +2167,7 @@ public class AppList : ModernList
             g.DrawImage(icon, bounds);
             return;
         }
-        using (var path = Shapes.Rounded(bounds, bounds.Width * 0.2f))
-        using (var fill = new SolidBrush(Color.FromArgb(0x5E, 0x7C, 0x74)))
-        using (var font = new Font("Segoe UI", bounds.Height * 0.45f, FontStyle.Bold, GraphicsUnit.Pixel))
-        using (var center = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
-        {
-            g.FillPath(fill, path);
-            string letter = "?";
-            foreach (char c in item.Text) if (char.IsLetterOrDigit(c)) { letter = char.ToUpper(c).ToString(); break; }
-            g.DrawString(letter, font, Brushes.White, bounds, center);
-        }
+        AppIcons.DrawTile(g, bounds, AppIcons.Initials(item.Text), AppIcons.ToneOf(item.Text));
     }
 
     protected override void OnDrawItem(DrawListViewItemEventArgs e)
@@ -1952,7 +2235,7 @@ public class AppList : ModernList
 
     protected override int DrawLead(Graphics g, ListViewItem item, Rectangle cell)
     {
-        int used = 0, side = Px(34);
+        int used = 0, side = Px(38);
         if (AllowMarks)
         {
             int box = Px(18);
@@ -2133,6 +2416,354 @@ public static class Frugal
     public static bool EndBackground()
     {
         return SetThreadPriority(GetCurrentThread(), ThreadModeBackgroundEnd);
+    }
+}
+
+// ---------------------------------------------------------------- Controles de formulario con el aspecto de la app
+
+public class ModernCheck : CheckBox
+{
+    public Color AccentColor { get; set; }
+    public Color BorderColor { get; set; }
+    public Color MutedColor { get; set; }
+    private bool over;
+
+    public ModernCheck()
+    {
+        AccentColor = Color.SeaGreen; BorderColor = Color.Gray; MutedColor = Color.Gray;
+        Cursor = Cursors.Hand;
+        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true);
+    }
+
+    private int Side { get { return Font.Height - 2; } }
+
+    public override Size GetPreferredSize(Size proposed)
+    {
+        Size text = TextRenderer.MeasureText(Text, Font, Size.Empty, TextFormatFlags.NoPrefix);
+        return new Size(Side + 8 + text.Width, Math.Max(text.Height, Side) + 4);
+    }
+
+    protected override void OnMouseEnter(EventArgs e) { over = true; base.OnMouseEnter(e); Invalidate(); }
+    protected override void OnMouseLeave(EventArgs e) { over = false; base.OnMouseLeave(e); Invalidate(); }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        Graphics g = e.Graphics;
+        g.Clear(BackColor);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        int side = Side;
+        var box = new RectangleF(0.5f, (Height - side) / 2f, side - 1, side - 1);
+        Color edge = !Enabled ? BorderColor : Checked || over || (Focused && ShowFocusCues) ? AccentColor : MutedColor;
+        using (var path = Shapes.Rounded(box, side * 0.24f))
+        using (var fill = new SolidBrush(Checked && Enabled ? AccentColor : BackColor))
+        using (var pen = new Pen(edge, 1.2f)) { g.FillPath(fill, path); g.DrawPath(pen, path); }
+        if (Checked)
+            using (var pen = new Pen(BackColor.GetBrightness() < 0.5f ? Color.FromArgb(0x0B, 0x23, 0x1C) : Color.White, Math.Max(1.6f, side / 9f)))
+                g.DrawLines(pen, new[] { new PointF(box.X + side * 0.24f, box.Y + side * 0.50f),
+                    new PointF(box.X + side * 0.42f, box.Y + side * 0.68f), new PointF(box.X + side * 0.75f, box.Y + side * 0.30f) });
+        TextRenderer.DrawText(g, Text, Font, new Rectangle(side + 6, 0, Width - side - 6, Height), Enabled ? ForeColor : MutedColor,
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
+    }
+}
+
+// Lista desplegable: el marco, el texto y la flecha los dibuja la app, porque Windows deja un borde blanco en tema oscuro.
+public class ModernCombo : ComboBox
+{
+    public Color BorderColor { get; set; }
+    public Color AccentColor { get; set; }
+    public Color HoverColor { get; set; }
+    public Color MutedColor { get; set; }
+    private bool over;
+
+    public ModernCombo()
+    {
+        DropDownStyle = ComboBoxStyle.DropDownList;
+        DrawMode = DrawMode.OwnerDrawFixed;
+        FlatStyle = FlatStyle.Flat;
+        BorderColor = Color.Silver; AccentColor = Color.SeaGreen; HoverColor = Color.Gainsboro; MutedColor = Color.Gray;
+    }
+
+    protected override void OnDrawItem(DrawItemEventArgs e)
+    {
+        if (e.Index < 0) return;
+        bool chosen = (e.State & DrawItemState.Selected) != 0;
+        using (var back = new SolidBrush(chosen ? HoverColor : BackColor)) e.Graphics.FillRectangle(back, e.Bounds);
+        var area = new Rectangle(e.Bounds.X + 8, e.Bounds.Y, e.Bounds.Width - 10, e.Bounds.Height);
+        TextRenderer.DrawText(e.Graphics, GetItemText(Items[e.Index]), Font, area, ForeColor,
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
+    }
+
+    protected override void OnMouseEnter(EventArgs e) { over = true; base.OnMouseEnter(e); Invalidate(); }
+    protected override void OnMouseLeave(EventArgs e) { over = false; base.OnMouseLeave(e); Invalidate(); }
+
+    // Al desplazar Ajustes con la rueda se cambiaba una opción sin querer: la rueda solo cuenta con la lista abierta.
+    protected override void OnMouseWheel(MouseEventArgs e)
+    {
+        var handled = e as HandledMouseEventArgs;
+        if (!DroppedDown && handled != null) handled.Handled = true;
+        base.OnMouseWheel(e);
+    }
+
+    private void DrawFace(Graphics target)
+    {
+        if (Width < 4 || Height < 4) return;
+        // Con un Bitmap el texto de GDI pierde el suavizado y parece negrita.
+        using (BufferedGraphics buffer = BufferedGraphicsManager.Current.Allocate(target, ClientRectangle))
+        {
+            Graphics g = buffer.Graphics;
+            g.Clear(Parent != null ? Parent.BackColor : BackColor);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var path = Shapes.Rounded(new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), 7))
+            using (var fill = new SolidBrush(over && Enabled ? HoverColor : BackColor))
+            using (var pen = new Pen(Focused || DroppedDown ? AccentColor : BorderColor)) { g.FillPath(fill, path); g.DrawPath(pen, path); }
+            float x = Width - Height / 2f - 2, y = Height / 2f, d = Height / 8f;
+            using (var pen = new Pen(MutedColor, 1.6f))
+                g.DrawLines(pen, new[] { new PointF(x - d, y - d / 2), new PointF(x, y + d / 2), new PointF(x + d, y - d / 2) });
+            TextRenderer.DrawText(g, SelectedIndex >= 0 ? GetItemText(SelectedItem) : "", Font, new Rectangle(8, 0, Width - Height - 6, Height),
+                Enabled ? ForeColor : MutedColor, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
+            buffer.Render(target);
+        }
+    }
+
+    protected override void WndProc(ref Message m)
+    {
+        base.WndProc(ref m);
+        if (m.Msg == 0x000F) using (Graphics g = Graphics.FromHwnd(Handle)) DrawFace(g);
+        if (m.Msg == 0x0317) using (Graphics g = Graphics.FromHdc(m.WParam)) DrawFace(g);
+    }
+}
+
+// Número con − y +. Se puede escribir, usar las flechas o dejar apretado un botón.
+public class ModernNumber : Control
+{
+    private readonly TextBox box = new TextBox();
+    private readonly System.Windows.Forms.Timer repeat = new System.Windows.Forms.Timer();
+    private decimal current, low, high = 100;
+    private int step, over;
+    public Color BorderColor { get; set; }
+    public Color AccentColor { get; set; }
+    public Color HoverColor { get; set; }
+    public Color MutedColor { get; set; }
+    public event EventHandler ValueChanged;
+
+    public decimal Minimum { get { return low; } set { low = value; if (current < low) Value = low; } }
+    public decimal Maximum { get { return high; } set { high = value; if (current > high) Value = high; } }
+    public decimal Value
+    {
+        get { return current; }
+        set
+        {
+            value = Math.Max(low, Math.Min(high, Math.Round(value)));
+            box.Text = value.ToString("0");
+            if (value == current) return;
+            current = value;
+            Invalidate();
+            if (ValueChanged != null) ValueChanged(this, EventArgs.Empty);
+        }
+    }
+
+    public ModernNumber()
+    {
+        BorderColor = Color.Silver; AccentColor = Color.SeaGreen; HoverColor = Color.Gainsboro; MutedColor = Color.Gray;
+        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);
+        SetStyle(ControlStyles.Selectable, false);
+        box.BorderStyle = BorderStyle.None; box.TextAlign = HorizontalAlignment.Center; box.Text = "0"; box.MaxLength = 5;
+        box.KeyPress += delegate(object s, KeyPressEventArgs e) { if (!char.IsDigit(e.KeyChar) && !char.IsControl(e.KeyChar)) e.Handled = true; };
+        box.KeyDown += delegate(object s, KeyEventArgs e)
+        {
+            if (e.KeyCode == Keys.Up) { Commit(); Value++; e.Handled = true; }
+            if (e.KeyCode == Keys.Down) { Commit(); Value--; e.Handled = true; }
+            if (e.KeyCode == Keys.Enter) { Commit(); e.SuppressKeyPress = true; }
+        };
+        box.GotFocus += delegate { Invalidate(); };
+        box.LostFocus += delegate { Commit(); Invalidate(); };
+        repeat.Tick += delegate { repeat.Interval = 60; Value += step; };
+        Controls.Add(box);
+    }
+
+    private void Commit() { decimal typed; Value = decimal.TryParse(box.Text, out typed) ? typed : current; }
+
+    protected override void OnLayout(LayoutEventArgs e)
+    {
+        base.OnLayout(e);
+        box.SetBounds(Height, (Height - box.PreferredHeight) / 2 + 1, Math.Max(10, Width - 2 * Height), box.PreferredHeight);
+    }
+
+    protected override void OnFontChanged(EventArgs e) { base.OnFontChanged(e); box.Font = Font; PerformLayout(); }
+    protected override void OnBackColorChanged(EventArgs e) { base.OnBackColorChanged(e); box.BackColor = BackColor; }
+    protected override void OnForeColorChanged(EventArgs e) { base.OnForeColorChanged(e); box.ForeColor = ForeColor; }
+
+    private int SideOf(int x) { return x < Height ? -1 : x >= Width - Height ? 1 : 0; }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+        int side = SideOf(e.X);
+        if (side != over) { over = side; Cursor = side == 0 ? Cursors.Default : Cursors.Hand; Invalidate(); }
+    }
+
+    protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); over = 0; Invalidate(); }
+
+    protected override void OnMouseDown(MouseEventArgs e)
+    {
+        base.OnMouseDown(e);
+        step = e.Button == MouseButtons.Left ? SideOf(e.X) : 0;
+        if (step == 0) return;
+        Commit(); Value += step; repeat.Interval = 400; repeat.Start();
+    }
+
+    protected override void OnMouseUp(MouseEventArgs e) { base.OnMouseUp(e); repeat.Stop(); }
+    protected override void Dispose(bool disposing) { if (disposing) repeat.Dispose(); base.Dispose(disposing); }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        Graphics g = e.Graphics;
+        g.Clear(Parent != null ? Parent.BackColor : BackColor);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        using (var path = Shapes.Rounded(new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), 7))
+        using (var fill = new SolidBrush(BackColor))
+        using (var pen = new Pen(box.Focused ? AccentColor : BorderColor)) { g.FillPath(fill, path); g.DrawPath(pen, path); }
+        float y = Height / 2f, d = Height / 8f;
+        foreach (int side in new[] { -1, 1 })
+        {
+            float x = side < 0 ? Height / 2f : Width - Height / 2f;
+            bool able = side < 0 ? current > low : current < high;
+            using (var pen = new Pen(!able ? BorderColor : over == side ? AccentColor : ForeColor, 1.5f))
+            {
+                g.DrawLine(pen, x - d, y, x + d, y);
+                if (side > 0) g.DrawLine(pen, x, y - d, x, y + d);
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- Cerrar y volver a abrir aplicaciones
+
+// Cierra con el Administrador de reinicio de Windows, como los instaladores: los navegadores lo toman como un
+// apagado y guardan todas sus ventanas. Nunca fuerza: si la app pregunta algo, se queda abierta.
+public sealed class AppCloser : IDisposable
+{
+    [StructLayout(LayoutKind.Sequential)]
+    private struct UniqueProcess { public int Id; public System.Runtime.InteropServices.ComTypes.FILETIME Start; }
+
+    [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)]
+    private static extern int RmStartSession(out uint session, int flags, System.Text.StringBuilder key);
+
+    [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)]
+    private static extern int RmRegisterResources(uint session, uint files, string[] names, uint count,
+        [In] UniqueProcess[] processes, uint services, string[] serviceNames);
+
+    [DllImport("rstrtmgr.dll")]
+    private static extern int RmShutdown(uint session, uint flags, IntPtr progress);
+
+    [DllImport("rstrtmgr.dll")]
+    private static extern int RmRestart(uint session, int flags, IntPtr progress);
+
+    [DllImport("rstrtmgr.dll")]
+    private static extern int RmEndSession(uint session);
+
+    private delegate bool WindowVisitor(IntPtr window, IntPtr data);
+
+    [DllImport("user32.dll")]
+    private static extern bool EnumWindows(WindowVisitor visitor, IntPtr data);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr window, out int process);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsWindowVisible(IntPtr window);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetWindowTextLengthW(IntPtr window);
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmGetWindowAttribute(IntPtr window, int attribute, out int value, int size);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr OpenProcess(uint access, bool inherit, int process);
+
+    [DllImport("kernel32.dll")]
+    private static extern bool CloseHandle(IntPtr handle);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetApplicationUserModelId(IntPtr process, ref uint length, System.Text.StringBuilder id);
+
+    private uint session;
+    private bool open;
+
+    // Procesos que tienen ventanas. visibleOnly: solo las que ve el usuario (con título y no ocultas por Windows).
+    public static int[] WithWindows(int[] processes, bool visibleOnly)
+    {
+        var wanted = new HashSet<int>(processes);
+        var found = new HashSet<int>();
+        EnumWindows(delegate(IntPtr window, IntPtr data)
+        {
+            int owner;
+            GetWindowThreadProcessId(window, out owner);
+            if (!wanted.Contains(owner)) return true;
+            if (visibleOnly)
+            {
+                int cloaked;
+                if (!IsWindowVisible(window) || GetWindowTextLengthW(window) == 0) return true;
+                if (DwmGetWindowAttribute(window, 14, out cloaked, 4) == 0 && cloaked != 0) return true;
+            }
+            found.Add(owner);
+            return true;
+        }, IntPtr.Zero);
+        var result = new int[found.Count];
+        found.CopyTo(result);
+        return result;
+    }
+
+    // Identificador de una app de la Store; vacío si es un programa común.
+    public static string StoreId(int process)
+    {
+        IntPtr handle = OpenProcess(0x1000, false, process);
+        if (handle == IntPtr.Zero) return "";
+        try
+        {
+            uint length = 512;
+            var id = new System.Text.StringBuilder((int)length);
+            return GetApplicationUserModelId(handle, ref length, id) == 0 ? id.ToString() : "";
+        }
+        finally { CloseHandle(handle); }
+    }
+
+    // Pide el cierre y espera la respuesta (Windows da hasta 30 segundos). Devuelve 0 si se cerraron todos.
+    public int Close(int[] processes)
+    {
+        var list = new List<UniqueProcess>();
+        foreach (int id in processes)
+        {
+            try
+            {
+                using (var process = System.Diagnostics.Process.GetProcessById(id))
+                {
+                    long start = process.StartTime.ToFileTime();
+                    var item = new UniqueProcess { Id = id };
+                    item.Start.dwLowDateTime = (int)(start & 0xFFFFFFFF);
+                    item.Start.dwHighDateTime = (int)(start >> 32);
+                    list.Add(item);
+                }
+            }
+            catch (ArgumentException) { }
+            catch (InvalidOperationException) { }
+        }
+        if (list.Count == 0) return 0;
+        int error = RmStartSession(out session, 0, new System.Text.StringBuilder(64));
+        if (error != 0) return error;
+        open = true;
+        error = RmRegisterResources(session, 0, null, (uint)list.Count, list.ToArray(), 0, null);
+        return error != 0 ? error : RmShutdown(session, 0, IntPtr.Zero);
+    }
+
+    // Vuelve a abrir las que le dejaron dicho a Windows cómo hacerlo (navegadores, Office). El resto las abre el motor.
+    public int Restart() { return open ? RmRestart(session, 0, IntPtr.Zero) : 0; }
+
+    public void Dispose()
+    {
+        if (open) RmEndSession(session);
+        open = false;
     }
 }
 

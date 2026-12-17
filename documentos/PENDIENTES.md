@@ -5,7 +5,7 @@ en [`TRASPASO.md`](TRASPASO.md).
 
 ## 1. Publicación
 
-Nada pendiente: la 2.4.0 está en GitHub y en la PC del usuario (instalada el 14/12 con el Setup publicado, en modo silencioso).
+La **2.5.0** está armada en el PR 10 y sin publicar: cerrar y volver a abrir las apps al limpiar, la interfaz revisada, forzar la desinstalación, la limpieza profunda, los íconos y el modo administrador (punto 6). La 2.4.0 está en GitHub y en la PC del usuario (instalada el 14/12 con el Setup publicado, en modo silencioso).
 En esta PC no hay Pester: la suite completa corre en el PR.
 
 ## 2. Pruebas sin hacer
@@ -14,6 +14,17 @@ En esta PC no hay Pester: la suite completa corre en el PR.
   punta a punta con una aplicación de mentira por usuario, y el proceso con permisos sin el pedido de Windows.
   El 16/12 el usuario quitó con la 2.4.0 un juego real (los restos, 19 GB, fueron a la cuarentena de E:) y una entrada suelta
   del registro: el registro de la app no muestra errores. Falta probar Restaurar con algo real.
+- [ ] Cerrar y volver a abrir desde la ventana con apps reales, sobre todo las de la Store (se reabren por otro camino), Firefox,
+  Discord y Steam. Probado con programas de mentira y con un Edge de perfil aislado.
+- [ ] Forzar la desinstalación con un programa real: MSI (su ficha en Windows Installer), Steam, Store, uno con servicio y uno de
+  `Archivos de programa` con el permiso de Windows. Probado con el programa de mentira, abierto y con archivos en uso.
+- [ ] Limpieza profunda de verdad: hasta ahora solo se midió, sin borrar nada real. Falta confirmar que NVIDIA App sigue andando
+  después de perder sus descargas viejas.
+- [ ] Limpieza de Windows con el permiso de Windows de verdad: el pedido, detener Windows Update y DISM. Probado sin permisos,
+  contra una carpeta de mentira.
+- [ ] «Abrirme siempre como administrador» con el permiso de Windows de verdad, y que las apps que cierro vuelvan a abrirse sin
+  ese permiso. Probado sin permisos, incluida la forma de abrir desde el escritorio.
+- [ ] Interfaz con otras escalas de pantalla (100 %, 150 %): las capturas se hicieron en la escala de esta PC.
 - [ ] Comparador de duplicados con videos reales (con fotos se probó entero).
 - [ ] Arranque: apagar algo de «Todos los usuarios» (pide permiso) y una app de la Store. Lo del usuario está probado en la app.
 - [ ] Copia de datos de una app real de la Store y su restauración. Está probada con una carpeta de mentira.
@@ -41,13 +52,45 @@ En esta PC no hay Pester: la suite completa corre en el PR.
 - Restaurar devuelve archivos y registro, pero no vuelve a instalar la aplicación. Los datos de la Store necesitan que esté
   instalada otra vez y cerrada.
 - Fotos parecidas: jpg, png, bmp y tiff. No compara heic ni webp, ni fotos casi lisas (hojas escaneadas en blanco).
+- Forzar no alcanza a componentes, antivirus ni programas con controladores que se cargan al prender la compu: se niega y dice
+  por qué. Un controlador que esté fuera de la carpeta del programa no se detecta.
 - Steam se desinstala desde su propia ventana: si se tarda más de 2 minutos en confirmar, la app pregunta si ya terminó.
+
+- Como administrador, la app confía en sus propios archivos de `%LOCALAPPDATA%\LimpiadorIA`, que cualquier programa del usuario
+  puede cambiar. Por eso la opción viene apagada. Desde la bandeja arranca siempre sin ese permiso.
 
 ## 5. Mejoras propuestas
 
-Ninguna del código. La firma digital espera el certificado (punto 3).
+La firma digital espera el certificado (punto 3). Propuestas **sin aprobar**:
+
+- `C:\Windows.old`: existe en la PC del usuario y no se midió. Borrarla impide volver a la versión anterior de Windows, así que
+  necesita su propia pregunta.
+- Qué creció en el disco, vigilar instalaciones, resumen semanal y simular una limpieza.
 
 ## 6. Terminado
+
+### 16/12/2026 (sin publicar)
+
+- [x] Limpieza: lo que está abierto y se marca se cierra, se limpia y se vuelve a abrir. Avisa antes y nunca fuerza una ventana
+  que pregunta algo. La limpieza automática y «Limpiar ahora» siguen omitiendo lo abierto.
+- [x] Interfaz: nada se encima ni queda cortado en ventana mínima, normal y grande. Si no entran los botones quedan con su ícono.
+  Casillas, listas desplegables y números con el dibujo de la app; la rueda ya no cambia una opción al desplazar Ajustes.
+- [x] Aplicaciones: **Forzar**, para lo que no se deja desinstalar. También se ofrece cuando el desinstalador falla. Va a la
+  cuarentena con copia del registro, así que Restaurar la devuelve.
+- [x] Limpieza profunda. Medido en la PC del usuario el 16/12, sin borrar: 8,7 GB.
+  - Temporales: lo que nadie toca hace 2 días se va entero (3,3 GB). Lo que sigue en uso conserva la regla de 7 días.
+  - Descargas viejas de NVIDIA App (3,9 GB) y registros de programas de más de 14 días.
+  - Más cachés de Chrome, Edge, Brave, Firefox y Steam.
+  - Emuladores de Android y versiones de Gradle sin usar hace 7 días: solo como sugerencia, a la cuarentena.
+  - Windows: descargas de actualizaciones, registros y componentes viejos. Pide permiso una vez y nunca corre solo.
+- [x] Cuarentena: «Acceso denegado» al eliminar carpetas de solo lectura (informado por el usuario). Ahora las borra, un elemento
+  con problemas no frena a los demás, y si algo queda la lista muestra solo lo que falta.
+- [x] Aplicaciones: en la PC del usuario quedaban 15 de 92 sin ícono y 9 con el del instalador; ahora 3, que llevan sus iniciales.
+  La empresa va debajo del nombre.
+- [x] Ajustes: «Abrirme siempre como administrador», apagado de fábrica.
+- [x] «Nunca tocar» ahora también se respeta cuando la carpeta está adentro de una caché.
+- [x] Pruebas nuevas: `Profunda.Tests.ps1` (13), `Cierre.Tests.ps1` (11), el forzado en `Aplicaciones.Tests.ps1` (6), íconos (4) y cuarentena (2). Pasaron acá con una imitación de
+  Pester; falta la suite completa en GitHub.
 
 ### 14/12/2026 (2.4.0, publicada)
 

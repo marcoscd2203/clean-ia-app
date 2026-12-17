@@ -38,6 +38,35 @@ Describe 'Íconos de las aplicaciones' {
         $lines | Should -Be @('C:\Zorzal\zorzal.exe|0', 'C:\Zorzal\unins000.exe|0')
         Get-AppIconSources 'C:\Zorzal\z.dll,-101' @() '' 'zorzal' '' | Should -Be 'C:\Zorzal\z.dll|-101'
     }
+    It 'busca en las subcarpetas si en la principal no hay nada' {
+        $root = Join-Path $TestDrive 'Zorzal'
+        [void][IO.Directory]::CreateDirectory("$root\v1\bin")
+        [IO.File]::WriteAllText("$root\v1\bin\otro.exe", 'x'); [IO.File]::WriteAllText("$root\v1\bin\zorzal.exe", 'x')
+        $lines = (Get-AppIconSources '' @() $root 'zorzal' '' 'Zorzal') -split "`n"
+        $lines | Should -Be @("$root\v1\bin\zorzal.exe|0", "$root\v1\bin\otro.exe|0")
+    }
+    It 'un componente conocido lleva su sigla antes que el dibujo del instalador' {
+        $lines = (Get-AppIconSources 'C:\ProgramData\Package Cache\{1}\VC_redist.x64.exe,0' @() '' 'microsoftvisualc' '' 'Microsoft Visual C++ v14 Redistributable (x64)') -split "`n"
+        $lines[0] | Should -Be 'texto:C++|#00599C'
+        $tile = [AppIcons]::Load($lines[0], 40)
+        $tile.Width | Should -Be 40
+        $tile.GetPixel(20, 3).ToArgb() | Should -Be ([Drawing.ColorTranslator]::FromHtml('#00599C').ToArgb())
+        $tile.Dispose()
+    }
+    It 'las iniciales salen de las dos primeras palabras' {
+        [AppIcons]::Initials('GitHub CLI') | Should -Be 'GC'
+        [AppIcons]::Initials('ninja') | Should -Be 'N'
+        [AppIcons]::Initials('') | Should -Be '?'
+    }
+    It 'los íconos aparecen aunque la ventana se vuelva a crear mientras se cargan' {
+        $list = New-Object AppList
+        try {
+            $list.LoadIcons(@('Uno', 'Dos'), @("$explorer|0", ''), $false)
+            [void]$list.GetType().GetMethod('RecreateHandle', [Reflection.BindingFlags]'Instance, NonPublic').Invoke($list, @())
+            for ($i = 0; $i -lt 50 -and $list.IconCount -lt 2; $i++) { Start-Sleep -Milliseconds 50; [Windows.Forms.Application]::DoEvents(); $list.LoadIcons(@(), @(), $false) }
+            $list.IconCount | Should -Be 2
+        } finally { $list.Dispose() }
+    }
     It 'un código que no es de Windows Installer no rompe nada' {
         Get-MsiIcon 'cualquiera' | Should -BeNullOrEmpty
         Get-MsiIcon '{00000000-0000-0000-0000-000000000000}' | Should -BeNullOrEmpty

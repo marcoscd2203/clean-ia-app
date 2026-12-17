@@ -1,0 +1,191 @@
+﻿# Pruebas de la limpieza profunda (Pester 5, Windows PowerShell 5.1). Todo pasa en carpetas de mentira: nunca toca Windows.
+
+BeforeAll {
+    $source = Split-Path -Parent $PSScriptRoot
+    if (-not ('FileTools' -as [type])) {
+        Add-Type -Path (Join-Path $source 'Ayudantes.cs') -ReferencedAssemblies System.Windows.Forms, System.Drawing
+    }
+    . (Join-Path $source 'Motor.ps1')
+    $dataFolder = Join-Path $TestDrive 'datos'
+    $settingsFile = Join-Path $dataFolder 'ajustes.json'
+    $learningFile = Join-Path $dataFolder 'aprendizaje.json'
+    $historyFile = Join-Path $dataFolder 'historial.json'
+    $logFile = Join-Path $dataFolder 'registro.log'
+    [void][IO.Directory]::CreateDirectory($dataFolder)
+
+    # Crea un archivo con su antigüedad, y pone la misma en sus carpetas.
+    function New-OldFile([string]$path, [double]$days, [int]$size = 1000, [double]$written = -1) {
+        $folder = [IO.Path]::GetDirectoryName($path)
+        [void][IO.Directory]::CreateDirectory($folder)
+        [IO.File]::WriteAllBytes($path, (New-Object byte[] $size))
+        $date = (Get-Date).AddDays(-$days)
+        [IO.File]::SetCreationTime($path, $date)
+        [IO.File]::SetLastWriteTime($path, $(if ($written -ge 0) { (Get-Date).AddDays(-$written) } else { $date }))
+        [IO.File]::SetLastAccessTime($path, $date)
+        while ($folder.Length -gt "$TestDrive".Length) {
+            [IO.Directory]::SetCreationTime($folder, $date); [IO.Directory]::SetLastWriteTime($folder, $date)
+            $folder = [IO.Path]::GetDirectoryName($folder)
+        }
+    }
+}
+
+Describe 'Temporales por bloques' {
+    BeforeEach {
+        $temp = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
+        [void][IO.Directory]::CreateDirectory($temp)
+    }
+
+    It 'borra entero lo que nadie toca y deja entero lo que está en uso' {
+        New-OldFile "$temp\quieta\a\1.bin" 3
+        New-OldFile "$temp\quieta\2.bin" 4
+        New-OldFile "$temp\suelto.tmp" 3
+        New-OldFile "$temp\activa\viejo.bin" 5
+        New-OldFile "$temp\activa\nuevo.bin" 0
+        $size = [FileTools]::MeasureUnits($temp, 2, 7, @(), @())
+        $size.Files | Should -Be 3
+        $done = [FileTools]::DeleteUnits($temp, 2, 7, @(), @())
+        $done.Bytes | Should -Be $size.Bytes
+        [IO.Directory]::Exists("$temp\quieta") | Should -BeFalse
+        [IO.File]::Exists("$temp\suelto.tmp") | Should -BeFalse
+        [IO.File]::Exists("$temp\activa\viejo.bin") | Should -BeTrue
+    }
+
+    It 'lo recién descomprimido con fechas viejas no se toca' {
+        New-OldFile "$temp\paquete\programa.bin" 0 1000 400
+        [FileTools]::DeleteUnits($temp, 2, 7, @(), @()).Files | Should -Be 0
+        [IO.File]::Exists("$temp\paquete\programa.bin") | Should -BeTrue
+    }
+
+    It 'un solo archivo abierto salva toda su carpeta' {
+        New-OldFile "$temp\abierta\datos.bin" 10
+        New-OldFile "$temp\abierta\programa.bin" 10
+        $open = [IO.File]::Open("$temp\abierta\programa.bin", 'Open', 'Read', 'ReadWrite')
+        try { $done = [FileTools]::DeleteUnits($temp, 2, 7, @(), @()) } finally { $open.Dispose() }
+        $done.Files | Should -Be 0
+        [IO.File]::Exists("$temp\abierta\datos.bin") | Should -BeTrue
+    }
+
+    It 'mira cada sesión por separado y respeta lo que no se toca' {
+        New-OldFile "$temp\claude\s\vieja\x.bin" 3
+        New-OldFile "$temp\protegida\adentro\x.bin" 30
+        New-OldFile "$temp\claude\s\actual\x.bin" 0
+        $done = [FileTools]::DeleteUnits($temp, 2, 7, [string[]]@("$temp\claude", "$temp\claude\s"), [string[]]@("$temp\protegida\adentro"))
+        $done.Files | Should -Be 1
+        [IO.Directory]::Exists("$temp\claude\s\vieja") | Should -BeFalse
+        [IO.File]::Exists("$temp\claude\s\actual\x.bin") | Should -BeTrue
+        [IO.File]::Exists("$temp\protegida\adentro\x.bin") | Should -BeTrue
+    }
+
+    It 'no sigue enlaces' {
+        $outside = Join-Path $TestDrive 'afuera'
+        New-OldFile "$outside\importante.txt" 30
+        New-OldFile "$temp\unidad\x.bin" 30
+        cmd /c mklink /J "$temp\unidad\enlace" "$outside" | Out-Null
+        cmd /c mklink /J "$temp\enlace" "$outside" | Out-Null
+        [void][FileTools]::DeleteUnits($temp, 2, 7, @(), @())
+        [IO.File]::Exists("$outside\importante.txt") | Should -BeTrue
+    }
+}
+
+Describe 'Catálogo' {
+    It 'suma lo nuevo y no incluye las extensiones del navegador' {
+        $catalog = @(Get-CacheCatalog (Get-Settings))
+        $temporary = $catalog | Where-Object { $_.Id -eq 'tmp:usuario' }
+        $temporary.Reposo | Should -Be 2
+        $temporary.EdadDias | Should -Be 7
+        @($catalog | Where-Object { -not $_.Admin } | ForEach-Object { $_.Rutas } | Where-Object { $_ -like '*ScriptCache*' }).Count | Should -Be 0
+        @($catalog | Where-Object Admin).Count | Should -Be 3
+    }
+
+    It 'lo que siempre se pregunta no puede quedar en automático' {
+        $settings = Get-Settings
+        $settings.Niveles = @{ windows = 'Automatico'; emuladores = 'Automatico'; navegadores = 'Automatico' }
+        Get-CategoryLevel $settings 'windows' | Should -Be 'Sugerido'
+        Get-CategoryLevel $settings 'emuladores' | Should -Be 'Sugerido'
+        Get-CategoryLevel $settings 'navegadores' | Should -Be 'Automatico'
+    }
+}
+
+Describe 'Android y Gradle' {
+    BeforeAll {
+        $oldAvd = $env:ANDROID_AVD_HOME; $oldGradle = $env:GRADLE_USER_HOME
+        $env:ANDROID_AVD_HOME = Join-Path $TestDrive 'avd'; $env:GRADLE_USER_HOME = Join-Path $TestDrive 'gradle'
+    }
+    AfterAll { $env:ANDROID_AVD_HOME = $oldAvd; $env:GRADLE_USER_HOME = $oldGradle }
+
+    It 'sugiere lo que no se usa y nunca lo da por seguro' {
+        Mock Get-RunningNames { @('explorer') }
+        $learning = @{ Aceptaciones = @{ emuladores = 50 }; Rechazos = @{} }
+        foreach ($name in 'viejo', 'reciente') {
+            $days = if ($name -eq 'viejo') { 400 } else { 1 }
+            New-OldFile "$env:ANDROID_AVD_HOME\$name.avd\disco.img" $days 110MB
+            New-OldFile "$env:ANDROID_AVD_HOME\$name.ini" $days
+            [IO.File]::WriteAllText("$env:ANDROID_AVD_HOME\$name.ini", "target=android-35`r`npath=$env:ANDROID_AVD_HOME\$name.avd`r`n")
+        }
+        New-OldFile "$env:GRADLE_USER_HOME\caches\8.1\x.bin" 30 60MB
+        New-OldFile "$env:GRADLE_USER_HOME\caches\modules-2\x.bin" 30 60MB
+        $found = @(Get-DevSuggestions (Get-Settings) $learning)
+        $found.Count | Should -Be 2
+        $phone = $found | Where-Object { $_.Nombre -like 'Emulador*' }
+        $phone.Nombre | Should -BeLike '*viejo'
+        $phone.Rutas.Count | Should -Be 2
+        @($found | Where-Object { $_.Confianza -eq 'Alta' }).Count | Should -Be 0
+        $found.Nombre | Should -Contain 'Gradle 8.1 · caché'
+    }
+
+    It 'con Android Studio abierto no sugiere nada' {
+        Mock Get-RunningNames { @('studio64') }
+        @(Get-DevSuggestions (Get-Settings) @{ Aceptaciones = @{}; Rechazos = @{} }).Count | Should -Be 0
+    }
+}
+
+Describe 'Windows' {
+    BeforeEach {
+        $fake = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
+        New-OldFile "$fake\SoftwareDistribution\Download\a\x.cab" 3
+        New-OldFile "$fake\Logs\CBS\CbsPersist_1.log" 3
+        New-OldFile "$fake\Logs\CBS\CBS.log" 3
+        New-OldFile "$fake\System32\algo.dll" 300
+        New-OldFile "$fake\MEMORY.DMP" 3
+    }
+
+    It 'borra solo lo suyo' {
+        (Clear-WindowsPart $fake 'descargas' $false).Archivos | Should -Be 1
+        (Clear-WindowsPart $fake 'registros' $false).Archivos | Should -Be 2
+        [IO.File]::Exists("$fake\Logs\CBS\CBS.log") | Should -BeTrue
+        [IO.File]::Exists("$fake\System32\algo.dll") | Should -BeTrue
+    }
+
+    It 'el trabajo con permisos arma un script válido y lee su respuesta' {
+        # Sin pedir permiso ni tocar Windows: se cambia la carpeta y se apaga lo real.
+        Mock Start-Process -ParameterFilter { $Verb -eq 'RunAs' } {
+            $code = [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String(($ArgumentList -split ' ')[-1]))
+            $code = $code.Replace("'$($windowsPrefix.TrimEnd('\'))'", "'$fake'").Replace('$p $true', '$p $false')
+            if ($code -notlike "*'$fake'*" -or $code -like '*$p $true*') { throw 'No se cambió la carpeta.' }
+            $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($code))
+            Microsoft.PowerShell.Management\Start-Process -FilePath $FilePath -ArgumentList "-NoProfile -ExecutionPolicy Bypass -EncodedCommand $encoded" -WindowStyle Hidden -PassThru
+        }
+        $rows = @(Get-WindowsCatalog | Where-Object { $_.Admin -ne 'componentes' } | ForEach-Object { [pscustomobject]@{ Entrada = $_ } })
+        $results = @(Invoke-CacheClean $rows $null 'Prueba')
+        ($results | Measure-Object Archivos -Sum).Sum | Should -Be 3
+        @($results | Where-Object Omitida).Count | Should -Be 0
+        [IO.File]::Exists("$fake\MEMORY.DMP") | Should -BeFalse
+    }
+
+    It 'si decís que no al permiso, lo cuenta y no falla' {
+        Mock Start-Process -ParameterFilter { $Verb -eq 'RunAs' } { throw 'cancelado' }
+        $row = [pscustomobject]@{ Entrada = @(Get-WindowsCatalog)[0] }
+        $result = @(Invoke-CacheClean @($row) $null 'Prueba')[0]
+        $result.Omitida | Should -BeTrue
+        $result.Motivo | Should -Be 'no diste permiso'
+    }
+
+    It 'la limpieza automática nunca pide permiso' {
+        Mock Get-CacheCatalog { Get-WindowsCatalog }
+        Mock Invoke-CacheClean { throw 'no tenía que limpiar nada' }
+        Mock Repair-Quarantine { 0 }
+        Mock Remove-ExpiredQuarantine { 0 }
+        Mock Get-Settings { @{ Niveles = @{ windows = 'Automatico' }; DiasPapelera = 0; Exclusiones = @(); CarpetasVigiladas = @(); DiasSinUso = 90 } }
+        (Invoke-AutoCleanup $null).Caches | Should -Be 0
+    }
+}
