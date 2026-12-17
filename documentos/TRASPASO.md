@@ -17,11 +17,11 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 
 | Qué | Dónde |
 |---|---|
-| Código al día | `D:\Clean App\.claude\worktrees\project-status-check-0de100` (rama `claude/project-status-check-0de100`: tiene la **2.8.0 sin commit**; `main` de GitHub tiene la 2.7.0) |
+| Código al día | `D:\Clean App\.claude\worktrees\project-status-check-0de100` (rama `claude/project-status-check-0de100`: igual a `main`, con la 2.8.0) |
 | Carpeta principal | `D:\Clean App`: rama `main`. Antes de trabajar ahí, traer lo último de GitHub |
 | GitHub | `https://github.com/marcoscd2203/clean-ia-app` (**público**), rama principal `main` |
 | Nombres viejos del repo | `shana2203/limpiador-ia` y `marcoscd2203/limpiador-ia` (redirigen) |
-| App instalada | `C:\Program Files\Clean IA App` (2.7.0, instalador Inno, para todos los usuarios; se actualiza sola) |
+| App instalada | `C:\Program Files\Clean IA App` (2.7.0, instalador Inno, para todos los usuarios; para pasar a la 2.8.0 hay que abrir la ventana o tocar «Actualizar ahora»; desde la 2.8.0 se actualiza sola) |
 | Datos reales del usuario | `%LOCALAPPDATA%\LimpiadorIA` (ajustes, historial, índice de cuarentena, registro, IA) |
 | Cuarentena | Unidad del sistema: `%LOCALAPPDATA%\LimpiadorIA\Cuarentena`. Otras unidades: `X:\LimpiadorIA.Cuarentena` (oculta) |
 | Inno Setup 6 | `%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe` |
@@ -285,7 +285,7 @@ usuarios. No hay forma de frenarlo después.
 
 | Fecha | Qué |
 |---|---|
-| 17/12/2026 | **2.8.0 (sin publicar):** se actualiza sola al quedar libre, apertura completa, pantalla de carga e ícono nuevo |
+| 17/12/2026 | **2.8.0 (PR 16, publicada):** se actualiza sola al quedar libre, apertura completa, pantalla de carga e ícono nuevo |
 | 17/12/2026 | **2.7.0 (PR 15, publicada):** arreglo de «Llevar a otro disco» con enlaces, mapa del disco, carpetas de IA y reinstalar desde Restaurar |
 | 17/12/2026 | **2.6.0 (PR 13, publicada):** Releases firmados, volver a la anterior, proyectos viejos, llevar a otro disco, espacio de Windows, simular, registro, avisos, salud de discos, winget, «¿Qué es esto?», menú del Explorador e interfaz chica |
 | 17/12/2026 | **2.5.2 (PR 12, publicada):** sin cambios en el programa. La 2.5.1 instalada se actualizó sola unos 5 minutos después del Release |
@@ -303,9 +303,9 @@ usuarios. No hay forma de frenarlo después.
 
 ## 7. Qué sigue
 
-0. **Publicar la 2.8.0** cuando el usuario lo pida: arregla la actualización automática.
+0. **Ver que la app instalada pase sola de la 2.8.0 a la siguiente** (en el registro tiene que decir «, sola»).
 1. **Respaldar la clave de los Releases** fuera de la PC (lo hace el usuario).
 2. **Probar de verdad** lo de la sección 2 de [`PENDIENTES.md`](PENDIENTES.md), sobre todo lo que borra o pide permiso
-   (espacio de Windows, llevar a otro disco, forzar, Restaurar) y volver a la versión anterior (2.7.0 → 2.6.0).
+   (espacio de Windows, llevar a otro disco, forzar, Restaurar) y volver a la versión anterior (2.8.0 → 2.7.0).
 3. **Lo que quedó de la sección 5 de PENDIENTES:** modo administrador más seguro, vigilar instalaciones, fotos HEIC y WebP, inglés y separar `Limpiador-IA.ps1`. El detalle de lo descartado y por qué
    está en [`PLAN.md`](PLAN.md).
