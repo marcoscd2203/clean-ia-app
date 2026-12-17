@@ -94,7 +94,7 @@ Describe 'Get-ProjectSuggestions' {
         $item = $found | Where-Object Proyecto -eq $old
         $item.Rutas | Should -Be @((Join-Path $old 'node_modules'), (Join-Path $old '.next'))
         $item.Bytes | Should -Be (25MB)
-        $item.Detalle[3] | Should -BeLike 'Lo que se quita: node_modules (15,0 MB), .next (10,0 MB).*'
+        $item.Detalle[3] | Should -BeLike "Lo que se quita: node_modules ($(Format-Size 15MB)), .next ($(Format-Size 10MB)).*"
     }
     It 'en una solución .NET junta los compilados de cada proyecto, y cuenta años' {
         $item = $found | Where-Object Proyecto -eq $net
