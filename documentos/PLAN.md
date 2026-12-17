@@ -4,7 +4,7 @@ Pedido por el usuario el **17/12/2026**: aplicar las mejoras y funciones de la s
 con refinamiento de la interfaz. Cada etapa se compila, pasa las pruebas y se revisa con capturas antes de la siguiente.
 Este documento dice qué se hace, qué se descartó y por qué. Al terminar cada etapa se marca acá.
 
-**Estado (17/12/2026): las 8 etapas están hechas, compiladas y probadas en la PC; falta que el usuario pida publicarla.**
+**Estado (17/12/2026): las 8 etapas están hechas, compiladas y probadas en la PC; publicada el mismo día (PR 13).**
 Pruebas: 260 pasan; las 6 que fallan son las de siempre con Pester 5 (ver abajo). Capturas sin problemas de diseño en
 claro, oscuro, chica y grande, más los diálogos nuevos (salud, espacio de Windows, «¿Qué es esto?» y registro).
 
