@@ -70,31 +70,66 @@ Describe 'Fotos repetidas' {
 }
 
 Describe 'Aviso de versión nueva' {
-    BeforeAll { $ui = [IO.File]::ReadAllText((Join-Path $source 'Limpiador-IA.ps1')) }
-    It 'con la ventana abierta no se instala sin que lo pidas' {
-        $start = $ui.IndexOf('function Install-Update(')
-        . ([scriptblock]::Create($ui.Substring($start, $ui.IndexOf("`nfunction Update-UpdateBanner") - $start)))
-        $script:installed = 0
+    BeforeAll {
+        Add-Type -AssemblyName System.Windows.Forms
+        $code = [IO.File]::ReadAllText((Join-Path $source 'Limpiador-IA.ps1'))
+        $start = $code.IndexOf('function Test-UpdateNeedsAdmin')
+        $code = $code.Substring($start, $code.IndexOf("`nfunction Set-UpdateLater") - $start)
+    }
+    BeforeEach {
+        . ([scriptblock]::Create($code))
+        $script:installed = 0; $script:noticed = 0; $script:busy = $false; $script:alone = $true
         function Start-UpdateInstall { $script:installed++ }
-        function Test-DoNotDisturb { $false }
-        function Show-Balloon { $script:noticed = $true }
+        function Test-DoNotDisturb { $script:busy }
+        function Test-Elevated { $false }
+        function Get-Settings { @{ ActualizarSolo = $script:alone } }
+        function Show-Balloon { $script:noticed++ }
+        function Set-Status { }
         function Exit-App { }
         function Update-UpdateBanner { }
         $form = @{ Visible = $true }
+        $UI = @{ UpdateTimer = @{ Interval = 60000 }; UpdateText = @{ Text = '' } }
         $App = @{ PendingUpdate = @{ Version = '9.9.9'; Todos = $false; Tipo = 'Inno' } }
+    }
+    It 'con la ventana abierta avisa un minuto antes y después se instala sola' {
         Install-Update $false
         $script:installed | Should -Be 0
+        $UI.UpdateText.Text | Should -Match '^Empiezo en (60|59) s'
+        ($App.UpdateAt - (Get-Date)).TotalSeconds | Should -BeGreaterThan 50
+        $App.UpdateAt = (Get-Date).AddSeconds(-1)
+        Install-Update $false
+        $script:installed | Should -Be 1
+        $App.PendingUpdate | Should -BeNullOrEmpty
+    }
+    It 'no se instala sola si elegiste «Más tarde» o apagaste el ajuste' {
+        $App.UpdateAt = (Get-Date).AddSeconds(-1); $App.UpdateLater = $true
+        Install-Update $false
+        $App.UpdateAt = (Get-Date).AddSeconds(-1); $App.UpdateLater = $false; $script:alone = $false
+        Install-Update $false
+        $script:installed | Should -Be 0
+    }
+    It 'una limpieza o la pantalla completa reinician la cuenta' {
+        $App.UpdateAt = (Get-Date).AddSeconds(-1); $App.Job = @{ }; $App.Job.Nombre = 'limpieza'
+        Install-Update $false
+        $App.UpdateAt | Should -BeNullOrEmpty
+        $App.Job = $null; $App.UpdateAt = (Get-Date).AddSeconds(-1); $script:busy = $true
+        Install-Update $false
+        $App.UpdateAt | Should -BeNullOrEmpty
+        $script:installed | Should -Be 0
+    }
+    It 'desde la bandeja se instala enseguida, salvo que Windows pida permiso' {
         $form.Visible = $false
         $App.PendingUpdate.Todos = $true
         Install-Update $false
         $script:installed | Should -Be 0
-        $script:noticed | Should -BeTrue
+        $script:noticed | Should -Be 1
         $App.PendingUpdate.Todos = $false
         Install-Update $false
         $script:installed | Should -Be 1
-        $App.PendingUpdate = @{ Version = '9.9.9'; Todos = $true; Tipo = 'Inno' }
-        $form.Visible = $true
+    }
+    It 'si lo pedís, se instala sin esperar' {
+        $App.PendingUpdate.Todos = $true
         Install-Update $true
-        $script:installed | Should -Be 2
+        $script:installed | Should -Be 1
     }
 }

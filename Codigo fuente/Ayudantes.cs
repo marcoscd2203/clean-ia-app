@@ -2349,6 +2349,23 @@ public sealed class GlobalHotKey : NativeWindow, IDisposable
     }
 }
 
+// Mira cuál es la última versión publicada sin usar la API de GitHub, que acepta 60 consultas por hora:
+// la página «latest» contesta con la dirección de esa versión.
+public static class ReleaseProbe
+{
+    public static System.Threading.Tasks.Task<string> Latest(string url)
+    {
+        return System.Threading.Tasks.Task.Factory.StartNew(() =>
+        {
+            System.Net.ServicePointManager.SecurityProtocol |= (System.Net.SecurityProtocolType)3072; // TLS 1.2
+            var request = (System.Net.HttpWebRequest)System.Net.WebRequest.Create(url);
+            request.Method = "HEAD"; request.AllowAutoRedirect = false; request.UserAgent = "CleanIAApp"; request.Timeout = 15000;
+            try { using (var response = request.GetResponse()) return response.Headers["Location"] ?? ""; }
+            catch (System.Net.WebException) { return ""; }
+        });
+    }
+}
+
 public static class Presence
 {
     [DllImport("shell32.dll")]

@@ -1979,6 +1979,15 @@ function Get-LatestRelease {
     try { return ConvertFrom-Json $client.DownloadString($releasesApi) } finally { $client.Dispose() }
 }
 
+# ¿La dirección que contestó GitHub es de una versión para instalar sola? La que falló hace poco no se repite.
+function Test-NewerRelease([string]$location, [string]$version, $failed) {
+    $current = $null
+    if ($location -notmatch '/releases/tag/v(\d+\.\d+\.\d+)$') { return $false }
+    $text = $Matches[1]
+    if (-not [version]::TryParse($version, [ref]$current) -or [version]$text -le $current) { return $false }
+    return -not ($failed -and $failed.Version -eq $text -and ((Get-Date) - [DateTime]::Parse($failed.Fecha)).TotalDays -lt 3)
+}
+
 # Cómo está instalada esta copia: con Inno Setup (para el usuario o para todos), con el MSI o suelta.
 function Get-InstallKind([string]$exePath) {
     $folder = [IO.Path]::GetDirectoryName($exePath).TrimEnd('\')
@@ -2044,7 +2053,8 @@ function Test-UpdateSignature([string]$exePath, [string]$file) {
     }
 }
 
-# Entrada: Exe, Version (la actual), Forzar, Fallida (@{Version; Fecha}) y, para las pruebas, Release.
+# Entrada: Exe, Version (la actual), Forzar, Fallida (@{Version; Fecha}), Mudar y, para las pruebas, Release.
+# Mudar: pasar de «para todos los usuarios» a «solo para mi cuenta»; también sirve la misma versión que ya está.
 function Find-Update($request) {
     $current = $null
     if (-not [version]::TryParse([string]$request.Version, [ref]$current)) { return @{ Estado = 'SinVersion' } }
@@ -2053,7 +2063,7 @@ function Find-Update($request) {
         return @{ Estado = 'AlDia' }
     }
     $text = $Matches[1]
-    if ([version]$text -le $current) { return @{ Estado = 'AlDia'; Version = $text } }
+    if ([version]$text -lt $current -or ([version]$text -eq $current -and -not $request.Mudar)) { return @{ Estado = 'AlDia'; Version = $text } }
     $failed = $request.Fallida
     if (-not $request.Forzar -and $failed -and $failed.Version -eq $text -and
         ((Get-Date) - [DateTime]::Parse($failed.Fecha)).TotalDays -lt 3) {
@@ -2064,24 +2074,47 @@ function Find-Update($request) {
     if (-not $asset) { throw "La versión $text no tiene un archivo verificable para esta instalación." }
     $file = Save-UpdateFile $asset $updateFolder
     Test-UpdateSignature $request.Exe $file
-    return @{ Estado = 'Descargada'; Version = $text; Archivo = $file; Tipo = $kind.Tipo; Todos = $kind.Todos; Notas = [string]$release.body }
+    return @{ Estado = 'Descargada'; Version = $text; Archivo = $file; Tipo = $kind.Tipo; Todos = $kind.Todos; Notas = [string]$release.body
+        Sha256 = [string]$asset.Sha256; Mudar = [bool]($request.Mudar -and $kind.Tipo -eq 'Inno' -and $kind.Todos) }
 }
 
 # Un PowerShell aparte espera a que la app se cierre, instala, deja el resultado y la vuelve a abrir.
 $updaterScript = @'
 $ErrorActionPreference = 'Stop'
 $result = @{ Version = __VERSION__; Ok = $false; Mensaje = '' }
+$exe = __EXE__
+$held = $null
+function Get-Setup([string]$hive) { Get-ItemProperty -LiteralPath "${hive}:\Software\Microsoft\Windows\CurrentVersion\Uninstall\__KEY__" -ErrorAction SilentlyContinue }
 try {
     try { Wait-Process -Id __PID__ -Timeout 60 } catch { }
     if (Get-Process -Id __PID__ -ErrorAction SilentlyContinue) { throw 'La app no se cerró a tiempo.' }
+    # Se vuelve a comprobar justo antes de instalar, y hasta terminar nadie puede cambiar el archivo.
+    $held = [IO.File]::Open(__FILE__, 'Open', 'Read', 'Read')
+    if ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($held)).Replace('-', '') -ne __SHA__) { throw 'El archivo descargado cambió; no lo instalo.' }
     switch (__KIND__) {
         'Inno' {
-            if (__ALL__) {
+            if (__MOVE__) {
+                # Primero la copia nueva y después se quita la de todos: si no das permiso, queda todo como estaba.
+                $process = Start-Process -FilePath __FILE__ -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOCANCEL /CURRENTUSER' -Wait -PassThru
+                $mine = Get-Setup 'HKCU'
+                if ($process.ExitCode -ne 0 -or -not $mine) { throw "El instalador terminó con el código $($process.ExitCode)." }
+                $quiet = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'
+                try {
+                    Start-Process -FilePath ([string](Get-Setup 'HKLM').UninstallString).Trim('"') -ArgumentList $quiet -Verb RunAs -Wait
+                    for ($wait = 0; $wait -lt 60 -and (Get-Setup 'HKLM'); $wait++) { Start-Sleep -Seconds 1 }
+                    if (Get-Setup 'HKLM') { throw 'sigue instalada para todos' }
+                    $exe = Join-Path ([string]$mine.InstallLocation) 'CleanIAApp.exe'
+                } catch {
+                    Start-Process -FilePath ([string]$mine.UninstallString).Trim('"') -ArgumentList $quiet -Wait
+                    throw "No cambié nada: hacía falta tu permiso para quitar la copia de todos los usuarios."
+                }
+                $process = $null
+            } elseif (__ALL__) {
                 $process = Start-Process -FilePath __FILE__ -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOCANCEL /ALLUSERS' -Verb RunAs -Wait -PassThru
             } else {
                 $process = Start-Process -FilePath __FILE__ -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOCANCEL /CURRENTUSER' -Wait -PassThru
             }
-            if ($process.ExitCode -ne 0) { throw "El instalador terminó con el código $($process.ExitCode)." }
+            if ($process -and $process.ExitCode -ne 0) { throw "El instalador terminó con el código $($process.ExitCode)." }
         }
         'Msi' {
             $process = Start-Process -FilePath msiexec.exe -ArgumentList ('/i "{0}" /qn /norestart' -f __FILE__) -Verb RunAs -Wait -PassThru
@@ -2099,9 +2132,10 @@ try {
 } catch {
     $result.Mensaje = $_.Exception.Message
 }
+if ($held) { $held.Dispose() }
 try { [IO.File]::WriteAllText(__RESULT__, (ConvertTo-Json $result), (New-Object Text.UTF8Encoding($false))) } catch { }
 try { Remove-Item -LiteralPath __FILE__ -Force } catch { }
-if (__REOPEN__) { Start-Process -FilePath __EXE__ -ArgumentList __REOPEN__ } else { Start-Process -FilePath __EXE__ }
+if (__REOPEN__) { Start-Process -FilePath $exe -ArgumentList __REOPEN__ } else { Start-Process -FilePath $exe }
 '@
 
 function ConvertTo-Literal($value) {
@@ -2114,8 +2148,9 @@ function Get-UpdaterScript($update, [string]$exePath, [string]$reopenArgs, [int]
     $values = [ordered]@{
         __VERSION__ = [string]$update.Version; __PID__ = $processId; __KIND__ = [string]$update.Tipo; __ALL__ = [bool]$update.Todos
         __FILE__ = [string]$update.Archivo; __EXE__ = $exePath; __RESULT__ = $updateResultFile; __REOPEN__ = $reopenArgs
+        __SHA__ = ([string]$update.Sha256).ToUpperInvariant(); __MOVE__ = [bool]$update.Mudar
     }
-    $script = $updaterScript
+    $script = $updaterScript.Replace('__KEY__', $innoAppKey)
     foreach ($name in $values.Keys) { $script = $script.Replace($name, (ConvertTo-Literal $values[$name])) }
     return $script
 }

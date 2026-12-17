@@ -718,7 +718,7 @@ Add-Stack $status @($UI.Progress, $UI.StatusText)
 $host_ = New-Box 'Fill' 0 'page'
 $host_.Padding = Pad 32 22 32 0
 
-# Aviso de versión nueva: se ve en todas las páginas. Con la ventana abierta nunca me cierro sin que lo aceptes.
+# Aviso de versión nueva: se ve en todas las páginas y cuenta los segundos, para que puedas decir «Más tarde».
 $UI.UpdateBox = New-Box 'Top' 98 'page'
 $UI.UpdateBox.Padding = Pad 32 18 32 0
 $UI.UpdateBox.Visible = $false
@@ -1400,10 +1400,12 @@ $aiFlow.Controls.AddRange(@($UI.AiInstall, $UI.AiUninstall))
 $aiCard.Controls.AddRange(@($UI.ModelStatus, $UI.ModelDetail, $aiFlow))
 
 # Actualizaciones y proyecto.
-$updateCard = New-SettingsCard 'Actualizaciones' "Tenés la versión $appVersion. Las versiones nuevas se publican en GitHub." 206
-$UI.ChkUpdate = New-Check 'Instalar solo las versiones nuevas cuando salgan' 22 80
+$App.ForAll = [bool]$captureDir
+if ($launcherPath -and -not $captureDir) { $kind = Get-InstallKind $launcherPath; $App.ForAll = $kind.Tipo -eq 'Inno' -and $kind.Todos }
+$updateCard = New-SettingsCard 'Actualizaciones' "Tenés la versión $appVersion. Las versiones nuevas se publican en GitHub." $(if ($App.ForAll) { 250 } else { 206 })
+$UI.ChkUpdate = New-Check 'Actualizarme sola cuando salga una versión nueva' 22 80
 $UI.ChkUpdate.Add_CheckedChanged({ if (-not $App.Filling) { Update-Setting 'ActualizarSolo' $this.Checked } })
-$updateNote = New-Label 'Me fijo cada 6 horas. Con la ventana abierta te aviso y elegís cuándo. Si me instalaste para todos los usuarios, Windows te pide permiso.' $Fonts.Small 'muted'
+$updateNote = New-Label 'Me fijo al abrirme y cada 5 minutos. Si estoy abierta te aviso un minuto antes, por si preferís dejarlo para más tarde.' $Fonts.Small 'muted'
 $updateNote.Location = New-Object Drawing.Point((S 42), (S 106))
 $updateFlow = New-Flow 'None'
 $updateFlow.Location = New-Object Drawing.Point((S 14), (S 152))
@@ -1422,6 +1424,15 @@ $newsButton = New-Button 'Novedades' $G.Info $false $false
 $newsButton.Add_Click({ Show-News '' })
 $updateFlow.Controls.AddRange(@($checkNow, $newsButton, $repoLink))
 $updateCard.Controls.AddRange(@($UI.ChkUpdate, $updateNote, $updateFlow))
+if ($App.ForAll) {
+    # En Archivos de programa Windows pide permiso en cada versión; en la carpeta del usuario, nunca.
+    $moveFlow = New-Flow 'None'
+    $moveFlow.Location = New-Object Drawing.Point((S 14), (S 196))
+    $moveButton = New-Button 'Actualizarme sin pedir permiso' $G.Bolt $false $false
+    $moveButton.Add_Click({ Start-InstallMove })
+    $moveFlow.Controls.Add($moveButton)
+    $updateCard.Controls.Add($moveFlow)
+}
 
 Add-Stack $scroll @($autoCard, (New-Box 'Top' 14), $aiCard, (New-Box 'Top' 14), $levelCard, (New-Box 'Top' 14), $folderCard, (New-Box 'Top' 14), $updateCard, (New-Box 'Top' 14), $dataCard)
 Add-Stack $page @($header.Panel, $scroll)
@@ -3001,8 +3012,6 @@ function Set-AdminMode([bool]$on) {
 
 function Exit-App {
     $App.Exiting = $true
-    # Si quedó una versión sin instalar, la próxima vez que me abras la busco enseguida.
-    if ($App.PendingUpdate) { try { Update-Setting 'UltimaBusquedaActualizacion' $null } catch { } }
     try { if ($form.Visible) { Save-WindowState } } catch { }
     $UI.AutoTimer.Stop(); $UI.ShowTimer.Stop(); $UI.UpdateTimer.Stop(); $UI.TrimTimer.Stop()
     Set-HotKey $false
@@ -3052,18 +3061,37 @@ function Invoke-UpdateTick {
     if ($App.PendingUpdate) { Install-Update $false; return }
     $settings = Get-Settings
     if (-not $settings.ActualizarSolo -or -not $launcherPath) { return }
-    $last = $settings.UltimaBusquedaActualizacion
-    if ($last -and ((Get-Date) - [DateTime]::Parse($last)).TotalHours -lt 6) { return }
-    Start-UpdateCheck $false
+    if ($App.Probe) {
+        if (-not $App.Probe.IsCompleted) { return }
+        $location = if ($App.Probe.Status -eq 'RanToCompletion') { [string]$App.Probe.Result } else { '' }
+        $App.Probe = $null
+        $UI.UpdateTimer.Interval = 60 * 1000
+        if (Test-NewerRelease $location $appVersion $settings.ActualizacionFallida) { Start-UpdateCheck $false }
+        return
+    }
+    # Cada 5 minutos, y apenas se abre. La pregunta es mínima: lo demás arranca solo si hay una versión nueva.
+    if ($App.UpdateNext -and (Get-Date) -lt $App.UpdateNext) { return }
+    $App.UpdateNext = (Get-Date).AddMinutes(5).AddSeconds(-5)
+    $App.Probe = [ReleaseProbe]::Latest("$repoUrl/releases/latest")
+    $UI.UpdateTimer.Interval = 2000
+}
+
+# Cambia «para todos los usuarios» por «solo para mi cuenta», que se actualiza sin permiso de administrador.
+function Start-InstallMove {
+    if ($App.Update -or $App.Job) { Set-Status 'Esperá a que termine lo que estoy haciendo.' 'warn'; return }
+    $text = "Hoy estoy instalada para todos los usuarios, y por eso Windows te pide permiso en cada versión.`n`nMe instalo solo para tu cuenta y quito la otra copia. Tus ajustes y la cuarentena quedan igual. Windows te pide permiso esta única vez.`n`nSi otra cuenta de esta PC me usa, ahí voy a dejar de estar. Y si me fijaste en la barra de tareas, tenés que fijarme de nuevo."
+    if (-not (Show-Dialog 'Actualizarme sin pedir permiso' $text 'Cambiar' 'Cancelar' $false $null 520)) { return }
+    $App.PendingUpdate = $null
+    Update-UpdateBanner
+    Start-UpdateCheck $true $true
 }
 
 # La búsqueda y la descarga van en otro hilo, aparte de los trabajos de limpieza.
-function Start-UpdateCheck([bool]$manual) {
+function Start-UpdateCheck([bool]$manual, [bool]$move = $false) {
     if ($App.Update) { return }
     if ($App.PendingUpdate) { $App.UpdateLater = $false; Update-UpdateBanner; return }
     $settings = Get-Settings
-    Update-Setting 'UltimaBusquedaActualizacion' (Get-Date).ToString('o')
-    $request = @{ Exe = $launcherPath; Version = $appVersion; Forzar = $manual; Fallida = $settings.ActualizacionFallida }
+    $request = @{ Exe = $launcherPath; Version = $appVersion; Forzar = $manual; Fallida = $settings.ActualizacionFallida; Mudar = $move }
     $runspace = [runspacefactory]::CreateRunspace()
     $runspace.Open()
     $runspace.SessionStateProxy.SetVariable('entrada', $request)
@@ -3073,7 +3101,7 @@ function Start-UpdateCheck([bool]$manual) {
     $App.Update = @{ Shell = $shell; Runspace = $runspace; Handle = $shell.BeginInvoke(); Manual = $manual }
     $UI.UpdateTimer.Interval = 1000
     $UI.UpdateTimer.Start()
-    if ($manual) { Set-Status 'Buscando versiones nuevas…' }
+    if ($manual) { Set-Status $(if ($move) { 'Bajando el instalador…' } else { 'Buscando versiones nuevas…' }) }
 }
 
 function Complete-UpdateCheck {
@@ -3086,8 +3114,8 @@ function Complete-UpdateCheck {
     catch { $failure = if ($_.Exception.InnerException) { $_.Exception.InnerException.Message } else { $_.Exception.Message } }
     $check.Shell.Dispose(); $check.Runspace.Dispose()
     if ($failure -or -not $result) {
-        # Sin conexión o con GitHub ocupado no espero las 6 horas: vuelvo a probar en una.
-        Update-Setting 'UltimaBusquedaActualizacion' (Get-Date).AddHours(-5).ToString('o')
+        # Encontré la versión pero no la pude bajar: espero un poco más antes de volver a probar.
+        $App.UpdateNext = (Get-Date).AddMinutes(15)
         if ($failure -match '\((403|429)\)') { $failure = 'GitHub recibió demasiadas consultas desde tu conexión. Probá de nuevo en una hora.' }
         if ($check.Manual) { Set-Status "No pude buscar versiones nuevas: $failure" 'warn' }
         return
@@ -3095,8 +3123,9 @@ function Complete-UpdateCheck {
     switch ($result.Estado) {
         'Descargada' {
             $App.PendingUpdate = $result
-            $App.UpdateLater = $false
+            $App.UpdateLater = $false; $App.UpdateAt = $null
             if ($check.Manual) { Set-Status '' }
+            if ($result.Mudar) { Install-Update $true; return }
             Update-UpdateBanner
             Install-Update $false
         }
@@ -3105,20 +3134,30 @@ function Complete-UpdateCheck {
     }
 }
 
-# Con la ventana abierta no me cierro nunca por mi cuenta: muestro el aviso y espero. Desde la bandeja
-# instalo solo, salvo que Windows tenga que pedir permiso: ahí aviso y lo hago cuando lo pidas.
+# Con la ventana abierta aviso y cuento un minuto. La cuenta vuelve a empezar si estás en algo (un trabajo, un diálogo,
+# pantalla completa). Desde la bandeja instalo enseguida, salvo que Windows tenga que pedir permiso: ahí aviso y espero.
+function Test-UpdateNeedsAdmin($update) { return (($update.Todos -or $update.Tipo -eq 'Msi') -and -not (Test-Elevated)) }
+
 function Install-Update([bool]$asked) {
     $update = $App.PendingUpdate
     if (-not $update) { return }
     if ($App.UpdateAsked) { $asked = $true }
     if ($App.Job) {
+        $App.UpdateAt = $null
         # El temporizador vuelve a intentar cada minuto.
         if ($asked -and -not $App.UpdateAsked) { $App.UpdateAsked = $true; Set-Status 'Termino lo que estoy haciendo y me actualizo.' 'warn' }
         return
     }
     if (-not $asked) {
-        if ($form.Visible -or (Test-DoNotDisturb)) { return }
-        if ($update.Todos -or $update.Tipo -eq 'Msi') {
+        if (-not (Get-Settings).ActualizarSolo) { return }
+        if (Test-DoNotDisturb) { Stop-UpdateCount; return }
+        if ($form.Visible) {
+            if ($App.UpdateLater -or @([Windows.Forms.Application]::OpenForms | Where-Object { $_.Modal }).Count) { Stop-UpdateCount; return }
+            if (-not $App.UpdateAt) { $App.UpdateAt = (Get-Date).AddSeconds(60); $UI.UpdateTimer.Interval = 1000 }
+            $left = [int][Math]::Ceiling(($App.UpdateAt - (Get-Date)).TotalSeconds)
+            if ($left -gt 0) { Update-UpdateText $left; return }
+        } elseif (Test-UpdateNeedsAdmin $update) {
+            Stop-UpdateCount
             if (-not $App.UpdateNotice -or ((Get-Date) - $App.UpdateNotice).TotalHours -ge 24) {
                 $App.UpdateNotice = Get-Date
                 Show-Balloon 'Hay una versión nueva' "La versión $($update.Version) está lista. Tocá para ver qué trae e instalarla."
@@ -3128,6 +3167,7 @@ function Install-Update([bool]$asked) {
     }
     $App.UpdateAsked = $false
     $App.PendingUpdate = $null
+    Stop-UpdateCount
     $reopen = if ($form.Visible) { '' } else { '--bandeja' }
     try { Start-UpdateInstall $update $launcherPath $reopen $PID }
     catch { Update-UpdateBanner; Set-Status "No pude instalar la versión $($update.Version): $($_.Exception.Message)" 'warn'; return }
@@ -3141,14 +3181,28 @@ function Update-UpdateBanner {
     if (-not $update) { return }
     $UI.TrayUpdate.Text = "Instalar la versión $($update.Version)"
     $UI.UpdateTitle.Text = "Está lista la versión $($update.Version)"
-    $UI.UpdateText.Text = if ($update.Todos) { 'Me cierro, la instalo y vuelvo. Windows te pide permiso.' } else { 'Me cierro, la instalo y vuelvo. Tarda unos segundos.' }
+    Update-UpdateText 0
+}
+
+# $left: segundos que faltan para instalarla sola; 0 si no hay cuenta.
+function Update-UpdateText([int]$left) {
+    $update = $App.PendingUpdate
+    $text = if (Test-UpdateNeedsAdmin $update) { 'Me cierro, la instalo y vuelvo. Windows te pide permiso.' } else { 'Me cierro, la instalo y vuelvo. Tarda unos segundos.' }
+    $UI.UpdateText.Text = if ($left) { "Empiezo en $left s. $text" } else { $text }
+}
+
+function Stop-UpdateCount {
+    $App.UpdateAt = $null
+    $UI.UpdateTimer.Interval = 60 * 1000
+    if ($App.PendingUpdate) { Update-UpdateText 0 }
 }
 
 function Set-UpdateLater {
     $App.UpdateLater = $true
+    Stop-UpdateCount
     Update-UpdateBanner
     $alone = (Get-Settings).Bandeja -and -not $App.PendingUpdate.Todos
-    Set-Status $(if ($alone) { 'Bueno. La instalo cuando cierres la ventana y me quede en la bandeja.' } else { 'Bueno. Te lo recuerdo la próxima vez que me abras.' })
+    Set-Status $(if ($alone) { 'Bueno. La instalo cuando cierres la ventana y me quede en la bandeja.' } else { 'Bueno. La instalo la próxima vez que me abras.' })
 }
 
 function Show-PendingNotes {
@@ -3296,6 +3350,9 @@ try {
     if ($recovered) { $App.AfterRefreshStatus = "Encontré $recovered $(if ($recovered -eq 1) { 'elemento' } else { 'elementos' }) en la cuarentena que no figuraban en la lista. Ya los podés restaurar." }
 } catch { }
 $outcome = Get-UpdateOutcome
+# Si dice que salió bien pero sigo siendo la de antes, cuenta como falla: si no, me actualizaría una y otra vez.
+$now = $null
+if ($outcome -and $outcome.Ok -and [version]::TryParse($appVersion, [ref]$now) -and $now -lt [version]$outcome.Version) { $outcome.Ok = $false; $outcome.Mensaje = 'Los archivos no cambiaron.' }
 if ($outcome) {
     if ($outcome.Ok) {
         Update-Setting 'ActualizacionFallida' $null
@@ -3308,6 +3365,7 @@ if ($outcome) {
     }
 }
 $UI.UpdateTimer.Start()
+Invoke-UpdateTick
 $UI.ShowTimer.Start()
 $App.Context = New-Object Windows.Forms.ApplicationContext
 if (-not $modeTray) { $form.Show() } else { Request-Trim }
