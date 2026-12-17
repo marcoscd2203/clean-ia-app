@@ -1,11 +1,12 @@
 # Pendientes de Clean IA App
 
-Actualizado el **16/12/2026**. Versión publicada: **2.4.0**. El contexto general está
+Actualizado el **17/12/2026**. Versión publicada: **2.5.1**. El contexto general está
 en [`TRASPASO.md`](TRASPASO.md).
 
 ## 1. Publicación
 
-La **2.5.0** está armada en el PR 10 y sin publicar: cerrar y volver a abrir las apps al limpiar, la interfaz revisada, forzar la desinstalación, la limpieza profunda, los íconos y el modo administrador (punto 6). La 2.4.0 está en GitHub y en la PC del usuario (instalada el 14/12 con el Setup publicado, en modo silencioso).
+La 2.5.0 está publicada en GitHub (16/12). En la PC del usuario sigue la 2.4.0 hasta que se actualice.
+La 2.5.1 (17/12) agrega la actualización automática cada 5 minutos.
 En esta PC no hay Pester: la suite completa corre en el PR.
 
 ## 2. Pruebas sin hacer
@@ -24,6 +25,8 @@ En esta PC no hay Pester: la suite completa corre en el PR.
   contra una carpeta de mentira.
 - [ ] «Abrirme siempre como administrador» con el permiso de Windows de verdad, y que las apps que cierro vuelvan a abrirse sin
   ese permiso. Probado sin permisos, incluida la forma de abrir desde el escritorio.
+- [ ] «Actualizarme sin pedir permiso» (2.5.1): pasar de «todos los usuarios» a la cuenta. Necesita el permiso de Windows, así que solo
+  se revisó el script.
 - [ ] Interfaz con otras escalas de pantalla (100 %, 150 %): las capturas se hicieron en la escala de esta PC.
 - [ ] Comparador de duplicados con videos reales (con fotos se probó entero).
 - [ ] Arranque: apagar algo de «Todos los usuarios» (pide permiso) y una app de la Store. Lo del usuario está probado en la app.
@@ -42,7 +45,7 @@ En esta PC no hay Pester: la suite completa corre en el PR.
 
 ## 4. Limitaciones conocidas
 
-- GitHub acepta 60 consultas anónimas por hora por conexión. Si se supera, la app reintenta en una hora.
+- GitHub acepta 60 consultas anónimas por hora por conexión. Buscar versiones no las gasta; bajar una sí, y si se supera la app reintenta en 15 minutos.
 - La carpeta `X:\LimpiadorIA.Cuarentena` es común a todos los usuarios de la PC. Por eso el desinstalador no la borra y la
   reparación solo toma lo que es del usuario actual.
 
@@ -69,7 +72,12 @@ La firma digital espera el certificado (punto 3). Propuestas **sin aprobar**:
 
 ## 6. Terminado
 
-### 16/12/2026 (sin publicar)
+### 17/12/2026 (2.5.1, publicada)
+
+- [x] Se actualiza sola, también con la ventana abierta: busca al abrirse y cada 5 minutos, avisa un minuto antes y tiene «Más tarde».
+  Las versiones anteriores siguen esperando el clic, así que el paso a la 2.5.1 es el último a mano.
+
+### 16/12/2026 (2.5.0, publicada)
 
 - [x] Limpieza: lo que está abierto y se marca se cierra, se limpia y se vuelve a abrir. Avisa antes y nunca fuerza una ventana
   que pregunta algo. La limpieza automática y «Limpiar ahora» siguen omitiendo lo abierto.
@@ -89,8 +97,7 @@ La firma digital espera el certificado (punto 3). Propuestas **sin aprobar**:
   La empresa va debajo del nombre.
 - [x] Ajustes: «Abrirme siempre como administrador», apagado de fábrica.
 - [x] «Nunca tocar» ahora también se respeta cuando la carpeta está adentro de una caché.
-- [x] Pruebas nuevas: `Profunda.Tests.ps1` (13), `Cierre.Tests.ps1` (11), el forzado en `Aplicaciones.Tests.ps1` (6), íconos (4) y cuarentena (2). Pasaron acá con una imitación de
-  Pester; falta la suite completa en GitHub.
+- [x] Pruebas nuevas: `Profunda.Tests.ps1` (13), `Cierre.Tests.ps1` (11), el forzado en `Aplicaciones.Tests.ps1` (6), íconos (4) y cuarentena (2). La suite completa (207) pasó en GitHub.
 
 ### 14/12/2026 (2.4.0, publicada)
 

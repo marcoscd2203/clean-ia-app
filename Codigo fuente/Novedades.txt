@@ -1,4 +1,8 @@
 ﻿# Novedades de cada versión. La app las muestra después de actualizarse y salen en el Release de GitHub.
+## 2.5.1
+- Me actualizo sola: busco versiones nuevas al abrirme y cada 5 minutos, y las instalo sin que toques nada.
+- Si estoy abierta te aviso un minuto antes, con «Más tarde» por si no es buen momento.
+- Si me instalaste para todos los usuarios, en Ajustes podés pasarme a tu cuenta y Windows deja de pedir permiso en cada versión.
 ## 2.5.0
 - Limpieza más profunda: temporales que nadie usa hace 2 días, descargas viejas de NVIDIA, más cachés de navegadores y Steam, y registros viejos.
 - Limpieza de Windows: actualizaciones ya descargadas, registros y componentes viejos. Siempre te pregunto y Windows te pide permiso.

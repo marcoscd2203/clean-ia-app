@@ -1,4 +1,4 @@
-# Pruebas del actualizador automático (Pester 5, Windows PowerShell 5.1). No usan la red.
+﻿# Pruebas del actualizador automático (Pester 5, Windows PowerShell 5.1). No usan la red.
 
 BeforeAll {
     $source = Split-Path -Parent $PSScriptRoot
@@ -64,6 +64,70 @@ Describe 'Find-Update' {
 
     It 'sin número de versión no busca' {
         (Find-Update @{ Version = 'dev' }).Estado | Should -Be 'SinVersion'
+    }
+}
+
+Describe 'Chequeo liviano' {
+    It 'avisa solo si hay una versión más nueva' {
+        $base = "$repoUrl/releases/tag/"
+        Test-NewerRelease "${base}v2.10.0" '2.9.0' $null | Should -BeTrue
+        Test-NewerRelease "${base}v2.9.0" '2.9.0' $null | Should -BeFalse
+        Test-NewerRelease "${base}v2.8.0" '2.9.0' $null | Should -BeFalse
+        Test-NewerRelease '' '2.9.0' $null | Should -BeFalse
+        Test-NewerRelease "${base}v2.10.0" 'dev' $null | Should -BeFalse
+    }
+    It 'no insiste con una que falló hace poco' {
+        $base = "$repoUrl/releases/tag/"
+        Test-NewerRelease "${base}v3.0.0" '2.9.0' @{ Version = '3.0.0'; Fecha = (Get-Date).ToString('o') } | Should -BeFalse
+        Test-NewerRelease "${base}v3.0.1" '2.9.0' @{ Version = '3.0.0'; Fecha = (Get-Date).ToString('o') } | Should -BeTrue
+        Test-NewerRelease "${base}v3.0.0" '2.9.0' @{ Version = '3.0.0'; Fecha = (Get-Date).AddDays(-4).ToString('o') } | Should -BeTrue
+    }
+}
+
+Describe 'Pasar a una instalación solo para la cuenta' {
+    BeforeEach {
+        Mock Save-UpdateFile { 'C:\descargas\Setup.exe' }
+        Mock Test-UpdateSignature { }
+        Mock Get-InstallKind { @{ Tipo = 'Inno'; Todos = $true } }
+    }
+    It 'acepta la misma versión solo si se pide' {
+        (Find-Update @{ Version = '9.9.9'; Release = (New-Release 'v9.9.9') }).Estado | Should -Be 'AlDia'
+        $found = Find-Update @{ Version = '9.9.9'; Release = (New-Release 'v9.9.9'); Mudar = $true; Forzar = $true }
+        $found.Estado | Should -Be 'Descargada'
+        $found.Mudar | Should -BeTrue
+        $found.Sha256 | Should -Be ('a' * 64)
+    }
+    It 'nunca vuelve a una versión anterior' {
+        (Find-Update @{ Version = '10.0.0'; Release = (New-Release 'v9.9.9'); Mudar = $true; Forzar = $true }).Estado | Should -Be 'AlDia'
+    }
+}
+
+Describe 'El instalador aparte' {
+    BeforeAll {
+        # Corre el script de verdad, con la copia suelta: reemplaza un archivo de mentira por otro.
+        function Invoke-Updater([string]$sha) {
+            $exe = Join-Path $TestDrive 'instalada.cmd'; $file = Join-Path $TestDrive 'nueva.cmd'
+            $updateResultFile = Join-Path $TestDrive 'resultado.json'
+            [IO.File]::WriteAllText($exe, 'rem vieja'); [IO.File]::WriteAllText($file, 'rem nueva')
+            if (-not $sha) { $sha = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([IO.File]::ReadAllBytes($file))).Replace('-', '').ToLowerInvariant() }
+            $script = Get-UpdaterScript @{ Version = '9.9.9'; Tipo = 'Portable'; Todos = $false; Archivo = $file; Sha256 = $sha } $exe '' 999999
+            # Sin abrir nada al terminar.
+            $script = $script.Substring(0, $script.LastIndexOf("if ('') {"))
+            & ([scriptblock]::Create($script)) | Out-Null
+            return @{ Texto = [IO.File]::ReadAllText($exe); Resultado = (Read-Json $updateResultFile $null); Queda = [IO.File]::Exists($file) }
+        }
+    }
+    It 'reemplaza el programa si el archivo es el publicado' {
+        $done = Invoke-Updater ''
+        $done.Resultado.Ok | Should -BeTrue
+        $done.Texto | Should -Be 'rem nueva'
+        $done.Queda | Should -BeFalse
+    }
+    It 'no instala un archivo cambiado después de bajarlo' {
+        $done = Invoke-Updater ('0' * 64)
+        $done.Resultado.Ok | Should -BeFalse
+        $done.Resultado.Mensaje | Should -BeLike '*cambió*'
+        $done.Texto | Should -Be 'rem vieja'
     }
 }
 

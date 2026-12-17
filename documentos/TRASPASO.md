@@ -17,7 +17,7 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 
 | Qué | Dónde |
 |---|---|
-| Código al día | `D:\Clean App\.claude\worktrees\project-status-check-0de100` (rama `claude/project-status-check-0de100`: tiene la 2.4.0, igual a `main` de GitHub) |
+| Código al día | `D:\Clean App\.claude\worktrees\project-status-check-0de100` (rama `claude/project-status-check-0de100`: tiene la 2.5.1, igual a `main` de GitHub) |
 | Carpeta principal | `D:\Clean App`: rama `main`. Antes de trabajar ahí, traer lo último de GitHub |
 | GitHub | `https://github.com/marcoscd2203/clean-ia-app` (**público**), rama principal `main` |
 | Nombres viejos del repo | `shana2203/limpiador-ia` y `marcoscd2203/limpiador-ia` (redirigen) |
@@ -110,7 +110,8 @@ temporal, cambiando la carpeta de datos y todo `LimpiadorIA`, y apuntar `$repoUr
 2. PR a `main`, esperar que pasen las pruebas y fusionar.
 3. Subir la etiqueta `vX.Y.Z`, igual a `version.txt`. GitHub Actions compila los tres archivos y crea el Release.
 
-Las apps instaladas buscan versiones nuevas cada 6 horas: publicar un Release les llega a todos los usuarios.
+Las apps instaladas buscan versiones nuevas cada 5 minutos (desde la 2.5.1) y se instalan solas: publicar un Release les llega enseguida a todos los
+usuarios. No hay forma de frenarlo después.
 
 ## 5. Qué funciona
 
@@ -161,7 +162,7 @@ Las apps instaladas buscan versiones nuevas cada 6 horas: publicar un Release le
 - **Fotos parecidas:** `PhotoIndex` en `Ayudantes.cs`; los resúmenes quedan en `fotos.txt`. La categoría `parecidas` tiene
   `APedido`: no entra en la limpieza automática ni en los niveles. Dos fotos con distinta fecha de captura nunca coinciden.
 
-### Sin publicar: cerrar y volver a abrir
+### 2.5.0: cerrar y volver a abrir
 
 - `Close-App` y `Open-App` en `Motor.ps1`, y `AppCloser` en `Ayudantes.cs`. Usa el Administrador de reinicio de Windows: los
   navegadores lo toman como un apagado y guardan todas sus ventanas (cerrarlas de a una perdería las demás).
@@ -169,7 +170,7 @@ Las apps instaladas buscan versiones nuevas cada 6 horas: publicar un Release le
   juegos no se cierran nunca (`$neverClose`), ni lo que es de administrador o de Windows.
 - `Invoke-CacheClean` cierra solo si recibe `$closeApps`: lo usa la página Limpieza, después de que el usuario acepta la lista.
 
-### Sin publicar: limpieza profunda
+### 2.5.0: limpieza profunda
 
 - **Por bloques:** un origen con `Reposo` usa `MeasureUnits` y `DeleteUnits` (`FileTools`). Cada subcarpeta se va entera si nadie
   la toca hace esos días, y alcanza un archivo abierto para dejarla. Cuenta también la fecha de creación, porque lo descomprimido
@@ -180,7 +181,7 @@ Las apps instaladas buscan versiones nuevas cada 6 horas: publicar un Release le
   9.000 caracteres; el máximo de Windows es 32.767). Se saltea si hay un reinicio pendiente. DISM va sin `/ResetBase`.
 - De los navegadores no se toca `Service Worker\ScriptCache`: ahí están las extensiones y dejarían de andar.
 
-### Sin publicar: íconos, cuarentena y administrador
+### 2.5.0: íconos, cuarentena y administrador
 
 - **Íconos:** `Get-AppIconSources` agrega `Find-InnerIcons` (subcarpetas) y `$iconFamilies` (siglas: C++, SDK…) como `texto:C++|#color`.
   El hilo que los lee los deja en `ready`, así no se pierden si la ventana se vuelve a crear. `SubtitleColumn` es el renglón chico.
@@ -189,14 +190,14 @@ Las apps instaladas buscan versiones nuevas cada 6 horas: publicar un Release le
   serlo. Todo lo que se abre para el usuario va con `Start-AsUser`, para que no herede el permiso; los bloqueos entre instancias,
   con `New-SharedMutex` y `New-SharedEvent`.
 
-### Sin publicar: forzar la desinstalación
+### 2.5.0: forzar la desinstalación
 
 - `Get-ForceBlock` decide si se puede; `Stop-FolderProcesses` cierra lo suyo; `Remove-AppLeftovers` con `$force` quita primero
   servicios y tareas, después archivos y al final su entrada en la lista. Si la carpeta no sale, la entrada queda (`Tras`).
 - `Move-InUse` también corre como administrador: no puede depender de otra cosa que `Test-AppPath`. Si la carpeta está retenida la
   mueve archivo por archivo, y si uno no sale devuelve todo a su lugar.
 
-### Sin publicar: interfaz
+### 2.5.0: interfaz
 
 - `Set-Banner` arma los avisos, `Set-Compact` deja los botones con ícono si no entran y `Set-Shown` muestra un bloque sin que
   cambie de orden. `FlowLayoutPanel` siempre con `New-Flow`: creado a mano mide 100 px de alto y tapa lo de abajo.
@@ -204,10 +205,21 @@ Las apps instaladas buscan versiones nuevas cada 6 horas: publicar un Release le
   interfaz. Quedan 3 avisos conocidos e inofensivos en la ventana mínima. En esas capturas una lista desplegable puede verse fuera
   de la zona que se desplaza: se atribuye a la captura y no se comprobó en la ventana real.
 
+### 2.5.1: actualización automática
+
+- Cada 5 minutos `ReleaseProbe` pregunta por `releases/latest`, que no gasta las 60 consultas por hora de la API. `Find-Update` (API y
+  descarga) corre solo si `Test-NewerRelease` dice que hay algo nuevo.
+- Con la ventana abierta cuenta 60 segundos (`$App.UpdateAt`); un trabajo, un diálogo o la pantalla completa reinician la cuenta.
+- El instalador aparte vuelve a comprobar el SHA-256 y retiene el archivo hasta terminar.
+- `Mudar`: pasa de «todos los usuarios» a `/CURRENTUSER`, quita la copia vieja con un solo permiso y, si se lo niegan, deshace.
+- Probado de punta a punta con una copia con otra carpeta de datos y un servidor local.
+
 ## 6. Historia
 
 | Fecha | Qué |
 |---|---|
+| 17/12/2026 | **2.5.1 (PR 11):** se actualiza sola, cada 5 minutos y con la ventana abierta |
+| 16/12/2026 | **2.5.0 (PR 10, publicada):** limpieza profunda, cerrar y volver a abrir, forzar la desinstalación, íconos, cuarentena con carpetas de solo lectura y modo administrador |
 | 14/12/2026 | **2.4.0 (PR 8, publicada):** buscador, varias a la vez, deshacer completo, datos de la Store, programas fuera de la lista, Arranque, fotos parecidas y listas unificadas |
 | 14/12/2026 | **2.3.0 (PR 7, publicada):** íconos, tres vistas y secciones Programas y Microsoft Store en Aplicaciones |
 | 14/12/2026 | **2.2.0 (PR 6, publicada):** desinstalador con uso y recomendaciones, aviso antes de actualizar, comparador de duplicados, historial, novedades y explicación de cada sugerencia |
