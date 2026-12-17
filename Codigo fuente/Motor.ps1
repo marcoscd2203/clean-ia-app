@@ -807,6 +807,15 @@ function Test-CanElevate {
     return [bool]@([Security.Principal.WindowsIdentity]::GetCurrent().Claims | Where-Object { $_.Value -eq 'S-1-5-32-544' }).Count
 }
 
+# ¿Windows va a preguntar antes de dar permisos? Con el control de cuentas en «No notificar nunca» un administrador los recibe sin
+# ventana, y esperar a que alguien la acepte es esperar para siempre.
+function Test-ElevationPrompt {
+    if (Test-Elevated) { return $false }
+    if (-not (Test-CanElevate)) { return $true }
+    try { $policy = Get-ItemProperty -LiteralPath 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Policies\System' -ErrorAction Stop } catch { return $true }
+    return -not ($null -ne $policy.ConsentPromptBehaviorAdmin -and [int]$policy.ConsentPromptBehaviorAdmin -eq 0)
+}
+
 # Sin esto, lo que crea la app con permisos no lo puede abrir la misma app sin permisos (la limpieza programada, la bandeja).
 function New-SharedMutex([string]$name) {
     $rules = New-Object Security.AccessControl.MutexSecurity
@@ -3082,13 +3091,13 @@ function Get-UpdaterScript($update, [string]$exePath, [string]$reopenArgs, [int]
     return $script
 }
 
-function Start-UpdateInstall($update, [string]$exePath, [string]$reopenArgs, [int]$processId) {
+function Start-UpdateInstall($update, [string]$exePath, [string]$reopenArgs, [int]$processId, [bool]$asked = $false) {
     if ([IO.File]::Exists($updateResultFile)) { [IO.File]::Delete($updateResultFile) }
     $script = Get-UpdaterScript $update $exePath $reopenArgs $processId
     $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($script))
     $shell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
     Start-Process -FilePath $shell -WindowStyle Hidden -ArgumentList "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -EncodedCommand $encoded"
-    Write-CleanupLog 'Actualización' "versión $($update.Version)" 0 "instalador $($update.Tipo) iniciado"
+    Write-CleanupLog 'Actualización' "versión $($update.Version)" 0 "instalador $($update.Tipo) iniciado$(if ($asked) { ' a pedido' } else { ', sola' })"
 }
 
 # Lo que dejó la última actualización; se lee una sola vez.

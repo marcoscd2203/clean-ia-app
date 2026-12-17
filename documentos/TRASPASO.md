@@ -17,11 +17,11 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 
 | Qué | Dónde |
 |---|---|
-| Código al día | `D:\Clean App\.claude\worktrees\project-status-check-0de100` (rama `claude/project-status-check-0de100`: tiene la **2.7.0 sin commit**; `main` de GitHub tiene la 2.6.0) |
+| Código al día | `D:\Clean App\.claude\worktrees\project-status-check-0de100` (rama `claude/project-status-check-0de100`: tiene la **2.8.0 sin commit**; `main` de GitHub tiene la 2.7.0) |
 | Carpeta principal | `D:\Clean App`: rama `main`. Antes de trabajar ahí, traer lo último de GitHub |
 | GitHub | `https://github.com/marcoscd2203/clean-ia-app` (**público**), rama principal `main` |
 | Nombres viejos del repo | `shana2203/limpiador-ia` y `marcoscd2203/limpiador-ia` (redirigen) |
-| App instalada | `C:\Program Files\Clean IA App` (2.6.0, instalador Inno, para todos los usuarios; se actualiza sola) |
+| App instalada | `C:\Program Files\Clean IA App` (2.7.0, instalador Inno, para todos los usuarios; se actualiza sola) |
 | Datos reales del usuario | `%LOCALAPPDATA%\LimpiadorIA` (ajustes, historial, índice de cuarentena, registro, IA) |
 | Cuarentena | Unidad del sistema: `%LOCALAPPDATA%\LimpiadorIA\Cuarentena`. Otras unidades: `X:\LimpiadorIA.Cuarentena` (oculta) |
 | Inno Setup 6 | `%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe` |
@@ -120,6 +120,9 @@ temporal, cambiando la carpeta de datos y todo `LimpiadorIA`, y apuntar `$repoUr
    (desde la 2.6.0): las apps no ven los borradores.
 4. En la PC del usuario, con `gh` autenticado: `.\Codigo fuente\Firmar-Release.ps1 -Version X.Y.Z`. Baja los archivos del
    borrador, firma su SHA-256 con la clave privada, sube `firma.json` y `firma.sig` y publica el Release.
+
+Si `gh` dice «unable to find git executable in PATH», el PATH de Windows tiene una comilla suelta (en esta PC,
+`C:\Program Files\GitHub CLI"`). Alcanza con sacarla en la consola: `$env:PATH = $env:PATH.Replace('"','')`.
 
 Desde la 2.6.0 la app rechaza un Release sin firma, con firma de otra clave o con archivos que no coinciden. Si la clave
 privada se pierde, las apps instaladas no aceptan más versiones: hay que respaldarla fuera de la PC. Para cambiarla, publicar
@@ -267,11 +270,23 @@ usuarios. No hay forma de frenarlo después.
   La vista queda en `VistaDisco`.
 - **Reinstalar:** la entrada de la cuarentena lleva `Programa`. `Invoke-Winget` es el único lugar que ejecuta winget.
 
+### 2.8.0
+
+- **Cuándo se instala una versión:** `Install-Update`. Espera si hay un trabajo, pantalla completa con «No molestar», un diálogo o la
+  ventana adelante con uso en el último minuto (`Test-AppInUse`). Mira cada 5 s y al terminar cada trabajo. `Test-ElevationPrompt` dice
+  si Windows va a preguntar: solo en ese caso, desde la bandeja, avisa y espera.
+- **Apertura:** `Launcher.cs` abre `Splash` (hilo propio, en `Ayudantes.cs`) antes de cargar PowerShell. El primer análisis
+  (`$App.EarlyJob`) corre mientras se arma la ventana. `Open-Window` espera el análisis (15 s como mucho) y `Show-Ready` dibuja la
+  ventana oculta (DWM cloak) y la muestra entera.
+- **Ícono:** `AppMark` lo dibuja; `Crear-Icono.ps1` genera el `.ico`. La pantalla de carga usa el mismo dibujo con el anillo llenándose.
+- **Probar en un escritorio aparte:** ahí Windows informa «pantalla completa»; para probar actualizaciones, `NoMolestar` en `false`.
+
 ## 6. Historia
 
 | Fecha | Qué |
 |---|---|
-| 17/12/2026 | **2.7.0 (sin publicar):** arreglo de «Llevar a otro disco» con enlaces, mapa del disco, carpetas de IA y reinstalar desde Restaurar |
+| 17/12/2026 | **2.8.0 (sin publicar):** se actualiza sola al quedar libre, apertura completa, pantalla de carga e ícono nuevo |
+| 17/12/2026 | **2.7.0 (PR 15, publicada):** arreglo de «Llevar a otro disco» con enlaces, mapa del disco, carpetas de IA y reinstalar desde Restaurar |
 | 17/12/2026 | **2.6.0 (PR 13, publicada):** Releases firmados, volver a la anterior, proyectos viejos, llevar a otro disco, espacio de Windows, simular, registro, avisos, salud de discos, winget, «¿Qué es esto?», menú del Explorador e interfaz chica |
 | 17/12/2026 | **2.5.2 (PR 12, publicada):** sin cambios en el programa. La 2.5.1 instalada se actualizó sola unos 5 minutos después del Release |
 | 17/12/2026 | **2.5.1 (PR 11, publicada):** se actualiza sola, cada 5 minutos y con la ventana abierta |
@@ -288,9 +303,9 @@ usuarios. No hay forma de frenarlo después.
 
 ## 7. Qué sigue
 
+0. **Publicar la 2.8.0** cuando el usuario lo pida: arregla la actualización automática.
 1. **Respaldar la clave de los Releases** fuera de la PC (lo hace el usuario).
 2. **Probar de verdad** lo de la sección 2 de [`PENDIENTES.md`](PENDIENTES.md), sobre todo lo que borra o pide permiso
-   (espacio de Windows, llevar a otro disco, forzar, Restaurar) y el primer cambio de versión entre dos firmadas (2.6.0 → 2.6.1).
-3. **Publicar la 2.7.0** cuando el usuario lo pida: arregla un error de la 2.6.0.
-4. **Lo que quedó de la sección 5 de PENDIENTES:** modo administrador más seguro, vigilar instalaciones, fotos HEIC y WebP, inglés y separar `Limpiador-IA.ps1`. El detalle de lo descartado y por qué
+   (espacio de Windows, llevar a otro disco, forzar, Restaurar) y volver a la versión anterior (2.7.0 → 2.6.0).
+3. **Lo que quedó de la sección 5 de PENDIENTES:** modo administrador más seguro, vigilar instalaciones, fotos HEIC y WebP, inglés y separar `Limpiador-IA.ps1`. El detalle de lo descartado y por qué
    está en [`PLAN.md`](PLAN.md).

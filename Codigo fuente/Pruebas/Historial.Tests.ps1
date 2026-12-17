@@ -81,7 +81,9 @@ Describe 'Aviso de versión nueva' {
         $script:installed = 0; $script:noticed = 0; $script:busy = $false; $script:alone = $true
         function Start-UpdateInstall { $script:installed++ }
         function Test-DoNotDisturb { $script:busy }
-        function Test-Elevated { $false }
+        $script:asks = $true; $script:using = $false
+        function Test-ElevationPrompt { $script:asks }
+        function Test-AppInUse { $script:using }
         function Get-Settings { @{ ActualizarSolo = $script:alone } }
         function Show-Balloon { $script:noticed++ }
         function Set-Status { }
@@ -91,11 +93,11 @@ Describe 'Aviso de versión nueva' {
         $UI = @{ UpdateTimer = @{ Interval = 60000 }; UpdateText = @{ Text = '' } }
         $App = @{ PendingUpdate = @{ Version = '9.9.9'; Todos = $false; Tipo = 'Inno' } }
     }
-    It 'con la ventana abierta avisa un minuto antes y después se instala sola' {
+    It 'con la ventana abierta y sin usar avisa unos segundos antes y se instala sola' {
         Install-Update $false
         $script:installed | Should -Be 0
-        $UI.UpdateText.Text | Should -Match '^Empiezo en (60|59) s'
-        ($App.UpdateAt - (Get-Date)).TotalSeconds | Should -BeGreaterThan 50
+        $UI.UpdateText.Text | Should -Match '^Empiezo en (10|9) s'
+        ($App.UpdateAt - (Get-Date)).TotalSeconds | Should -BeGreaterThan 7
         $App.UpdateAt = (Get-Date).AddSeconds(-1)
         Install-Update $false
         $script:installed | Should -Be 1
@@ -124,6 +126,33 @@ Describe 'Aviso de versión nueva' {
         $script:installed | Should -Be 0
         $script:noticed | Should -Be 1
         $App.PendingUpdate.Todos = $false
+        Install-Update $false
+        $script:installed | Should -Be 1
+    }
+    It 'si me estás usando espera, mira seguido y se instala al quedar libre' {
+        $script:using = $true; $App.UpdateAt = (Get-Date).AddSeconds(-1)
+        Install-Update $false
+        $script:installed | Should -Be 0
+        $App.UpdateAt | Should -BeNullOrEmpty
+        $UI.UpdateTimer.Interval | Should -Be 5000
+        $UI.UpdateText.Text | Should -Match '^Apenas dejes de usarme'
+        $script:using = $false
+        Install-Update $false
+        $App.UpdateAt = (Get-Date).AddSeconds(-1)
+        Install-Update $false
+        $script:installed | Should -Be 1
+    }
+    It 'desde la bandeja se instala sola para todos los usuarios si Windows no pregunta' {
+        $form.Visible = $false; $App.PendingUpdate.Todos = $true; $script:asks = $false
+        Install-Update $false
+        $script:installed | Should -Be 1
+        $script:noticed | Should -Be 0
+    }
+    It 'al terminar un trabajo vuelve a intentarlo' {
+        $form.Visible = $false; $App.Job = @{ Nombre = 'limpieza' }
+        Install-Update $false
+        $script:installed | Should -Be 0
+        $App.Job = $null
         Install-Update $false
         $script:installed | Should -Be 1
     }

@@ -39,6 +39,23 @@ public static class WindowAppearance
         DwmSetWindowAttribute(window, WindowCornerPreference, ref round, sizeof(int));
     }
 
+    // Oculta la ventana sin dejar de dibujarla: así aparece de una vez, ya completa.
+    public static void SetCloaked(IntPtr window, bool cloaked)
+    {
+        int value = cloaked ? 1 : 0;
+        DwmSetWindowAttribute(window, 13, ref value, sizeof(int));
+    }
+
+    [DllImport("user32.dll")]
+    private static extern bool RedrawWindow(IntPtr window, IntPtr area, IntPtr region, int flags);
+
+    // Dibuja ya mismo la ventana y todo lo que tiene adentro.
+    public static void PaintNow(IntPtr window) { RedrawWindow(window, IntPtr.Zero, IntPtr.Zero, 0x1 | 0x4 | 0x80 | 0x100 | 0x400); }
+
+    // Frena el dibujo mientras se cambian varias cosas y después las muestra juntas.
+    public static void HoldPainting(IntPtr window) { SendMessage(window, 0x0B, IntPtr.Zero, IntPtr.Zero); }
+    public static void ReleasePainting(IntPtr window) { SendMessage(window, 0x0B, (IntPtr)1, IntPtr.Zero); PaintNow(window); }
+
     [DllImport("user32.dll")]
     private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
 
@@ -3399,4 +3416,314 @@ public class TreeMap : Control
     }
 
     protected override void Dispose(bool disposing) { if (disposing) tip.Dispose(); base.Dispose(disposing); }
+}
+
+// El símbolo de la app: un disco que se llena y un destello. El .ico (Crear-Icono.ps1) y la pantalla de carga salen de acá.
+public static class AppMark
+{
+    private static Color Mix(Color a, Color b, float t)
+    {
+        t = Math.Max(0f, Math.Min(1f, t));
+        return Color.FromArgb((int)(a.A + (b.A - a.A) * t), (int)(a.R + (b.R - a.R) * t), (int)(a.G + (b.G - a.G) * t), (int)(a.B + (b.B - a.B) * t));
+    }
+
+    // Cuadrado de esquinas continuas (superelipse): más suave que uno con esquinas redondeadas.
+    private static GraphicsPath Squircle(RectangleF box)
+    {
+        var points = new PointF[240];
+        for (int i = 0; i < points.Length; i++)
+        {
+            double angle = 2 * Math.PI * i / points.Length, c = Math.Cos(angle), s = Math.Sin(angle);
+            points[i] = new PointF(
+                (float)(box.X + box.Width / 2 + Math.Sign(c) * Math.Pow(Math.Abs(c), 2 / 5.0) * box.Width / 2),
+                (float)(box.Y + box.Height / 2 + Math.Sign(s) * Math.Pow(Math.Abs(s), 2 / 5.0) * box.Height / 2));
+        }
+        var path = new GraphicsPath();
+        path.AddPolygon(points);
+        return path;
+    }
+
+    // Destello de cuatro puntas con lados curvos.
+    private static GraphicsPath Spark(float x, float y, float radius)
+    {
+        float waist = radius * 0.13f;
+        var path = new GraphicsPath();
+        path.AddBezier(x, y - radius, x + waist * 0.7f, y - waist * 2.2f, x + waist * 2.2f, y - waist * 0.7f, x + radius, y);
+        path.AddBezier(x + radius, y, x + waist * 2.2f, y + waist * 0.7f, x + waist * 0.7f, y + waist * 2.2f, x, y + radius);
+        path.AddBezier(x, y + radius, x - waist * 0.7f, y + waist * 2.2f, x - waist * 2.2f, y + waist * 0.7f, x - radius, y);
+        path.AddBezier(x - radius, y, x - waist * 2.2f, y - waist * 0.7f, x - waist * 0.7f, y - waist * 2.2f, x, y - radius);
+        path.CloseFigure();
+        return path;
+    }
+
+    // filled: cuánto del anillo está lleno (0 a 1). pulse: tamaño del destello (1 es el normal).
+    public static void Draw(Graphics g, RectangleF box, float filled, float pulse)
+    {
+        GraphicsState saved = g.Save();
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+        float size = box.Width;
+        bool small = size < 40;
+        using (GraphicsPath body = Squircle(box))
+        {
+            using (var fill = new LinearGradientBrush(RectangleF.Inflate(box, 1, 1), Color.FromArgb(31, 179, 143), Color.FromArgb(5, 74, 62), 60f))
+                g.FillPath(fill, body);
+            if (!small)
+            {
+                // Luz suave desde arriba a la izquierda y un filo claro.
+                g.SetClip(body);
+                using (var glow = new GraphicsPath())
+                {
+                    glow.AddEllipse(box.X - size * 0.35f, box.Y - size * 0.55f, size * 1.2f, size * 1.1f);
+                    using (var light = new PathGradientBrush(glow))
+                    {
+                        light.CenterColor = Color.FromArgb(70, 190, 255, 228);
+                        light.SurroundColors = new[] { Color.FromArgb(0, 190, 255, 228) };
+                        g.FillPath(light, glow);
+                    }
+                }
+                g.Restore(saved); saved = g.Save();
+                g.SmoothingMode = SmoothingMode.AntiAlias; g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                float edge = Math.Max(1f, size / 128f);
+                using (GraphicsPath inner = Squircle(RectangleF.Inflate(box, -edge / 2, -edge / 2)))
+                using (var line = new LinearGradientBrush(RectangleF.Inflate(box, 1, 1), Color.FromArgb(95, 255, 255, 255), Color.FromArgb(0, 255, 255, 255), 90f))
+                using (var pen = new Pen(line, edge)) g.DrawPath(pen, inner);
+            }
+        }
+
+        float cx = box.X + size / 2, cy = box.Y + size / 2;
+        float radius = size * (small ? 0.335f : 0.31f), width = size * (small ? 0.105f : 0.075f);
+        using (var track = new Pen(Color.FromArgb(small ? 70 : 52, 255, 255, 255), width))
+            g.DrawEllipse(track, cx - radius, cy - radius, radius * 2, radius * 2);
+        filled = Math.Max(0f, Math.Min(1f, filled));
+        if (filled > 0.002f)
+        {
+            Color from = Color.FromArgb(120, 240, 200), to = Color.White;
+            int steps = Math.Max(2, (int)(120 * filled));
+            float sweep = 360f * filled / steps;
+            for (int i = 0; i < steps; i++)
+                using (var pen = new Pen(Mix(from, to, (float)i / steps), width))
+                    g.DrawArc(pen, cx - radius, cy - radius, radius * 2, radius * 2, -90f + i * sweep, sweep + (i < steps - 1 ? 1.2f : 0f));
+            if (filled < 0.999f)
+            {
+                using (var start = new SolidBrush(from)) g.FillEllipse(start, cx - width / 2, cy - radius - width / 2, width, width);
+                double end = (-90 + 360 * filled) * Math.PI / 180;
+                float ex = cx + (float)Math.Cos(end) * radius, ey = cy + (float)Math.Sin(end) * radius;
+                using (var tip = new SolidBrush(to)) g.FillEllipse(tip, ex - width / 2, ey - width / 2, width, width);
+            }
+        }
+        using (GraphicsPath star = Spark(cx, cy, size * (small ? 0.225f : 0.185f) * pulse))
+        using (var white = new SolidBrush(Color.White)) g.FillPath(white, star);
+        g.Restore(saved);
+    }
+
+    public static Bitmap Render(int size, float filled)
+    {
+        // Se dibuja más grande y se reduce: a 16 píxeles la diferencia se nota.
+        int scale = size <= 64 ? 8 : 4;
+        using (var big = new Bitmap(size * scale, size * scale, System.Drawing.Imaging.PixelFormat.Format32bppPArgb))
+        {
+            using (Graphics g = Graphics.FromImage(big))
+            {
+                g.ScaleTransform(scale, scale);
+                Draw(g, new RectangleF(size * 0.02f, size * 0.02f, size * 0.96f, size * 0.96f), filled, 1f);
+            }
+            var result = new Bitmap(size, size, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+            using (Graphics g = Graphics.FromImage(result))
+            using (var wrap = new System.Drawing.Imaging.ImageAttributes())
+            {
+                wrap.SetWrapMode(WrapMode.TileFlipXY);
+                g.CompositingMode = CompositingMode.SourceCopy; g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                g.DrawImage(big, new Rectangle(0, 0, size, size), 0, 0, big.Width, big.Height, GraphicsUnit.Pixel, wrap);
+            }
+            return result;
+        }
+    }
+}
+
+// Pantalla de carga: un cuadro chico en el centro, con el símbolo llenándose y lo que la app está haciendo. Vive en su
+// propio hilo, así se mueve parejo aunque el principal esté armando la ventana.
+public static class Splash
+{
+    private static SplashForm window;
+    private static Thread thread;
+    private static readonly object gate = new object();
+
+    public static bool IsOpen { get { return window != null; } }
+
+    public static void Open(string version, bool dark, Icon icon)
+    {
+        lock (gate)
+        {
+            if (window != null) return;
+            var ready = new ManualResetEvent(false);
+            SplashForm created = null;
+            thread = new Thread(() =>
+            {
+                try
+                {
+                    created = new SplashForm(version, dark, icon);
+                    var handle = created.Handle;
+                    ready.Set();
+                    Application.Run(created);
+                }
+                catch (Exception) { }
+                finally { ready.Set(); if (window == created) window = null; }
+            });
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.IsBackground = true;
+            thread.Start();
+            ready.WaitOne(3000);
+            window = created;
+        }
+    }
+
+    // part: cuánto avanzó el armado de la ventana (0 a 1).
+    public static void Report(double part, string text)
+    {
+        SplashForm target = window;
+        if (target != null) target.Report(part, text);
+    }
+
+    // El avance del análisis se lee directo de su tabla compartida (Texto y Avance).
+    public static void Watch(Hashtable progress)
+    {
+        SplashForm target = window;
+        if (target != null) target.Watched = progress;
+    }
+
+    public static void Close()
+    {
+        SplashForm target = window;
+        window = null;
+        if (target != null) target.Finish();
+    }
+
+    public static Bitmap Preview(string version, bool dark, float filled, string text)
+    {
+        using (var form = new SplashForm(version, dark, null))
+        {
+            var picture = new Bitmap(form.ClientSize.Width, form.ClientSize.Height);
+            using (Graphics g = Graphics.FromImage(picture)) form.Draw(g, filled, 1f, text);
+            return picture;
+        }
+    }
+}
+
+internal sealed class SplashForm : Form
+{
+    private readonly System.Windows.Forms.Timer clock = new System.Windows.Forms.Timer();
+    private readonly System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
+    private readonly Font name, small;
+    private readonly string version;
+    private readonly bool dark;
+    private readonly float scale;
+    private double built, shown, last;
+    private string stage = "Iniciando…";
+    private volatile bool closing;
+    private double closingAt;
+
+    public volatile Hashtable Watched;
+
+    public SplashForm(string version, bool dark, Icon icon)
+    {
+        this.version = version; this.dark = dark;
+        using (Graphics g = Graphics.FromHwnd(IntPtr.Zero)) scale = g.DpiX / 96f;
+        AutoScaleMode = AutoScaleMode.None;
+        FormBorderStyle = FormBorderStyle.None;
+        StartPosition = FormStartPosition.Manual;
+        Text = "Clean IA App";
+        if (icon != null) Icon = icon;
+        BackColor = dark ? Color.FromArgb(33, 39, 38) : Color.White;
+        ClientSize = new Size((int)(320 * scale), (int)(292 * scale));
+        Rectangle area = Screen.PrimaryScreen.Bounds;
+        Location = new Point(area.X + (area.Width - Width) / 2, area.Y + (area.Height - Height) / 2);
+        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true);
+        name = new Font("Segoe UI Semibold", 14f); small = new Font("Segoe UI", 9f);
+        Opacity = 0;
+        clock.Interval = 15;
+        clock.Tick += (sender, args) => Step();
+        clock.Start();
+    }
+
+    protected override CreateParams CreateParams
+    {
+        get { CreateParams p = base.CreateParams; p.ClassStyle |= 0x20000; return p; } // Sombra.
+    }
+
+    protected override void OnHandleCreated(EventArgs args)
+    {
+        base.OnHandleCreated(args);
+        WindowAppearance.SetDarkTitleBar(Handle, dark); // También redondea las esquinas.
+    }
+
+    public void Report(double part, string text)
+    {
+        lock (clock) { if (part > built) built = part; if (!string.IsNullOrEmpty(text)) stage = text; }
+    }
+
+    public void Finish() { closing = true; }
+
+    private double Target(out string text)
+    {
+        double part, work = 0;
+        lock (clock) { part = built; text = stage; }
+        Hashtable progress = Watched;
+        if (progress != null)
+        {
+            object said = progress["Texto"], done = progress["Avance"];
+            if (said is string && ((string)said).Length > 0) text = (string)said;
+            if (done != null) work = Convert.ToDouble(done);
+        }
+        return Math.Min(1, part * 0.4 + work * 0.6);
+    }
+
+    private void Step()
+    {
+        double now = watch.Elapsed.TotalSeconds, delta = Math.Min(0.1, now - last);
+        last = now;
+        string text;
+        double target = closing ? 1 : Target(out text);
+        // Se acerca de a poco al avance real: nunca salta ni vuelve para atrás.
+        shown += Math.Max(0, target - shown) * (1 - Math.Exp(-delta * (closing ? 16 : 5)));
+        if (closing)
+        {
+            if (closingAt == 0) closingAt = now;
+            double left = 1 - (now - closingAt - 0.12) / 0.16;
+            if (left <= 0) { clock.Stop(); Close(); return; }
+            if (left < 1) Opacity = left;
+        }
+        else if (Opacity < 1) Opacity = Math.Min(1, now / 0.14);
+        Invalidate();
+    }
+
+    public void Draw(Graphics g, float filled, float pulse, string text)
+    {
+        g.Clear(BackColor);
+        g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+        float side = 112 * scale;
+        AppMark.Draw(g, new RectangleF((ClientSize.Width - side) / 2, 38 * scale, side, side), filled, pulse);
+        Color ink = dark ? Color.FromArgb(232, 238, 236) : Color.FromArgb(27, 38, 35), muted = dark ? Color.FromArgb(163, 176, 172) : Color.FromArgb(94, 107, 103);
+        const TextFormatFlags center = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
+        int margin = (int)(22 * scale), width = ClientSize.Width - margin * 2;
+        TextRenderer.DrawText(g, "Clean IA App", name, new Rectangle(margin, (int)(166 * scale), width, (int)(30 * scale)), ink, BackColor, center);
+        TextRenderer.DrawText(g, "Versión " + version, small, new Rectangle(margin, (int)(195 * scale), width, (int)(20 * scale)), muted, BackColor, center);
+        TextRenderer.DrawText(g, text, small, new Rectangle(margin, (int)(236 * scale), width, (int)(22 * scale)), ink, BackColor, center);
+        using (var line = new Pen(dark ? Color.FromArgb(50, 58, 56) : Color.FromArgb(221, 228, 226)))
+            if (Environment.OSVersion.Version.Build < 22000) g.DrawRectangle(line, 0, 0, ClientSize.Width - 1, ClientSize.Height - 1);
+    }
+
+    protected override void OnPaint(PaintEventArgs args)
+    {
+        string text;
+        Target(out text);
+        if (closing) text = "Listo";
+        Draw(args.Graphics, (float)shown, 1f + 0.07f * (float)Math.Sin(watch.Elapsed.TotalSeconds * 3.2), text);
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) { clock.Dispose(); name.Dispose(); small.Dispose(); }
+        base.Dispose(disposing);
+    }
 }

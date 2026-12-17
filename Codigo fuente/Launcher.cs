@@ -20,12 +20,14 @@ internal static class Launcher
         });
         try
         {
+            if (args.Length == 0 && ShowRunning()) return 0;
+            if (!quiet && !HasArg(args, "--captura") && (HasArg(args, "--administrador") || !IsRunning())) OpenSplash();
             UseWindowsPowerShellModules();
             string ui = ReadResource("Limpiador.ps1");
             string motor = ReadResource("Motor.ps1") + "\r\n" + ReadResource("Aplicaciones.ps1");
             using (var runspace = RunspaceFactory.CreateRunspace())
             using (var shell = PowerShell.Create())
-            using (var icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath))
+            using (Icon icon = ReadIcon())
             {
                 runspace.ApartmentState = ApartmentState.STA;
                 runspace.ThreadOptions = PSThreadOptions.UseCurrentThread;
@@ -38,6 +40,7 @@ internal static class Launcher
                 shell.Runspace = runspace;
                 shell.AddScript(ui);
                 shell.Invoke();
+                Splash.Close();
 
                 if (shell.HadErrors && shell.Streams.Error.Count > 0)
                     throw new InvalidOperationException(shell.Streams.Error[0].ToString());
@@ -47,12 +50,86 @@ internal static class Launcher
         }
         catch (Exception error)
         {
+            Splash.Close();
             if (quiet)
                 WriteErrorLog(error);
             else
                 MessageBox.Show(error.Message, "Clean IA App", MessageBoxButtons.OK, MessageBoxIcon.Error);
             return 1;
         }
+    }
+
+    private static bool HasArg(string[] args, string name)
+    {
+        return Array.Exists(args, delegate(string a) { return string.Equals(a, name, StringComparison.OrdinalIgnoreCase); });
+    }
+
+    // Si ya está abierta, esta copia solo le avisa a la otra: no hay nada que cargar.
+    private static bool IsRunning()
+    {
+        try
+        {
+            Mutex other;
+            if (!Mutex.TryOpenExisting("Local\\LimpiadorIA.Instancia", out other)) return false;
+            other.Dispose();
+            return true;
+        }
+        catch (UnauthorizedAccessException) { return true; }
+        catch (IOException) { return false; }
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool AllowSetForegroundWindow(int process);
+
+    // Abrirla estando en la bandeja: alcanza con avisarle a la otra copia, sin cargar PowerShell.
+    private static bool ShowRunning()
+    {
+        if (!IsRunning()) return false;
+        try
+        {
+            EventWaitHandle show;
+            if (!EventWaitHandle.TryOpenExisting("Local\\LimpiadorIA.Mostrar", out show)) return false;
+            AllowSetForegroundWindow(-1); // La otra copia puede ponerse adelante.
+            using (show) show.Set();
+            return true;
+        }
+        catch (UnauthorizedAccessException) { return false; }
+        catch (IOException) { return false; }
+    }
+
+    private static Icon ReadIcon()
+    {
+        using (Stream resource = Assembly.GetExecutingAssembly().GetManifestResourceStream("Limpiador.ico"))
+            return new Icon(resource);
+    }
+
+    private static void OpenSplash()
+    {
+        try
+        {
+            Application.EnableVisualStyles();
+            Version v = Assembly.GetExecutingAssembly().GetName().Version;
+            Splash.Open(v.Major + "." + v.Minor + "." + v.Build, IsDark(), ReadIcon());
+        }
+        catch (Exception) { } // Es un adorno: si falla, la app abre igual.
+    }
+
+    // El tema elegido en la app o, si no eligió, el de Windows.
+    private static bool IsDark()
+    {
+        try
+        {
+            string file = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LimpiadorIA\\ajustes.json");
+            if (File.Exists(file))
+            {
+                var chosen = System.Text.RegularExpressions.Regex.Match(File.ReadAllText(file), "\"TemaOscuro\"\\s*:\\s*(true|false)");
+                if (chosen.Success) return chosen.Groups[1].Value == "true";
+            }
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+        object light = Microsoft.Win32.Registry.GetValue("HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", "AppsUseLightTheme", 1);
+        return light is int && (int)light == 0;
     }
 
     // Si la app se abre desde PowerShell 7, hereda sus carpetas de módulos y Windows PowerShell carga

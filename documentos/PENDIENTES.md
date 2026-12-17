@@ -1,6 +1,6 @@
 # Pendientes de Clean IA App
 
-Actualizado el **17/12/2026**. Versión publicada: **2.6.0**. Lista para publicar: **2.7.0**. El contexto general está
+Actualizado el **17/12/2026**. Versión publicada: **2.7.0**. Lista para publicar: **2.8.0**. El contexto general está
 en [`TRASPASO.md`](TRASPASO.md).
 
 ## 1. Publicación
@@ -14,9 +14,14 @@ lo publica (ver TRASPASO, «Publicar una versión»). Las apps hasta la 2.5.2 no
 
 Pester 5.7.1 se bajó a la carpeta temporal de la sesión para correr la suite acá (no se instaló en el sistema).
 
-La **2.7.0** (17/12) está hecha y probada en la PC, **sin commit ni publicar**. Conviene publicarla pronto: arregla un error de la
+La **2.7.0** (17/12) está publicada (PR 15), firmada e instalada en la PC del usuario (la actualizó a mano: no se instalaba sola). Arregla un error de la
 2.6.0 por el que «Llevar a otro disco» perdía los enlaces que la carpeta tenía adentro (uniones y enlaces simbólicos, como los de
 pnpm o Hugging Face) y daba la copia por buena. En la PC del usuario no se había movido ninguna carpeta.
+
+La **2.8.0** (17/12) está hecha y probada en la PC, **sin commit ni publicar**. Arregla la actualización automática: con la app en la
+bandeja e instalada para todos los usuarios, esperaba un permiso que Windows no iba a pedir (en esta PC `ConsentPromptBehaviorAdmin`
+es 0) y nunca se instalaba. Suma apertura completa, pantalla de carga e ícono nuevo. **La 2.7.0 instalada todavía tiene el error:** para
+pasar a la 2.8.0 hay que abrir la ventana (ahí cuenta un minuto y se instala) o tocar «Actualizar ahora».
 
 ## 2. Pruebas sin hacer
 
@@ -54,9 +59,10 @@ Lo nuevo de la 2.6.0 que falta probar de verdad (todo tiene pruebas automáticas
 
 - [x] `Firmar-Release.ps1` de punta a punta con GitHub (17/12): firma válida en los tres archivos. Se firmó con `-SinPublicar`, se
   verificó y se publicó aparte. La 2.5.2 instalada pasó sola a la 2.6.0 unos 5 minutos después.
-- [ ] **Entre dos versiones firmadas:** que una 2.6.0 instalada acepte la 2.6.1
-  firmada y rechace una sin firma. La firma y la verificación con la clave real se probaron en la PC.
-- [ ] **Volver a la versión anterior** con la app instalada (necesita una versión firmada anterior: recién habrá con la 2.6.1).
+- [x] **Entre dos versiones firmadas** (17/12): la 2.6.0 instalada aceptó la 2.7.0 y el ejecutable quedó igual al firmado,
+  pero la instaló el usuario a mano: sola no lo hacía (arreglado en la 2.8.0).
+- [ ] Que la app instalada rechace un Release real sin firma. El rechazo de una firma alterada se probó en la PC con el código de la 2.6.0.
+- [ ] **Volver a la versión anterior** con la app instalada (ya se puede: la 2.6.0 está firmada).
 - [ ] **Espacio que guarda Windows** con el permiso de Windows: borrar `C:\Windows.old` (del 26/11 en esta PC), apagar la
   hibernación, puntos de restauración y CompactOS. Probado sin permisos, contra carpetas de mentira.
 - [ ] **Llevar a otro disco** una carpeta real de un programa (por ejemplo, modelos) y abrir el programa. Probado con carpetas
@@ -71,7 +77,14 @@ Lo nuevo de la 2.7.0:
 
 - [ ] **Volver a instalar desde Restaurar:** la búsqueda en winget se probó de verdad; instalar, no.
 - [ ] **Carpetas de IA:** llevar los modelos reales de ComfyUI (38 GB en F:) y abrirlo. La mudanza está probada con carpetas de prueba.
-- [ ] **Enlaces simbólicos al mover:** esta cuenta no puede crearlos, así que su prueba se saltea acá; en GitHub debería correr.
+- [ ] **Enlaces simbólicos al mover:** esta cuenta no puede crearlos, así que su prueba se saltea acá; en GitHub corre
+  y pasa. Falta con una carpeta real.
+
+Lo nuevo de la 2.8.0:
+
+- [ ] **Actualizarse sola desde la bandeja, con la app instalada de verdad:** recién se puede ver de la 2.8.0 a la siguiente. Probado de
+  punta a punta con una copia aislada: bajó la versión mientras trabajaba y se instaló 1 segundo después de terminar.
+- [ ] **Pantalla de carga y apertura en el escritorio real.** Se midió y se revisó en un escritorio aparte, con capturas.
 
 ## 3. Depende del usuario
 
@@ -194,12 +207,20 @@ Prioridad: 🔴 primero, 🟡 conviene, ⚪ cuando haya tiempo.
 
 ## 6. Terminado
 
-### 17/12/2026 (2.7.0, sin publicar)
+### 17/12/2026 (2.8.0, sin publicar)
+
+- [x] La actualización se instala sola apenas la app queda libre, también instalada para todos si Windows no pregunta. El registro
+  dice si fue «sola» o «a pedido».
+- [x] La ventana aparece completa, con una pantalla de carga centrada desde el primer instante (0,4 s). Lista en unos 9,3 s; antes, 11,1.
+- [x] Con la app en la bandeja, el acceso directo la muestra sin volver a cargar PowerShell (eran 2 s).
+- [x] Ícono nuevo (`Crear-Icono.ps1`). Pruebas: 9 más. Acá fallan solo las 6 de siempre con Pester 5. Capturas sin problemas.
+
+### 17/12/2026 (2.7.0, publicada)
 
 - [x] «Llevar a otro disco» conserva los enlaces de adentro, o se niega sin cambiar nada. Al deshacer no entra en los enlaces.
 - [x] Mapa del disco, carpetas de IA a otra unidad y reinstalar con winget al restaurar.
 - [x] winget se lee en UTF-8: un nombre con acentos corría las columnas.
-- [x] Pruebas: 11 más. Acá pasan 270, se saltea 1 y fallan las 6 de siempre con Pester 5. Capturas sin problemas de diseño.
+- [x] Pruebas: 11 más. Acá pasan 270, se saltea 1 y fallan las 6 de siempre con Pester 5; en GitHub pasan las 277. Capturas sin problemas de diseño.
 
 ### 17/12/2026 (2.6.0, publicada)
 
