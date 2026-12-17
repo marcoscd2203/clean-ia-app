@@ -1,6 +1,6 @@
 # Traspaso del proyecto Clean IA App (antes «Limpiador de IA»)
 
-Estado al **16/12/2026**. Documento para seguir el trabajo desde otra cuenta u otra sesión de Claude sin perder
+Estado al **17/12/2026**. Documento para seguir el trabajo desde otra cuenta u otra sesión de Claude sin perder
 nada. Leelo entero antes de tocar algo; después, [`PENDIENTES.md`](PENDIENTES.md) (bugs, pruebas sin hacer y plan)
 y [`README.md`](../README.md) (qué hace la app, para el usuario final).
 
@@ -17,14 +17,15 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 
 | Qué | Dónde |
 |---|---|
-| Código al día | `D:\Clean App\.claude\worktrees\project-status-check-0de100` (rama `claude/project-status-check-0de100`: tiene la 2.5.2, igual a `main` de GitHub) |
+| Código al día | `D:\Clean App\.claude\worktrees\project-status-check-0de100` (rama `claude/project-status-check-0de100`: tiene la **2.6.0**) |
 | Carpeta principal | `D:\Clean App`: rama `main`. Antes de trabajar ahí, traer lo último de GitHub |
 | GitHub | `https://github.com/marcoscd2203/clean-ia-app` (**público**), rama principal `main` |
 | Nombres viejos del repo | `shana2203/limpiador-ia` y `marcoscd2203/limpiador-ia` (redirigen) |
-| App instalada | `C:\Program Files\Clean IA App` (2.4.0, instalador Inno, para todos los usuarios) |
+| App instalada | `C:\Program Files\Clean IA App` (2.5.2, instalador Inno, para todos los usuarios; se actualiza sola) |
 | Datos reales del usuario | `%LOCALAPPDATA%\LimpiadorIA` (ajustes, historial, índice de cuarentena, registro, IA) |
 | Cuarentena | Unidad del sistema: `%LOCALAPPDATA%\LimpiadorIA\Cuarentena`. Otras unidades: `X:\LimpiadorIA.Cuarentena` (oculta) |
 | Inno Setup 6 | `%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe` |
+| Clave privada de los Releases | `%USERPROFILE%\.clean-ia-app\clave-releases.xml` (solo en la PC del usuario; **nunca** al repo) |
 | Memoria de Claude | `%USERPROFILE%\.claude\projects\D--Clean-App\memory\` |
 
 ### Archivos del código (`Codigo fuente\`)
@@ -42,7 +43,8 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 | `Compilar-Instalador.ps1` | Genera el MSI |
 | `Compilar-Setup.ps1` + `Limpiador-IA.iss` | Generan el instalador de Inno Setup |
 | `Firmar.ps1` | Firma si hay certificado; si no, no hace nada |
-| `Pruebas\` | Pruebas de Pester 5 (seguridad, cuarentena, interfaz, mejoras de la 2.1, actualizaciones, aplicaciones, historial, vistas, fotos, cierre, limpieza profunda) |
+| `Firmar-Release.ps1` | Firma un Release en borrador con la clave privada (`firma.json` + `firma.sig`) y lo publica. `-CrearClave` la crea |
+| `Pruebas\` | Pruebas de Pester 5 (seguridad, cuarentena, interfaz, mejoras de la 2.1, actualizaciones, aplicaciones, historial, vistas, fotos, cierre, limpieza profunda; desde la 2.6.0 también proyectos, mudanzas, espacio y winget) |
 
 `.github\workflows\compilar.yml` corre las pruebas en cada PR y en cada push a `main`, y publica los Releases.
 
@@ -97,7 +99,13 @@ Capturas de todas las páginas, para revisar la interfaz:
 .\CleanIAApp.exe --captura <carpeta>
 ```
 
-Otros parámetros: `--bandeja` (arranca minimizada), `--auto` (limpia sin ventana) y `--auto --forzar`.
+Otros parámetros: `--bandeja` (arranca minimizada), `--auto` (limpia sin ventana), `--auto --forzar`, `--informe <archivo>`
+(escribe un resumen en texto, sin ventana, en unos 10 segundos) y `--analizar <carpeta>` (abre Disco en esa carpeta; si la app
+ya está abierta, le pasa la carpeta por `abrir.txt`).
+
+**Pester en esta PC:** no está instalado. En la sesión del 17/12 se bajó Pester 5.7.1 a la carpeta temporal de la sesión y se
+corrió con `Import-Module <carpeta>\Pester.psd1` desde `powershell.exe`. Con Pester 5 fallan 6 pruebas de `Aplicaciones` que
+simulan `Start-Process` (el `Mock` se llama a sí mismo); en GitHub, con Pester 6, pasan. No es un error de la app.
 
 **Probar el actualizador sin tocar la instalación real:** compilar una copia con una versión menor en una carpeta
 temporal, cambiando la carpeta de datos y todo `LimpiadorIA`, y apuntar `$repoUrl` y `$releasesApi` a un servidor en
@@ -108,7 +116,14 @@ temporal, cambiando la carpeta de datos y todo `LimpiadorIA`, y apuntar `$repoUr
 
 1. Cambiar `Codigo fuente\version.txt` y escribir lo nuevo en `Codigo fuente\Novedades.txt`.
 2. PR a `main`, esperar que pasen las pruebas y fusionar.
-3. Subir la etiqueta `vX.Y.Z`, igual a `version.txt`. GitHub Actions compila los tres archivos y crea el Release.
+3. Subir la etiqueta `vX.Y.Z`, igual a `version.txt`. GitHub Actions compila los tres archivos y crea el Release **en borrador**
+   (desde la 2.6.0): las apps no ven los borradores.
+4. En la PC del usuario, con `gh` autenticado: `.\Codigo fuente\Firmar-Release.ps1 -Version X.Y.Z`. Baja los archivos del
+   borrador, firma su SHA-256 con la clave privada, sube `firma.json` y `firma.sig` y publica el Release.
+
+Desde la 2.6.0 la app rechaza un Release sin firma, con firma de otra clave o con archivos que no coinciden. Si la clave
+privada se pierde, las apps instaladas no aceptan más versiones: hay que respaldarla fuera de la PC. Para cambiarla, publicar
+primero una versión firmada con la vieja que traiga las dos claves públicas en `$releaseKeys` (`Motor.ps1`).
 
 Las apps instaladas buscan versiones nuevas cada 5 minutos (desde la 2.5.1) y se instalan solas: publicar un Release les llega enseguida a todos los
 usuarios. No hay forma de frenarlo después.
@@ -214,12 +229,41 @@ usuarios. No hay forma de frenarlo después.
 - `Mudar`: pasa de «todos los usuarios» a `/CURRENTUSER`, quita la copia vieja con un solo permiso y, si se lo niegan, deshace.
 - Probado de punta a punta con una copia con otra carpeta de datos y un servidor local.
 
+### 2.6.0: actualizaciones firmadas
+
+- `Motor.ps1`: `$releaseKeys` (clave pública RSA 3072), `Get-ReleaseManifest` y `Test-ReleaseSignature`. `Get-VerifiedUpdate`
+  compara el SHA-256 del archivo bajado con el de `firma.json`, y `firma.json` dice la versión: no sirve copiarla a otro Release.
+- Volver a la anterior: `Find-Rollback` busca la versión firmada más nueva por debajo de la actual y la instala;
+  `VersionOmitida` evita reinstalar sola la que se dejó, hasta que salga otra más nueva. Con el MSI no se ofrece.
+
+### 2.6.0: espacio
+
+- Proyectos viejos: `FileTools.FindProjects` y `LastSourceChange` (`Ayudantes.cs`); `Get-ProjectSuggestions` dice nombre, fecha
+  del último cambio del código (sin contar dependencias ni compilados; de `.git` solo `logs\HEAD`) y el comando para recrear.
+- Llevar a otro disco: `Move-FolderToDrive` copia con robocopy, comprueba archivos y bytes, deja una unión (`mklink /J`) y
+  anota en `mudanzas.json`. La carpeta va a `X:\Clean IA App - Movido`. Si algo falla, no cambia nada.
+- Espacio de Windows: `Invoke-WindowsSpace` corre `Clear-WindowsSpacePart` con un solo pedido de permiso. Windows.old pasa
+  primero a ser de Administradores (por SID, sin depender del idioma).
+- Modelos de ComfyUI: `FileTools.PngText` lee los fragmentos de texto del PNG sin leer la imagen. Se buscan los nombres en los
+  workflows de `user\` y en las últimas 3.000 imágenes de `output\`.
+
+### 2.6.0: avisos e interfaz
+
+- `Start-QuietWork` corre trabajos chicos (salud de discos, qué creció) aparte de `Start-Work`, sin bloquear ni mostrar nada.
+- Archivos nuevos en `%LOCALAPPDATA%\LimpiadorIA`: `crecimiento.json` (dos fotos de tamaños, una por semana), `salud.json`
+  (último estado de cada disco, para avisar solo cuando empeora) y `mudanzas.json`.
+- Ajustes nuevos: `UltimoAvisoDisco`, `ResumenSemanal`, `UltimoResumenSemanal` y `VersionOmitida`.
+- Menú del Explorador: `HKCU\Software\Classes\Directory\shell\LimpiadorIA` y `...\Drive\shell\LimpiadorIA`.
+- `New-DialogList` arma las listas de los diálogos nuevos. `--captura` también saca salud, espacio, «¿Qué es esto?» y registro.
+- Inicio y Disco se desplazan cuando la ventana es baja, para que sus listas no queden aplastadas.
+
 ## 6. Historia
 
 | Fecha | Qué |
 |---|---|
-| 17/12/2026 | **2.5.2 (PR 12):** sin cambios en el programa, para probar el actualizador |
-| 17/12/2026 | **2.5.1 (PR 11):** se actualiza sola, cada 5 minutos y con la ventana abierta |
+| 17/12/2026 | **2.6.0 (sin publicar):** Releases firmados, volver a la anterior, proyectos viejos, llevar a otro disco, espacio de Windows, simular, registro, avisos, salud de discos, winget, «¿Qué es esto?», menú del Explorador e interfaz chica |
+| 17/12/2026 | **2.5.2 (PR 12, publicada):** sin cambios en el programa. La 2.5.1 instalada se actualizó sola unos 5 minutos después del Release |
+| 17/12/2026 | **2.5.1 (PR 11, publicada):** se actualiza sola, cada 5 minutos y con la ventana abierta |
 | 16/12/2026 | **2.5.0 (PR 10, publicada):** limpieza profunda, cerrar y volver a abrir, forzar la desinstalación, íconos, cuarentena con carpetas de solo lectura y modo administrador |
 | 14/12/2026 | **2.4.0 (PR 8, publicada):** buscador, varias a la vez, deshacer completo, datos de la Store, programas fuera de la lista, Arranque, fotos parecidas y listas unificadas |
 | 14/12/2026 | **2.3.0 (PR 7, publicada):** íconos, tres vistas y secciones Programas y Microsoft Store en Aplicaciones |
@@ -233,6 +277,11 @@ usuarios. No hay forma de frenarlo después.
 
 ## 7. Qué sigue
 
-1. Hacer las pruebas que faltan, sobre todo el desinstalador con aplicaciones reales.
-
-El detalle está en [`PENDIENTES.md`](PENDIENTES.md).
+1. **Respaldar la clave de los Releases** fuera de la PC (lo hace el usuario).
+2. **Publicar la 2.6.0** cuando el usuario lo pida: commit, PR, etiqueta `v2.6.0` y `Firmar-Release.ps1 -Version 2.6.0`.
+   Es la primera firmada: conviene mirar que el Release quede publicado con `firma.json` y `firma.sig`.
+3. **Probar de verdad** lo de la sección 2 de [`PENDIENTES.md`](PENDIENTES.md), sobre todo lo que borra o pide permiso
+   (espacio de Windows, llevar a otro disco, forzar, Restaurar) y el primer cambio de versión entre dos firmadas (2.6.0 → 2.6.1).
+4. **Lo que quedó de la sección 5 de PENDIENTES:** cachés de IA en otra unidad, vigilar instalaciones, reinstalar desde
+   Restaurar, mapa del disco, fotos HEIC y WebP, inglés y separar `Limpiador-IA.ps1`. El detalle de lo descartado y por qué
+   está en [`PLAN.md`](PLAN.md).

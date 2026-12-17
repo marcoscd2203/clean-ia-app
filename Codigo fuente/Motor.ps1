@@ -36,7 +36,11 @@ $Categories = [ordered]@{
     # A pedido, con un botón: nunca entra en la limpieza automática ni tiene nivel propio.
     'parecidas'    = @{ Nombre = 'Fotos parecidas';            Tipo = 'sugerencia'; Nivel = 'Sugerido'; APedido = $true }
     'modelos-dup'  = @{ Nombre = 'Modelos repetidos';          Tipo = 'sugerencia'; Nivel = 'Sugerido' }
+    'modelos-comfy' = @{ Nombre = 'Modelos de ComfyUI sin usar'; Tipo = 'sugerencia'; Nivel = 'Sugerido'; SoloPreguntar = $true }
     'entornos'     = @{ Nombre = 'Entornos de Python sin usar'; Tipo = 'sugerencia'; Nivel = 'Sugerido' }
+    'proyectos'    = @{ Nombre = 'Proyectos de programación viejos'; Tipo = 'sugerencia'; Nivel = 'Sugerido'; SoloPreguntar = $true }
+    'capturas'     = @{ Nombre = 'Capturas de pantalla viejas';   Tipo = 'sugerencia'; Nivel = 'Sugerido'; SoloPreguntar = $true }
+    'comprimidos'  = @{ Nombre = 'Comprimidos ya descomprimidos'; Tipo = 'sugerencia'; Nivel = 'Sugerido' }
     'emuladores'   = @{ Nombre = 'Android y Gradle sin usar';  Tipo = 'sugerencia'; Nivel = 'Sugerido'; SoloPreguntar = $true }
     'instaladores' = @{ Nombre = 'Instaladores viejos';        Tipo = 'sugerencia'; Nivel = 'Sugerido' }
     'grandes'      = @{ Nombre = 'Archivos grandes sin usar';  Tipo = 'sugerencia'; Nivel = 'Sugerido' }
@@ -126,6 +130,10 @@ function Get-Settings {
         VistaAplicaciones = 'Lista'
         OrdenAplicaciones = 'Uso'
         UltimaVersionVista = $null
+        VersionOmitida = $null
+        UltimoAvisoDisco = $null
+        ResumenSemanal = $false
+        UltimoResumenSemanal = $null
     }
     $saved = Read-Json $settingsFile @{}
     foreach ($key in @($saved.Keys)) { $defaults[$key] = $saved[$key] }
@@ -631,6 +639,108 @@ function Invoke-WindowsCleanup([string[]]$parts, $progress) {
     return $table
 }
 
+# ---------------------------------------------------------------- Espacio de Windows
+
+# Lo que Windows guarda por las dudas y se puede achicar: la versión anterior, la hibernación, los puntos de
+# restauración y la compresión de sus propios archivos. Todo pide permiso y siempre se pregunta.
+$windowsSpaceParts = [ordered]@{
+    anterior     = @('Versión anterior de Windows', 'Windows.old: la copia que quedó de la actualización. Borrarla impide volver a esa versión desde Configuración.')
+    hibernacion  = @('Hibernación', 'Apaga la hibernación y borra su archivo. También se apaga el inicio rápido: la compu tarda unos segundos más en prender.')
+    restauracion = @('Puntos de restauración viejos', 'Deja solo el último punto de restauración del disco del sistema.')
+    compactar    = @('Comprimir Windows', 'Comprime los archivos de Windows con su propia herramienta (CompactOS). Libera de 2 a 5 GB y se puede deshacer. Tarda varios minutos.')
+}
+
+function Get-WindowsSpaceInfo {
+    $root = $systemRoot.TrimEnd('\')
+    $old = "$root\Windows.old"
+    $hiber = "$root\hiberfil.sys"
+    $items = New-Object Collections.Generic.List[object]
+    if ([IO.Directory]::Exists($old)) {
+        $since = try { ([IO.DirectoryInfo]$old).CreationTime } catch { $null }
+        $items.Add([pscustomobject]@{ Parte = 'anterior'; Nombre = $windowsSpaceParts.anterior[0]; Texto = $windowsSpaceParts.anterior[1]; Bytes = $null; Desde = $since })
+    }
+    if ([IO.File]::Exists($hiber)) {
+        $size = try { ([IO.FileInfo]$hiber).Length } catch { $null }
+        $items.Add([pscustomobject]@{ Parte = 'hibernacion'; Nombre = $windowsSpaceParts.hibernacion[0]; Texto = $windowsSpaceParts.hibernacion[1]; Bytes = $size; Desde = $null })
+    }
+    $items.Add([pscustomobject]@{ Parte = 'restauracion'; Nombre = $windowsSpaceParts.restauracion[0]; Texto = $windowsSpaceParts.restauracion[1]; Bytes = $null; Desde = $null })
+    $compact = $false
+    try {
+        $answer = @(& "$env:SystemRoot\System32\compact.exe" /CompactOS:query 2>$null) -join ' '
+        $compact = $answer -match '(?i)(está en un estado compacto|is in the compact state)' -and $answer -notmatch '(?i)(no está en un estado compacto|is not in the compact state)'
+    } catch { }
+    if (-not $compact) { $items.Add([pscustomobject]@{ Parte = 'compactar'; Nombre = $windowsSpaceParts.compactar[0]; Texto = $windowsSpaceParts.compactar[1]; Bytes = $null; Desde = $null }) }
+    return $items.ToArray()
+}
+
+# Corre como administrador: no depende de nada más que de sí misma. Devuelve cuánto espacio quedó libre.
+function Clear-WindowsSpacePart([string]$root, [string]$part) {
+    $result = @{ Parte = $part; Bytes = 0L; Motivo = '' }
+    $drive = New-Object IO.DriveInfo($root.Substring(0, 1))
+    $before = $drive.AvailableFreeSpace
+    $system = Join-Path $env:SystemRoot 'System32'
+    switch ($part) {
+        'anterior' {
+            $old = "$root\Windows.old"
+            if (-not [IO.Directory]::Exists($old)) { $result.Motivo = 'ya no estaba'; return $result }
+            # Los archivos son de TrustedInstaller: primero pasan a ser de Administradores, sin preguntas ni idioma.
+            # Por cmd, para que los avisos de los programas no corten el script.
+            & "$system\cmd.exe" /d /c "icacls `"$old`" /setowner *S-1-5-32-544 /T /C /Q >nul 2>&1"
+            & "$system\cmd.exe" /d /c "icacls `"$old`" /grant *S-1-5-32-544:F /T /C /Q >nul 2>&1"
+            & "$system\cmd.exe" /d /c "attrib -r -s -h `"$old\*`" /s /d >nul 2>&1 & rd /s /q `"$old`" >nul 2>&1"
+            if ([IO.Directory]::Exists($old)) { $result.Motivo = 'quedaron archivos que Windows no dejó borrar' }
+        }
+        'hibernacion' {
+            & "$system\cmd.exe" /d /c "powercfg /hibernate off >nul 2>&1"
+            if ($LASTEXITCODE) { $result.Motivo = "Windows no la apagó (código $LASTEXITCODE)" }
+        }
+        'restauracion' {
+            $volume = (Get-CimInstance Win32_Volume -Filter "DriveLetter='$($root.Substring(0, 2))'" -ErrorAction Stop).DeviceID
+            $copies = @(Get-CimInstance Win32_ShadowCopy -ErrorAction Stop | Where-Object { $_.VolumeName -eq $volume } | Sort-Object InstallDate)
+            if ($copies.Count -le 1) { $result.Motivo = 'no había puntos viejos'; return $result }
+            foreach ($copy in $copies[0..($copies.Count - 2)]) { $copy | Remove-CimInstance -ErrorAction SilentlyContinue }
+        }
+        'compactar' {
+            & "$system\cmd.exe" /d /c "compact /CompactOS:always >nul 2>&1"
+            if ($LASTEXITCODE) { $result.Motivo = "Windows no pudo (código $LASTEXITCODE)" }
+        }
+    }
+    $result.Bytes = [Math]::Max(0L, $drive.AvailableFreeSpace - $before)
+    return $result
+}
+
+# Un solo pedido de permiso para todo lo elegido. El trabajo va entero en la línea de comandos.
+function Invoke-WindowsSpace([string[]]$parts, $progress) {
+    $parts = @($parts | Where-Object { $windowsSpaceParts.Contains($_) })
+    if (-not $parts.Count) { return @() }
+    $work = Join-Path $dataFolder 'windows'
+    [void][IO.Directory]::CreateDirectory($work)
+    $answer = Join-Path $work 'espacio.json'
+    if ([IO.File]::Exists($answer)) { [IO.File]::Delete($answer) }
+    $function = "function Clear-WindowsSpacePart {$((Get-Command Clear-WindowsSpacePart -CommandType Function).Definition)}"
+    $names = ($parts | ForEach-Object { "'$_'" }) -join ','
+    $root = $systemRoot.TrimEnd('\')
+    $script = "`$ErrorActionPreference='Stop'`n$function`n`$r=@(foreach(`$p in $names){try{Clear-WindowsSpacePart $(ConvertTo-Literal $root) `$p}catch{@{Parte=`$p;Bytes=0;Motivo=`$_.Exception.Message}}})`n[IO.File]::WriteAllText($(ConvertTo-Literal $answer),(ConvertTo-Json @{Lista=`$r} -Depth 4),(New-Object Text.UTF8Encoding(`$false)))"
+    $script = (($script -split "`r?`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ -and -not $_.StartsWith('#') }) -join "`n")
+    $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($script))
+    if ($progress) { $progress.Texto = if ($parts -contains 'compactar' -or $parts -contains 'anterior') { 'Windows está trabajando. Puede tardar varios minutos…' } else { 'Achicando lo que guarda Windows…' } }
+    try {
+        $process = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') -Verb RunAs -WindowStyle Hidden -PassThru -ArgumentList "-NoProfile -ExecutionPolicy Bypass -EncodedCommand $encoded"
+        $process.WaitForExit()
+    } catch { return @(foreach ($part in $parts) { [pscustomobject]@{ Parte = $part; Nombre = $windowsSpaceParts[$part][0]; Bytes = 0L; Motivo = 'no diste permiso' } }) }
+    $read = Read-Json $answer $null
+    try { [IO.File]::Delete($answer) } catch { }
+    $results = @(foreach ($part in $parts) {
+        $item = @($read.Lista | Where-Object { $_.Parte -eq $part })[0]
+        if (-not $item) { $item = @{ Bytes = 0L; Motivo = 'no terminó' } }
+        [pscustomobject]@{ Parte = $part; Nombre = $windowsSpaceParts[$part][0]; Bytes = [long]$item.Bytes; Motivo = [string]$item.Motivo }
+    })
+    foreach ($result in $results) { if ($result.Bytes -gt 0) { Write-CleanupLog 'Espacio de Windows' $result.Nombre $result.Bytes $result.Motivo } }
+    $total = [long](($results | Measure-Object Bytes -Sum).Sum)
+    if ($total -gt 0) { Add-FreedRecord $total 'Espacio de Windows' }
+    return $results
+}
+
 # Mide cada entrada del catálogo. $progress es un hashtable sincronizado opcional.
 function Measure-Catalog($catalog, $progress) {
     $running = Get-RunningNames
@@ -663,6 +773,25 @@ function Write-CleanupLog($action, $source, [long]$bytes, $detail) {
     $stream = New-Object IO.FileStream($logFile, [IO.FileMode]::Append, [IO.FileAccess]::Write, [IO.FileShare]::ReadWrite)
     $writer = New-Object IO.StreamWriter($stream, (New-Object Text.UTF8Encoding($false)))
     try { $writer.WriteLine($line) } finally { $writer.Dispose() }
+}
+
+# Las últimas $max líneas del registro, de la más nueva a la más vieja.
+function Get-CleanupLog([int]$max = 500) {
+    if (-not [IO.File]::Exists($logFile)) { return @() }
+    $lines = @()
+    try {
+        $stream = New-Object IO.FileStream($logFile, 'Open', 'Read', 'ReadWrite')
+        $reader = New-Object IO.StreamReader($stream)
+        try { $lines = @($reader.ReadToEnd() -split "`r?`n" | Where-Object { $_ }) } finally { $reader.Dispose() }
+    } catch { return @() }
+    $last = @($lines | Select-Object -Last $max)
+    for ($i = $last.Count - 1; $i -ge 0; $i--) {
+        $parts = $last[$i] -split ' \| ', 5
+        if ($parts.Count -lt 4) { continue }
+        $date = [DateTime]::MinValue
+        if (-not [DateTime]::TryParse($parts[0], [ref]$date)) { continue }
+        [pscustomobject]@{ Fecha = $date; Accion = $parts[1]; Origen = $parts[2]; Bytes = [long]($parts[3] -replace '[^\d-]', ''); Detalle = $(if ($parts.Count -gt 4) { $parts[4] } else { '' }) }
+    }
 }
 
 # ---------------------------------------------------------------- Permisos de administrador
@@ -789,7 +918,7 @@ function Get-LastUse($path) {
 function New-Suggestion($category, $name, $paths, [long]$bytes, $lastUse, $reason, [int]$base, $learning) {
     $days = if ($lastUse) { [int]((Get-Date) - $lastUse).TotalDays } else { 0 }
     # Cuanto más tiempo pasó desde el umbral de la categoría, más seguro es sugerirlo.
-    $threshold = switch ($category) { 'instaladores' { 30 } 'emuladores' { 7 } 'duplicados' { 0 } 'parecidas' { 0 } 'modelos-dup' { 0 } 'restos' { 0 } default { $script:unusedDays } }
+    $threshold = switch ($category) { 'comprimidos' { 14 } 'instaladores' { 30 } 'emuladores' { 7 } 'duplicados' { 0 } 'parecidas' { 0 } 'modelos-dup' { 0 } 'modelos-comfy' { $script:unusedDays } 'restos' { 0 } default { $script:unusedDays } }
     $score = $base + [Math]::Min(20, [Math]::Max(0, ($days - $threshold) / 6))
     if ($bytes -ge 1GB) { $score += 5 }
     $accepted = [int]$learning.Aceptaciones[$category]
@@ -922,6 +1051,322 @@ function Get-VirtualEnvSuggestions($settings, $learning, [int]$minDays, $install
     }
 }
 
+# ---------------------------------------------------------------- Informe
+
+# Un resumen en texto del estado del disco, para guardar o mandar. Lo usa «--informe <archivo>».
+function Get-Report([string]$version, $progress) {
+    $settings = Get-Settings
+    $lines = New-Object Collections.Generic.List[string]
+    $add = { param($text) $lines.Add([string]$text) }
+    & $add "Informe de Clean IA App $version"
+    & $add "Fecha: $((Get-Date).ToString('d/M/yyyy HH:mm'))"
+    & $add ''
+    & $add 'UNIDADES'
+    foreach ($drive in [IO.DriveInfo]::GetDrives()) {
+        if (-not $drive.IsReady -or $drive.DriveType -ne 'Fixed') { continue }
+        $text = "  $($drive.Name.TrimEnd('\'))  $(Format-Size $drive.AvailableFreeSpace) libres de $(Format-Size $drive.TotalSize)"
+        $forecast = $null; try { $forecast = Get-Forecast $drive.Name } catch { }
+        if ($forecast -and $forecast.DiasHastaLleno -and $forecast.DiasHastaLleno -le 365) { $text += "; a este ritmo se llena en $($forecast.DiasHastaLleno) días" }
+        & $add $text
+    }
+    try {
+        & $add ''
+        & $add 'SALUD DE LOS DISCOS'
+        foreach ($disk in @(Get-DiskHealth)) { & $add "  $($disk.Nombre) ($($disk.Tipo)$(if ($disk.Letras) { ', ' + ($disk.Letras -join ' ') })): $($disk.Estado)" }
+    } catch { & $add '  Windows no dio datos.' }
+    & $add ''
+    & $add 'PARA LIMPIAR (cachés que se regeneran)'
+    $rows = @(Measure-Catalog @(Get-CacheCatalog $settings | Where-Object { -not $_.Admin }) $progress | Where-Object { $_.Bytes -ge 1MB } | Sort-Object Bytes -Descending)
+    foreach ($row in @($rows | Select-Object -First 15)) { & $add "  $(Format-Size $row.Bytes)`t$($row.Nombre)" }
+    & $add "  Total: $(Format-Size ([long](($rows | Measure-Object Bytes -Sum).Sum)))"
+    & $add ''
+    & $add 'SUGERENCIAS (para revisar)'
+    $suggestions = @(Get-Suggestions $settings $progress)
+    foreach ($group in @($suggestions | Group-Object Categoria | Sort-Object { ($_.Group | Measure-Object Bytes -Sum).Sum } -Descending)) {
+        $bytes = [long](($group.Group | Measure-Object Bytes -Sum).Sum)
+        $name = if ($Categories[$group.Name]) { $Categories[$group.Name].Nombre } else { $group.Name }
+        & $add "  $(Format-Size $bytes)`t$name ($($group.Count))"
+        foreach ($item in @($group.Group | Sort-Object Bytes -Descending | Select-Object -First 3)) { & $add "      $(Format-Size $item.Bytes)`t$($item.Nombre): $($item.Motivo)" }
+    }
+    if (-not $suggestions.Count) { & $add '  Nada para sugerir.' }
+    $growth = $null; try { $growth = Get-Growth } catch { }
+    if ($growth -and @($growth.Carpetas).Count) {
+        & $add ''
+        & $add "QUÉ CRECIÓ (del $($growth.Desde.ToString('d/M')) al $($growth.Hasta.ToString('d/M')))"
+        foreach ($folder in $growth.Carpetas) { & $add "  +$(Format-Size $folder.Creció)`t$($folder.Ruta)" }
+    }
+    $quarantine = @(Get-Quarantine)
+    & $add ''
+    & $add "CUARENTENA: $($quarantine.Count) elementos, $(Format-Size ([long](($quarantine | Measure-Object Bytes -Sum).Sum)))"
+    $month = @(Get-MonthlyFreed 1)[0]
+    if ($month) { & $add "LIBERADO ESTE MES: $(Format-Size $month.Bytes)" }
+    return ($lines -join "`r`n")
+}
+
+# ---------------------------------------------------------------- Menú del Explorador
+
+# «Analizar con Clean IA App» al hacer clic derecho en una carpeta o una unidad. Solo para tu cuenta.
+$explorerVerbs = @('Software\Classes\Directory\shell\LimpiadorIA', 'Software\Classes\Drive\shell\LimpiadorIA')
+
+function Test-ExplorerMenu {
+    $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey("$($explorerVerbs[0])\command")
+    if (-not $key) { return $false }
+    $key.Dispose(); return $true
+}
+
+function Set-ExplorerMenu([bool]$on, [string]$exe) {
+    foreach ($path in $explorerVerbs) {
+        if (-not $on) { [Microsoft.Win32.Registry]::CurrentUser.DeleteSubKeyTree($path, $false); continue }
+        $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($path)
+        try {
+            $key.SetValue('', 'Analizar con Clean IA App')
+            $key.SetValue('Icon', "`"$exe`",0")
+            $command = $key.CreateSubKey('command')
+            try { $command.SetValue('', "`"$exe`" --analizar `"%V`"") } finally { $command.Dispose() }
+        } finally { $key.Dispose() }
+    }
+}
+
+# ---------------------------------------------------------------- ¿Qué es esto?
+
+# Reglas, no una IA que conversa: cada una reconoce una carpeta o un tipo de archivo por su ruta.
+# Veredicto: 'Sí' se puede borrar, 'Cuidado' depende de vos, 'No' mejor no tocarlo a mano.
+# Las que terminan en $true son lugares amplios: lo que hay adentro se reconoce mejor por sí mismo.
+$pathRules = @(
+    @('\\LimpiadorIA\.Cuarentena(\\|$)', 'La cuarentena de Clean IA App: lo que quitaste y todavía se puede devolver.', 'No', 'Manejala desde la página Cuarentena: ahí devolvés o borrás cada cosa.'),
+    @('\\Clean IA App - Movido(\\|$)', 'Carpetas que llevé a este disco. En su lugar original quedó un acceso que apunta acá.', 'No', 'Si borrás esto, los programas que la usaban pierden sus archivos. Traela de vuelta desde Disco › «Ver y traer de vuelta».'),
+    @('^[A-Z]:\\Windows\.old(\\|$)', 'La versión anterior de Windows, que quedó después de una actualización grande.', 'Sí', 'Borrala con «Espacio que guarda Windows», en esta misma página: a mano no se deja.'),
+    @('^[A-Z]:\\Windows\\WinSxS(\\|$)', 'Los componentes de Windows y sus versiones anteriores.', 'No', 'Nunca a mano. «Limpiar Windows» en Limpieza achica lo que sobra de forma segura.'),
+    @('^[A-Z]:\\Windows\\Installer(\\|$)', 'Los instaladores que Windows guarda para reparar o desinstalar programas.', 'No', 'Si los borrás, después hay programas que no se pueden desinstalar ni actualizar.'),
+    @('^[A-Z]:\\Windows\\SoftwareDistribution\\Download(\\|$)', 'Actualizaciones de Windows ya bajadas.', 'Sí', 'Se limpian con «Limpiar Windows» en Limpieza; lo que falte se vuelve a bajar.'),
+    @('^[A-Z]:\\Windows\\Temp(\\|$)', 'Archivos temporales de Windows y de los instaladores.', 'Sí', 'Los limpia la página Limpieza; lo que esté en uso se saltea solo.'),
+    @('^[A-Z]:\\Windows(\\|$)', 'Windows mismo.', 'No', 'No borres nada acá a mano: la compu puede dejar de arrancar.'),
+    @('^[A-Z]:\\(pagefile|swapfile)\.sys$', 'La memoria virtual de Windows: lo que no entra en la RAM.', 'No', 'Windows lo maneja solo; si lo achicás, los programas grandes pueden cerrarse.'),
+    @('^[A-Z]:\\hiberfil\.sys$', 'Lo que guarda la hibernación y el inicio rápido.', 'Cuidado', 'Se borra apagando la hibernación, desde «Espacio que guarda Windows».'),
+    @('^[A-Z]:\\\$Recycle\.Bin(\\|$)', 'La Papelera de reciclaje.', 'Sí', 'Vaciala desde la tarjeta de la Papelera en esta página.'),
+    @('^[A-Z]:\\System Volume Information(\\|$)', 'Los puntos de restauración y datos internos de Windows.', 'Cuidado', 'No se borra a mano. Los puntos viejos se quitan desde «Espacio que guarda Windows».'),
+    @('\\ProgramData\\Package Cache(\\|$)', 'Instaladores que guardan Visual Studio, .NET y otros para repararse o desinstalarse.', 'No', 'Si los borrás, esos programas no se pueden reparar ni quitar bien.'),
+    @('^[A-Z]:\\Program Files( \(x86\))?(\\|$)', 'Programas instalados.', 'No', 'Para quitar uno, desinstalalo desde la página Aplicaciones: así se va entero.'),
+    @('\\AppData\\Local\\Temp(\\|$)', 'Tus archivos temporales: los programas los crean y se olvidan de borrarlos.', 'Sí', 'Los limpia la página Limpieza; lo que esté en uso se saltea solo.', $true),
+    @('\\AppData\\Local\\Packages(\\|$)', 'Los datos de las aplicaciones de la Microsoft Store.', 'Cuidado', 'Cada carpeta es de una app: si la borrás, la app pierde tus ajustes. Mejor desinstalala desde Aplicaciones.'),
+    @('\\AppData\\Local\\NVIDIA\\(DXCache|GLCache)(\\|$)|\\NVIDIA\\ComputeCache(\\|$)|\\D3DSCache(\\|$)', 'Caché de shaders de la placa de video.', 'Sí', 'Se regenera sola; los juegos pueden tardar un poco más la primera vez.'),
+    @('\\(Google\\Chrome|Microsoft\\Edge|BraveSoftware\\Brave-Browser)\\User Data(\\|$)', 'Tu perfil del navegador: historial, contraseñas, extensiones y caché.', 'Cuidado', 'La caché se limpia desde Limpieza. El resto son tus datos: no lo borres a mano.'),
+    @('\\Mozilla\\Firefox\\Profiles(\\|$)', 'Tu perfil de Firefox: historial, contraseñas y extensiones.', 'Cuidado', 'La caché se limpia desde Limpieza. El resto son tus datos.'),
+    @('\\steamapps\\shadercache(\\|$)', 'Shaders de los juegos de Steam ya compilados.', 'Sí', 'Se vuelven a generar; los juegos tardan un poco más la primera vez.'),
+    @('\\steamapps\\(common|downloading)(\\|$)', 'Juegos instalados con Steam.', 'Cuidado', 'Desinstalalos desde Steam: a mano, Steam los sigue creyendo instalados.'),
+    @('\\Epic Games(\\|$)', 'Juegos instalados con Epic Games.', 'Cuidado', 'Desinstalalos desde Epic Games Launcher.'),
+    @('\\node_modules(\\|$)', 'Dependencias de un proyecto de JavaScript.', 'Sí', 'Se vuelven a bajar con «npm install» en la carpeta del proyecto.'),
+    @('\\__pycache__(\\|$)', 'Caché de Python.', 'Sí', 'Python la vuelve a crear sola.'),
+    @('\\\.git(\\|$)', 'El historial de Git de un proyecto.', 'No', 'Ahí está todo el historial de cambios: sin esto el proyecto pierde su historia.'),
+    @('\\(\.venv|venv)(\\|$)', 'Un entorno virtual de Python.', 'Cuidado', 'Se recrea con «python -m venv» y «pip install», si sabés qué paquetes llevaba.'),
+    @('\\\.cache\\huggingface(\\|$)', 'Modelos y datos de Hugging Face que bajaron tus programas de IA.', 'Cuidado', 'Se vuelven a bajar solos cuando hacen falta, pero son pesados. Sugerencias te dice cuáles no usás.'),
+    @('\\\.ollama\\models(\\|$)', 'Los modelos de Ollama.', 'Cuidado', 'Quitalos con «ollama rm»; Sugerencias te dice cuáles no usás.'),
+    @('\\ComfyUI\\models(\\|$)', 'Los modelos de ComfyUI: checkpoints, LoRAs, VAE y demás.', 'Cuidado', 'Sugerencias te dice cuáles no usa ningún workflow ni imagen tuya.'),
+    @('\\ComfyUI\\output(\\|$)', 'Las imágenes que generó ComfyUI, con su workflow adentro.', 'Cuidado', 'Son tus imágenes: revisalas antes de borrar.'),
+    @('\\ComfyUI\\temp(\\|$)', 'Vistas previas temporales de ComfyUI.', 'Sí', 'ComfyUI las vuelve a crear; las limpia la página Limpieza.'),
+    @('\\\.(gradle|m2)(\\|$)', 'Caché de dependencias de Java (Gradle o Maven).', 'Sí', 'Se vuelve a bajar al compilar, si tenés internet.'),
+    @('\\\.nuget\\packages(\\|$)', 'Paquetes de .NET bajados.', 'Sí', 'Se vuelven a bajar al compilar.'),
+    @('\\\.vscode\\extensions(\\|$)', 'Las extensiones de Visual Studio Code.', 'Cuidado', 'Quitalas desde VS Code; si las borrás acá, VS Code las da por rotas.'),
+    @('\\\.android\\avd(\\|$)', 'Teléfonos virtuales del emulador de Android.', 'Cuidado', 'Borralos desde Android Studio › Device Manager.'),
+    @('\\Apple Computer\\MobileSync\\Backup(\\|$)|\\Apple\\MobileSync\\Backup(\\|$)', 'Copias de seguridad de un iPhone o iPad.', 'Cuidado', 'Si el teléfono ya tiene copia en iCloud o es viejo, se pueden borrar desde iTunes o la app Dispositivos de Apple.'),
+    @('\\Docker\\wsl(\\|$)|\\docker_data\.vhdx$', 'El disco virtual de Docker.', 'Cuidado', 'No lo borres a mano: compactalo desde la tarjeta de discos virtuales.'),
+    @('\\ext4\.vhdx$', 'El disco virtual de una distribución de Linux (WSL).', 'No', 'Ahí está todo tu Linux. Compactalo desde la tarjeta de discos virtuales.'),
+    @('\\OneDrive( - [^\\]+)?(\\|$)', 'Archivos sincronizados con OneDrive.', 'Cuidado', 'Si lo borrás acá, se borra también en la nube. Para liberar espacio, elegí «Liberar espacio» con clic derecho en el Explorador.', $true),
+    @('\\(Downloads|Descargas)(\\|$)', 'Tus descargas.', 'Cuidado', 'Instaladores y comprimidos viejos suelen sobrar: Sugerencias te los muestra.', $true)
+)
+$extensionRules = @{
+    '.iso' = @('Una imagen de disco (un DVD o un instalador entero).', 'Sí', 'Si ya instalaste lo que tenía, sobra.')
+    '.img' = @('Una imagen de disco.', 'Cuidado', 'Si ya la usaste, sobra.')
+    '.vhd' = @('Un disco virtual.', 'Cuidado', 'Puede ser de una máquina virtual que todavía usás.')
+    '.vhdx' = @('Un disco virtual.', 'Cuidado', 'Puede ser de una máquina virtual que todavía usás.')
+    '.msi' = @('Un instalador.', 'Sí', 'Si el programa ya está instalado, el instalador sobra.')
+    '.zip' = @('Un archivo comprimido.', 'Cuidado', 'Si ya lo descomprimiste, Sugerencias te lo muestra como sobrante.')
+    '.rar' = @('Un archivo comprimido.', 'Cuidado', 'Si ya lo descomprimiste, Sugerencias te lo muestra como sobrante.')
+    '.7z' = @('Un archivo comprimido.', 'Cuidado', 'Si ya lo descomprimiste, Sugerencias te lo muestra como sobrante.')
+    '.safetensors' = @('Un modelo de IA (pesos de una red neuronal).', 'Cuidado', 'Son pesados de volver a bajar: borralo solo si sabés que no lo usás.')
+    '.ckpt' = @('Un modelo de IA en formato viejo.', 'Cuidado', 'Si tenés la versión .safetensors del mismo modelo, este sobra.')
+    '.gguf' = @('Un modelo de lenguaje para correr en tu PC.', 'Cuidado', 'Borralo solo si no lo usás en LM Studio, Ollama u otro programa.')
+    '.dmp' = @('Un volcado de memoria que dejó un programa o Windows al fallar.', 'Sí', 'Solo sirve para buscar la causa de un error.')
+    '.log' = @('Un registro de lo que hizo un programa.', 'Sí', 'Si es viejo, sobra.')
+    '.bak' = @('Una copia de respaldo.', 'Cuidado', 'Fijate de qué es antes de borrarla.')
+    '.blend1' = @('Una copia automática de Blender.', 'Sí', 'Blender la crea al guardar; el archivo .blend es el que importa.')
+}
+
+function Get-PathExplanation([string]$path) {
+    $path = $path.TrimEnd('\')
+    $match = @($pathRules | Where-Object { $path -match "(?i)$($_[0])" } | Select-Object -First 1)
+    # Lo que no se toca manda; después, en un archivo, su tipo dice más que la carpeta donde está.
+    if ($match.Count -and $match[0][2] -eq 'No') { return [pscustomobject]@{ Que = $match[0][1]; Veredicto = 'No'; Consejo = $match[0][3] } }
+    $isFile = [IO.File]::Exists($path)
+    if ($isFile) {
+        $rule = $extensionRules[[IO.Path]::GetExtension($path).ToLowerInvariant()]
+        if ($rule) { return [pscustomobject]@{ Que = $rule[0]; Veredicto = $rule[1]; Consejo = $rule[2] } }
+    }
+    if ($match.Count -and $match[0].Count -lt 5) { return [pscustomobject]@{ Que = $match[0][1]; Veredicto = $match[0][2]; Consejo = $match[0][3] } }
+    if (-not $isFile -and [IO.Directory]::Exists($path)) {
+        # Un proyecto de programación: qué parte se regenera.
+        $kind = @([FileTools]::FindProjects($path, 0, [string[]]@()) | Select-Object -First 1)
+        if ($kind.Count -and $kind[0]) {
+            $tag = ([string]$kind[0] -split '\|', 2)[0]
+            $artifact = $projectArtifacts[$tag]
+            if ($artifact) { return [pscustomobject]@{ Que = "Un proyecto de programación ($($artifact.Tipo))."; Veredicto = 'Cuidado'; Consejo = "Tu código no se borra. Lo que se regenera ($($artifact.Carpetas -join ', ')) se recupera con «$($artifact.Comando)»." } }
+        }
+    }
+    if ($match.Count) { return [pscustomobject]@{ Que = $match[0][1]; Veredicto = $match[0][2]; Consejo = $match[0][3] } }
+    return $null
+}
+
+# ---------------------------------------------------------------- Capturas y comprimidos
+
+# Capturas de pantalla y grabaciones de la Xbox Game Bar de más de $minDays días: una sugerencia por carpeta.
+function Get-ScreenshotSuggestions($settings, $learning, [int]$minDays, $places = $null) {
+    $pictures = [Environment]::GetFolderPath('MyPictures'); $videos = [Environment]::GetFolderPath('MyVideos')
+    if (-not $places) { $places = @(
+        @((Join-Path $pictures 'Screenshots'), 'Capturas de pantalla', '*.png;*.jpg;*.jpeg'),
+        @((Join-Path $pictures 'Capturas de pantalla'), 'Capturas de pantalla', '*.png;*.jpg;*.jpeg'),
+        @((Join-Path $videos 'Captures'), 'Grabaciones de la Xbox Game Bar', '*.mp4;*.png'),
+        @((Join-Path $videos 'Capturas'), 'Grabaciones de la Xbox Game Bar', '*.mp4;*.png')) }
+    $seen = @{}
+    foreach ($place in $places) {
+        $folder = $place[0]
+        if (-not [IO.Directory]::Exists($folder) -or $seen[$folder.ToLowerInvariant()] -or -not (Test-SafePath $folder) -or (Test-Excluded $settings $folder)) { continue }
+        $seen[$folder.ToLowerInvariant()] = $true
+        $limit = (Get-Date).AddDays(-$minDays)
+        $files = @(foreach ($mask in $place[2] -split ';') {
+            foreach ($file in (New-Object IO.DirectoryInfo($folder)).GetFiles($mask)) { if ($file.LastWriteTime -lt $limit -and -not (Test-Excluded $settings $file.FullName)) { $file } }
+        })
+        if (-not $files.Count) { continue }
+        $bytes = [long](($files | Measure-Object Length -Sum).Sum)
+        if ($bytes -lt 20MB) { continue }
+        $newest = ($files | Sort-Object LastWriteTime -Descending | Select-Object -First 1).LastWriteTime
+        $oldest = ($files | Sort-Object LastWriteTime | Select-Object -First 1).LastWriteTime
+        $count = if ($files.Count -eq 1) { '1 archivo' } else { "$($files.Count) archivos" }
+        $item = New-Suggestion 'capturas' "$($place[1]) de más de $minDays días" @($files | ForEach-Object FullName) $bytes $newest "$count, del $($oldest.ToString('d/M/yyyy')) al $($newest.ToString('d/M/yyyy'))" 40 $learning
+        $item | Add-Member NoteProperty Detalle @("Están en $folder.", "Son $count, la más vieja del $($oldest.ToString('d/M/yyyy')) y la más nueva del $($newest.ToString('d/M/yyyy')).",
+            'Las de los últimos días no se tocan. Si alguna te importa, abrí la carpeta y sacala antes.')
+        $item
+    }
+}
+
+# Un .zip, .rar o .7z con una carpeta al lado con el mismo nombre: ya lo descomprimiste y el archivo sobra.
+function Get-ExtractedArchiveSuggestions($settings, $learning, $files) {
+    foreach ($file in $files) {
+        if ($file.Extension -notin '.zip', '.rar', '.7z' -or $file.Length -lt 10MB) { continue }
+        if (((Get-Date) - $file.LastWriteTime).TotalDays -lt 14 -or (Test-Excluded $settings $file.FullName)) { continue }
+        $folder = Join-Path $file.DirectoryName ([IO.Path]::GetFileNameWithoutExtension($file.Name))
+        if (-not [IO.Directory]::Exists($folder)) { continue }
+        $inside = [FileTools]::Measure($folder, 0)
+        # Una carpeta casi vacía no es lo descomprimido: quizás solo comparte el nombre.
+        if ($inside.Files -lt 1 -or $inside.Bytes -lt $file.Length / 4) { continue }
+        $item = New-Suggestion 'comprimidos' $file.Name @($file.FullName) $file.Length $file.LastWriteTime "Ya está descomprimido en la carpeta «$([IO.Path]::GetFileName($folder))», al lado" 70 $learning
+        $item | Add-Member NoteProperty Detalle @("Al lado del archivo está la carpeta $folder, con $($inside.Files) archivos ($(Format-Size $inside.Bytes)).",
+            'Si lo que necesitás está en esa carpeta, el comprimido sobra. Si lo querés guardar como respaldo, no lo quites.')
+        $item
+    }
+}
+
+# ---------------------------------------------------------------- Proyectos de programación viejos
+
+# Lo que cada tipo de proyecto genera solo y vuelve a crear con un comando. El código del proyecto nunca se toca.
+$projectArtifacts = @{
+    node   = @{ Carpetas = @('node_modules', '.next', '.nuxt', '.parcel-cache', '.turbo', '.svelte-kit', '.angular'); Comando = 'npm install (o pnpm/yarn install)'; Tipo = 'Node.js' }
+    rust   = @{ Carpetas = @('target'); Comando = 'cargo build'; Tipo = 'Rust' }
+    maven  = @{ Carpetas = @('target'); Comando = 'mvn package'; Tipo = 'Java (Maven)' }
+    gradle = @{ Carpetas = @('build', '.gradle'); Comando = 'gradle build'; Tipo = 'Java o Android (Gradle)' }
+    dotnet = @{ Carpetas = @('bin', 'obj'); Comando = 'dotnet build'; Tipo = '.NET' }
+    python = @{ Carpetas = @('.tox', '.mypy_cache', '.pytest_cache', '.ruff_cache', 'build'); Comando = 'se vuelve a crear al usarlo'; Tipo = 'Python' }
+}
+# Al medir cuándo se tocó el código, nada de esto cuenta como trabajo tuyo.
+$projectNoise = @('node_modules', '.next', '.nuxt', '.parcel-cache', '.turbo', '.svelte-kit', '.angular', 'target', 'build', '.gradle', 'bin', 'obj',
+    '.tox', '.mypy_cache', '.pytest_cache', '.ruff_cache', '__pycache__', '.venv', 'venv', 'env', '.vs', '.idea', 'dist', 'out', 'coverage')
+
+function Get-ProjectRoots($settings) {
+    $places = New-Object Collections.Generic.List[object]
+    foreach ($folder in @($settings.CarpetasVigiladas)) { $places.Add(@($folder, 5)) }
+    $places.Add(@($userProfile, 4))
+    foreach ($name in 'source\repos', 'Projects', 'Proyectos', 'dev', 'code', 'git', 'repos', 'Documents\GitHub', 'Desktop') {
+        $places.Add(@((Join-Path $userProfile $name), 5))
+    }
+    # Carpetas de proyectos en la raíz de otras unidades (D:\Proyectos, E:\dev…).
+    foreach ($root in $driveRoots) {
+        foreach ($folder in Get-ChildFolders $root) {
+            if ([IO.Path]::GetFileName($folder) -match '^(dev|code|src|git|repos|projects?|proyectos?|programaci[oó]n|desarrollo|workspace)$') { $places.Add(@($folder, 5)) }
+        }
+    }
+    $seen = @{}
+    foreach ($place in $places) {
+        if (-not [IO.Directory]::Exists($place[0])) { continue }
+        foreach ($hit in [FileTools]::FindProjects($place[0], $place[1], [string[]]($searchSkip + 'Downloads', 'Descargas'))) {
+            $kind, $path = $hit -split '\|', 2
+            if ($seen[$path.ToLowerInvariant()]) { continue }
+            $seen[$path.ToLowerInvariant()] = $true
+            [pscustomobject]@{ Tipo = $kind; Ruta = $path }
+        }
+    }
+}
+
+# Las carpetas generadas de un proyecto: en .NET también las de cada subproyecto de la solución.
+function Get-ProjectArtifacts($project) {
+    $names = $projectArtifacts[$project.Tipo].Carpetas
+    $owners = @($project.Ruta)
+    if ($project.Tipo -eq 'dotnet') {
+        foreach ($child in Get-ChildFolders $project.Ruta) {
+            if ((Split-Path $child -Leaf) -in $projectNoise) { continue }
+            try { if ([IO.Directory]::GetFiles($child, '*.*proj').Count) { $owners += $child } } catch { }
+        }
+    }
+    foreach ($owner in $owners) {
+        foreach ($name in $names) {
+            $path = Join-Path $owner $name
+            if ([IO.Directory]::Exists($path)) { $path }
+        }
+    }
+}
+
+function Format-Abandoned([DateTime]$date) {
+    $days = [int]((Get-Date) - $date).TotalDays
+    if ($days -lt 60) { return "$days días" }
+    if ($days -lt 730) { $months = [int][Math]::Floor($days / 30.4); return "$months meses" }
+    $years = [Math]::Round($days / 365.25, 1)
+    return "$($years.ToString('0.#', [Globalization.CultureInfo]::GetCultureInfo('es-AR'))) años"
+}
+
+# Un proyecto sin cambios en su código hace más de $minDays: se sugiere quitar lo que se genera solo (dependencias,
+# compilados). Dice cuál es, dónde está, desde cuándo nadie lo toca y con qué comando vuelve.
+function Get-ProjectSuggestions($settings, $learning, [int]$minDays, $installs) {
+    $installRoots = @($installs | ForEach-Object Ruta)
+    foreach ($project in @(Get-ProjectRoots $settings)) {
+        if ((Test-InsideAny $project.Ruta $installRoots) -or $project.Ruta -in $installRoots) { continue }
+        # Lo que está dentro de carpetas con punto (.vscode, .dsh…) es de los programas, no un proyecto tuyo.
+        if ($project.Ruta -match '\\\.[^\\]+\\') { continue }
+        if (-not (Test-SafePath $project.Ruta) -or (Test-Excluded $settings $project.Ruta)) { continue }
+        $parts = @(Get-ProjectArtifacts $project | Where-Object { (Test-SafePath $_) -and -not (Test-Excluded $settings $_) })
+        if (-not $parts.Count) { continue }
+        $activity = [FileTools]::LastSourceChange($project.Ruta, [string[]]$projectNoise, 200000)
+        if ($activity.LastChange -eq [DateTime]::MinValue) { continue }
+        $last = $activity.LastChange.ToLocalTime()
+        $days = [int][Math]::Floor(((Get-Date) - $last).TotalDays)
+        if ($days -lt $minDays) { continue }
+        $sizes = @(foreach ($part in $parts) { [pscustomobject]@{ Ruta = $part; Bytes = [FileTools]::Measure($part, 0).Bytes } })
+        $sizes = @($sizes | Where-Object { $_.Bytes -gt 0 })
+        $bytes = [long](($sizes | Measure-Object Bytes -Sum).Sum)
+        if ($bytes -lt 20MB) { continue }
+        $info = $projectArtifacts[$project.Tipo]
+        $name = Split-Path $project.Ruta -Leaf
+        $abandoned = Format-Abandoned $last
+        $list = (($sizes | ForEach-Object { '{0} ({1})' -f $_.Ruta.Substring($project.Ruta.Length).TrimStart('\'), (Format-Size $_.Bytes) }) -join ', ')
+        $item = New-Suggestion 'proyectos' "$name · proyecto $($info.Tipo)" @($sizes | ForEach-Object Ruta) $bytes $last "Sin cambios desde el $($last.ToString('d/M/yyyy')) (hace $abandoned); se recupera con «$($info.Comando)»" 60 $learning
+        $item | Add-Member NoteProperty Proyecto $project.Ruta
+        $item | Add-Member NoteProperty Detalle @(
+            "Proyecto: $name ($($info.Tipo)).",
+            "Carpeta: $($project.Ruta)",
+            "Último cambio en su código: $($last.ToString('d/M/yyyy')), hace $abandoned$(if ($activity.File) { " ($([IO.Path]::GetFileName($activity.File)))" }).",
+            "Lo que se quita: $list. Son dependencias y compilados que se generan solos; tu código no se toca.",
+            "Si lo retomás: abrí la carpeta y corré «$($info.Comando)». Mientras tanto queda en la cuarentena, por si lo querés restaurar.")
+        $item
+    }
+}
+
 # Teléfonos virtuales de Android y cachés de Gradle sin usar hace una semana. Siempre se pregunta.
 function Get-DevSuggestions($settings, $learning, [int]$minDays = 7) {
     # Con Android Studio, un emulador o algo de Java abierto no se toca nada.
@@ -983,6 +1428,55 @@ function Get-ModelFiles($roots, $settings) {
         }
     }
     return ,$files
+}
+
+# Modelos de ComfyUI que no aparecen en ningún workflow guardado ni en las imágenes generadas (que guardan el workflow
+# adentro). Solo se mira lo bajado hace más de $minDays días, y nunca va solo a la cuarentena.
+function Get-ComfyModelSuggestions($settings, $learning, [int]$minDays, $installs = $null, [int]$maxImages = 3000) {
+    if ($null -eq $installs) { $installs = @(Get-AIInstalls $settings | Where-Object { $_.Tipo -eq 'comfyui' }) }
+    foreach ($install in @($installs)) {
+        $models = Join-Path $install.Ruta 'models'
+        if (-not [IO.Directory]::Exists($models)) { continue }
+        $files = Get-ModelFiles @($models) $settings
+        if (-not $files.Count) { continue }
+        # Todo el texto donde puede aparecer el nombre de un modelo.
+        $corpus = New-Object Text.StringBuilder
+        $workflows = 0; $images = 0
+        foreach ($folder in @((Join-Path $install.Ruta 'user'), (Join-Path $install.Ruta 'workflows'))) {
+            if (-not [IO.Directory]::Exists($folder)) { continue }
+            foreach ($json in (New-Object IO.DirectoryInfo($folder)).EnumerateFiles('*.json', 'AllDirectories')) {
+                if ($json.Length -gt 20MB) { continue }
+                try { [void]$corpus.Append([IO.File]::ReadAllText($json.FullName)).Append("`n"); $workflows++ } catch { }
+            }
+        }
+        $output = Join-Path $install.Ruta 'output'
+        if ([IO.Directory]::Exists($output)) {
+            $pngs = @((New-Object IO.DirectoryInfo($output)).EnumerateFiles('*.png', 'AllDirectories') | Sort-Object LastWriteTime -Descending | Select-Object -First $maxImages)
+            foreach ($png in $pngs) {
+                $text = [FileTools]::PngText($png.FullName, 8MB)
+                if ($text) { [void]$corpus.Append($text).Append("`n"); $images++ }
+            }
+        }
+        # Sin workflows ni imágenes no hay con qué comparar: mejor no sugerir nada.
+        if (-not ($workflows + $images)) { continue }
+        $haystack = $corpus.ToString().ToLowerInvariant()
+        $limit = (Get-Date).AddDays(-$minDays)
+        $name = Get-AIInstallName $install
+        foreach ($file in $files) {
+            if ($haystack.Contains($file.Name.ToLowerInvariant()) -or $haystack.Contains([IO.Path]::GetFileNameWithoutExtension($file.Name).ToLowerInvariant())) { continue }
+            # La fecha en que llegó a esta PC: la más nueva entre creación y modificación.
+            $arrived = if ($file.CreationTime -gt $file.LastWriteTime) { $file.CreationTime } else { $file.LastWriteTime }
+            if ($arrived -gt $limit -or (Test-Excluded $settings $file.FullName)) { continue }
+            $kind = $file.FullName.Substring($models.Length).TrimStart('\').Split('\')[0]
+            $where = "$workflows workflows y $images imágenes"
+            $item = New-Suggestion 'modelos-comfy' "$name · $kind\$($file.Name)" @($file.FullName) $file.Length $arrived "Ninguno de tus $where lo usa; lo bajaste el $($arrived.ToString('d/M/yyyy'))" 45 $learning
+            $item | Add-Member NoteProperty Detalle @("Está en $($file.FullName).",
+                "Revisé $where de $name y ninguno lo nombra.",
+                'Si lo usás desde otra carpeta de workflows o lo pensás usar, no lo quites: un modelo se tarda en volver a bajar.',
+                'Va a la cuarentena: si algo lo extraña, lo devolvés desde ahí.')
+            $item
+        }
+    }
 }
 
 # El mismo modelo copiado en varias carpetas (ComfyUI, WebUI, Descargas…): se reemplaza la copia por un
@@ -1081,6 +1575,11 @@ function Get-Suggestions($settings, $progress) {
         & $add (Get-OllamaSuggestions $settings $learning $minDays)
     }
 
+    if (-not (& $skipCategory 'modelos-comfy')) {
+        if ($progress) { $progress.Texto = 'Revisando qué modelos usan tus workflows…' }
+        try { & $add @(Get-ComfyModelSuggestions $settings $learning $minDays) } catch { }
+    }
+
     $watched = $null
     if (-not (& $skipCategory 'instaladores')) {
         if ($progress) { $progress.Texto = 'Buscando instaladores viejos…' }
@@ -1118,7 +1617,12 @@ function Get-Suggestions($settings, $progress) {
         try { & $add @(Get-OrphanSuggestions $settings $learning $script:installedApps) } catch { }
     }
 
-    if (-not (& $skipCategory 'grandes') -or -not (& $skipCategory 'duplicados')) {
+    if (-not (& $skipCategory 'capturas')) {
+        if ($progress) { $progress.Texto = 'Revisando capturas de pantalla…' }
+        & $add @(Get-ScreenshotSuggestions $settings $learning $minDays)
+    }
+
+    if (-not (& $skipCategory 'grandes') -or -not (& $skipCategory 'duplicados') -or -not (& $skipCategory 'comprimidos')) {
         if ($progress) { $progress.Texto = 'Revisando carpetas vigiladas…' }
         $watched = Get-WatchedFiles $settings 1MB
     }
@@ -1130,6 +1634,10 @@ function Get-Suggestions($settings, $progress) {
             if (((Get-Date) - $use).TotalDays -lt $minDays) { continue }
             & $add (New-Suggestion 'grandes' $file.Name @($file.FullName) $file.Length $use "Archivo grande sin abrir hace $([int]((Get-Date) - $use).TotalDays) días" 45 $learning)
         }
+    }
+
+    if ($watched -and -not (& $skipCategory 'comprimidos')) {
+        & $add @(Get-ExtractedArchiveSuggestions $settings $learning $watched)
     }
 
     if ($watched -and -not (& $skipCategory 'duplicados')) {
@@ -1163,6 +1671,12 @@ function Get-Suggestions($settings, $progress) {
         if ($progress) { $progress.Texto = 'Buscando entornos de Python…' }
         $installs = @(Get-AIInstalls $settings)
         & $add (Get-VirtualEnvSuggestions $settings $learning $minDays $installs)
+    }
+
+    if (-not (& $skipCategory 'proyectos')) {
+        if ($progress) { $progress.Texto = 'Buscando proyectos de programación abandonados…' }
+        if ($null -eq $installs) { $installs = @(Get-AIInstalls $settings) }
+        try { & $add @(Get-ProjectSuggestions $settings $learning $minDays $installs) } catch { }
     }
 
     if (-not (& $skipCategory 'emuladores')) {
@@ -1711,6 +2225,117 @@ function Get-Forecast($drive) {
     return [pscustomobject]@{ BytesPorDia = [long]$slope; DiasHastaLleno = $days; Muestras = $n }
 }
 
+# Avisar cuando el disco del sistema se llena en menos de $days días, como mucho una vez por semana.
+function Test-FullDiskWarning($settings, $forecast, [int]$days = 30) {
+    if (-not $forecast -or $null -eq $forecast.DiasHastaLleno -or $forecast.DiasHastaLleno -gt $days) { return $false }
+    $last = $settings.UltimoAvisoDisco
+    return -not $last -or ((Get-Date) - [DateTime]::Parse($last)).TotalDays -ge 7
+}
+
+# ---------------------------------------------------------------- Qué creció
+
+$growthFile = Join-Path $dataFolder 'crecimiento.json'
+
+# Las carpetas donde suele crecer lo que nadie ve: el perfil, AppData y ProgramData, de a un nivel.
+function Get-GrowthFolders {
+    $profile = $env:USERPROFILE
+    $roots = @($profile, $env:LOCALAPPDATA, $env:APPDATA, $env:ProgramData, (Join-Path $env:LOCALAPPDATA 'Packages'))
+    $skip = @($env:LOCALAPPDATA, $env:APPDATA, (Split-Path $env:APPDATA), (Join-Path $env:LOCALAPPDATA 'Packages'), $dataFolder) | ForEach-Object { $_.TrimEnd('\').ToLowerInvariant() }
+    foreach ($root in $roots) {
+        if (-not $root -or -not [IO.Directory]::Exists($root)) { continue }
+        try { $children = (New-Object IO.DirectoryInfo($root)).GetDirectories() } catch { continue }
+        foreach ($child in $children) {
+            if ($child.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
+            if ($child.FullName.TrimEnd('\').ToLowerInvariant() -in $skip) { continue }
+            $child.FullName
+        }
+    }
+}
+
+# Mide esas carpetas y guarda la foto: la de hoy y la de hace al menos una semana.
+function Save-GrowthSnapshot($progress) {
+    $data = Read-Json $growthFile @{}
+    $folders = @(Get-GrowthFolders)
+    $sizes = @{}
+    $index = 0
+    foreach ($folder in $folders) {
+        $index++
+        if ($progress) { $progress.Texto = 'Midiendo qué creció…'; $progress.Hecho = $index; $progress.Total = $folders.Count }
+        if (-not [IO.Directory]::Exists($folder)) { continue }
+        try { $sizes[$folder] = [FileTools]::Measure($folder, 0).Bytes } catch { }
+    }
+    $now = @{ Fecha = (Get-Date).ToString('o'); Tamaños = $sizes }
+    # La foto vieja se queda hasta que la nueva tenga una semana: así siempre se compara contra unos 7 días.
+    if (-not $data.Anterior -or ($data.Actual -and ((Get-Date) - [DateTime]::Parse($data.Actual.Fecha)).TotalDays -ge 6.5)) { $data.Anterior = $data.Actual }
+    $data.Actual = $now
+    Write-Json $growthFile $data
+    return Get-Growth
+}
+
+# Lo que más creció entre las dos fotos, de mayor a menor. Solo lo que creció al menos $min.
+function Get-Growth([long]$min = 200MB, [int]$top = 8) {
+    $data = Read-Json $growthFile @{}
+    if (-not $data.Anterior -or -not $data.Actual) { return $null }
+    $before = $data.Anterior.Tamaños; $after = $data.Actual.Tamaños
+    $since = [DateTime]::Parse($data.Anterior.Fecha)
+    $items = @(@(foreach ($key in @($after.Keys)) {
+        $old = if ($before.ContainsKey($key)) { [long]$before[$key] } else { 0L }
+        $delta = [long]$after[$key] - $old
+        if ($delta -ge $min) { [pscustomobject]@{ Ruta = $key; Nombre = [IO.Path]::GetFileName($key); Creció = $delta; Tamaño = [long]$after[$key]; Nueva = -not $before.ContainsKey($key) } }
+    }) | Sort-Object Creció -Descending | Select-Object -First $top)
+    return [pscustomobject]@{ Desde = $since; Hasta = [DateTime]::Parse($data.Actual.Fecha); Carpetas = $items }
+}
+
+function Test-GrowthDue {
+    $data = Read-Json $growthFile @{}
+    return -not $data.Actual -or ((Get-Date) - [DateTime]::Parse($data.Actual.Fecha)).TotalDays -ge 7
+}
+
+# ---------------------------------------------------------------- Salud de los discos
+
+$healthFile = Join-Path $dataFolder 'salud.json'
+
+# Lo que Windows sabe de cada disco físico. Sin permisos de administrador no hay desgaste ni temperatura.
+function Get-DiskHealth {
+    $letters = @{}
+    foreach ($partition in @(Get-Partition -ErrorAction SilentlyContinue | Where-Object DriveLetter)) {
+        $letters[[int]$partition.DiskNumber] = @($letters[[int]$partition.DiskNumber]) + "$($partition.DriveLetter):" | Where-Object { $_ }
+    }
+    foreach ($disk in @(Get-PhysicalDisk -ErrorAction Stop | Sort-Object { [int]$_.DeviceId })) {
+        $kind = switch ([string]$disk.MediaType) { 'SSD' { 'SSD' } 'HDD' { 'Disco rígido' } default { if ([string]$disk.BusType -eq 'USB') { 'Disco USB' } else { 'Disco' } } }
+        $health = [string]$disk.HealthStatus
+        $state = switch ($health) { 'Healthy' { 'Bien' } 'Warning' { 'Atención' } 'Unhealthy' { 'Mal' } default { 'Sin datos' } }
+        $notes = @()
+        $operational = @($disk.OperationalStatus | ForEach-Object { [string]$_ } | Where-Object { $_ -and $_ -ne 'OK' })
+        if ($operational.Count) { $notes += "Windows informa: $($operational -join ', ')" }
+        $wear = $null; $temperature = $null
+        try {
+            $counter = $disk | Get-StorageReliabilityCounter -ErrorAction Stop
+            if ($counter.Wear) { $wear = [int]$counter.Wear }
+            if ($counter.Temperature) { $temperature = [int]$counter.Temperature }
+            if ($counter.ReadErrorsUncorrected) { $notes += "$($counter.ReadErrorsUncorrected) errores de lectura sin corregir"; if ($state -eq 'Bien') { $state = 'Atención' } }
+        } catch { }
+        if ($null -ne $wear -and $wear -ge 90 -and $state -eq 'Bien') { $state = 'Atención'; $notes += "desgaste del $wear %" }
+        [pscustomobject]@{
+            Id = [string]$disk.DeviceId; Nombre = ([string]$disk.FriendlyName).Trim(); Tipo = $kind; Bytes = [long]$disk.Size
+            Estado = $state; Letras = @($letters[[int]$disk.DeviceId]); Desgaste = $wear; Temperatura = $temperature; Notas = $notes
+        }
+    }
+}
+
+# Mide la salud y dice qué discos empeoraron desde la última vez.
+function Update-DiskHealth {
+    $previous = Read-Json $healthFile @{}
+    $disks = @(Get-DiskHealth)
+    $worse = @(foreach ($disk in $disks) {
+        $before = if ($previous.Estados) { $previous.Estados[$disk.Nombre] } else { $null }
+        if ($disk.Estado -in 'Atención', 'Mal' -and $before -ne $disk.Estado) { $disk }
+    })
+    $states = @{}; foreach ($disk in $disks) { $states[$disk.Nombre] = $disk.Estado }
+    Write-Json $healthFile @{ Fecha = (Get-Date).ToString('o'); Estados = $states }
+    return [pscustomobject]@{ Discos = $disks; Empeoraron = $worse }
+}
+
 function Get-FreedThisMonth {
     $start = Get-Date -Day 1 -Hour 0 -Minute 0 -Second 0
     $sum = 0L
@@ -1791,6 +2416,41 @@ function Invoke-AutoCleanup($progress, [string]$origin = 'Automática') {
     return $summary
 }
 
+# Lo mismo que haría Invoke-AutoCleanup, sin tocar nada: qué limpiaría, qué omitiría y por qué.
+function Get-AutoCleanupPreview($progress) {
+    $settings = Get-Settings
+    $lines = New-Object Collections.Generic.List[object]
+    $add = { param($group, $name, [long]$bytes, $note) $lines.Add([pscustomobject]@{ Grupo = $group; Nombre = $name; Bytes = $bytes; Nota = $note }) }
+    $catalog = @(Get-CacheCatalog $settings | Where-Object { -not $_.Admin -and (Get-CategoryLevel $settings $_.Categoria) -eq 'Automatico' })
+    foreach ($row in @(Measure-Catalog $catalog $progress | Where-Object { $_.Bytes -gt 0 })) {
+        if ($row.Abierta) { & $add 'Cachés' $row.Nombre 0 "la omitiría: está abierta ($(Format-Size $row.Bytes))" }
+        else { & $add 'Cachés' $row.Nombre $row.Bytes "$($row.Archivos) archivos" }
+    }
+    if ([int]$settings.DiasPapelera -gt 0) {
+        if ($progress) { $progress.Texto = 'Mirando la Papelera…' }
+        foreach ($root in $driveRoots) {
+            try {
+                $old = [DriveRecycleBin]::MeasureOlderThan($root, [int]$settings.DiasPapelera)
+                if ($old.Items) { & $add 'Papelera' "Papelera de $($root.TrimEnd('\'))" $old.Bytes "$($old.Items) elementos de más de $($settings.DiasPapelera) días" }
+            } catch { }
+        }
+    }
+    foreach ($item in @(Get-Quarantine)) {
+        try { if ([DateTime]::Parse($item.Vence) -lt (Get-Date)) { & $add 'Cuarentena vencida' $item.Nombre ([long]$item.Bytes) "venció el $([DateTime]::Parse($item.Vence).ToString('d/M/yyyy'))" } } catch { }
+    }
+    $autoSuggestions = @($Categories.Keys | Where-Object { $Categories[$_].Tipo -eq 'sugerencia' -and (Get-CategoryLevel $settings $_) -eq 'Automatico' })
+    if ($autoSuggestions.Count) {
+        foreach ($item in @(Get-Suggestions $settings $progress)) {
+            if ($item.Categoria -notin $autoSuggestions -or $item.Confianza -ne 'Alta') { continue }
+            & $add 'A la cuarentena' $item.Nombre $item.Bytes $item.Motivo
+        }
+    }
+    return [pscustomobject]@{
+        Lineas = $lines.ToArray(); Total = [long](($lines | Measure-Object Bytes -Sum).Sum)
+        Activa = [bool]$settings.AutoLimpieza; Ultima = $settings.UltimaAutoLimpieza
+    }
+}
+
 # ---------------------------------------------------------------- Discos virtuales de WSL y Docker
 
 # Los .vhdx crecen pero nunca se achican solos: lo borrado dentro de Linux sigue ocupando lugar en Windows.
@@ -1852,11 +2512,133 @@ function Invoke-CompactVirtualDisks($disks) {
     return @($results)
 }
 
+# ---------------------------------------------------------------- Llevar a otro disco
+
+# Una carpeta pesada pasa a otra unidad y en su lugar queda un enlace (junction): los programas la siguen encontrando
+# donde estaba. Se copia entera, se comprueba, y recién ahí se quita el original. «Traer de vuelta» lo deshace.
+$movesFile = Join-Path $dataFolder 'mudanzas.json'
+$moveFolderName = 'Clean IA App - Movido'
+
+function Get-MovedFolders { @(Read-Json $movesFile @() | Where-Object { $_ }) }
+function Save-MovedFolders($items) { Write-Json $movesFile @($items) }
+
+function Test-Junction([string]$path) {
+    try { return ([IO.File]::GetAttributes($path) -band [IO.FileAttributes]::ReparsePoint) -ne 0 } catch { return $false }
+}
+
+# Carpetas que no se mueven: las de Windows y las que el sistema espera en su lugar, aunque dentro de ellas sí se pueda.
+function Test-MovableFolder([string]$path) {
+    if (-not (Test-SafePath $path) -or -not [IO.Directory]::Exists($path)) { return $false }
+    $full = [IO.Path]::GetFullPath($path).TrimEnd('\')
+    $fixed = @($userProfile, $localAppData, $roamingAppData, (Split-Path $localAppData), $env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:ProgramData,
+        [Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('MyDocuments'), [Environment]::GetFolderPath('MyPictures'),
+        [Environment]::GetFolderPath('MyMusic'), [Environment]::GetFolderPath('MyVideos'), (Get-DownloadsFolder), $dataFolder,
+        (Join-Path $localAppData 'Temp'), [IO.Path]::GetTempPath()) | Where-Object { $_ } | ForEach-Object { $_.TrimEnd('\') }
+    if ($full -in $fixed) { return $false }
+    # La propia app, la cuarentena y lo ya movido, tampoco.
+    if ($full.StartsWith($dataFolder.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) { return $false }
+    if ($full -match '\\(LimpiadorIA\.Cuarentena|Clean IA App - Movido)(\\|$)') { return $false }
+    return $true
+}
+
+function Get-MoveTarget([string]$source, [string]$driveRoot) {
+    $base = Join-Path $driveRoot $moveFolderName
+    $leaf = [IO.Path]::GetFileName($source.TrimEnd('\'))
+    $parent = [IO.Path]::GetFileName([IO.Path]::GetDirectoryName($source.TrimEnd('\')))
+    $target = Join-Path $base $leaf
+    # Dos carpetas «cache» de programas distintos no se pisan.
+    if ([IO.Directory]::Exists($target) -and $parent) { $target = Join-Path $base "$parent - $leaf" }
+    $n = 2
+    $candidate = $target
+    while ([IO.Directory]::Exists($candidate)) { $candidate = "$target ($n)"; $n++ }
+    return $candidate
+}
+
+# Copia con robocopy (atributos, fechas, sin seguir enlaces) y comprueba que llegó todo.
+function Copy-FolderVerified([string]$from, [string]$to) {
+    [void][IO.Directory]::CreateDirectory($to)
+    $robocopy = Join-Path $env:SystemRoot 'System32\robocopy.exe'
+    $process = Start-Process -FilePath $robocopy -ArgumentList @("`"$from`"", "`"$to`"", '/E', '/COPY:DAT', '/DCOPY:DAT', '/XJ', '/R:1', '/W:1', '/NFL', '/NDL', '/NP', '/NJH', '/NJS') -WindowStyle Hidden -Wait -PassThru
+    if ($process.ExitCode -ge 8) { throw "No pude copiar todo: algún programa está usando esa carpeta o hay archivos que no se pueden leer (código $($process.ExitCode)). No cambié nada." }
+    $before = [FileTools]::Measure($from, 0); $after = [FileTools]::Measure($to, 0)
+    if ($before.Files -ne $after.Files -or $before.Bytes -ne $after.Bytes) {
+        throw "La copia no quedó igual: $($after.Files) de $($before.Files) archivos, $(Format-Size $after.Bytes) de $(Format-Size $before.Bytes)."
+    }
+    return $before
+}
+
+function New-Junction([string]$link, [string]$target) {
+    $output = & cmd.exe /d /c "mklink /J `"$link`" `"$target`"" 2>&1
+    if ($LASTEXITCODE -or -not (Test-Junction $link)) { throw "Windows no creó el enlace: $output" }
+}
+
+function Move-FolderToDrive([string]$source, [string]$driveRoot, $progress) {
+    $source = [IO.Path]::GetFullPath($source).TrimEnd('\')
+    if (-not (Test-MovableFolder $source)) { throw 'Esa carpeta no se puede mover: Windows o algún programa la necesitan en su lugar.' }
+    if ([IO.Path]::GetPathRoot($source) -eq $driveRoot) { throw 'Elegí otra unidad: ya está en esa.' }
+    $size = [FileTools]::Measure($source, 0)
+    $free = (New-Object IO.DriveInfo($driveRoot)).AvailableFreeSpace
+    if ($free -lt $size.Bytes + 1GB) { throw "En $driveRoot no hay lugar: hacen falta $(Format-Size ($size.Bytes + 1GB)) y quedan $(Format-Size $free)." }
+    $target = Get-MoveTarget $source $driveRoot
+    if ($progress) { $progress.Texto = "Copiando $(Format-Size $size.Bytes) a $driveRoot…" }
+    try { [void](Copy-FolderVerified $source $target) }
+    catch { Remove-Item -LiteralPath $target -Recurse -Force -ErrorAction SilentlyContinue; throw }
+    # Si un programa tiene algo abierto, el cambio de nombre falla y no se toca nada.
+    $aside = "$source.cia-mudando"
+    try { [IO.Directory]::Move($source, $aside) }
+    catch {
+        Remove-Item -LiteralPath $target -Recurse -Force -ErrorAction SilentlyContinue
+        if ($_.Exception.InnerException -is [UnauthorizedAccessException] -or $_.Exception -is [UnauthorizedAccessException]) {
+            throw 'Para mover esa carpeta hace falta abrirme como administrador. No cambié nada.'
+        }
+        throw 'Algún programa está usando esa carpeta. Cerralo y probá de nuevo; no cambié nada.'
+    }
+    try { New-Junction $source $target }
+    catch {
+        [IO.Directory]::Move($aside, $source)
+        Remove-Item -LiteralPath $target -Recurse -Force -ErrorAction SilentlyContinue
+        throw
+    }
+    if ($progress) { $progress.Texto = 'Quitando la copia original…' }
+    $left = [FileTools]::DeleteFiles($aside, 0, [string[]]@())
+    try { [IO.Directory]::Delete($aside, $true) } catch { }
+    $entry = @{ Id = [guid]::NewGuid().ToString('N'); Origen = $source; Destino = $target; Bytes = $size.Bytes; Fecha = (Get-Date).ToString('o') }
+    Save-MovedFolders (@(Get-MovedFolders) + $entry)
+    Write-CleanupLog 'Movido a otro disco' $source $size.Bytes "-> $target"
+    return @{ Bytes = $size.Bytes; Destino = $target; Restos = [IO.Directory]::Exists($aside); Fallidos = $left.Failed }
+}
+
+function Restore-MovedFolder([string]$id, $progress) {
+    $items = @(Get-MovedFolders)
+    $entry = $items | Where-Object { $_.Id -eq $id } | Select-Object -First 1
+    if (-not $entry) { throw 'No encuentro esa carpeta en la lista.' }
+    $origin = [string]$entry.Origen; $target = [string]$entry.Destino
+    if (-not [IO.Directory]::Exists($target)) { throw "La carpeta movida ya no está en $target." }
+    if ([IO.Directory]::Exists($origin) -and -not (Test-Junction $origin)) { throw "Ya hay una carpeta de verdad en $origin; no la piso." }
+    $size = [FileTools]::Measure($target, 0)
+    $free = (New-Object IO.DriveInfo([IO.Path]::GetPathRoot($origin))).AvailableFreeSpace
+    if ($free -lt $size.Bytes + 1GB) { throw "En $([IO.Path]::GetPathRoot($origin)) no hay lugar para traerla: hacen falta $(Format-Size ($size.Bytes + 1GB))." }
+    if ($progress) { $progress.Texto = "Trayendo $(Format-Size $size.Bytes) de vuelta…" }
+    # Primero el enlace: borrarlo no toca lo que hay del otro lado.
+    if (Test-Junction $origin) { [IO.Directory]::Delete($origin, $false) }
+    try { [void](Copy-FolderVerified $target $origin) }
+    catch {
+        Remove-Item -LiteralPath $origin -Recurse -Force -ErrorAction SilentlyContinue
+        New-Junction $origin $target
+        throw
+    }
+    [void][FileTools]::DeleteFiles($target, 0, [string[]]@())
+    try { [IO.Directory]::Delete($target, $true) } catch { }
+    Save-MovedFolders @($items | Where-Object { $_.Id -ne $id })
+    Write-CleanupLog 'Traído de vuelta' $origin $size.Bytes "<- $target"
+    return @{ Bytes = $size.Bytes }
+}
+
 # ---------------------------------------------------------------- Exportar e importar ajustes
 
 # Lo que depende de esta computadora o de esta sesión no se exporta.
 $machineSettings = 'UltimaAutoLimpieza','UltimoAvisoSugerencias','UltimaBusquedaActualizacion','ActualizacionFallida',
-    'InstalacionesIA','UltimoResumenMensual','Ventana','Administrador'
+    'InstalacionesIA','UltimoResumenMensual','Ventana','Administrador','VersionOmitida','UltimoAvisoDisco','UltimoResumenSemanal'
 
 function Export-AppSettings([string]$path) {
     $settings = Get-Settings
@@ -1962,8 +2744,15 @@ function Format-Age($date) {
 $repoUrl = 'https://github.com/marcoscd2203/clean-ia-app'
 $releasesApi = 'https://api.github.com/repos/marcoscd2203/clean-ia-app/releases/latest'
 $innoAppKey = '{5C0B7E2A-6B1D-4F0E-9A3C-8E2D4B7F1A60}_is1'
+$releasesListApi = 'https://api.github.com/repos/marcoscd2203/clean-ia-app/releases?per_page=30'
 $updateFolder = Join-Path $dataFolder 'actualizacion'
 $updateResultFile = Join-Path $updateFolder 'resultado.json'
+
+# Parte pública de la clave con la que el autor firma cada Release desde su PC (Firmar-Release.ps1). La privada nunca
+# está en GitHub: quien entre a la cuenta puede subir archivos, pero no firmarlos, y la app no instala nada sin firma.
+$releaseKeys = @(
+    '<RSAKeyValue><Modulus>t0ueCPkVTXb4bPEQg67dhFiZfpHgLd6l5H1fM+Mt6oherbgZGnDleJ5WUt7cSCPXXhCX0AMhLOJ+AWSBavCO3Sh4SxU2DWqEjfH6RzXGAt47796V2mtx3GWDxLwukRzwG7JiNNuogwuxJLS0UC3TdEKktK56PccyAcXpdYRM9VLi3aRQ/be3+dimALsXjQudxKSbdMX+WbqppOYuLjT6GpHvSmrVvwHMO/bCluKoCRID4ImfB/T/zQBjtWefnO/xOjohvZy+dffJoppQH3mGLKOlNhxTZSDQcPekHakaMxqbyPlpZQ0sJJ5HB7S93Q79SY5MSbXHC3W3BU7vaf/PzGUlH3PK1oU/3YSb2fcpVFJ/+TF53My7Gb9LlZ1q4OkUzxn4wB/4AYlf8VCYlYR64wAx3eQ4c5/Z06cqYD9gBpYthE3faCKOJ47nzhrrSj6nxfoUA7RzSAHgDfmn95zy3z+efrfzx62G4YMtIA0cXFANMuU+gPT/eTbKC4b4dRn5</Modulus><Exponent>AQAB</Exponent></RSAKeyValue>'
+)
 
 function New-WebClient {
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
@@ -1979,13 +2768,71 @@ function Get-LatestRelease {
     try { return ConvertFrom-Json $client.DownloadString($releasesApi) } finally { $client.Dispose() }
 }
 
-# ¿La dirección que contestó GitHub es de una versión para instalar sola? La que falló hace poco no se repite.
-function Test-NewerRelease([string]$location, [string]$version, $failed) {
+function Get-ReleaseList {
+    $client = New-WebClient
+    $client.Headers['Accept'] = 'application/vnd.github+json'
+    $client.Encoding = [Text.Encoding]::UTF8
+    try { return @(ConvertFrom-Json $client.DownloadString($releasesListApi)) } finally { $client.Dispose() }
+}
+
+function Get-UrlBytes([string]$url) {
+    $client = New-WebClient
+    try { return ,$client.DownloadData($url) } finally { $client.Dispose() }
+}
+
+# ¿La dirección que contestó GitHub es de una versión para instalar sola? La que falló hace poco no se repite, y la
+# que dejaste al volver a la anterior tampoco: solo una más nueva.
+function Test-NewerRelease([string]$location, [string]$version, $failed, [string]$skipped = '') {
     $current = $null
     if ($location -notmatch '/releases/tag/v(\d+\.\d+\.\d+)$') { return $false }
     $text = $Matches[1]
     if (-not [version]::TryParse($version, [ref]$current) -or [version]$text -le $current) { return $false }
+    if (Test-SkippedVersion $text $skipped) { return $false }
     return -not ($failed -and $failed.Version -eq $text -and ((Get-Date) - [DateTime]::Parse($failed.Fecha)).TotalDays -lt 3)
+}
+
+function Test-SkippedVersion([string]$version, [string]$skipped) {
+    $mark = $null
+    return [bool]($skipped -and [version]::TryParse($skipped, [ref]$mark) -and [version]$version -le $mark)
+}
+
+function Test-ReleaseSignature([byte[]]$data, [byte[]]$signature, [string[]]$keys = $releaseKeys) {
+    foreach ($key in $keys) {
+        $rsa = New-Object Security.Cryptography.RSACryptoServiceProvider
+        try {
+            $rsa.PersistKeyInCsp = $false
+            $rsa.FromXmlString($key)
+            if ($rsa.VerifyData($data, 'SHA256', $signature)) { return $true }
+        } catch { } finally { $rsa.Dispose() }
+    }
+    return $false
+}
+
+function Find-ReleaseAssetUrl($release, [string]$name) {
+    $prefix = "$repoUrl/releases/download/"
+    foreach ($asset in @($release.assets)) {
+        if (-not $asset -or [string]$asset.name -ne $name) { continue }
+        $url = [string]$asset.browser_download_url
+        if ($url.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) { return $url }
+    }
+    return $null
+}
+
+# La lista firmada de los archivos del Release: versión y SHA-256 de cada uno. Sin firma válida no se instala nada.
+function Get-ReleaseManifest($release, [string]$version) {
+    $jsonUrl = Find-ReleaseAssetUrl $release 'firma.json'
+    $sigUrl = Find-ReleaseAssetUrl $release 'firma.sig'
+    if (-not $jsonUrl -or -not $sigUrl) { throw "La versión $version no está firmada por el autor; no la instalo." }
+    $data = Get-UrlBytes $jsonUrl
+    $signature = $null
+    try { $signature = [Convert]::FromBase64String([Text.Encoding]::ASCII.GetString((Get-UrlBytes $sigUrl)).Trim()) } catch { }
+    if (-not $signature -or -not (Test-ReleaseSignature $data $signature)) { throw "La firma de la versión $version no es válida; no la instalo." }
+    $manifest = $null
+    try { $manifest = ConvertTo-Hashtable (ConvertFrom-Json ([Text.Encoding]::UTF8.GetString($data))) } catch { }
+    if (-not $manifest -or $manifest.Programa -ne 'Clean IA App' -or [string]$manifest.Version -ne $version -or $manifest.Archivos -isnot [hashtable]) {
+        throw "La firma no corresponde a la versión $version; no la instalo."
+    }
+    return $manifest
 }
 
 # Cómo está instalada esta copia: con Inno Setup (para el usuario o para todos), con el MSI o suelta.
@@ -2069,13 +2916,49 @@ function Find-Update($request) {
         ((Get-Date) - [DateTime]::Parse($failed.Fecha)).TotalDays -lt 3) {
         return @{ Estado = 'Omitida'; Version = $text }
     }
+    if (-not $request.Forzar -and (Test-SkippedVersion $text ([string]$request.Omitida))) { return @{ Estado = 'Omitida'; Version = $text } }
     $kind = Get-InstallKind $request.Exe
+    return Get-VerifiedUpdate $release $text $kind $request
+}
+
+# Baja el archivo que le corresponde a esta instalación, solo si el autor firmó el Release y el archivo es el firmado.
+function Get-VerifiedUpdate($release, [string]$text, $kind, $request) {
     $asset = Select-UpdateAsset $release $kind.Tipo
     if (-not $asset) { throw "La versión $text no tiene un archivo verificable para esta instalación." }
+    $manifest = Get-ReleaseManifest $release $text
+    if ([string]$manifest.Archivos[$asset.Nombre] -ne $asset.Sha256) { throw "El archivo de la versión $text no es el que firmó el autor; no lo instalo." }
     $file = Save-UpdateFile $asset $updateFolder
     Test-UpdateSignature $request.Exe $file
     return @{ Estado = 'Descargada'; Version = $text; Archivo = $file; Tipo = $kind.Tipo; Todos = $kind.Todos; Notas = [string]$release.body
         Sha256 = [string]$asset.Sha256; Mudar = [bool]($request.Mudar -and $kind.Tipo -eq 'Inno' -and $kind.Todos) }
+}
+
+# La versión publicada anterior a la actual, firmada. Las de antes de la 2.6.0 no tienen firma: a esas no se vuelve.
+function Find-PreviousRelease($releases, [string]$current) {
+    $now = [version]$current
+    $candidates = foreach ($release in @($releases)) {
+        if (-not $release -or $release.draft -or $release.prerelease -or [string]$release.tag_name -notmatch '^v(\d+\.\d+\.\d+)$') { continue }
+        $version = [version]$Matches[1]
+        if ($version -ge $now -or -not (Find-ReleaseAssetUrl $release 'firma.json') -or -not (Find-ReleaseAssetUrl $release 'firma.sig')) { continue }
+        [pscustomobject]@{ Version = $version; Release = $release }
+    }
+    return @($candidates | Sort-Object Version -Descending | Select-Object -First 1)[0]
+}
+
+# Entrada: Exe, Version (la actual) y, para las pruebas, Releases. Prepara la versión anterior para instalarla.
+function Find-Rollback($request) {
+    $current = $null
+    if (-not [version]::TryParse([string]$request.Version, [ref]$current)) { return @{ Estado = 'SinVersion' } }
+    $kind = Get-InstallKind $request.Exe
+    # Windows Installer no instala una versión más vieja encima de una nueva.
+    if ($kind.Tipo -eq 'Msi') { return @{ Estado = 'NoMsi' } }
+    $releases = if ($request.Releases) { $request.Releases } else { Get-ReleaseList }
+    $previous = Find-PreviousRelease $releases ([string]$request.Version)
+    if (-not $previous) { return @{ Estado = 'SinAnterior' } }
+    $result = Get-VerifiedUpdate $previous.Release ([string]$previous.Version) $kind @{ Exe = $request.Exe }
+    $result.Anterior = $true
+    $result.Desde = [string]$request.Version
+    return $result
 }
 
 # Un PowerShell aparte espera a que la app se cierre, instala, deja el resultado y la vuelve a abrir.

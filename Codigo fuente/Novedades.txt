@@ -1,4 +1,18 @@
 ﻿# Novedades de cada versión. La app las muestra después de actualizarse y salen en el Release de GitHub.
+## 2.6.0
+- Actualizaciones firmadas por el autor: si una versión no trae su firma o fue alterada, no la instalo.
+- Volver a la versión anterior desde Ajustes, y no reinstalo sola la que dejaste atrás.
+- Proyectos de programación viejos: te digo cuál es, desde cuándo está sin tocar y cómo recuperar lo que se quita.
+- Llevar a otro disco: muevo una carpeta pesada a otra unidad y todo sigue funcionando. Se puede traer de vuelta.
+- Espacio que guarda Windows: versión anterior, hibernación, puntos de restauración viejos y compresión, en Disco.
+- Nuevas sugerencias: capturas de pantalla viejas, comprimidos que ya descomprimiste y modelos de ComfyUI que ningún workflow ni imagen tuya usa.
+- «¿Qué limpiaría?» en Inicio muestra lo que haría la limpieza automática sin tocar nada, y Limpieza tiene un detalle de cada origen.
+- Historial: el registro de todo lo que hice y qué carpetas crecieron en la semana.
+- Te aviso si el disco del sistema se llena en menos de un mes, o si Windows dice que un disco anda mal. Resumen semanal opcional.
+- Aplicaciones: actualizá tus programas con winget, y en Arranque apagá de una vez los que sobran.
+- «¿Qué es esto?»: clic derecho en Disco y te explico qué es una carpeta y si se puede borrar.
+- Opción en Ajustes para analizar una carpeta con clic derecho desde el Explorador.
+- La ventana chica se ve mejor, y los textos largos se leen completos al pasar el mouse.
 ## 2.5.2
 - Versión de prueba del actualizador: si estás leyendo esto, funcionó. No cambia nada más.
 ## 2.5.1

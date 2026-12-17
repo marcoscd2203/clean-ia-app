@@ -15,7 +15,8 @@ internal static class Launcher
         bool quiet = Array.Exists(args, delegate(string a)
         {
             return string.Equals(a, "--auto", StringComparison.OrdinalIgnoreCase) ||
-                   string.Equals(a, "--bandeja", StringComparison.OrdinalIgnoreCase);
+                   string.Equals(a, "--bandeja", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(a, "--informe", StringComparison.OrdinalIgnoreCase);
         });
         try
         {
