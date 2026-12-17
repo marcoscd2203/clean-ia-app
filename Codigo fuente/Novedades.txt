@@ -1,4 +1,9 @@
 ﻿# Novedades de cada versión. La app las muestra después de actualizarse y salen en el Release de GitHub.
+## 2.8.0
+- Arreglado: con la app en la bandeja, la actualización quedaba esperando un permiso que tu Windows no pide. Ahora se instala sola.
+- Si estoy trabajando o me estás usando, espero y me actualizo apenas quedo libre.
+- Abro más rápido y de una sola vez, con las listas ya completas.
+- Ícono nuevo, y mientras cargo te muestra en el centro de la pantalla qué estoy haciendo.
 ## 2.7.0
 - Arreglado: «Llevar a otro disco» perdía los enlaces que una carpeta tenía adentro. Ahora los copia, y si no puede no cambia nada.
 - Disco tiene un mapa: cuanto más grande el rectángulo, más ocupa. Doble clic para entrar y clic derecho para lo de siempre.

@@ -85,12 +85,70 @@ if (-not $captureDir) {
     if ($launcherPath -and -not $modeTray -and $argList -notcontains '--administrador' -and (Get-Settings).Administrador -and (Test-CanElevate) -and -not (Test-Elevated)) {
         $asked = $false
         $App.Instance.ReleaseMutex()
+        [Splash]::Close()
         try { Start-Process -FilePath $launcherPath -ArgumentList '--administrador' -Verb RunAs; $asked = $true } catch { }
         if ($asked) { $App.Instance.Dispose(); $App.ShowEvent.Dispose(); return }
         # Dijiste que no: se abre igual, sin permisos.
         try { [void]$App.Instance.WaitOne(0) } catch [Threading.AbandonedMutexException] { }
     }
 }
+
+# ---------------------------------------------------------------- Primer análisis
+
+$refreshWork = @'
+$settings = Get-Settings
+try { Add-FreeSpaceSample } catch { }
+$progress.Avance = 0.1
+# Al abrir, las cachés se miden en otro hilo mientras acá se buscan las aplicaciones. En segundo plano va de a una cosa.
+$side = $null
+if ($progress.Rapido) {
+    $side = [powershell]::Create()
+    [void]$side.AddScript('param($motor) . ([scriptblock]::Create($motor)); Measure-Catalog @(Get-CacheCatalog (Get-Settings)) $null').AddArgument($motor)
+    $sideHandle = $side.BeginInvoke()
+} else {
+    $rows = @(Measure-Catalog @(Get-CacheCatalog $settings) $progress)
+    $progress.Total = 0
+}
+# Si falla el análisis de aplicaciones, la limpieza y las sugerencias siguen igual.
+$usage = @{ Apps = @(); Desde = $null }
+try { $usage = Get-AppUsage $progress; $script:installedApps = $usage.Apps } catch { }
+$progress.Avance = 0.5
+$progress.Texto = 'Buscando sugerencias…'
+$suggestions = @(Get-Suggestions $settings $progress)
+$progress.Avance = 0.88
+$progress.Texto = 'Mirando qué se abre con Windows…'
+$startup = @(); try { $startup = @(Get-StartupItems $usage.Apps) } catch { }
+if ($side) {
+    $progress.Texto = 'Terminando de medir las cachés…'
+    try { $rows = @($side.EndInvoke($sideHandle)) } finally { $side.Dispose() }
+}
+$progress.Avance = 1
+[pscustomobject]@{ Caches = $rows; Sugerencias = $suggestions; Apps = $usage.Apps; Desde = $usage.Desde; Arranque = $startup }
+'@
+
+# Abre otro PowerShell con el motor y empieza $work. $background: prioridad baja de CPU, disco y memoria.
+function New-WorkJob([string]$text, [string]$work, $inputData, [bool]$background) {
+    $progress = [hashtable]::Synchronized(@{ Texto = $text; Hecho = 0; Total = 0; Avance = 0.0; Rapido = -not $background })
+    $runspace = [runspacefactory]::CreateRunspace()
+    $runspace.ApartmentState = 'STA'
+    $runspace.Open()
+    $runspace.SessionStateProxy.SetVariable('progress', $progress)
+    $runspace.SessionStateProxy.SetVariable('entrada', $inputData)
+    $runspace.SessionStateProxy.SetVariable('motor', $motorScript)
+    $shell = [powershell]::Create()
+    $shell.Runspace = $runspace
+    $prefix = if ($background) { "try { [void][Frugal]::BeginBackground() } catch { }`r`n" } else { '' }
+    [void]$shell.AddScript($prefix + $motorScript + "`r`n" + $work)
+    return @{ Shell = $shell; Runspace = $runspace; Handle = $shell.BeginInvoke(); Progress = $progress; Done = $null }
+}
+
+# El primer análisis arranca ya, mientras se arma la ventana: las dos cosas terminan casi juntas.
+$refreshText = 'Analizando cachés y buscando sugerencias…'
+if (-not $modeTray -and -not $captureDir -and -not $App.PendingScan) {
+    $App.EarlyJob = New-WorkJob $refreshText $refreshWork $null $false
+    [Splash]::Watch($App.EarlyJob.Progress)
+}
+[Splash]::Report(0.35, 'Preparando la ventana…')
 
 # ---------------------------------------------------------------- Aspecto
 
@@ -494,20 +552,11 @@ function Show-Error([string]$text) { [void](Show-Dialog 'Algo salió mal' $text 
 
 # ---------------------------------------------------------------- Trabajo en segundo plano
 
-function Start-Work([string]$text, [string]$work, $inputData, [scriptblock]$done) {
+function Start-Work([string]$text, [string]$work, $inputData, [scriptblock]$done, $early = $null) {
     if ($App.Job) { Set-Status 'Esperá a que termine lo que estoy haciendo.' 'warn'; return $false }
-    $progress = [hashtable]::Synchronized(@{ Texto = $text; Hecho = 0; Total = 0 })
-    $runspace = [runspacefactory]::CreateRunspace()
-    $runspace.ApartmentState = 'STA'
-    $runspace.Open()
-    $runspace.SessionStateProxy.SetVariable('progress', $progress)
-    $runspace.SessionStateProxy.SetVariable('entrada', $inputData)
-    $shell = [powershell]::Create()
-    $shell.Runspace = $runspace
-    # Con la ventana cerrada el trabajo corre en modo de fondo: CPU, disco y memoria con prioridad baja.
-    $prefix = if ($form.Visible) { '' } else { "try { [void][Frugal]::BeginBackground() } catch { }`r`n" }
-    [void]$shell.AddScript($prefix + $motorScript + "`r`n" + $work)
-    $App.Job = @{ Shell = $shell; Runspace = $runspace; Handle = $shell.BeginInvoke(); Progress = $progress; Done = $done }
+    # Con la ventana cerrada el trabajo corre en modo de fondo.
+    $App.Job = if ($early) { $early } else { New-WorkJob $text $work $inputData (-not $form.Visible -and -not $App.Opening) }
+    $App.Job.Done = $done
     $App.ProgressTotal = -1
     Set-Busy $true
     Set-Status $text
@@ -536,13 +585,15 @@ function Complete-Work {
     $App.Job = $null
     Set-Busy $false
     Set-Status ''
-    if ($failure) { Show-Error $failure }
+    if ($failure) { Complete-Opening; Show-Error $failure }
     else {
-        try { & $job.Done $result } catch { Show-Error $_.Exception.Message }
+        try { & $job.Done $result } catch { Complete-Opening; Show-Error $_.Exception.Message }
     }
+    Complete-Opening
     if ($App.ExitAfterJob -and -not $App.Job) { Exit-App; return }
     if ($App.PendingScan -and -not $App.Job) { $folder = $App.PendingScan; $App.PendingScan = $null; Start-DiskScan $folder }
     if ($App.RefreshAfter -and -not $App.Job) { $App.RefreshAfter = $false; if (-not $App.Loaded) { Start-Refresh } }
+    if ($App.PendingUpdate -and -not $App.Job) { Install-Update $false; if ($App.Exiting) { return } }
     Request-Trim
 }
 
@@ -656,6 +707,7 @@ function Get-IconImage($icon, [int]$size) {
     return (New-Object Drawing.Icon($icon, $size, $size)).ToBitmap()
 }
 
+[Splash]::Report(0.45, '')
 # ---------------------------------------------------------------- Ventana
 
 $form = New-Object Windows.Forms.Form
@@ -1112,6 +1164,7 @@ $UI.StartupList.Add_DoubleClick({ Switch-SelectedStartup })
 $card.Controls.Add($UI.StartupList)
 Add-Stack $page @($header.Panel, (New-Box 'Bottom' 12), $card)
 
+[Splash]::Report(0.7, '')
 # ---------------------------------------------------------------- Disco
 
 $page = New-Page 'Disco'
@@ -1551,7 +1604,7 @@ if ($launcherPath -and -not $captureDir) { $kind = Get-InstallKind $launcherPath
 $updateCard = New-SettingsCard 'Actualizaciones' "Tenés la versión $appVersion. Las versiones nuevas se publican en GitHub." 250
 $UI.ChkUpdate = New-Check 'Actualizarme sola cuando salga una versión nueva' 22 80
 $UI.ChkUpdate.Add_CheckedChanged({ if (-not $App.Filling) { Update-Setting 'ActualizarSolo' $this.Checked } })
-$updateNote = New-Label 'Me fijo al abrirme y cada 5 minutos. Si estoy abierta te aviso un minuto antes, por si preferís dejarlo para más tarde.' $Fonts.Small 'muted'
+$updateNote = New-Label 'Me fijo al abrirme y cada 5 minutos. Si me estás usando o estoy trabajando, espero a quedar libre y la instalo sola.' $Fonts.Small 'muted'
 $updateNote.Location = New-Object Drawing.Point((S 42), (S 106))
 $updateFlow = New-Flow 'None'
 $updateFlow.Location = New-Object Drawing.Point((S 14), (S 152))
@@ -1585,6 +1638,7 @@ $updateCard.Controls.AddRange(@($UI.ChkUpdate, $updateNote, $updateFlow, $moveFl
 Add-Stack $scroll @($autoCard, (New-Box 'Top' 14), $aiCard, (New-Box 'Top' 14), $levelCard, (New-Box 'Top' 14), $folderCard, (New-Box 'Top' 14), $updateCard, (New-Box 'Top' 14), $dataCard)
 Add-Stack $page @($header.Panel, $scroll)
 
+[Splash]::Report(0.85, '')
 # ---------------------------------------------------------------- Menús contextuales
 
 function New-ContextMenu($list, [bool]$quarantine, [bool]$exclude) {
@@ -1663,6 +1717,8 @@ $UI.TrimTimer.Add_Tick({
     $UI.TrimTimer.Stop()
     if (-not $form.Visible -and -not $App.Job) { try { [void][Frugal]::Trim() } catch { } }
 })
+$UI.OpenTimer = New-Object Windows.Forms.Timer
+$UI.OpenTimer.Add_Tick({ Complete-Opening })
 $UI.JobTimer = New-Object Windows.Forms.Timer
 $UI.JobTimer.Interval = 120
 $UI.JobTimer.Add_Tick({ Complete-Work })
@@ -1672,6 +1728,13 @@ $UI.JobTimer.Add_Tick({ Complete-Work })
 function Show-Page([string]$name) {
     if (-not $UI.Pages.Contains($name)) { return }
     $App.Page = $name
+    # Se cambia con el dibujo frenado: la página aparece entera y no por partes.
+    $hold = $form.Visible -and -not $captureDir
+    if ($hold) { [WindowAppearance]::HoldPainting($host_.Handle) }
+    try { Switch-Page $name } finally { if ($hold) { [WindowAppearance]::ReleasePainting($host_.Handle) } }
+}
+
+function Switch-Page([string]$name) {
     foreach ($key in $UI.Pages.Keys) { $UI.Pages[$key].Visible = ($key -eq $name) }
     foreach ($key in $UI.Nav.Keys) { $UI.Nav[$key].Selected = ($key -eq $name) }
     if ($name -eq 'Cuarentena') { Fill-QuarantineList }
@@ -1959,24 +2022,10 @@ function Fill-QuarantineList {
 
 # ---------------------------------------------------------------- Acciones
 
-$refreshWork = @'
-$settings = Get-Settings
-try { Add-FreeSpaceSample } catch { }
-$catalog = @(Get-CacheCatalog $settings)
-$rows = @(Measure-Catalog $catalog $progress)
-$progress.Total = 0
-$progress.Texto = 'Buscando sugerencias…'
-# Si falla el análisis de aplicaciones, la limpieza y las sugerencias siguen igual.
-$usage = @{ Apps = @(); Desde = $null }
-try { $usage = Get-AppUsage $progress; $script:installedApps = $usage.Apps } catch { }
-$suggestions = @(Get-Suggestions $settings $progress)
-$startup = @(); try { $startup = @(Get-StartupItems $usage.Apps) } catch { }
-[pscustomobject]@{ Caches = $rows; Sugerencias = $suggestions; Apps = $usage.Apps; Desde = $usage.Desde; Arranque = $startup }
-'@
-
 function Start-Refresh([bool]$notify = $false) {
     $App.NotifyAfterRefresh = $notify
-    [void](Start-Work 'Analizando cachés y buscando sugerencias…' $refreshWork $null {
+    $early = $App.EarlyJob; $App.EarlyJob = $null
+    [void](Start-Work $refreshText $refreshWork $null {
         param($result)
         $data = $result | Select-Object -Last 1
         $App.CacheRows = @($data.Caches)
@@ -1987,7 +2036,7 @@ function Start-Refresh([bool]$notify = $false) {
         Update-Views
         if ($App.AfterRefreshStatus) { Set-Status $App.AfterRefreshStatus 'accent'; $App.AfterRefreshStatus = $null }
         if ($App.NotifyAfterRefresh) { Send-SuggestionNotice }
-    })
+    } $early)
 }
 
 # Una lista dentro de un diálogo, para resultados y registros.
@@ -3541,7 +3590,7 @@ function Sync-SettingsPage {
 
 $UI.Tray = New-Object Windows.Forms.NotifyIcon
 $UI.Tray.Text = 'Clean IA App'
-$UI.Tray.Icon = if ($launcherIcon) { $launcherIcon } else { [Drawing.SystemIcons]::Application }
+$UI.Tray.Icon = if ($launcherIcon) { New-Object Drawing.Icon($launcherIcon, [Windows.Forms.SystemInformation]::SmallIconSize) } else { [Drawing.SystemIcons]::Application }
 $trayMenu = New-Object Windows.Forms.ContextMenuStrip
 $trayMenu.Font = $Fonts.Body
 $trayOpen = $trayMenu.Items.Add('Abrir Clean IA App')
@@ -3671,16 +3720,53 @@ function Set-HotKey([bool]$on) {
     }
 }
 
-function Show-Main {
-    if (-not $form.Visible) { $form.Show() }
-    if ($form.WindowState -eq 'Minimized') { $form.WindowState = 'Normal' }
+# Abre la ventana ya completa. Si todavía no hay análisis, mientras tanto se ve la pantalla de carga.
+function Open-Window {
+    if ($form.Visible) { return }
+    if ($App.Opening) { return }
+    if ($App.Loaded -or $App.PendingScan -or $captureDir) { Show-Ready; return }
+    $App.Opening = $true
+    [Splash]::Open($appVersion, $App.Dark, $launcherIcon)
+    [Splash]::Report(1, '')
+    if (-not $App.Job) { Start-Refresh }
+    if ($App.Job) { [Splash]::Watch($App.Job.Progress) }
+    # Si el análisis tarda demasiado, la ventana se abre igual y termina adentro.
+    $UI.OpenTimer.Stop(); $UI.OpenTimer.Interval = 15 * 1000; $UI.OpenTimer.Start()
+}
+
+function Complete-Opening {
+    if (-not $App.Opening) { return }
+    $UI.OpenTimer.Stop()
+    $App.Opening = $false
+    Show-Ready
+}
+
+# La ventana se dibuja oculta y aparece recién cuando está entera.
+function Show-Ready {
+    $handle = $form.Handle
+    [WindowAppearance]::SetDarkTitleBar($handle, $App.Dark)
+    [WindowAppearance]::SetCloaked($handle, $true)
+    try {
+        $form.Show()
+        [WindowAppearance]::PaintNow($form.Handle)
+    } finally {
+        [WindowAppearance]::SetCloaked($form.Handle, $false)
+        [Splash]::Close()
+    }
     $form.Activate()
-    Update-UpdateBanner
+}
+
+function Show-Main {
     # Una carpeta pedida desde el Explorador: va primero a Disco.
     if ([IO.File]::Exists($openRequest)) {
         try { $App.PendingScan = [IO.File]::ReadAllText($openRequest).Trim() } catch { }
         try { [IO.File]::Delete($openRequest) } catch { }
     }
+    Open-Window
+    if ($App.Opening) { return }
+    if ($form.WindowState -eq 'Minimized') { $form.WindowState = 'Normal' }
+    $form.Activate()
+    Update-UpdateBanner
     if ($App.PendingScan) {
         Show-Page 'Disco'
         if (-not $App.Job) { $folder = $App.PendingScan; $App.PendingScan = $null; Start-DiskScan $folder }
@@ -3725,7 +3811,8 @@ function Set-AdminMode([bool]$on) {
 function Exit-App {
     $App.Exiting = $true
     try { if ($form.Visible) { Save-WindowState } } catch { }
-    $UI.AutoTimer.Stop(); $UI.ShowTimer.Stop(); $UI.UpdateTimer.Stop(); $UI.TrimTimer.Stop()
+    [Splash]::Close()
+    $UI.AutoTimer.Stop(); $UI.ShowTimer.Stop(); $UI.OpenTimer.Stop(); $UI.UpdateTimer.Stop(); $UI.TrimTimer.Stop()
     Set-HotKey $false
     $UI.Tray.Visible = $false
     $UI.Tray.Dispose()
@@ -3872,17 +3959,24 @@ function Complete-UpdateCheck {
     }
 }
 
-# Con la ventana abierta aviso y cuento un minuto. La cuenta vuelve a empezar si estás en algo (un trabajo, un diálogo,
-# pantalla completa). Desde la bandeja instalo enseguida, salvo que Windows tenga que pedir permiso: ahí aviso y espero.
-function Test-UpdateNeedsAdmin($update) { return (($update.Todos -or $update.Tipo -eq 'Msi') -and -not (Test-Elevated)) }
+# Se instala apenas estoy libre. Si trabajo, hay algo en pantalla completa o me estás usando, espero y vuelvo a mirar cada
+# 5 segundos. Desde la bandeja es inmediato, salvo que Windows tenga que pedir permiso: ahí aviso y espero.
+function Test-UpdateNeedsAdmin($update) { return (($update.Todos -or $update.Tipo -eq 'Msi') -and (Test-ElevationPrompt)) }
+
+# Me estás usando si hay un diálogo abierto, o si mi ventana está adelante y tocaste el teclado o el mouse hace menos de un minuto.
+function Test-AppInUse {
+    if (@([Windows.Forms.Application]::OpenForms | Where-Object { $_.Modal }).Count) { return $true }
+    if ($form.WindowState -eq 'Minimized' -or -not [Windows.Forms.Form]::ActiveForm) { return $false }
+    return [Presence]::IdleSeconds() -lt 60
+}
 
 function Install-Update([bool]$asked) {
     $update = $App.PendingUpdate
     if (-not $update) { return }
     if ($App.UpdateAsked) { $asked = $true }
     if ($App.Job) {
-        $App.UpdateAt = $null
-        # El temporizador vuelve a intentar cada minuto.
+        # Al terminar el trabajo se vuelve a intentar (Complete-Work).
+        Stop-UpdateCount
         if ($asked -and -not $App.UpdateAsked) { $App.UpdateAsked = $true; Set-Status 'Termino lo que estoy haciendo y me actualizo.' 'warn' }
         return
     }
@@ -3890,8 +3984,8 @@ function Install-Update([bool]$asked) {
         if (-not (Get-Settings).ActualizarSolo) { return }
         if (Test-DoNotDisturb) { Stop-UpdateCount; return }
         if ($form.Visible) {
-            if ($App.UpdateLater -or @([Windows.Forms.Application]::OpenForms | Where-Object { $_.Modal }).Count) { Stop-UpdateCount; return }
-            if (-not $App.UpdateAt) { $App.UpdateAt = (Get-Date).AddSeconds(60); $UI.UpdateTimer.Interval = 1000 }
+            if ($App.UpdateLater -or (Test-AppInUse)) { Stop-UpdateCount; return }
+            if (-not $App.UpdateAt) { $App.UpdateAt = (Get-Date).AddSeconds(10); $UI.UpdateTimer.Interval = 1000 }
             $left = [int][Math]::Ceiling(($App.UpdateAt - (Get-Date)).TotalSeconds)
             if ($left -gt 0) { Update-UpdateText $left; return }
         } elseif (Test-UpdateNeedsAdmin $update) {
@@ -3906,8 +4000,8 @@ function Install-Update([bool]$asked) {
     $App.UpdateAsked = $false
     $App.PendingUpdate = $null
     Stop-UpdateCount
-    $reopen = if ($form.Visible) { '' } else { '--bandeja' }
-    try { Start-UpdateInstall $update $launcherPath $reopen $PID }
+    $reopen = if ($form.Visible -or $App.Opening) { '' } else { '--bandeja' }
+    try { Start-UpdateInstall $update $launcherPath $reopen $PID $asked }
     catch { Update-UpdateBanner; Set-Status "No pude instalar la versión $($update.Version): $($_.Exception.Message)" 'warn'; return }
     Exit-App
 }
@@ -3926,12 +4020,12 @@ function Update-UpdateBanner {
 function Update-UpdateText([int]$left) {
     $update = $App.PendingUpdate
     $text = if (Test-UpdateNeedsAdmin $update) { 'Me cierro, la instalo y vuelvo. Windows te pide permiso.' } else { 'Me cierro, la instalo y vuelvo. Tarda unos segundos.' }
-    $UI.UpdateText.Text = if ($left) { "Empiezo en $left s. $text" } else { $text }
+    $UI.UpdateText.Text = if ($left) { "Empiezo en $left s. $text" } elseif ($App.UpdateLater -or -not (Get-Settings).ActualizarSolo) { $text } else { "Apenas dejes de usarme la instalo sola. $text" }
 }
 
 function Stop-UpdateCount {
     $App.UpdateAt = $null
-    $UI.UpdateTimer.Interval = 60 * 1000
+    $UI.UpdateTimer.Interval = $(if ($App.PendingUpdate) { 5 } else { 60 }) * 1000
     if ($App.PendingUpdate) { Update-UpdateText 0 }
 }
 
@@ -3939,7 +4033,7 @@ function Set-UpdateLater {
     $App.UpdateLater = $true
     Stop-UpdateCount
     Update-UpdateBanner
-    $alone = (Get-Settings).Bandeja -and -not $App.PendingUpdate.Todos
+    $alone = (Get-Settings).Bandeja -and -not (Test-UpdateNeedsAdmin $App.PendingUpdate)
     Set-Status $(if ($alone) { 'Bueno. La instalo cuando cierres la ventana y me quede en la bandeja.' } else { 'Bueno. La instalo la próxima vez que me abras.' })
 }
 
@@ -3988,6 +4082,10 @@ function Find-LayoutIssues($parent) {
 if ($captureDir) {
     # Capturas de cada página en tema claro y oscuro, para revisar el diseño.
     [void][IO.Directory]::CreateDirectory($captureDir)
+    foreach ($tone in 'claro', 'oscuro') { foreach ($part in 0.12, 0.6) {
+        $picture = [Splash]::Preview($appVersion, $tone -eq 'oscuro', $part, 'Buscando aplicaciones instaladas…')
+        $picture.Save((Join-Path $captureDir "carga-$tone-$([int]($part * 100)).png"), [Drawing.Imaging.ImageFormat]::Png); $picture.Dispose()
+    } }
     $form.StartPosition = 'Manual'
     $form.Location = New-Object Drawing.Point(0, 0)
     $form.Size = New-Object Drawing.Size((S 1180), (S 760))
@@ -4132,5 +4230,5 @@ $UI.UpdateTimer.Start()
 Invoke-UpdateTick
 $UI.ShowTimer.Start()
 $App.Context = New-Object Windows.Forms.ApplicationContext
-if (-not $modeTray) { $form.Show() } else { Request-Trim }
+if (-not $modeTray) { Open-Window } else { Request-Trim }
 [Windows.Forms.Application]::Run($App.Context)
