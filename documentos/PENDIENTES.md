@@ -1,15 +1,17 @@
 # Pendientes de Clean IA App
 
-Actualizado el **17/12/2026**. Versión publicada: **2.5.1**. El contexto general está
+Actualizado el **17/12/2026**. Versión publicada: **2.5.2**. El contexto general está
 en [`TRASPASO.md`](TRASPASO.md).
 
 ## 1. Publicación
 
-La 2.5.0 está publicada en GitHub (16/12). En la PC del usuario sigue la 2.4.0 hasta que se actualice.
-La 2.5.1 (17/12) agrega la actualización automática cada 5 minutos.
+La 2.5.1 (17/12) agrega la actualización automática cada 5 minutos y ya está instalada en la PC del usuario.
+La 2.5.2 (17/12) no cambia el programa: es para ver al actualizador nuevo trabajar de verdad.
 En esta PC no hay Pester: la suite completa corre en el PR.
 
 ## 2. Pruebas sin hacer
+
+- [ ] Confirmar que la 2.5.1 instalada pasó sola a la 2.5.2.
 
 - [ ] Desinstalador con aplicaciones reales: MSI, Store, Steam y las que necesitan permiso de administrador. Está probado de
   punta a punta con una aplicación de mentira por usuario, y el proceso con permisos sin el pedido de Windows.
@@ -76,6 +78,7 @@ La firma digital espera el certificado (punto 3). Propuestas **sin aprobar**:
 
 - [x] Se actualiza sola, también con la ventana abierta: busca al abrirse y cada 5 minutos, avisa un minuto antes y tiene «Más tarde».
   Las versiones anteriores siguen esperando el clic, así que el paso a la 2.5.1 es el último a mano.
+- [x] Pruebas: 10 más (`Actualizaciones` e `Historial`). La suite completa (217) pasa en GitHub Actions.
 
 ### 16/12/2026 (2.5.0, publicada)
 
