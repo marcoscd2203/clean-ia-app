@@ -1,6 +1,6 @@
 # Pendientes de Clean IA App
 
-Actualizado el **17/12/2026**. Versión publicada: **2.7.0**. Lista para publicar: **2.8.0**. El contexto general está
+Actualizado el **17/12/2026**. Versión publicada: **2.8.0**. El contexto general está
 en [`TRASPASO.md`](TRASPASO.md).
 
 ## 1. Publicación
@@ -18,7 +18,7 @@ La **2.7.0** (17/12) está publicada (PR 15), firmada e instalada en la PC del u
 2.6.0 por el que «Llevar a otro disco» perdía los enlaces que la carpeta tenía adentro (uniones y enlaces simbólicos, como los de
 pnpm o Hugging Face) y daba la copia por buena. En la PC del usuario no se había movido ninguna carpeta.
 
-La **2.8.0** (17/12) está hecha y probada en la PC, **sin commit ni publicar**. Arregla la actualización automática: con la app en la
+La **2.8.0** (17/12) está publicada (PR 16, 286/286 pruebas en GitHub) y firmada; la firma la acepta el código de la 2.7.0. Arregla la actualización automática: con la app en la
 bandeja e instalada para todos los usuarios, esperaba un permiso que Windows no iba a pedir (en esta PC `ConsentPromptBehaviorAdmin`
 es 0) y nunca se instalaba. Suma apertura completa, pantalla de carga e ícono nuevo. **La 2.7.0 instalada todavía tiene el error:** para
 pasar a la 2.8.0 hay que abrir la ventana (ahí cuenta un minuto y se instala) o tocar «Actualizar ahora».
@@ -207,7 +207,7 @@ Prioridad: 🔴 primero, 🟡 conviene, ⚪ cuando haya tiempo.
 
 ## 6. Terminado
 
-### 17/12/2026 (2.8.0, sin publicar)
+### 17/12/2026 (2.8.0, publicada)
 
 - [x] La actualización se instala sola apenas la app queda libre, también instalada para todos si Windows no pregunta. El registro
   dice si fue «sola» o «a pedido».
