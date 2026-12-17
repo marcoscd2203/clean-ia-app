@@ -1,4 +1,9 @@
 ﻿# Novedades de cada versión. La app las muestra después de actualizarse y salen en el Release de GitHub.
+## 2.7.0
+- Arreglado: «Llevar a otro disco» perdía los enlaces que una carpeta tenía adentro. Ahora los copia, y si no puede no cambia nada.
+- Disco tiene un mapa: cuanto más grande el rectángulo, más ocupa. Doble clic para entrar y clic derecho para lo de siempre.
+- Carpetas de IA: te muestro los modelos y descargas más pesados y los llevo a otro disco. Lo que bajes después también va ahí.
+- Al restaurar un programa que desinstalaste, te ofrezco volver a instalarlo con winget.
 ## 2.6.0
 - Actualizaciones firmadas por el autor: si una versión no trae su firma o fue alterada, no la instalo.
 - Volver a la versión anterior desde Ajustes, y no reinstalo sola la que dejaste atrás.

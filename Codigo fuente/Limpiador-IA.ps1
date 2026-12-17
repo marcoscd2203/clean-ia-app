@@ -369,6 +369,9 @@ function Set-Colors($control) {
     } elseif ($control -is [UsageBar]) {
         $control.BackColor = $parentBack; $control.TrackColor = $p.Track
         $control.ForeColor = if ($role -eq 'warn') { $p.Warn } else { $p.Accent }
+    } elseif ($control -is [TreeMap]) {
+        $control.BackColor = $p.Surface; $control.ForeColor = $p.Ink; $control.AccentColor = $p.Accent; $control.MutedColor = $p.Muted
+        $control.Invalidate()
     } elseif ($control -is [HistoryChart]) {
         $control.BackColor = $parentBack; $control.ForeColor = $p.Ink; $control.AccentColor = $p.Accent
         $control.MutedColor = $p.Muted; $control.LineColor = $p.Border
@@ -1114,7 +1117,7 @@ Add-Stack $page @($header.Panel, (New-Box 'Bottom' 12), $card)
 $page = New-Page 'Disco'
 $header = New-PageHeader 'Disco' 'Elegí una unidad o una carpeta para ver qué ocupa espacio. Doble clic para entrar en una carpeta.'
 $UI.DiskSummary = $header.Subtitle
-$UI.DiskDrive = New-Combo 250
+$UI.DiskDrive = New-Combo 216
 $UI.DiskDrive.Margin = Pad 0 1 0 0
 $UI.DiskUp = New-Button 'Subir' $G.Up
 $UI.DiskUp.Add_Click({
@@ -1134,7 +1137,9 @@ $UI.DiskScan.Add_Click({ Start-DiskScan ($App.DiskRoots[[Math]::Max(0, $UI.DiskD
 $UI.DiskHealth = New-Button 'Salud' $G.Check $false $false
 $UI.DiskHealth.Add_Click({ Show-DiskHealth })
 $UI.Tips.SetToolTip($UI.DiskHealth, 'Salud de los discos, según Windows')
-$header.Actions.Controls.AddRange(@($UI.DiskDrive, $UI.DiskHealth, $UI.DiskUp, $UI.DiskPick, $UI.DiskScan))
+$UI.DiskView = New-Button 'Mapa' $G.ViewGrid $false $false
+$UI.DiskView.Add_Click({ $view = if ($App.DiskMap) { 'Lista' } else { 'Mapa' }; Set-DiskView $view; Update-Setting 'VistaDisco' $view })
+$header.Actions.Controls.AddRange(@($UI.DiskDrive, $UI.DiskHealth, $UI.DiskView, $UI.DiskUp, $UI.DiskPick, $UI.DiskScan))
 $UI.DiskDrive.Add_SelectedIndexChanged({ Update-RecycleCard })
 
 $recycle = New-Card 16
@@ -1173,6 +1178,18 @@ Set-Banner $UI.Moved $G.Move $movedTitle $UI.MovedDetail $movedFlow
 $UI.MovedGap = New-Box 'Top' 12
 $UI.MovedGap.Visible = $false
 
+$UI.AIFolders = New-Card 16
+$UI.AIFolders.Dock = 'Top'; $UI.AIFolders.Height = S 76; $UI.AIFolders.Visible = $false
+$aiFoldersTitle = New-Label 'Carpetas de IA' $Fonts.Strong
+$UI.AIFoldersDetail = New-Label '' $Fonts.Small 'muted'
+$aiFoldersFlow = New-Flow 'Right'
+$UI.AIFoldersShow = New-Button 'Llevar a otro disco' $G.Move
+$UI.AIFoldersShow.Add_Click({ Show-AIFolders })
+$aiFoldersFlow.Controls.Add($UI.AIFoldersShow)
+Set-Banner $UI.AIFolders $G.Robot $aiFoldersTitle $UI.AIFoldersDetail $aiFoldersFlow
+$UI.AIFoldersGap = New-Box 'Top' 12
+$UI.AIFoldersGap.Visible = $false
+
 $UI.WinSpace = New-Card 16
 $UI.WinSpace.Dock = 'Top'; $UI.WinSpace.Height = S 76
 $winSpaceTitle = New-Label 'Espacio que guarda Windows' $Fonts.Strong
@@ -1205,8 +1222,25 @@ $UI.DiskList.Add_DoubleClick({
     $item = $UI.DiskList.SelectedItems | Select-Object -First 1
     if ($item -and $item.Tag.Directory) { Start-DiskScan $item.Tag.Path }
 })
-$card.Controls.Add($UI.DiskList)
-Add-Stack $page @($header.Panel, $recycle, $UI.HealthGap, $UI.Health, $UI.WinSpaceGap, $UI.WinSpace, $UI.VDiskGap, $UI.VDisk, $UI.MovedGap, $UI.Moved, (New-Box 'Top' 12), (New-Box 'Bottom' 12), $card)
+$UI.DiskMap = New-Object TreeMap
+$UI.DiskMap.Dock = 'Fill'; $UI.DiskMap.Visible = $false
+$UI.DiskMap.Font = $Fonts.Body; $UI.DiskMap.SmallFont = $Fonts.Small
+$UI.DiskMap.EmptyText = $UI.DiskList.EmptyText
+# La lista sigue siendo la que manda: el mapa elige en ella, y así los menús y las acciones son los mismos.
+$UI.DiskMap.Add_SelectionChanged({
+    $key = $this.SelectedKey
+    foreach ($row in $UI.DiskList.Items) { $row.Selected = ($null -ne $key -and $row.Tag.Path -eq $key) }
+})
+$UI.DiskMap.Add_ItemActivate({
+    $item = $UI.DiskList.SelectedItems | Select-Object -First 1
+    if ($item -and $item.Tag.Directory) { Start-DiskScan $item.Tag.Path }
+})
+$UI.DiskMap.Add_MouseUp({
+    param($origin, $mouse)
+    if ($mouse.Button -eq 'Right' -and $this.SelectedKey) { $UI.DiskList.ContextMenuStrip.Show($UI.DiskList, $UI.DiskList.PointToClient($this.PointToScreen($mouse.Location))) }
+})
+$card.Controls.Add($UI.DiskList); $card.Controls.Add($UI.DiskMap)
+Add-Stack $page @($header.Panel, $recycle, $UI.HealthGap, $UI.Health, $UI.AIFoldersGap, $UI.AIFolders, $UI.WinSpaceGap, $UI.WinSpace, $UI.VDiskGap, $UI.VDisk, $UI.MovedGap, $UI.Moved, (New-Box 'Top' 12), (New-Box 'Bottom' 12), $card)
 # Con muchas tarjetas arriba, la lista conserva al menos este alto y la página se desplaza.
 $page.AutoScroll = $true
 $page.Add_Layout({
@@ -1641,7 +1675,7 @@ function Show-Page([string]$name) {
     foreach ($key in $UI.Pages.Keys) { $UI.Pages[$key].Visible = ($key -eq $name) }
     foreach ($key in $UI.Nav.Keys) { $UI.Nav[$key].Selected = ($key -eq $name) }
     if ($name -eq 'Cuarentena') { Fill-QuarantineList }
-    if ($name -eq 'Disco') { Update-DriveCombo; Update-RecycleCard; Update-VDiskCard; Update-MovedCard; Update-WinSpaceCard; Update-HealthCard }
+    if ($name -eq 'Disco') { Update-DriveCombo; Update-RecycleCard; Update-VDiskCard; Update-MovedCard; Update-WinSpaceCard; Update-HealthCard; Update-AIFoldersCard }
     if ($name -eq 'Inicio') { Update-Home }
     if ($name -eq 'Historial') { Update-HistoryPage }
     if ($name -eq 'Aplicaciones') { Update-AppIcons }
@@ -2155,6 +2189,7 @@ foreach ($entry in @($entrada)) {
 }
 '@
     $App.RestoreCount = $items.Count
+    $App.RestoreNames = @($items | ForEach-Object { Get-ReinstallName $_ } | Where-Object { $_ } | Select-Object -Unique)
     $App.RestoreRegistry = [bool]@($items | Where-Object { @($_.Registro | Where-Object { $_ }).Count }).Count
     [void](Start-Work 'Restaurando…' $work @($items | ForEach-Object { @{ Id = $_.Id; Nombre = $_.Nombre } }) {
         param($r)
@@ -2165,6 +2200,52 @@ foreach ($entry in @($entrada)) {
         $text = "Restauré $($App.RestoreCount) $(if ($App.RestoreCount -eq 1) { 'elemento' } else { 'elementos' }) a su lugar."
         if ($App.RestoreRegistry) { $text += ' También volvió lo que tenía en el registro.' }
         Set-Status $text 'accent'
+        Start-Reinstall $App.RestoreNames
+    })
+}
+
+# Restaurar devuelve los archivos y el registro, pero no el programa: si ya no está instalado, se ofrece buscarlo en winget.
+function Start-Reinstall([string[]]$names) {
+    $installed = @($App.Apps | ForEach-Object { ConvertTo-AppToken $_.Corto })
+    $names = @($names | Where-Object { $_ -and (ConvertTo-AppToken $_) -notin $installed })
+    if (-not $names.Count -or -not (Get-WingetPath)) { return }
+    $what = if ($names.Count -eq 1) { "«$($names[0])»" } else { (@($names | ForEach-Object { "«$_»" }) -join ', ') }
+    $text = "Volvió lo que había dejado $what, pero el programa no está instalado. ¿Lo busco en winget para volver a instalarlo? Antes de instalar te muestro qué encontré."
+    if (-not (Show-Dialog 'Volver a instalar' $text 'Buscar' 'No hace falta')) { return }
+    $App.ReinstallNames = $names
+    [void](Start-Work 'Buscando en winget…' 'Find-WingetPackages $entrada.Nombres $progress' @{ Nombres = [string[]]$names } {
+        param($r)
+        $packages = @($r | Where-Object { $_.Id })
+        if (-not $packages.Count) { [void](Show-Dialog 'Volver a instalar' "winget no tiene $($App.ReinstallNames -join ', '). Bajalo de su página oficial: tus datos ya están en su lugar." 'Entendido'); return }
+        Show-Reinstall $packages
+    })
+}
+
+function Show-Reinstall($packages) {
+    $list = New-DialogList @(@('Programa', 270), @('Versión', 130), @('Id', 300)) 0 $packages.Count 760
+    $list.CheckBoxes = $true
+    $seen = @{}
+    foreach ($package in $packages) {
+        $row = New-Object Windows.Forms.ListViewItem([string]$package.Nombre)
+        [void](Add-Cell $row ([string]$package.Version))
+        [void](Add-Cell $row ([string]$package.Id))
+        $row.Tag = $package
+        # Solo viene marcado el que se llama igual, y uno por programa.
+        if ($package.Exacta -and -not $seen[$package.Programa]) { $row.Checked = $true; $seen[$package.Programa] = $true }
+        [void]$list.Items.Add($row)
+    }
+    $App.ReinstallChoice = @($list.Items | Where-Object Checked | ForEach-Object Tag)
+    $list.Add_ItemChecked({ $App.ReinstallChoice = @($this.CheckedItems | ForEach-Object { $_.Tag }) })
+    $text = 'Marcá el que tenías. Fijate en el Id, que dice de quién es: si ninguno es el tuyo, cancelá. Si se instala para todos los usuarios, Windows te pide permiso.'
+    if (-not (Show-Dialog 'Volver a instalar' $text 'Instalar lo marcado' 'Cancelar' $false $list 810)) { return }
+    $chosen = @($App.ReinstallChoice)
+    if (-not $chosen.Count) { Set-Status 'No marcaste ninguno.'; return }
+    [void](Start-Work 'Instalando…' 'Install-WingetPackages $entrada.Paquetes $progress' @{ Paquetes = $chosen } {
+        param($r)
+        $failed = @($r | Where-Object { -not $_.Ok })
+        $App.AfterAppScan = "Instalé $(@($r | Where-Object Ok).Count) de $(@($r).Count)."
+        if ($failed.Count) { $App.AfterAppScan += ' ' + (@($failed | ForEach-Object { "$($_.Nombre): $($_.Motivo)" }) -join '; ') + '.' }
+        Start-AppScan
     })
 }
 
@@ -2195,7 +2276,7 @@ function Update-DriveCombo {
     foreach ($drive in [IO.DriveInfo]::GetDrives()) {
         if (-not $drive.IsReady -or $drive.DriveType -notin 'Fixed', 'Removable') { continue }
         $App.DiskRoots += $drive.Name
-        [void]$UI.DiskDrive.Items.Add("$($drive.Name.TrimEnd('\'))  ·  $(Format-Size $drive.AvailableFreeSpace) libres de $(Format-Size $drive.TotalSize)")
+        [void]$UI.DiskDrive.Items.Add("$($drive.Name.TrimEnd('\')) · $(Format-Size $drive.AvailableFreeSpace) libres / $(Format-Size $drive.TotalSize)")
     }
     if ($UI.DiskDrive.Items.Count) { $UI.DiskDrive.SelectedIndex = [Math]::Max(0, [Math]::Min($selected, $UI.DiskDrive.Items.Count - 1)) }
 }
@@ -2285,9 +2366,25 @@ function Fill-DiskList {
     $list.SortBy(1, $true)
     $list.EndUpdate()
     $list.FitColumns()
+    $UI.DiskMap.SetItems([TreeMapItem[]]@(foreach ($entry in $result.Entries) {
+        $name = [IO.Path]::GetFileName($entry.Path); if (-not $name) { $name = $entry.Path }
+        New-Object TreeMapItem -Property @{ Key = $entry.Path; Label = $name; Value = [long]$entry.Bytes; Folder = [bool]$entry.Directory
+            Detail = "$(Format-Size $entry.Bytes) · $('{0:N1} %' -f (100.0 * $entry.Bytes / $total))" }
+    }), 60)
     $text = "$($result.Folder)  ·  $(Format-Size $result.Used) en $($result.Entries.Count) elementos"
     if ($result.Skipped) { $text += "  ·  $($result.Skipped) sin acceso" }
     $UI.DiskSummary.Text = $text
+}
+
+function Set-DiskView([string]$view) {
+    $App.DiskMap = $view -eq 'Mapa'
+    # La lista necesita su ventana creada para recordar lo elegido aunque no se vea.
+    [void]$UI.DiskList.Handle
+    $UI.DiskList.Visible = -not $App.DiskMap
+    $UI.DiskMap.Visible = $App.DiskMap
+    $UI.DiskView.Text = if ($App.DiskMap) { 'Lista' } else { 'Mapa' }
+    $UI.DiskView.Glyph = if ($App.DiskMap) { $G.ViewList } else { $G.ViewGrid }
+    $UI.Tips.SetToolTip($UI.DiskView, $(if ($App.DiskMap) { 'Ver como lista' } else { 'Ver como mapa: cuanto más grande el rectángulo, más ocupa' }))
 }
 
 # ---- Discos de WSL y Docker
@@ -2558,11 +2655,14 @@ function Invoke-MoveToDrive {
     $item = $UI.DiskList.SelectedItems | Select-Object -First 1
     if (-not $item) { return }
     if (-not $item.Tag.Directory) { Set-Status 'Se pueden llevar carpetas, no archivos sueltos.' 'warn'; return }
-    $path = [string]$item.Tag.Path
+    Start-FolderMove ([string]$item.Tag.Path) ([long]$item.Tag.Bytes)
+}
+
+function Start-FolderMove([string]$path, [long]$bytes) {
     if (-not (Test-MovableFolder $path)) { Show-Error "«$([IO.Path]::GetFileName($path))» no se puede mover: Windows o algún programa la necesitan en su lugar. Probá con una carpeta de adentro."; return }
     $here = [IO.Path]::GetPathRoot($path)
-    $drives = @([IO.DriveInfo]::GetDrives() | Where-Object { $_.IsReady -and $_.DriveType -eq 'Fixed' -and $_.Name -ne $here -and $_.AvailableFreeSpace -gt [long]$item.Tag.Bytes + 1GB })
-    if (-not $drives.Count) { Show-Error "No hay otra unidad con lugar para $(Format-Size $item.Tag.Bytes)."; return }
+    $drives = @([IO.DriveInfo]::GetDrives() | Where-Object { $_.IsReady -and $_.DriveType -eq 'Fixed' -and $_.Name -ne $here -and $_.AvailableFreeSpace -gt $bytes + 1GB })
+    if (-not $drives.Count) { Show-Error "No hay otra unidad con lugar para $(Format-Size $bytes)."; return }
     $combo = New-Combo 300
     foreach ($drive in $drives) {
         $label = if ($drive.VolumeLabel) { "$($drive.Name.TrimEnd('\'))  $($drive.VolumeLabel)" } else { $drive.Name.TrimEnd('\') }
@@ -2570,7 +2670,7 @@ function Invoke-MoveToDrive {
     }
     $combo.SelectedIndex = 0
     $name = [IO.Path]::GetFileName($path)
-    $text = "Copio «$name» ($(Format-Size $item.Tag.Bytes)) a la unidad que elijas, compruebo que llegó todo y recién ahí borro el original. En su lugar dejo un enlace: los programas la siguen encontrando donde estaba.`n`nSi algo la tiene abierta no cambio nada. Lo deshacés con «Traer de vuelta»."
+    $text = "Copio «$name» ($(Format-Size $bytes)) a la unidad que elijas, compruebo que llegó todo y recién ahí borro el original. En su lugar dejo un enlace: los programas la siguen encontrando donde estaba.`n`nSi algo la tiene abierta no cambio nada. Lo deshacés con «Traer de vuelta»."
     if (-not (Show-Dialog 'Llevar a otro disco' $text 'Llevar' 'Cancelar' $false $combo 540)) { return }
     $target = $drives[[Math]::Max(0, $combo.SelectedIndex)].Name
     $App.MoveFrom = $here.TrimEnd('\')
@@ -2580,8 +2680,48 @@ function Invoke-MoveToDrive {
         $note = if ($result.Restos) { ' Quedaron algunos archivos del original que no se pudieron borrar.' } else { '' }
         Set-Status "Listo: liberé $(Format-Size $result.Bytes) en $($App.MoveFrom). Ahora está en $($result.Destino).$note" 'accent'
         Update-MovedCard
+        $App.AIFolders = $null; Update-AIFoldersCard
         if ($App.DiskFolder) { Start-DiskScan $App.DiskFolder }
     })
+}
+
+# ---- Carpetas de IA
+
+function Update-AIFoldersCard {
+    if ($null -eq $App.AIFolders -or ((Get-Date) - $App.AIFoldersTime).TotalMinutes -ge 30) {
+        Start-QuietWork 'carpetas-ia' '@{ Carpetas = @(Get-AIFolders (Get-Settings)) }' { param($r) $App.AIFolders = @(@($r)[-1].Carpetas); $App.AIFoldersTime = Get-Date; Show-AIFoldersCard }
+    }
+    Show-AIFoldersCard
+}
+
+function Show-AIFoldersCard {
+    # Solo las que tienen adónde ir: otra unidad fija con lugar.
+    $drives = @([IO.DriveInfo]::GetDrives() | Where-Object { $_.IsReady -and $_.DriveType -eq 'Fixed' })
+    $folders = @($App.AIFolders | Where-Object { $_ } | Where-Object { $folder = $_; @($drives | Where-Object { $_.Name -ne [IO.Path]::GetPathRoot($folder.Ruta) -and $_.AvailableFreeSpace -gt $folder.Bytes + 1GB }).Count })
+    $App.AIMovable = $folders
+    Set-Shown $UI.AIFolders ([bool]$folders.Count); Set-Shown $UI.AIFoldersGap ([bool]$folders.Count)
+    if (-not $folders.Count) { return }
+    $total = [long](($folders | Measure-Object Bytes -Sum).Sum)
+    $UI.AIFoldersDetail.Text = "$(Format-Size $total) en modelos y descargas: $((@($folders | Select-Object -First 3 | ForEach-Object Nombre)) -join ', ')$(if ($folders.Count -gt 3) { ' y más' })."
+}
+
+function Show-AIFolders {
+    $folders = @($App.AIMovable)
+    if (-not $folders.Count) { return }
+    $list = New-DialogList @(@('Qué', 220), @('Dónde', 370), @('Tamaño', 100, $true)) 1 $folders.Count 720
+    foreach ($folder in $folders) {
+        $row = New-Object Windows.Forms.ListViewItem([string]$folder.Nombre)
+        [void](Add-Cell $row ([string]$folder.Ruta))
+        [void](Add-Cell $row (Format-Size $folder.Bytes) ([long]$folder.Bytes))
+        $row.Tag = $folder; $row.ToolTipText = [string]$folder.Ruta
+        [void]$list.Items.Add($row)
+    }
+    $App.AIChoice = $folders[0]
+    $list.Add_SelectedIndexChanged({ $row = $this.SelectedItems | Select-Object -First 1; if ($row) { $App.AIChoice = $row.Tag } })
+    $list.Items[0].Selected = $true
+    $text = 'Elegí una para llevarla a otra unidad. El programa la sigue encontrando donde estaba, y lo que bajes después también va a la otra unidad. Cerrá antes el programa que la usa.'
+    if (-not (Show-Dialog 'Carpetas de IA' $text 'Elegir unidad' 'Cancelar' $false $list 770)) { return }
+    Start-FolderMove ([string]$App.AIChoice.Ruta) ([long]$App.AIChoice.Bytes)
 }
 
 function Show-MovedFolders {
@@ -2609,6 +2749,7 @@ function Show-MovedFolders {
         param($r)
         Set-Status "Listo: «$([IO.Path]::GetFileName([string]$App.MovedChoice.Origen))» volvió a $([string]$App.MovedChoice.Origen)." 'accent'
         Update-MovedCard
+        $App.AIFolders = $null; Update-AIFoldersCard
         if ($App.DiskFolder) { Start-DiskScan $App.DiskFolder }
     })
 }
@@ -3822,6 +3963,7 @@ Set-Theme $dark
 $App.Filling = $false
 Sync-SettingsPage
 Set-AppView $startSettings.VistaAplicaciones
+Set-DiskView $startSettings.VistaDisco
 $App.Filling = $true; $App.AppSort = $startSettings.OrdenAplicaciones; $UI.AppSort.SelectedItem = $App.AppSort; $App.Filling = $false
 Update-AppSections
 Show-Page 'Inicio'
@@ -3936,6 +4078,20 @@ if ($captureDir) {
         $App.Shot.Nombre = "dialogo-$tone-espacio"; Show-WindowsSpace
         $App.Shot.Nombre = "dialogo-$tone-quees"; Show-PathExplanation "$localAppData\NVIDIA\DXCache"
         $App.Shot.Nombre = "dialogo-$tone-registro"; Show-CleanupLog
+        # Los de la 2.7.0.
+        $App.AIMovable = @([pscustomobject]@{ Nombre = 'Modelos de ComfyUI (Ejemplo)'; Ruta = 'C:\Ejemplo\ComfyUI\models'; Bytes = 91268055040L }, [pscustomobject]@{ Nombre = 'Hugging Face'; Ruta = 'C:\Ejemplo\.cache\huggingface\hub'; Bytes = 12884901888L })
+        $App.Shot.Nombre = "dialogo-$tone-carpetas-ia"; Show-AIFolders
+        $App.Shot.Nombre = "dialogo-$tone-reinstalar"
+        Show-Reinstall @([pscustomobject]@{ Programa = 'Programa de ejemplo'; Nombre = 'Programa de ejemplo'; Id = 'Ejemplo.Programa'; Version = '3.0.24'; Exacta = $true }, [pscustomobject]@{ Programa = 'Programa de ejemplo'; Nombre = 'Programa de ejemplo (Nightly)'; Id = 'Ejemplo.Programa.Nightly'; Version = '4.0.0'; Exacta = $false })
+        Show-Page 'Disco'; Set-DiskView 'Mapa'; Fill-DiskList
+        foreach ($size in @(@('', (S 1180), (S 760)), @('chica-', $form.MinimumSize.Width, $form.MinimumSize.Height))) {
+            $form.Size = New-Object Drawing.Size($size[1], $size[2])
+            [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 120; [Windows.Forms.Application]::DoEvents()
+            $picture = New-Object Drawing.Bitmap($form.ClientSize.Width, $form.ClientSize.Height)
+            foreach ($top in @($sidebar, $main)) { $top.DrawToBitmap($picture, $top.Bounds) }
+            $picture.Save((Join-Path $captureDir "$($size[0])$tone-Disco-mapa.png"), [Drawing.Imaging.ImageFormat]::Png); $picture.Dispose()
+            foreach ($issue in @(Find-LayoutIssues $form)) { $issues.Add("$($size[0])Disco-mapa · $issue") }
+        }
     }
     $shooter.Dispose()
     [IO.File]::WriteAllLines((Join-Path $captureDir 'problemas.txt'), @($issues | Select-Object -Unique))

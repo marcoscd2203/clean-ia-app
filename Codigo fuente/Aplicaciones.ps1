@@ -1289,6 +1289,7 @@ function Remove-AppLeftovers($app, $items, $progress, [bool]$force = $false) {
             Fecha = (Get-Date).ToString('o'); Vence = (Get-Date).AddDays([int]$settings.DiasCuarentena).ToString('o'); Elementos = $elements; Papelera = $false
             Registro = $steps
         }
+        if (-not $force -and $app.Tipo -eq 'Programa') { $entry.Programa = [string]$app.Corto }
         Save-Quarantine (@(Get-Quarantine) + $entry)
         if ($bytes) { Add-FreedRecord $bytes 'Cuarentena (Desinstalación)' }
     }
@@ -1481,16 +1482,81 @@ function Get-WingetPath {
     return $null
 }
 
-# Lee la tabla de «winget upgrade». Los títulos cambian con el idioma; la posición de las columnas, no.
-function ConvertFrom-WingetTable([string[]]$lines) {
+# winget escribe en UTF-8: leído de otra forma, un nombre con acentos corre las columnas de su renglón.
+function Invoke-Winget([string]$arguments) {
+    $winget = Get-WingetPath
+    if (-not $winget) { throw 'Esta PC no tiene winget, el instalador de aplicaciones de Windows. Se consigue gratis en la Microsoft Store como «Instalador de aplicación».' }
+    $info = New-Object Diagnostics.ProcessStartInfo($winget, $arguments)
+    $info.UseShellExecute = $false; $info.CreateNoWindow = $true
+    $info.RedirectStandardOutput = $true; $info.StandardOutputEncoding = [Text.Encoding]::UTF8
+    $process = [Diagnostics.Process]::Start($info)
+    try {
+        $text = $process.StandardOutput.ReadToEnd()
+        $process.WaitForExit()
+        return [pscustomobject]@{ Codigo = $process.ExitCode; Lineas = @($text -split "`n" | ForEach-Object { $_.TrimEnd("`r") }) }
+    } finally { $process.Dispose() }
+}
+
+function Get-WingetReason([int]$code) {
+    switch ($code) {
+        0 { '' }
+        -1978335189 { 'ya estaba al día' }
+        -1978335135 { 'ya estaba instalada' }
+        -1978335212 { 'winget ya no la encuentra' }
+        -1978334967 { 'hay que cerrarla primero' }
+        -1978334966 { 'hay que reiniciar la compu para terminar' }
+        -1978335215 { 'no diste permiso' }
+        default { "su instalador terminó con el código $code" }
+    }
+}
+
+# Busca en winget los programas que se quitaron. Devuelve las coincidencias de cada uno; Exacta: el nombre es el mismo.
+function Find-WingetPackages([string[]]$names, $progress) {
+    foreach ($name in $names) {
+        $clean = (Get-CleanAppName $name) -replace '["\\]', ''
+        if ($clean.Trim().Length -lt 2) { continue }
+        if ($progress) { $progress.Texto = "Buscando $clean en winget…" }
+        $answer = Invoke-Winget "search --name `"$clean`" --source winget --accept-source-agreements --disable-interactivity"
+        if ($answer.Codigo -eq -1978335212) { continue }
+        if ($answer.Codigo) { throw "winget no pudo buscar (código $($answer.Codigo)). Fijate si hay internet y probá de nuevo." }
+        $token = ConvertTo-AppToken $clean
+        ConvertFrom-WingetTable $answer.Lineas 3 |
+            ForEach-Object { [pscustomobject]@{ Programa = $name; Nombre = $_.Nombre; Id = $_.Id; Version = $_.Version; Exacta = ((ConvertTo-AppToken $_.Nombre) -eq $token) } } |
+            Sort-Object { -not $_.Exacta }, { $_.Nombre.Length } | Select-Object -First 6
+    }
+}
+
+function Install-WingetPackages($packages, $progress) {
+    $index = 0
+    foreach ($package in @($packages)) {
+        $index++
+        if ([string]$package.Id -notmatch '^[\w.+\-]+$') { throw "Identificador no válido: $($package.Id)" }
+        if ($progress) { $progress.Texto = "Instalando $($package.Nombre)…"; $progress.Hecho = $index - 1; $progress.Total = @($packages).Count }
+        $answer = Invoke-Winget "install --id $($package.Id) --exact --source winget --silent --accept-package-agreements --accept-source-agreements --disable-interactivity"
+        if (-not $answer.Codigo) { Write-CleanupLog 'Reinstalada con winget' $package.Nombre 0 "$($package.Id) $($package.Version)" }
+        [pscustomobject]@{ Nombre = $package.Nombre; Id = $package.Id; Ok = ($answer.Codigo -eq 0); Motivo = Get-WingetReason $answer.Codigo }
+    }
+}
+
+# El programa que hay que volver a instalar después de restaurar esta entrada, o nada. Forzada, la entrada ya lo trae entero.
+function Get-ReinstallName($entry) {
+    if ($entry.Programa) { return [string]$entry.Programa }
+    # Las entradas de antes de la 2.7.0 no lo anotaban.
+    if ($entry.Categoria -eq 'restos' -and $entry.ContainsKey('Registro') -and [string]$entry.Nombre -match '^Restos de (.+)$') { return $Matches[1] }
+    return $null
+}
+
+# Lee las tablas de winget (upgrade: 4 columnas o más; search: 3). Los títulos cambian con el idioma; la posición, no.
+function ConvertFrom-WingetTable([string[]]$lines, [int]$least = 4) {
     $lines = @($lines | ForEach-Object { ([string]$_ -split "`r")[-1] })
     $rule = -1
     for ($i = 1; $i -lt $lines.Count; $i++) { if ($lines[$i] -match '^-{10,}\s*$') { $rule = $i; break } }
     if ($rule -lt 1) { return @() }
     $starts = @([regex]::Matches($lines[$rule - 1], '\S+') | ForEach-Object { $_.Index })
-    if ($starts.Count -lt 4) { return @() }
+    if ($starts.Count -lt $least) { return @() }
     $cut = {
         param($line, $column)
+        if ($column -ge $starts.Count) { return '' }
         if ($starts[$column] -ge $line.Length) { return '' }
         $end = if ($column + 1 -lt $starts.Count) { [Math]::Min($starts[$column + 1], $line.Length) } else { $line.Length }
         $line.Substring($starts[$column], $end - $starts[$column]).Trim()
@@ -1499,9 +1565,9 @@ function ConvertFrom-WingetTable([string[]]$lines) {
         $line = $lines[$i]
         # La tabla termina en el primer renglón vacío; después vienen el total y otras listas.
         if (-not $line.Trim()) { break }
-        if ($line.Length -le $starts[3]) { continue }
+        if ($line.Length -le $starts[$least - 1]) { continue }
         $id = & $cut $line 1
-        if (-not $id -or $id -match '\s') { continue }
+        if (-not $id -or $id -match '[\s…]') { continue }
         [pscustomobject]@{
             Nombre = (& $cut $line 0) -replace '…$', ''; Id = $id; Version = & $cut $line 2; Nueva = & $cut $line 3
             Origen = $(if ($starts.Count -gt 4) { & $cut $line 4 } else { '' })
@@ -1510,33 +1576,20 @@ function ConvertFrom-WingetTable([string[]]$lines) {
 }
 
 function Get-WingetUpgrades {
-    $winget = Get-WingetPath
-    if (-not $winget) { throw 'Esta PC no tiene winget, el instalador de aplicaciones de Windows. Se consigue gratis en la Microsoft Store como «Instalador de aplicación».' }
-    $output = @(& $winget upgrade --include-unknown --accept-source-agreements --disable-interactivity 2>&1 | ForEach-Object { [string]$_ })
-    return @(ConvertFrom-WingetTable $output | Where-Object { $_.Id -notmatch '(?i)CleanIA' })
+    $answer = Invoke-Winget 'upgrade --include-unknown --accept-source-agreements --disable-interactivity'
+    return @(ConvertFrom-WingetTable $answer.Lineas | Where-Object { $_.Id -notmatch '(?i)CleanIA' })
 }
 
 # Actualiza de a una. Algunas piden permiso de administrador: Windows pregunta por cada una.
 function Update-WingetApps($apps, $progress) {
-    $winget = Get-WingetPath
-    if (-not $winget) { throw 'Esta PC no tiene winget.' }
     $index = 0
     foreach ($app in @($apps)) {
         $index++
         if ($progress) { $progress.Texto = "Actualizando $($app.Nombre)…"; $progress.Hecho = $index - 1; $progress.Total = @($apps).Count }
-        $output = @(& $winget upgrade --id $app.Id --exact --silent --accept-package-agreements --accept-source-agreements --disable-interactivity 2>&1 | ForEach-Object { [string]$_ })
-        $code = $LASTEXITCODE
-        $reason = switch ($code) {
-            0 { '' }
-            -1978335189 { 'ya estaba al día' }
-            -1978335212 { 'winget ya no la encuentra' }
-            -1978334967 { 'hay que cerrarla primero' }
-            -1978334966 { 'hay que reiniciar la compu para terminar' }
-            -1978335215 { 'no diste permiso' }
-            default { "su instalador terminó con el código $code" }
-        }
+        if ([string]$app.Id -notmatch '^[\w.+\-]+$') { throw "Identificador no válido: $($app.Id)" }
+        $code = (Invoke-Winget "upgrade --id $($app.Id) --exact --silent --accept-package-agreements --accept-source-agreements --disable-interactivity").Codigo
         if (-not $code) { Write-CleanupLog 'Actualizada con winget' $app.Nombre 0 "$($app.Version) -> $($app.Nueva)" }
-        [pscustomobject]@{ Nombre = $app.Nombre; Id = $app.Id; Ok = ($code -eq 0); Motivo = $reason }
+        [pscustomobject]@{ Nombre = $app.Nombre; Id = $app.Id; Ok = ($code -eq 0); Motivo = Get-WingetReason $code }
     }
 }
 

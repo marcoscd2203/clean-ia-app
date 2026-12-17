@@ -128,6 +128,7 @@ function Get-Settings {
         UltimoResumenMensual = $null
         AppsIgnoradas = @()
         VistaAplicaciones = 'Lista'
+        VistaDisco = 'Lista'
         OrdenAplicaciones = 'Uso'
         UltimaVersionVista = $null
         VersionOmitida = $null
@@ -141,6 +142,7 @@ function Get-Settings {
     $defaults.Exclusiones = @($defaults.Exclusiones | Where-Object { $_ })
     $defaults.CarpetasVigiladas = @($defaults.CarpetasVigiladas | Where-Object { $_ })
     if ($defaults.VistaAplicaciones -notin 'Lista', 'Cuadricula', 'Iconos') { $defaults.VistaAplicaciones = 'Lista' }
+    if ($defaults.VistaDisco -notin 'Lista', 'Mapa') { $defaults.VistaDisco = 'Lista' }
     if ($defaults.OrdenAplicaciones -notin 'Uso', 'Nombre', 'Tamaño', 'Último uso', 'Instalada') { $defaults.OrdenAplicaciones = 'Uso' }
     $defaults.AppsIgnoradas = @($defaults.AppsIgnoradas | Where-Object { $_ })
     return $defaults
@@ -2554,8 +2556,12 @@ function Get-MoveTarget([string]$source, [string]$driveRoot) {
     return $candidate
 }
 
-# Copia con robocopy (atributos, fechas, sin seguir enlaces) y comprueba que llegó todo.
+# Copia con robocopy (atributos, fechas, sin seguir enlaces), rehace los enlaces de adentro y comprueba que llegó todo.
+# robocopy saltea los enlaces (/XJ): sin rehacerlos, la carpeta de pnpm o la de Hugging Face llegaría incompleta.
 function Copy-FolderVerified([string]$from, [string]$to) {
+    $links = @([FileTools]::FindLinks($from))
+    $unknown = @($links | Where-Object { $_.Kind -eq 'otro' })
+    if ($unknown.Count) { throw "Esa carpeta tiene adentro un enlace que no sé copiar ($($unknown[0].Path)). No cambié nada." }
     [void][IO.Directory]::CreateDirectory($to)
     $robocopy = Join-Path $env:SystemRoot 'System32\robocopy.exe'
     $process = Start-Process -FilePath $robocopy -ArgumentList @("`"$from`"", "`"$to`"", '/E', '/COPY:DAT', '/DCOPY:DAT', '/XJ', '/R:1', '/W:1', '/NFL', '/NDL', '/NP', '/NJH', '/NJS') -WindowStyle Hidden -Wait -PassThru
@@ -2564,6 +2570,14 @@ function Copy-FolderVerified([string]$from, [string]$to) {
     if ($before.Files -ne $after.Files -or $before.Bytes -ne $after.Bytes) {
         throw "La copia no quedó igual: $($after.Files) de $($before.Files) archivos, $(Format-Size $after.Bytes) de $(Format-Size $before.Bytes)."
     }
+    foreach ($link in $links) {
+        $path = Join-Path $to $link.Path
+        if ($link.Kind -eq 'union') { New-Junction $path $link.Target }
+        elseif (-not [FileTools]::CreateSymbolicLink($path, $link.Target, $link.Directory)) {
+            throw "Esa carpeta tiene adentro enlaces simbólicos y Windows no me deja copiarlos ($($link.Path)). Probá abriéndome como administrador. No cambié nada."
+        }
+    }
+    if (@([FileTools]::FindLinks($to)).Count -ne $links.Count) { throw 'La copia no quedó igual: faltan enlaces. No cambié nada.' }
     return $before
 }
 
@@ -2582,12 +2596,13 @@ function Move-FolderToDrive([string]$source, [string]$driveRoot, $progress) {
     $target = Get-MoveTarget $source $driveRoot
     if ($progress) { $progress.Texto = "Copiando $(Format-Size $size.Bytes) a $driveRoot…" }
     try { [void](Copy-FolderVerified $source $target) }
-    catch { Remove-Item -LiteralPath $target -Recurse -Force -ErrorAction SilentlyContinue; throw }
+    # DeleteTree y no Remove-Item: no entra en los enlaces, que apuntan a archivos de verdad.
+    catch { [void][FileTools]::DeleteTree($target); throw }
     # Si un programa tiene algo abierto, el cambio de nombre falla y no se toca nada.
     $aside = "$source.cia-mudando"
     try { [IO.Directory]::Move($source, $aside) }
     catch {
-        Remove-Item -LiteralPath $target -Recurse -Force -ErrorAction SilentlyContinue
+        [void][FileTools]::DeleteTree($target)
         if ($_.Exception.InnerException -is [UnauthorizedAccessException] -or $_.Exception -is [UnauthorizedAccessException]) {
             throw 'Para mover esa carpeta hace falta abrirme como administrador. No cambié nada.'
         }
@@ -2596,12 +2611,12 @@ function Move-FolderToDrive([string]$source, [string]$driveRoot, $progress) {
     try { New-Junction $source $target }
     catch {
         [IO.Directory]::Move($aside, $source)
-        Remove-Item -LiteralPath $target -Recurse -Force -ErrorAction SilentlyContinue
+        [void][FileTools]::DeleteTree($target)
         throw
     }
     if ($progress) { $progress.Texto = 'Quitando la copia original…' }
     $left = [FileTools]::DeleteFiles($aside, 0, [string[]]@())
-    try { [IO.Directory]::Delete($aside, $true) } catch { }
+    [void][FileTools]::DeleteTree($aside)
     $entry = @{ Id = [guid]::NewGuid().ToString('N'); Origen = $source; Destino = $target; Bytes = $size.Bytes; Fecha = (Get-Date).ToString('o') }
     Save-MovedFolders (@(Get-MovedFolders) + $entry)
     Write-CleanupLog 'Movido a otro disco' $source $size.Bytes "-> $target"
@@ -2623,15 +2638,44 @@ function Restore-MovedFolder([string]$id, $progress) {
     if (Test-Junction $origin) { [IO.Directory]::Delete($origin, $false) }
     try { [void](Copy-FolderVerified $target $origin) }
     catch {
-        Remove-Item -LiteralPath $origin -Recurse -Force -ErrorAction SilentlyContinue
+        [void][FileTools]::DeleteTree($origin)
         New-Junction $origin $target
         throw
     }
-    [void][FileTools]::DeleteFiles($target, 0, [string[]]@())
-    try { [IO.Directory]::Delete($target, $true) } catch { }
+    [void][FileTools]::DeleteTree($target)
     Save-MovedFolders @($items | Where-Object { $_.Id -ne $id })
     Write-CleanupLog 'Traído de vuelta' $origin $size.Bytes "<- $target"
     return @{ Bytes = $size.Bytes }
+}
+
+# Carpetas de IA que conviene llevar a otro disco: modelos y descargas. Van con un enlace, así que lo que se baje después
+# también queda en la otra unidad, sin tocar variables de entorno. No se ofrecen las que ya están detrás de un enlace.
+function Get-AIFolders($settings, [long]$minBytes = 500MB, $installs = $null) {
+    if ($null -eq $installs) { $installs = @(Get-AIInstalls $settings) }
+    $places = @(
+        @{ Nombre = 'Hugging Face'; Ruta = Get-HuggingFaceRoot }
+        @{ Nombre = 'Ollama'; Ruta = $(if ($env:OLLAMA_MODELS) { $env:OLLAMA_MODELS } else { Join-Path $userProfile '.ollama\models' }) }
+        @{ Nombre = 'LM Studio'; Ruta = Join-Path $userProfile '.lmstudio\models' }
+        @{ Nombre = 'PyTorch'; Ruta = $(if ($env:TORCH_HOME) { $env:TORCH_HOME } else { Join-Path $userProfile '.cache\torch' }) }
+        @{ Nombre = 'pip'; Ruta = $(if ($env:PIP_CACHE_DIR) { $env:PIP_CACHE_DIR } else { Join-Path $localAppData 'pip\cache' }) }
+    ) + @(foreach ($install in @($installs)) { if ($install) { @{ Nombre = "Modelos de $(Get-AIInstallName $install)"; Ruta = Join-Path $install.Ruta 'models' } } })
+    $seen = @{}
+    $found = foreach ($place in $places) {
+        $path = ([string]$place.Ruta).TrimEnd('\')
+        if (-not $path -or $seen[$path] -or -not (Test-MovableFolder $path) -or (Test-BehindLink $path)) { continue }
+        $seen[$path] = $true
+        $bytes = [long][FileTools]::Measure($path, 0).Bytes
+        if ($bytes -ge $minBytes) { [pscustomobject]@{ Nombre = $place.Nombre; Ruta = $path; Bytes = $bytes } }
+    }
+    return @($found | Sort-Object Bytes -Descending)
+}
+
+function Test-BehindLink([string]$path) {
+    while ($path) {
+        if (Test-Junction $path) { return $true }
+        $path = [IO.Path]::GetDirectoryName($path)
+    }
+    return $false
 }
 
 # ---------------------------------------------------------------- Exportar e importar ajustes

@@ -173,3 +173,33 @@ Describe 'Marcar varias y ordenar' {
         (Get-Settings).OrdenAplicaciones | Should -Be 'Uso'
     }
 }
+
+Describe 'Mapa del disco' {
+    It 'reparte todo el lugar según el tamaño, sin encimar, y junta lo muy chico' {
+        $map = New-Object TreeMap
+        try {
+            $map.Size = New-Object Drawing.Size(800, 400)
+            $values = 600000, 300000, 90000, 9000, 500, 400, 0
+            $number = 0
+            $map.SetItems([TreeMapItem[]]@(foreach ($value in $values) { $number++; New-Object TreeMapItem -Property @{ Key = "C:\x$number"; Label = "x$number"; Value = $value; Folder = $true } }), 60)
+            $map.Items.Count | Should -Be 5
+            $map.Items[4].Label | Should -Be 'Otros (2)'
+            $map.Items[4].Key | Should -BeNullOrEmpty
+            $total = 999900
+            for ($i = 0; $i -lt 5; $i++) {
+                $area = $map.AreaOf($i)
+                [Math]::Abs($area.Width * $area.Height / 320000 - $map.Items[$i].Value / $total) | Should -BeLessThan 0.001
+                $area.Right | Should -BeLessOrEqual 800.5
+                $area.Bottom | Should -BeLessOrEqual 400.5
+                for ($j = $i + 1; $j -lt 5; $j++) {
+                    $shared = [Drawing.RectangleF]::Intersect($area, $map.AreaOf($j))
+                    ($shared.Width * $shared.Height) | Should -BeLessThan 0.5
+                }
+            }
+        } finally { $map.Dispose() }
+    }
+    It 'vacío o sin lugar no falla' {
+        $map = New-Object TreeMap
+        try { $map.SetItems($null, 60); $map.Size = New-Object Drawing.Size(0, 0); $map.Items.Count | Should -Be 0 } finally { $map.Dispose() }
+    }
+}

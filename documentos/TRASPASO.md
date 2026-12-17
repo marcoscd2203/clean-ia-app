@@ -17,7 +17,7 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 
 | Qué | Dónde |
 |---|---|
-| Código al día | `D:\Clean App\.claude\worktrees\project-status-check-0de100` (rama `claude/project-status-check-0de100`: tiene la **2.6.0**) |
+| Código al día | `D:\Clean App\.claude\worktrees\project-status-check-0de100` (rama `claude/project-status-check-0de100`: tiene la **2.7.0 sin commit**; `main` de GitHub tiene la 2.6.0) |
 | Carpeta principal | `D:\Clean App`: rama `main`. Antes de trabajar ahí, traer lo último de GitHub |
 | GitHub | `https://github.com/marcoscd2203/clean-ia-app` (**público**), rama principal `main` |
 | Nombres viejos del repo | `shana2203/limpiador-ia` y `marcoscd2203/limpiador-ia` (redirigen) |
@@ -257,10 +257,21 @@ usuarios. No hay forma de frenarlo después.
 - `New-DialogList` arma las listas de los diálogos nuevos. `--captura` también saca salud, espacio, «¿Qué es esto?» y registro.
 - Inicio y Disco se desplazan cuando la ventana es baja, para que sus listas no queden aplastadas.
 
+### 2.7.0
+
+- **Enlaces al mover:** robocopy va con `/XJ`, que saltea los enlaces. `FileTools.FindLinks` los lista (leyendo el punto de
+  reanálisis) y `Copy-FolderVerified` los rehace. Un tipo desconocido o un enlace simbólico sin permiso cancela la mudanza. Para
+  borrar copias se usa `DeleteTree`, nunca `Remove-Item -Recurse`, que en PowerShell 5.1 puede entrar en los enlaces.
+- **Carpetas de IA:** `Get-AIFolders` (500 MB o más) corre como trabajo callado; la tarjeta aparece si otra unidad tiene lugar.
+- **Mapa:** control `TreeMap` en `Ayudantes.cs`. Elige en `DiskList`, que queda oculta, así que menús y acciones son los mismos.
+  La vista queda en `VistaDisco`.
+- **Reinstalar:** la entrada de la cuarentena lleva `Programa`. `Invoke-Winget` es el único lugar que ejecuta winget.
+
 ## 6. Historia
 
 | Fecha | Qué |
 |---|---|
+| 17/12/2026 | **2.7.0 (sin publicar):** arreglo de «Llevar a otro disco» con enlaces, mapa del disco, carpetas de IA y reinstalar desde Restaurar |
 | 17/12/2026 | **2.6.0 (PR 13, publicada):** Releases firmados, volver a la anterior, proyectos viejos, llevar a otro disco, espacio de Windows, simular, registro, avisos, salud de discos, winget, «¿Qué es esto?», menú del Explorador e interfaz chica |
 | 17/12/2026 | **2.5.2 (PR 12, publicada):** sin cambios en el programa. La 2.5.1 instalada se actualizó sola unos 5 minutos después del Release |
 | 17/12/2026 | **2.5.1 (PR 11, publicada):** se actualiza sola, cada 5 minutos y con la ventana abierta |
@@ -280,6 +291,6 @@ usuarios. No hay forma de frenarlo después.
 1. **Respaldar la clave de los Releases** fuera de la PC (lo hace el usuario).
 2. **Probar de verdad** lo de la sección 2 de [`PENDIENTES.md`](PENDIENTES.md), sobre todo lo que borra o pide permiso
    (espacio de Windows, llevar a otro disco, forzar, Restaurar) y el primer cambio de versión entre dos firmadas (2.6.0 → 2.6.1).
-3. **Lo que quedó de la sección 5 de PENDIENTES:** cachés de IA en otra unidad, vigilar instalaciones, reinstalar desde
-   Restaurar, mapa del disco, fotos HEIC y WebP, inglés y separar `Limpiador-IA.ps1`. El detalle de lo descartado y por qué
+3. **Publicar la 2.7.0** cuando el usuario lo pida: arregla un error de la 2.6.0.
+4. **Lo que quedó de la sección 5 de PENDIENTES:** modo administrador más seguro, vigilar instalaciones, fotos HEIC y WebP, inglés y separar `Limpiador-IA.ps1`. El detalle de lo descartado y por qué
    está en [`PLAN.md`](PLAN.md).

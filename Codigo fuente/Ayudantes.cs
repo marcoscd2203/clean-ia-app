@@ -562,6 +562,70 @@ public static class FileTools
         return info;
     }
 
+    // Un enlace adentro de una carpeta. Tipo: «union» (junction), «simbolico» u «otro» (no se sabe copiar).
+    public class FolderLink { public string Path; public string Kind; public string Target; public bool Directory; }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFileW(string name, uint access, uint share,
+        IntPtr security, uint disposition, uint flags, IntPtr template);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool DeviceIoControl(Microsoft.Win32.SafeHandles.SafeFileHandle handle, uint code, IntPtr input, int inputSize,
+        byte[] output, int outputSize, out int returned, IntPtr overlapped);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.I1)]
+    private static extern bool CreateSymbolicLinkW(string link, string target, int flags);
+
+    // Los enlaces que hay adentro de una carpeta, sin entrar en ellos. Path es relativo a root.
+    public static List<FolderLink> FindLinks(string root)
+    {
+        var found = new List<FolderLink>();
+        root = new DirectoryInfo(root).FullName.TrimEnd('\\');
+        var folders = new Stack<DirectoryInfo>();
+        folders.Push(new DirectoryInfo(root));
+        while (folders.Count > 0)
+            foreach (FileSystemInfo child in folders.Pop().GetFileSystemInfos())
+            {
+                var folder = child as DirectoryInfo;
+                if (!IsLink(child)) { if (folder != null) folders.Push(folder); continue; }
+                FolderLink link = ReadLink(child.FullName);
+                link.Directory = folder != null;
+                link.Path = child.FullName.Substring(root.Length + 1);
+                found.Add(link);
+            }
+        return found;
+    }
+
+    private static FolderLink ReadLink(string path)
+    {
+        var link = new FolderLink { Kind = "otro" };
+        // Sin pedir acceso al contenido, sin seguir el enlace (OPEN_REPARSE_POINT) y admitiendo carpetas (BACKUP_SEMANTICS).
+        using (var handle = CreateFileW(path, 0, 7, IntPtr.Zero, 3, 0x02200000, IntPtr.Zero))
+        {
+            var data = new byte[16 * 1024];
+            int size;
+            if (handle.IsInvalid || !DeviceIoControl(handle, 0x000900A8, IntPtr.Zero, 0, data, data.Length, out size, IntPtr.Zero)) return link;
+            uint tag = BitConverter.ToUInt32(data, 0);
+            bool symbolic = tag == 0xA000000C;
+            if (!symbolic && tag != 0xA0000003) return link;
+            string target = System.Text.Encoding.Unicode.GetString(data, (symbolic ? 20 : 16) + BitConverter.ToUInt16(data, 8), BitConverter.ToUInt16(data, 10));
+            if (target.StartsWith("\\??\\UNC\\")) target = "\\\\" + target.Substring(8);
+            else if (target.StartsWith("\\??\\")) target = target.Substring(4);
+            // Una unidad montada en una carpeta no es un enlace que se pueda copiar.
+            if (target.StartsWith("Volume{", StringComparison.OrdinalIgnoreCase)) return link;
+            link.Target = target;
+            link.Kind = symbolic ? "simbolico" : "union";
+        }
+        return link;
+    }
+
+    // false: Windows no dio permiso. Con el modo de desarrollador activado no hace falta ser administrador.
+    public static bool CreateSymbolicLink(string path, string target, bool directory)
+    {
+        return CreateSymbolicLinkW(path, target, directory ? 3 : 2);
+    }
+
     // Borra definitivamente los archivos de una caché. Un archivo abierto por otra aplicación se deja como está.
     public static DeleteResult DeleteFiles(string root, int minAgeDays)
     {
@@ -3138,4 +3202,201 @@ public class HistoryChart : Control
     }
 
     protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); hover = -1; Invalidate(); }
+}
+
+// ---------------------------------------------------------------- Mapa del disco
+
+public sealed class TreeMapItem
+{
+    public string Key { get; set; }
+    public string Label { get; set; }
+    public string Detail { get; set; }
+    public long Value { get; set; }
+    public bool Folder { get; set; }
+    internal RectangleF Area;
+}
+
+// Rectángulos proporcionales al tamaño. Lo muy chico se junta en uno solo, que no se puede elegir.
+public class TreeMap : Control
+{
+    private List<TreeMapItem> items = new List<TreeMapItem>();
+    private TreeMapItem hover, selected;
+    private readonly ToolTip tip = new ToolTip();
+
+    public string EmptyText { get; set; }
+    public Color AccentColor { get; set; }
+    public Color MutedColor { get; set; }
+    public Font SmallFont { get; set; }
+    public event EventHandler SelectionChanged;
+    public event EventHandler ItemActivate;
+
+    public TreeMap()
+    {
+        EmptyText = ""; AccentColor = Color.SeaGreen; MutedColor = Color.Gray;
+        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw |
+                 ControlStyles.UserPaint | ControlStyles.Selectable, true);
+        TabStop = true;
+        AccessibleRole = AccessibleRole.List;
+        AccessibleName = "Mapa del disco";
+    }
+
+    public string SelectedKey { get { return selected == null ? null : selected.Key; } }
+    public TreeMapItem[] Items { get { return items.ToArray(); } }
+    public RectangleF AreaOf(int index) { return items[index].Area; }
+
+    // Menos del 0,3 % del total, o más allá de max, va a «Otros».
+    public void SetItems(TreeMapItem[] values, int max)
+    {
+        var sorted = new List<TreeMapItem>();
+        double total = 0;
+        foreach (TreeMapItem item in values ?? new TreeMapItem[0]) if (item.Value > 0) { sorted.Add(item); total += item.Value; }
+        sorted.Sort((a, b) => b.Value.CompareTo(a.Value));
+        items = new List<TreeMapItem>();
+        long rest = 0; int count = 0;
+        foreach (TreeMapItem item in sorted)
+        {
+            if (items.Count < max && item.Value >= total * 0.003) items.Add(item);
+            else { rest += item.Value; count++; }
+        }
+        if (count > 0) items.Add(new TreeMapItem { Label = "Otros (" + count + ")", Detail = HistoryChart.FormatBytes(rest), Value = rest });
+        hover = selected = null;
+        tip.SetToolTip(this, null);
+        Arrange();
+        Invalidate();
+    }
+
+    protected override void OnSizeChanged(EventArgs e) { Arrange(); base.OnSizeChanged(e); }
+
+    // Reparto «squarified»: cada tira suma rectángulos mientras queden más parecidos a un cuadrado.
+    private void Arrange()
+    {
+        var space = new RectangleF(0, 0, Width, Height);
+        double left = 0;
+        foreach (TreeMapItem item in items) { left += item.Value; item.Area = RectangleF.Empty; }
+        int start = 0;
+        while (start < items.Count && space.Width >= 1 && space.Height >= 1 && left > 0)
+        {
+            double scale = (double)space.Width * space.Height / left, side = Math.Min(space.Width, space.Height);
+            double sum = 0, worst = double.MaxValue;
+            int end = start;
+            while (end < items.Count)
+            {
+                double next = sum + items[end].Value * scale;
+                double big = items[start].Value * scale, small = items[end].Value * scale;
+                double ratio = Math.Max(side * side * big / (next * next), next * next / (side * side * small));
+                if (ratio > worst) break;
+                worst = ratio; sum = next; end++;
+            }
+            bool wide = space.Width >= space.Height;
+            float thick = (float)(sum / side), offset = 0;
+            for (int i = start; i < end; i++)
+            {
+                float length = (float)(items[i].Value * scale / sum * side);
+                items[i].Area = wide ? new RectangleF(space.X, space.Y + offset, thick, length) : new RectangleF(space.X + offset, space.Y, length, thick);
+                offset += length;
+                left -= items[i].Value;
+            }
+            space = wide ? new RectangleF(space.X + thick, space.Y, space.Width - thick, space.Height)
+                         : new RectangleF(space.X, space.Y + thick, space.Width, space.Height - thick);
+            start = end;
+        }
+    }
+
+    private static Color Blend(Color a, Color b, double part)
+    {
+        return Color.FromArgb((int)(a.R + (b.R - a.R) * part), (int)(a.G + (b.G - a.G) * part), (int)(a.B + (b.B - a.B) * part));
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        Graphics g = e.Graphics;
+        g.Clear(BackColor);
+        if (items.Count == 0)
+        {
+            TextRenderer.DrawText(g, EmptyText, Font, ClientRectangle, MutedColor,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak);
+            return;
+        }
+        Font small = SmallFont ?? Font;
+        double top = Math.Max(1, items[0].Value);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        foreach (TreeMapItem item in items)
+        {
+            var box = new RectangleF(item.Area.X + 1, item.Area.Y + 1, item.Area.Width - 3, item.Area.Height - 3);
+            if (box.Width < 1 || box.Height < 1) continue;
+            Color fill = item.Folder ? Blend(BackColor, AccentColor, 0.14 + 0.24 * Math.Sqrt(item.Value / top)) : Blend(BackColor, MutedColor, 0.18);
+            if (item == hover && item.Key != null) fill = Blend(fill, ForeColor, 0.10);
+            using (var brush = new SolidBrush(fill))
+            using (var path = Shapes.Rounded(box, 4))
+            {
+                g.FillPath(brush, path);
+                if (item == selected) using (var pen = new Pen(AccentColor, Focused ? 3 : 2)) g.DrawPath(pen, path);
+            }
+            int pad = Math.Max(4, Font.Height / 3);
+            var text = new Rectangle((int)box.X + pad, (int)box.Y + pad, (int)box.Width - 2 * pad, Font.Height + 2);
+            if (text.Width < Font.Height * 2 || box.Height < Font.Height + 2 * pad) continue;
+            const TextFormatFlags flags = TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding;
+            TextRenderer.DrawText(g, item.Label, Font, text, ForeColor, flags);
+            if (box.Height < Font.Height + small.Height + 2 * pad + 2) continue;
+            text.Offset(0, Font.Height + 2);
+            TextRenderer.DrawText(g, item.Detail, small, text, ForeColor, flags);
+        }
+    }
+
+    private TreeMapItem At(Point point)
+    {
+        foreach (TreeMapItem item in items) if (item.Area.Contains(point)) return item;
+        return null;
+    }
+
+    private void Choose(TreeMapItem item)
+    {
+        if (item != null && item.Key == null) item = null;
+        if (item == selected) return;
+        selected = item;
+        AccessibleDescription = item == null ? null : item.Label + ", " + item.Detail;
+        Invalidate();
+        if (SelectionChanged != null) SelectionChanged(this, EventArgs.Empty);
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+        TreeMapItem item = At(e.Location);
+        if (item == hover) return;
+        hover = item;
+        tip.SetToolTip(this, item == null ? null : (item.Key ?? item.Label) + "\n" + item.Detail);
+        Invalidate();
+    }
+
+    protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); hover = null; Invalidate(); }
+    protected override void OnMouseDown(MouseEventArgs e) { Focus(); Choose(At(e.Location)); base.OnMouseDown(e); }
+    protected override void OnMouseDoubleClick(MouseEventArgs e)
+    {
+        base.OnMouseDoubleClick(e);
+        if (e.Button == MouseButtons.Left) Activate();
+    }
+    protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
+    protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
+
+    private void Activate() { if (selected != null && ItemActivate != null) ItemActivate(this, EventArgs.Empty); }
+
+    protected override bool IsInputKey(Keys key)
+    {
+        return key == Keys.Left || key == Keys.Right || key == Keys.Up || key == Keys.Down || key == Keys.Enter || base.IsInputKey(key);
+    }
+
+    // Las flechas recorren de mayor a menor; Enter abre la carpeta.
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        int step = e.KeyCode == Keys.Right || e.KeyCode == Keys.Down ? 1 : e.KeyCode == Keys.Left || e.KeyCode == Keys.Up ? -1 : 0;
+        if (e.KeyCode == Keys.Enter) { e.Handled = true; Activate(); }
+        if (step == 0 || items.Count == 0) return;
+        e.Handled = true;
+        int index = selected == null ? (step > 0 ? 0 : items.Count - 1) : items.IndexOf(selected) + step;
+        if (index >= 0 && index < items.Count && items[index].Key != null) Choose(items[index]);
+    }
+
+    protected override void Dispose(bool disposing) { if (disposing) tip.Dispose(); base.Dispose(disposing); }
 }

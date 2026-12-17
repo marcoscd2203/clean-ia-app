@@ -1,6 +1,6 @@
 # Pendientes de Clean IA App
 
-Actualizado el **17/12/2026**. Versión publicada: **2.6.0**. El contexto general está
+Actualizado el **17/12/2026**. Versión publicada: **2.6.0**. Lista para publicar: **2.7.0**. El contexto general está
 en [`TRASPASO.md`](TRASPASO.md).
 
 ## 1. Publicación
@@ -13,6 +13,10 @@ con Releases firmados: Actions crea el Release como borrador y `Codigo fuente\Fi
 lo publica (ver TRASPASO, «Publicar una versión»). Las apps hasta la 2.5.2 no miran la firma, así que la 2.6.0 les llega igual.
 
 Pester 5.7.1 se bajó a la carpeta temporal de la sesión para correr la suite acá (no se instaló en el sistema).
+
+La **2.7.0** (17/12) está hecha y probada en la PC, **sin commit ni publicar**. Conviene publicarla pronto: arregla un error de la
+2.6.0 por el que «Llevar a otro disco» perdía los enlaces que la carpeta tenía adentro (uniones y enlaces simbólicos, como los de
+pnpm o Hugging Face) y daba la copia por buena. En la PC del usuario no se había movido ninguna carpeta.
 
 ## 2. Pruebas sin hacer
 
@@ -27,7 +31,8 @@ Pester 5.7.1 se bajó a la carpeta temporal de la sesión para correr la suite a
 - [ ] Forzar la desinstalación con un programa real: MSI (su ficha en Windows Installer), Steam, Store, uno con servicio y uno de
   `Archivos de programa` con el permiso de Windows. Probado con el programa de mentira, abierto y con archivos en uso.
 - [ ] Limpieza profunda: el 17/12 el usuario borró con ella 4,2 GB de descargas viejas de NVIDIA App y 3 GB de temporales, según el
-  registro de la app. Falta confirmar que NVIDIA App sigue andando.
+  registro de la app. Después, sus servicios y su panel
+  siguen corriendo sin errores en el registro de Windows; falta verla abrir después de reiniciar la PC.
 - [ ] Limpieza de Windows con el permiso de Windows de verdad: el pedido, detener Windows Update y DISM. Probado sin permisos,
   contra una carpeta de mentira.
 - [ ] «Abrirme siempre como administrador» con el permiso de Windows de verdad, y que las apps que cierro vuelvan a abrirse sin
@@ -61,6 +66,12 @@ Lo nuevo de la 2.6.0 que falta probar de verdad (todo tiene pruebas automáticas
 - [ ] **Menú del Explorador** encendido de verdad y «Analizar con Clean IA App» con la app abierta y cerrada.
 - [ ] **Avisos de la bandeja** nuevos (disco lleno en menos de 30 días, disco con problemas, resumen semanal) con el paso del
   tiempo real. Las reglas tienen pruebas.
+
+Lo nuevo de la 2.7.0:
+
+- [ ] **Volver a instalar desde Restaurar:** la búsqueda en winget se probó de verdad; instalar, no.
+- [ ] **Carpetas de IA:** llevar los modelos reales de ComfyUI (38 GB en F:) y abrirlo. La mudanza está probada con carpetas de prueba.
+- [ ] **Enlaces simbólicos al mover:** esta cuenta no puede crearlos, así que su prueba se saltea acá; en GitHub debería correr.
 
 ## 3. Depende del usuario
 
@@ -126,7 +137,7 @@ Prioridad: 🔴 primero, 🟡 conviene, ⚪ cuando haya tiempo.
 - [x] 🟡 **Hibernación:** _Hecho en la 2.6.0 (solo apagar)._ apagar o achicar `hiberfil.sys` (40 % a 75 % de la RAM).
 - [x] 🟡 **Puntos de restauración:** _Hecho en la 2.6.0._ cuánto ocupan y dejar solo el último.
 - [x] 🟡 **`C:\Windows.old`:** _Hecho en la 2.6.0._ existe en la PC del usuario y no se midió. Su propia pregunta: borrarla impide volver atrás.
-- [ ] 🟡 **Cachés de IA en otra unidad:** `HF_HOME`, `OLLAMA_MODELS` y la caché de pip.
+- [x] 🟡 **Cachés de IA en otra unidad:** _Hecho en la 2.7.0 con enlaces («Carpetas de IA», en Disco), no con variables._ `HF_HOME`, `OLLAMA_MODELS` y la caché de pip.
 - [x] ⚪ **CompactOS** _Hecho en la 2.6.0._ (2 a 5 GB, se deshace).
 - [ ] ⚪ **Más programas en el catálogo de cachés:** Adobe, Spotify, Teams, Discord, Unity, Unreal (revisar cuáles faltan).
 - [ ] ⚪ **Archivos grandes sin abrir hace un año**, como sugerencia y nunca marcados.
@@ -149,7 +160,7 @@ Prioridad: 🔴 primero, 🟡 conviene, ⚪ cuando haya tiempo.
 ### 5.5 Aplicaciones
 
 - [x] 🟡 **Actualizaciones de programas** _Hecho en la 2.6.0._ con `winget upgrade`.
-- [ ] 🟡 **Reinstalar desde Restaurar** cuando el programa está en winget (hoy vuelven los datos, no el programa).
+- [x] 🟡 **Reinstalar desde Restaurar** _Hecho en la 2.7.0._ cuando el programa está en winget (hoy vuelven los datos, no el programa).
 - [x] ⚪ **Programas que piden demasiado:** _Ya se marcaban; la 2.6.0 suma «Apagar los que sobran»._ se abren solos y casi no se usan (Arranque cruzado con uso).
 - [ ] ⚪ **Extensiones de navegadores** sin usar, solo para listar.
 
@@ -163,7 +174,7 @@ Prioridad: 🔴 primero, 🟡 conviene, ⚪ cuando haya tiempo.
 ### 5.7 Interfaz y uso diario
 
 - [x] 🟡 **Menú del botón derecho** _Hecho en la 2.6.0: «Analizar con Clean IA App», opcional. Mover a la cuarentena, no._ del Explorador: «¿Qué ocupa esta carpeta?» y «Mover a la cuarentena».
-- [ ] 🟡 **Mapa del disco** con rectángulos proporcionales en el explorador.
+- [x] 🟡 **Mapa del disco** _Hecho en la 2.7.0._ con rectángulos proporcionales en el explorador.
 - [x] 🟡 **Exportar e importar ajustes.** _Ya existía._
 - [x] ⚪ **Accesibilidad:** _En parte, en la 2.6.0: los botones propios se anuncian como botones con su texto._ nombres para lectores de pantalla en los controles propios (hoy casi no hay) y teclado completo.
 - [ ] ⚪ **Interfaz en inglés:** obliga a sacar todos los textos a un archivo.
@@ -182,6 +193,13 @@ Prioridad: 🔴 primero, 🟡 conviene, ⚪ cuando haya tiempo.
 - [ ] ⚪ **Pruebas con otras escalas de pantalla** (100 %, 150 %).
 
 ## 6. Terminado
+
+### 17/12/2026 (2.7.0, sin publicar)
+
+- [x] «Llevar a otro disco» conserva los enlaces de adentro, o se niega sin cambiar nada. Al deshacer no entra en los enlaces.
+- [x] Mapa del disco, carpetas de IA a otra unidad y reinstalar con winget al restaurar.
+- [x] winget se lee en UTF-8: un nombre con acentos corría las columnas.
+- [x] Pruebas: 11 más. Acá pasan 270, se saltea 1 y fallan las 6 de siempre con Pester 5. Capturas sin problemas de diseño.
 
 ### 17/12/2026 (2.6.0, publicada)
 
