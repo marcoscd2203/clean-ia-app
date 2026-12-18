@@ -20,8 +20,10 @@ pnpm o Hugging Face) y daba la copia por buena. En la PC del usuario no se habí
 
 La **2.8.0** (17/12) está publicada (PR 16, 286/286 pruebas en GitHub) y firmada; la firma la acepta el código de la 2.7.0. Arregla la actualización automática: con la app en la
 bandeja e instalada para todos los usuarios, esperaba un permiso que Windows no iba a pedir (en esta PC `ConsentPromptBehaviorAdmin`
-es 0) y nunca se instalaba. Suma apertura completa, pantalla de carga e ícono nuevo. **La 2.7.0 instalada todavía tiene el error:** para
-pasar a la 2.8.0 hay que abrir la ventana (ahí cuenta un minuto y se instala) o tocar «Actualizar ahora».
+es 0) y nunca se instalaba. Suma apertura completa, pantalla de carga e ícono nuevo. Instalada en la PC del usuario el 17/12 a las 21:36: la 2.7.0 bajó el instalador sola a las 20:17
+pero no lo instaló hasta que se abrió la ventana (el error que arregla esta versión). Ejecutable igual al firmado.
+
+La **2.8.1** (17/12) no cambia el programa: es para ver a la 2.8.0 instalada actualizarse sola desde la bandeja.
 
 ## 2. Pruebas sin hacer
 
