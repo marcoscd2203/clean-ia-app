@@ -35,23 +35,40 @@ Describe 'Íconos de las aplicaciones' {
     }
     It 'separa el archivo y el número, y deja el desinstalador para el final' {
         $lines = (Get-AppIconSources '"C:\Zorzal\unins000.exe",0' @('C:\Zorzal\zorzal.exe') '' 'zorzal' '') -split "`n"
-        $lines | Should -Be @('C:\Zorzal\zorzal.exe|0', 'C:\Zorzal\unins000.exe|0')
-        Get-AppIconSources 'C:\Zorzal\z.dll,-101' @() '' 'zorzal' '' | Should -Be 'C:\Zorzal\z.dll|-101'
+        $lines | Should -Be @('C:\Zorzal\zorzal.exe|0', 'C:\Zorzal\unins000.exe|0', $windowsInstallerIcon)
+        ((Get-AppIconSources 'C:\Zorzal\z.dll,-101' @() '' 'zorzal' '') -split "`n")[0] | Should -Be 'C:\Zorzal\z.dll|-101'
     }
     It 'busca en las subcarpetas si en la principal no hay nada' {
         $root = Join-Path $TestDrive 'Zorzal'
         [void][IO.Directory]::CreateDirectory("$root\v1\bin")
         [IO.File]::WriteAllText("$root\v1\bin\otro.exe", 'x'); [IO.File]::WriteAllText("$root\v1\bin\zorzal.exe", 'x')
         $lines = (Get-AppIconSources '' @() $root 'zorzal' '' 'Zorzal') -split "`n"
-        $lines | Should -Be @("$root\v1\bin\zorzal.exe|0", "$root\v1\bin\otro.exe|0")
+        $lines | Should -Be @("$root\v1\bin\zorzal.exe|0", "$root\v1\bin\otro.exe|0", $windowsInstallerIcon)
     }
-    It 'un componente conocido lleva su sigla antes que el dibujo del instalador' {
+    It 'un componente conocido lleva el dibujo de su familia y su sigla antes que el del instalador' {
         $lines = (Get-AppIconSources 'C:\ProgramData\Package Cache\{1}\VC_redist.x64.exe,0' @() '' 'microsoftvisualc' '' 'Microsoft Visual C++ v14 Redistributable (x64)') -split "`n"
-        $lines[0] | Should -Be 'texto:C++|#00599C'
-        $tile = [AppIcons]::Load($lines[0], 40)
+        $lines[0] | Should -Be $visualStudioIcon
+        $lines[1] | Should -Be 'texto:C++|#00599C'
+        $lines[-1] | Should -Be $windowsInstallerIcon
+        $tile = [AppIcons]::Load($lines[1], 40)
         $tile.Width | Should -Be 40
         $tile.GetPixel(20, 3).ToArgb() | Should -Be ([Drawing.ColorTranslator]::FromHtml('#00599C').ToArgb())
         $tile.Dispose()
+    }
+    It 'sin carpeta anotada, toma el dibujo de una carpeta con su nombre, pero no de una que solo empieza igual' {
+        $root = Join-Path $TestDrive 'Programas'
+        [void][IO.Directory]::CreateDirectory("$root\Zorzal Pro"); [void][IO.Directory]::CreateDirectory("$root\Zorzal")
+        [IO.File]::WriteAllText("$root\Zorzal Pro\zorzalpro.exe", 'x'); [IO.File]::WriteAllText("$root\Zorzal\otro.exe", 'x')
+        $script:IconFolders = @(@('zorzal', "$root\Zorzal"), @('zorzalpro', "$root\Zorzal Pro"))
+        try {
+            ((Get-AppIconSources '' @() '' 'zorzalpro' '' 'Zorzal Pro') -split "`n")[0] | Should -Be "$root\Zorzal Pro\zorzalpro.exe|0"
+            Find-IconFolder 'zorzalprofesionalextendido' | Should -BeNullOrEmpty
+        } finally { $script:IconFolders = $null }
+    }
+    It 'una herramienta de consola sin ícono propio lleva el de la consola' {
+        $lines = (Get-AppIconSources '' @() '' 'zorzalcli' '' 'Zorzal CLI') -split "`n"
+        $lines | Should -Be (@($consoleIcons) + 'texto:>_|#2B2B2B' + $windowsInstallerIcon)
+        [AppIcons]::Load(($lines -join "`n"), 32) | Should -Not -BeNullOrEmpty
     }
     It 'las iniciales salen de las dos primeras palabras' {
         [AppIcons]::Initials('GitHub CLI') | Should -Be 'GC'

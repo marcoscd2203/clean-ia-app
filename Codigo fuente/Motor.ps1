@@ -2764,13 +2764,52 @@ function Get-ReleaseNotes([string]$text, [string]$current, [string]$since = '') 
     return @($all | Where-Object { $v = [version]$_.Version; $_.Cambios.Count -and $v -le $now -and $(if ($from) { $v -gt $from } else { $v -eq $now }) } | Sort-Object { [version]$_.Version } -Descending)
 }
 
-# El texto de un Release de GitHub, sin las marcas de Markdown.
+# El texto de un Release de GitHub, sin las marcas de Markdown. Lo que sigue a «<!-- fin de novedades -->»
+# (descargas, requisitos) es para la página de GitHub, no para la app.
 function ConvertFrom-ReleaseBody([string]$body) {
     $lines = @(foreach ($line in ($body -split "`r?`n")) {
+        if ($line -match '^\s*<!--\s*fin de novedades\s*-->') { break }
+        if ($line -match '^\s*<') { continue }
         $plain = $line -replace '^\s*#+\s*', '' -replace '\*\*|`', '' -replace '\[([^\]]+)\]\([^)]+\)', '$1' -replace '^\s*[-*]\s+', '• '
         if ($plain.Trim() -and $plain -notmatch '(?i)^(full changelog|what''s changed)') { $plain.Trim() }
     })
     return ($lines | Select-Object -First 14) -join "`n"
+}
+
+# El texto de la página del Release en GitHub. Las novedades van primero y son lo único que muestra la app.
+function New-ReleaseBody([string]$version, [string[]]$changes, [string]$repo = 'marcoscd2203/clean-ia-app') {
+    $base = "https://github.com/$repo/releases/download/v$version"
+    $image = "https://raw.githubusercontent.com/$repo/main/documentos/imagenes"
+    return (@(
+        "## Novedades de la $version"
+        $changes | ForEach-Object { "- $_" }
+        '<!-- fin de novedades -->'
+        ''
+        "<p align=`"center`"><img src=`"$image/inicio.png`" width=`"720`" alt=`"Clean IA App`"></p>"
+        ''
+        '## Descargar'
+        ''
+        '| | Archivo | Para quién |'
+        '|---|---|---|'
+        "| ⭐ | [**Setup-Clean-IA-App-$version.exe**]($base/Setup-Clean-IA-App-$version.exe) | **Recomendado.** Se instala para tu usuario, sin pedir permisos de administrador. |"
+        "| 🏢 | [Setup-Clean-IA-App.msi]($base/Setup-Clean-IA-App.msi) | Para todos los usuarios de la PC o para instalar en varias PCs. |"
+        "| 📦 | [CleanIAApp.exe]($base/CleanIAApp.exe) | Portátil: se abre sin instalar, desde cualquier carpeta o un pendrive. |"
+        ''
+        '> Si ya tenés Clean IA App, no bajes nada: se actualiza sola en unos minutos, cuando no la estás usando.'
+        ''
+        '## Requisitos'
+        ''
+        '- **Windows 10 u 11 de 64 bits.** No hace falta instalar nada más: usa PowerShell 5.1 y .NET Framework 4, que ya vienen con Windows.'
+        '- Unos **6 MB** libres en el disco. No necesita placa de video ni una PC potente.'
+        '- No necesita permisos de administrador. Internet, solo para buscar actualizaciones.'
+        ''
+        '<details><summary>Cómo comprobar que la descarga es auténtica</summary>'
+        ''
+        "``firma.json`` tiene el SHA-256 de cada archivo y ``firma.sig`` es su firma con la clave del autor. La app instalada"
+        'comprueba las dos antes de actualizarse: si un archivo no coincide o la firma no es válida, no lo instala.'
+        ''
+        '</details>'
+    ) -join "`n")
 }
 
 # ---------------------------------------------------------------- Formato
