@@ -1,6 +1,6 @@
 # Pendientes de Clean IA App
 
-Actualizado el **17/12/2026**. Versión publicada: **2.8.0**. El contexto general está
+Actualizado el **17/12/2026**. Versión publicada: **2.8.1**. El contexto general está
 en [`TRASPASO.md`](TRASPASO.md).
 
 ## 1. Publicación
@@ -23,7 +23,8 @@ bandeja e instalada para todos los usuarios, esperaba un permiso que Windows no 
 es 0) y nunca se instalaba. Suma apertura completa, pantalla de carga e ícono nuevo. Instalada en la PC del usuario el 17/12 a las 21:36: la 2.7.0 bajó el instalador sola a las 20:17
 pero no lo instaló hasta que se abrió la ventana (el error que arregla esta versión). Ejecutable igual al firmado.
 
-La **2.8.1** (17/12) no cambia el programa: es para ver a la 2.8.0 instalada actualizarse sola desde la bandeja.
+La **2.8.1** (17/12) no cambia el programa: es para ver a la 2.8.0 instalada actualizarse sola desde la bandeja. **Funcionó:**
+publicada a las 21:50, se instaló sola a las 21:51:55 (el registro dice «, sola»), ejecutable igual al firmado.
 
 ## 2. Pruebas sin hacer
 
@@ -84,7 +85,7 @@ Lo nuevo de la 2.7.0:
 
 Lo nuevo de la 2.8.0:
 
-- [ ] **Actualizarse sola desde la bandeja, con la app instalada de verdad:** recién se puede ver de la 2.8.0 a la siguiente. Probado de
+- [x] **Actualizarse sola desde la bandeja, con la app instalada de verdad** (17/12): de la 2.8.0 a la 2.8.1, 1 minuto y medio después del Release. Antes, probado de
   punta a punta con una copia aislada: bajó la versión mientras trabajaba y se instaló 1 segundo después de terminar.
 - [ ] **Pantalla de carga y apertura en el escritorio real.** Se midió y se revisó en un escritorio aparte, con capturas.
 
