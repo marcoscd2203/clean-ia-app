@@ -21,7 +21,7 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 | Carpeta principal | `D:\Clean App`: rama `main`. Antes de trabajar ahí, traer lo último de GitHub |
 | GitHub | `https://github.com/marcoscd2203/clean-ia-app` (**público**), rama principal `main` |
 | Nombres viejos del repo | `shana2203/limpiador-ia` y `marcoscd2203/limpiador-ia` (redirigen) |
-| App instalada | `C:\Program Files\Clean IA App` (2.7.0, instalador Inno, para todos los usuarios; para pasar a la 2.8.0 hay que abrir la ventana o tocar «Actualizar ahora»; desde la 2.8.0 se actualiza sola) |
+| App instalada | `C:\Program Files\Clean IA App` (2.8.0 desde el 17/12 a las 21:36, instalador Inno, para todos los usuarios; ejecutable igual al firmado) |
 | Datos reales del usuario | `%LOCALAPPDATA%\LimpiadorIA` (ajustes, historial, índice de cuarentena, registro, IA) |
 | Cuarentena | Unidad del sistema: `%LOCALAPPDATA%\LimpiadorIA\Cuarentena`. Otras unidades: `X:\LimpiadorIA.Cuarentena` (oculta) |
 | Inno Setup 6 | `%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe` |
@@ -285,6 +285,7 @@ usuarios. No hay forma de frenarlo después.
 
 | Fecha | Qué |
 |---|---|
+| 17/12/2026 | **2.8.1:** versión de prueba del actualizador, sin cambios en el programa: para ver a la 2.8.0 instalada actualizarse sola |
 | 17/12/2026 | **2.8.0 (PR 16, publicada):** se actualiza sola al quedar libre, apertura completa, pantalla de carga e ícono nuevo |
 | 17/12/2026 | **2.7.0 (PR 15, publicada):** arreglo de «Llevar a otro disco» con enlaces, mapa del disco, carpetas de IA y reinstalar desde Restaurar |
 | 17/12/2026 | **2.6.0 (PR 13, publicada):** Releases firmados, volver a la anterior, proyectos viejos, llevar a otro disco, espacio de Windows, simular, registro, avisos, salud de discos, winget, «¿Qué es esto?», menú del Explorador e interfaz chica |
@@ -303,7 +304,7 @@ usuarios. No hay forma de frenarlo después.
 
 ## 7. Qué sigue
 
-0. **Ver que la app instalada pase sola de la 2.8.0 a la siguiente** (en el registro tiene que decir «, sola»).
+0. **Ver que la app instalada pase sola de la 2.8.0 a la 2.8.1** (en el registro tiene que decir «, sola»).
 1. **Respaldar la clave de los Releases** fuera de la PC (lo hace el usuario).
 2. **Probar de verdad** lo de la sección 2 de [`PENDIENTES.md`](PENDIENTES.md), sobre todo lo que borra o pide permiso
    (espacio de Windows, llevar a otro disco, forzar, Restaurar) y volver a la versión anterior (2.8.0 → 2.7.0).

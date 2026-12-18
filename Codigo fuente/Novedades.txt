@@ -1,4 +1,6 @@
-﻿# Novedades de cada versión. La app las muestra después de actualizarse y salen en el Release de GitHub.
+# Novedades de cada versión. La app las muestra después de actualizarse y salen en el Release de GitHub.
+## 2.8.1
+- Versión de prueba: no cambia nada del programa. Sirve para ver que me actualizo sola cuando estoy libre.
 ## 2.8.0
 - Arreglado: con la app en la bandeja, la actualización quedaba esperando un permiso que tu Windows no pide. Ahora se instala sola.
 - Si estoy trabajando o me estás usando, espero y me actualizo apenas quedo libre.
