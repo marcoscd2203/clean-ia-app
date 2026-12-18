@@ -1,54 +1,160 @@
-# Clean IA App
+<p align="center">
+  <img src="documentos/imagenes/icono.png" width="112" alt="Ícono de Clean IA App">
+</p>
 
-*Antes «Limpiador de IA».*
+<h1 align="center">Clean IA App</h1>
 
-Aplicación para Windows x64 que mantiene el disco limpio sola: borra las cachés que se regeneran, te sugiere lo que conviene revisar y guarda en una cuarentena todo lo que no sea seguro borrar de inmediato.
+<p align="center">
+  <b>Mantiene limpio el disco de tu PC con Windows, sola y sin miedo a borrar algo importante.</b><br>
+  Pensada para quienes usan IA local: ComfyUI, Stable Diffusion, Ollama, LM Studio, Hugging Face, Python.
+</p>
+
+<p align="center">
+  <a href="../../releases/latest"><img src="https://img.shields.io/github/v/release/marcoscd2203/clean-ia-app?label=versi%C3%B3n&color=1f8f6a" alt="Última versión"></a>
+  <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4" alt="Windows 10 y 11">
+  <img src="https://img.shields.io/badge/permisos%20de%20administrador-no%20hacen%20falta-1f8f6a" alt="Sin permisos de administrador">
+  <img src="https://img.shields.io/badge/datos-no%20salen%20de%20tu%20PC-1f8f6a" alt="Los datos no salen de tu PC">
+</p>
+
+<p align="center">
+  <a href="../../releases/latest"><b>⬇️ Descargar la última versión</b></a> ·
+  <a href="#instalación">Instalación</a> ·
+  <a href="#requisitos-mínimos">Requisitos</a> ·
+  <a href="#qué-hace">Qué hace</a>
+</p>
+
+<p align="center">
+  <img src="documentos/imagenes/inicio.png" width="860" alt="Pantalla de inicio: espacio libre, lo que está listo para limpiar, sugerencias y actividad reciente">
+</p>
+
+*Antes se llamaba «Limpiador de IA». Las capturas usan datos de ejemplo.*
+
+---
 
 ## Qué hace
 
-- **Tres niveles por categoría.** *Automático* (lo limpia solo), *Sugerido* (te lo muestra para que decidas) y *Nunca*.
-- **Detección de cachés por estructura.** Reconoce cualquier app Electron o Chromium por sus carpetas `Cache`, `Code Cache` y `GPUCache`, además de las cachés de navegadores, sombreadores, pip, uv, npm y pnpm. Encuentra ComfyUI y Stable Diffusion WebUI en cualquier unidad y limpia sus temporales, y también los kernels compilados de CUDA, Triton y PyTorch. No toca una caché mientras su programa está abierto.
-- **Sugerencias con puntaje.** Modelos de Hugging Face y Ollama sin usar, entornos de Python (`venv`) olvidados, instaladores viejos, archivos grandes sin usar y duplicados en las carpetas que vigila, ordenados por confianza.
-- **Modelos repetidos sin perder nada.** Si el mismo modelo (`.safetensors`, `.ckpt`, `.gguf`…) está copiado en ComfyUI, WebUI, LM Studio o Descargas, reemplaza la copia por un enlace duro: las dos rutas siguen funcionando y el archivo ocupa lugar una sola vez.
-- **Cuarentena con deshacer.** Lo que no es caché se mueve a la cuarentena y se borra solo cuando vence (14 días por defecto). Hasta entonces se puede restaurar.
-- **Aprende de tus decisiones.** Si siempre aceptás una categoría, te ofrece pasarla a *Automático*. Si siempre la descartás, deja de sugerirla.
-- **IA local, liviana y opcional.** Se instala y desinstala desde **Ajustes › IA local**. Es un modelo chiquito (regresión logística) que aprende de lo que aceptás y descartás: categoría, tipo de archivo, carpeta, tamaño y antigüedad. Desde la octava decisión ordena las sugerencias según lo que solés aceptar y te muestra qué probabilidad le da a cada una. También adelanta la limpieza automática si el disco se va a llenar y la hace cuando no estás usando la compu. Ocupa menos de 50 KB, corre adentro de la app, no descarga nada y no manda datos a ningún lado. Al desinstalarla se borra lo que aprendió y la limpieza vuelve a ser semanal.
-- **Casi no consume.** En la bandeja le devuelve la memoria a Windows (unos 15 MB) y no usa CPU entre chequeos. Las limpiezas automáticas corren con prioridad baja de CPU, disco y memoria, así que si estás usando la compu vas primero.
-- **Piloto automático.** Desde la bandeja mide el espacio libre cada 30 minutos, limpia cuando hace falta o cuando queda poco espacio, y avisa con una notificación. Pronostica cuándo se llenará el disco del sistema y, si va a ser en menos de dos semanas, limpia antes. Prefiere hacerlo cuando no estás usando la compu, y no limpia ni avisa mientras jugás, presentás o tenés algo en pantalla completa. Cada mes te cuenta cuánto liberó.
-- **Se actualiza sola.** Al abrirse y cada 5 minutos se fija si hay una versión nueva en [Releases](../../releases/latest). Si la hay, la descarga, comprueba que el SHA-256 coincida con el que publica GitHub y, si tu copia está firmada, que la nueva tenga la misma firma. Con la ventana abierta te avisa un minuto antes, con *Más tarde* por si no es buen momento; desde la bandeja instala sola la versión nueva con el mismo instalador que usaste (o reemplaza el `.exe` portátil) y se vuelve a abrir. Si la instalaste para todos los usuarios, Windows pide permiso en cada versión; con *Actualizarme sin pedir permiso* pasa a tu cuenta y no lo pide más. Después te cuenta qué cambió. Si una actualización falla, no vuelve a intentarla hasta dentro de 3 días. Se desactiva en *Ajustes → Actualizaciones*, donde también está el botón *Buscar ahora* y el enlace a este repositorio.
-- **Aplicaciones.** En dos secciones, Programas y Microsoft Store, con el ícono de cada una y tres vistas: lista, cuadrícula e íconos grandes. Se puede buscar, ordenar y marcar varias para desinstalarlas una atrás de otra. Te muestra cuáles usás más y cuáles menos, y te recomienda desinstalar las que casi no abrís (podés ignorar la sugerencia). El uso sale de lo que ya anota Windows y de qué programas ve abiertos la app desde la bandeja; no sale de tu PC. Nunca recomienda controladores, componentes ni programas con servicios. Al desinstalar abre el desinstalador propio de la aplicación y después busca lo que dejó: carpetas, accesos directos, registro, tareas, servicios, firewall y PATH. Te lo muestra con el motivo de cada cosa; los archivos van a la cuarentena y del registro guarda una copia en `%LOCALAPPDATA%\LimpiadorIA\respaldos`. *Restaurar*, en Cuarentena, devuelve las dos cosas juntas. De las apps de la Store guarda antes una copia de sus datos, y si un programa no está en la lista podés elegir su carpeta.
-- **Arranque.** Muestra qué se abre solo con Windows y lo apaga o lo vuelve a encender, igual que el Administrador de tareas, sin desinstalar nada.
-- **Comparador de duplicados.** Muestra las dos fotos o los dos videos lado a lado para que elijas con cuál quedarte. También busca la misma foto en otro tamaño o con menos calidad.
-- **Historial.** Gráficos del espacio libre de cada unidad y de lo liberado por mes.
-- **Explica cada sugerencia.** El botón *¿Por qué?* cuenta qué encontró y dónde. También detecta restos de programas que ya no están instalados.
-- **Disco.** Explora carpeta por carpeta qué ocupa espacio y vacía la Papelera por antigüedad. Si usás WSL o Docker Desktop, compacta sus discos virtuales (`.vhdx`), que nunca se achican solos.
-- **Atajo global.** `Ctrl+Alt+L` la abre desde cualquier lado.
-- **Exportar e importar** ajustes y lo aprendido, para llevarlos a otra computadora.
-- **Interfaz** con temas claro y oscuro, que se adapta a la escala de pantalla.
+### 🧹 Limpia sola lo que se vuelve a generar
 
-Funciona sin permisos de administrador y solo limpia el perfil del usuario que la abre. Cada acción queda en `%LOCALAPPDATA%\LimpiadorIA\registro-limpieza.log`.
+Borra las cachés que los programas recrean solos: navegadores, sombreadores de la placa de video, pip, uv, npm, pnpm, los kernels compilados de CUDA, Triton y PyTorch, y los temporales de ComfyUI y Stable Diffusion WebUI en cualquier unidad. Reconoce cualquier app hecha con Electron o Chromium por sus carpetas, aunque no la conozca. Si un programa está abierto, no toca su caché; o te ofrece cerrarlo, limpiar y volver a abrirlo.
 
-## Descargas
+Cada origen tiene tres niveles: **Automático** (lo limpia sola), **Sugerido** (te pregunta) y **Nunca**.
 
-En [Releases](../../releases/latest) hay tres opciones:
+<p align="center"><img src="documentos/imagenes/limpieza.png" width="760" alt="Página Limpieza con las cachés agrupadas por tipo"></p>
 
-- `Setup-Clean-IA-App-x.y.z.exe`: instalador recomendado. Instala solo para tu usuario y no pide permisos de administrador; también podés elegir instalarlo para todos. Si la app está abierta, la cierra antes de actualizar. Si encuentra la versión MSI, ofrece desinstalarla. Al desinstalar pregunta si borrar tus datos (ajustes, historial y cuarentena).
-- `Setup-Clean-IA-App.msi`: instalador MSI para todos los usuarios, pensado para despliegues.
-- `CleanIAApp.exe`: versión portátil.
+### 💡 Te sugiere lo que probablemente ya no usás
 
-Los dos instaladores actualizan las versiones anteriores.
+Modelos de IA que no abrís hace meses, entornos de Python (`.venv`) olvidados, modelos repetidos, instaladores viejos, comprimidos que ya descomprimiste, archivos duplicados, fotos parecidas, capturas de pantalla viejas y restos de programas que ya desinstalaste. Cada sugerencia dice **por qué** la hace y con cuánta confianza.
+
+Nada se borra enseguida: va a una **cuarentena** por 14 días, y hasta entonces se restaura con un clic.
+
+<p align="center"><img src="documentos/imagenes/sugerencias.png" width="760" alt="Página Sugerencias con modelos sin usar, duplicados e instaladores viejos"></p>
+
+### 🧠 Pensada para IA local
+
+- **Modelos repetidos sin perder nada:** si el mismo `.safetensors`, `.ckpt` o `.gguf` está en ComfyUI, WebUI, LM Studio y Descargas, deja una sola copia y las demás rutas siguen funcionando (enlace duro).
+- **Carpetas de IA a otro disco:** lleva los modelos de ComfyUI, Hugging Face u Ollama a otra unidad. Los programas los siguen encontrando donde estaban, y lo que bajes después también va ahí.
+- **Modelos de ComfyUI sin usar:** los que ningún workflow ni imagen tuya menciona.
+
+<p align="center"><img src="documentos/imagenes/carpetas-ia.png" width="620" alt="Diálogo Carpetas de IA para llevar modelos a otra unidad"></p>
+
+### 📦 Aplicaciones y arranque
+
+Lista tus programas y los de la Microsoft Store con su ícono, cuánto los usás y cuánto ocupan. Te recomienda desinstalar los que casi no abrís (nunca controladores ni componentes), los actualiza con winget y, al desinstalar, busca lo que dejaron: carpetas, accesos directos, registro, tareas y servicios. Todo eso va a la cuarentena, así que se puede deshacer.
+
+En **Arranque** apagás lo que se abre solo con Windows, sin desinstalar nada.
+
+<table>
+  <tr>
+    <td><img src="documentos/imagenes/aplicaciones.png" alt="Página Aplicaciones con el uso de cada programa"></td>
+    <td><img src="documentos/imagenes/arranque.png" alt="Página Arranque con los programas que se abren con Windows"></td>
+  </tr>
+</table>
+
+### 💽 Disco, historial y salud
+
+- **Mapa del disco:** cuanto más grande el rectángulo, más ocupa. Doble clic para entrar; clic derecho para llevarlo a otra unidad o preguntar «¿Qué es esto?».
+- **Espacio que guarda Windows:** versión anterior, hibernación, puntos de restauración viejos y compresión.
+- **Discos virtuales de WSL y Docker:** los compacta, porque nunca se achican solos.
+- **Salud de los discos:** te avisa si Windows dice que uno anda mal.
+- **Historial:** cómo cambió el espacio libre, lo que liberó cada mes y qué carpetas crecieron.
+
+<table>
+  <tr>
+    <td><img src="documentos/imagenes/disco.png" alt="Página Disco con el mapa de una carpeta"></td>
+    <td><img src="documentos/imagenes/historial.png" alt="Página Historial con el espacio libre y lo liberado por mes"></td>
+  </tr>
+</table>
+
+### 🤖 Piloto automático
+
+Desde la bandeja mide el espacio libre cada media hora, pronostica cuándo se llena el disco y limpia antes de que haga falta, cuando no estás usando la PC. No molesta mientras jugás, presentás o mirás algo en pantalla completa, y trabaja con prioridad baja para que vos vayas primero.
+
+Una **IA local opcional** (menos de 50 KB, sin descargas ni conexión) aprende de lo que aceptás y descartás para ordenar las sugerencias.
+
+<p align="center"><img src="documentos/imagenes/ajustes.png" width="760" alt="Página Ajustes con el modo autónomo"></p>
+
+### 🔄 Se actualiza sola
+
+Busca versiones nuevas cada 5 minutos. Cuando hay una, la baja, comprueba la **firma del autor** y el SHA-256 de cada archivo, y la instala apenas la app queda libre: si está trabajando o la estás usando, espera a que termine. Si una versión trae problemas, en Ajustes podés volver a la anterior.
+
+---
+
+## Instalación
+
+1. Entrá a **[la última versión](../../releases/latest)** y bajá `Setup-Clean-IA-App-x.y.z.exe`.
+2. Abrilo. Si Windows muestra «Windows protegió tu PC», tocá **Más información** y después **Ejecutar de todas formas** (pasa porque el instalador no tiene un certificado comercial; la app comprueba su propia firma al actualizarse).
+3. Seguí los pasos. Se instala para tu usuario y **no pide permisos de administrador**; si querés, podés elegir instalarla para todos.
+4. Al terminar se abre sola, con una pantalla de carga en el centro.
+
+<p align="center"><img src="documentos/imagenes/carga.png" width="240" alt="Pantalla de carga con el ícono"></p>
+
+| Archivo | Para quién |
+|---|---|
+| `Setup-Clean-IA-App-x.y.z.exe` | **Recomendado.** Para tu usuario, sin permisos de administrador. Si la app está abierta, la cierra antes de actualizar. |
+| `Setup-Clean-IA-App.msi` | Para todos los usuarios de la PC o para instalar en varias PCs. |
+| `CleanIAApp.exe` | Portátil: se abre sin instalar, desde cualquier carpeta o un pendrive. |
+
+Los dos instaladores actualizan cualquier versión anterior. Para desinstalarla, andá a **Configuración › Aplicaciones**; te pregunta si querés borrar también tus datos (ajustes, historial y cuarentena).
+
+## Requisitos mínimos
+
+| | |
+|---|---|
+| **Sistema** | Windows 10 u Windows 11, de 64 bits |
+| **Componentes** | Ninguno extra: usa PowerShell 5.1 y .NET Framework 4, que ya vienen con Windows |
+| **Espacio** | Unos 6 MB en el disco |
+| **Equipo** | Cualquier PC que mueva Windows 10. No necesita placa de video |
+| **Permisos** | Los de tu usuario. Solo pide permiso de administrador para lo de Windows (por ejemplo, componentes viejos), y siempre te pregunta antes |
+| **Internet** | Solo para buscar actualizaciones. Lo opcional que la usa: actualizar programas con winget |
+
+## Privacidad y seguridad
+
+- Todo pasa en tu PC: no manda datos a ningún lado. El uso de las aplicaciones sale de lo que ya anota Windows.
+- Solo limpia el perfil del usuario que la abre. Lo que no es caché va a la cuarentena, nunca directo a la basura.
+- Cada acción queda anotada en `%LOCALAPPDATA%\LimpiadorIA\registro-limpieza.log`, y se ve desde **Historial › Registro**.
+- Solo instala actualizaciones firmadas por el autor.
 
 ## Línea de comandos
 
 ```powershell
-CleanIAApp.exe --auto            # limpieza automática sin ventana (para el Programador de tareas)
-CleanIAApp.exe --auto --forzar   # limpia aunque el modo autónomo esté apagado
-CleanIAApp.exe --bandeja         # arranca minimizado en la bandeja
+CleanIAApp.exe --auto              # limpieza automática sin ventana (para el Programador de tareas)
+CleanIAApp.exe --auto --forzar     # limpia aunque el modo autónomo esté apagado
+CleanIAApp.exe --bandeja           # arranca minimizada en la bandeja
+CleanIAApp.exe --analizar <carpeta> # abre Disco en esa carpeta
 ```
 
-## Compilación
+`Ctrl+Alt+L` abre la app desde cualquier lado.
 
-Desde PowerShell en la carpeta del repositorio:
+---
+
+## Para desarrolladores
+
+<details>
+<summary>Compilar, probar y publicar</summary>
+
+### Compilar
+
+Desde PowerShell, en la carpeta del repositorio:
 
 ```powershell
 & '.\Codigo fuente\Compilar.ps1'
@@ -56,23 +162,23 @@ Desde PowerShell en la carpeta del repositorio:
 & '.\Codigo fuente\Compilar-Instalador.ps1'   # instalador MSI
 ```
 
-Todo se genera en la carpeta principal. Para el instalador `.exe` hace falta [Inno Setup](https://jrsoftware.org/isinfo.php) (`winget install JRSoftware.InnoSetup`).
-
-La versión se toma de `Codigo fuente\version.txt` y lo que cambió, de `Codigo fuente\Novedades.txt`: cada versión necesita sus novedades escritas (hay una prueba que lo comprueba).
+Todo se genera en la carpeta principal. Para el instalador `.exe` hace falta [Inno Setup](https://jrsoftware.org/isinfo.php) (`winget install JRSoftware.InnoSetup`). La versión sale de `Codigo fuente\version.txt` y las novedades, de `Codigo fuente\Novedades.txt`: cada versión necesita las suyas (hay una prueba que lo comprueba).
 
 ### Pruebas
 
-Las pruebas de los filtros de seguridad (qué rutas se pueden tocar, exclusiones, borrado de cachés y medición del disco) usan [Pester 5](https://pester.dev) en Windows PowerShell 5.1:
+Usan [Pester 5](https://pester.dev) en Windows PowerShell 5.1:
 
 ```powershell
 Install-Module Pester -MinimumVersion 5.5 -Scope CurrentUser -SkipPublisherCheck
 & '.\Codigo fuente\Pruebas\Ejecutar-Pruebas.ps1'
 ```
 
-### Firma
+`CleanIAApp.exe --captura <carpeta>` guarda una imagen de cada página en tema claro y oscuro, y anota en `problemas.txt` los controles que se cortan o se enciman.
 
-`Codigo fuente\Firmar.ps1` firma los binarios con `signtool` si la variable `CLEAN_FIRMA_PFX` apunta a un certificado de firma de código (`.pfx`) y `CLEAN_FIRMA_CLAVE` tiene su contraseña. Sin certificado no hace nada.
+### Publicar una versión
 
-### Publicación automática
+GitHub Actions (`.github/workflows/compilar.yml`) corre las pruebas en cada push y pull request. Al subir una etiqueta `vX.Y.Z` que coincida con `version.txt`, compila los tres archivos y crea el Release **en borrador**, con las novedades, las descargas y los requisitos. El autor lo firma y lo publica desde su PC con `Codigo fuente\Firmar-Release.ps1 -Version X.Y.Z`: las apps instaladas no aceptan una versión sin esa firma.
 
-GitHub Actions (`.github/workflows/compilar.yml`) corre las pruebas en cada push y pull request. Al subir una etiqueta `vX.Y.Z` que coincida con `version.txt`, compila los tres binarios, los firma si están configurados los secretos `FIRMA_PFX_BASE64` (el `.pfx` en base64) y `FIRMA_CLAVE`, y los sube al Release de esa etiqueta.
+`Codigo fuente\Firmar.ps1` firma además los binarios con `signtool` si `CLEAN_FIRMA_PFX` apunta a un certificado de firma de código y `CLEAN_FIRMA_CLAVE` tiene su contraseña (en Actions, los secretos `FIRMA_PFX_BASE64` y `FIRMA_CLAVE`). Sin certificado no hace nada.
+
+</details>

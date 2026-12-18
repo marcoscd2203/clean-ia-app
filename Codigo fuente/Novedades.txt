@@ -1,4 +1,7 @@
-# Novedades de cada versión. La app las muestra después de actualizarse y salen en el Release de GitHub.
+﻿# Novedades de cada versión. La app las muestra después de actualizarse y salen en el Release de GitHub.
+## 2.8.2
+- Aplicaciones: los programas que no traen dibujo propio ahora muestran uno real (Xbox, Visual Studio, la consola de Windows) en vez de una sigla. Si no anotan su carpeta, la busco por su nombre para sacar el ícono de ahí.
+- Las páginas de descarga en GitHub ahora muestran qué archivo bajar y qué necesita tu PC.
 ## 2.8.1
 - Versión de prueba: no cambia nada del programa. Sirve para ver que me actualizo sola cuando estoy libre.
 ## 2.8.0

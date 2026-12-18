@@ -75,7 +75,7 @@ jobs:
           . '.\Codigo fuente\Motor.ps1'
           $news = Get-ReleaseNotes ([IO.File]::ReadAllText((Resolve-Path '.\Codigo fuente\Novedades.txt'))) $version
           $notes = Join-Path $env:RUNNER_TEMP 'novedades.md'
-          [IO.File]::WriteAllText($notes, (($news.Cambios | ForEach-Object { "- $_" }) -join "`n"))
+          [IO.File]::WriteAllText($notes, (New-ReleaseBody $version @($news.Cambios) '${{ github.repository }}'))
           cmd /c "gh release view $tag >nul 2>&1"
           # En borrador: las apps no lo ven hasta que el autor lo firma y lo publica desde su PC (Firmar-Release.ps1).
           if ($LASTEXITCODE) { gh release create $tag @files --draft --title "Clean IA App $version" --notes-file $notes }

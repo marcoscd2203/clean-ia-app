@@ -461,10 +461,17 @@ function Get-MsiIcon([string]$code) {
     return $null
 }
 
-# Componentes que traen el dibujo de un instalador cualquiera: un cuadro con su sigla los distingue mejor.
+# Componentes que traen el dibujo de un instalador cualquiera, o ninguno: primero el de un programa de su familia que
+# Windows ya tenga (Xbox, Visual Studio, la consola), y si no está, un cuadro con su sigla.
+$windowsInstallerIcon = "$env:SystemRoot\System32\msiexec.exe|0"
+$consoleIcons = @('shell:AppsFolder\Microsoft.WindowsTerminal_8wekyb3d8bbwe!App', "$env:SystemRoot\System32\cmd.exe|0")
+$visualStudioIcon = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\feedback.exe|0"
 $iconFamilies = @(
-    @('(?i)visual c\+\+', 'C++|#00599C'), @('(?i)\.net\b', '.NET|#512BD4'), @('(?i)\bsdk\b|software development kit', 'SDK|#0F6CBD'),
-    @('(?i)gameinput|\bxbox\b', 'XB|#107C10'), @('(?i)fonts?$', 'Aa|#7A5C99')
+    @('(?i)visual c\+\+', 'C++|#00599C', @($visualStudioIcon)), @('(?i)\.net\b', '.NET|#512BD4', @()),
+    @('(?i)\bsdk\b|software development kit|add-?on|compatibility fix', 'SDK|#0F6CBD', @($windowsInstallerIcon)),
+    @('(?i)gameinput|\bxbox\b', 'XB|#107C10', @('shell:AppsFolder\Microsoft.GamingApp_8wekyb3d8bbwe!Microsoft.Xbox.App')),
+    @('(?i)fonts?$', 'Aa|#7A5C99', @("$env:SystemRoot\System32\fontview.exe|0")),
+    @('(?i)\bcli\b|^ninja$|\bcmake\b|\bllvm\b', '>_|#2B2B2B', $consoleIcons)
 )
 
 # Programas e íconos de las subcarpetas (hasta 3 niveles), para los que no tienen nada en la principal.
@@ -486,9 +493,35 @@ function Find-InnerIcons([string]$folder, [string]$token) {
     return @(@($same) + @($usable) | Select-Object -Unique -First 12)
 }
 
+# Solo para el dibujo: la carpeta de un programa que no la anota, buscada por su nombre en Program Files,
+# AppData\Local\Programs y el PATH. No se usa para buscar restos al desinstalar, porque es una suposición.
+$script:IconFolders = $null
+function Find-IconFolder([string]$token) {
+    if ($token.Length -lt 4) { return $null }
+    if ($null -eq $script:IconFolders) {
+        $list = New-Object Collections.Generic.List[object]
+        foreach ($root in @($env:ProgramFiles, ${env:ProgramFiles(x86)}, "$localAppData\Programs") | Where-Object { $_ }) {
+            try { foreach ($dir in [IO.Directory]::EnumerateDirectories($root)) { $list.Add(@((ConvertTo-AppToken ([IO.Path]::GetFileName($dir))), $dir)) } } catch { }
+        }
+        foreach ($dir in @($env:Path -split ';' | ForEach-Object { $_.Trim().Trim('"') } | Where-Object { $_ -and -not $_.StartsWith($windowsPrefix.TrimEnd('\'), [StringComparison]::OrdinalIgnoreCase) })) {
+            # «C:\Program Files\Go\bin» se llama como la carpeta de arriba.
+            $named = if ([IO.Path]::GetFileName($dir.TrimEnd('\')) -match '^(?i)bin$') { [IO.Path]::GetDirectoryName($dir.TrimEnd('\')) } else { $dir }
+            try { $list.Add(@((ConvertTo-AppToken ([IO.Path]::GetFileName($named.TrimEnd('\')))), $dir)) } catch { }
+        }
+        $script:IconFolders = @($list | Where-Object { $_[0].Length -ge 4 })
+    }
+    foreach ($entry in $script:IconFolders) {
+        # Casi el mismo nombre: «Microsoft» no es la carpeta de «Microsoft GameInput».
+        $short = [Math]::Min($token.Length, $entry[0].Length); $long = [Math]::Max($token.Length, $entry[0].Length)
+        if (($token.StartsWith($entry[0]) -or $entry[0].StartsWith($token)) -and $short -ge 0.7 * $long -and [IO.Directory]::Exists($entry[1])) { return $entry[1] }
+    }
+    return $null
+}
+
 # De dónde sacar el dibujo de una aplicación, de lo mejor a lo peor. Es un renglón por lugar: «archivo|índice».
 function Get-AppIconSources([string]$display, [string[]]$programs, [string]$folder, [string]$token, [string]$msiCode, [string]$title) {
     $good = @(); $poor = @()
+    if (-not $folder -and $token) { $folder = Find-IconFolder $token }
     foreach ($text in @($display) + @($programs) + @(if ($msiCode) { Get-MsiIcon $msiCode })) {
         if (-not $text) { continue }
         $file = [Environment]::ExpandEnvironmentVariables($text).Trim(); $index = 0
@@ -505,8 +538,9 @@ function Get-AppIconSources([string]$display, [string[]]$programs, [string]$fold
         } catch { }
         if (-not $good.Count) { foreach ($file in @(Find-InnerIcons $folder $token)) { $good += "$file|0" } }
     }
-    foreach ($family in $iconFamilies) { if ($title -match $family[0]) { $good += "texto:$($family[1])"; break } }
-    return (@($good) + @($poor) | Select-Object -Unique) -join "`n"
+    foreach ($family in $iconFamilies) { if ($title -match $family[0]) { $good += @($family[2]) + "texto:$($family[1])"; break } }
+    # Si nada de lo anterior tiene dibujo (por ejemplo, un programa de consola sin ícono propio), el de Windows Installer.
+    return (@($good) + @($poor) + $windowsInstallerIcon | Select-Object -Unique) -join "`n"
 }
 
 function Get-InstalledApps($progress) {
