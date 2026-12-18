@@ -17,11 +17,11 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 
 | Qué | Dónde |
 |---|---|
-| Código al día | `D:\Clean App\.claude\worktrees\project-status-check-0de100` (rama `claude/project-status-check-0de100`: con la 2.8.2 sin publicar) |
+| Código al día | `D:\Clean App\.claude\worktrees\project-status-check-0de100` (rama `claude/project-status-check-0de100`: igual a `main`, con la 2.8.2) |
 | Carpeta principal | `D:\Clean App`: rama `main`. Antes de trabajar ahí, traer lo último de GitHub |
 | GitHub | `https://github.com/marcoscd2203/clean-ia-app` (**público**), rama principal `main` |
 | Nombres viejos del repo | `shana2203/limpiador-ia` y `marcoscd2203/limpiador-ia` (redirigen) |
-| App instalada | `C:\Program Files\Clean IA App` (2.8.1 desde el 17/12 a las 21:52, instalada sola desde la bandeja; instalador Inno, para todos los usuarios) |
+| App instalada | `C:\Program Files\Clean IA App` (2.8.2 desde el 17/12 a las 22:32, instalada sola desde la bandeja; instalador Inno, para todos los usuarios) |
 | Datos reales del usuario | `%LOCALAPPDATA%\LimpiadorIA` (ajustes, historial, índice de cuarentena, registro, IA) |
 | Cuarentena | Unidad del sistema: `%LOCALAPPDATA%\LimpiadorIA\Cuarentena`. Otras unidades: `X:\LimpiadorIA.Cuarentena` (oculta) |
 | Inno Setup 6 | `%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe` |
@@ -285,7 +285,7 @@ usuarios. No hay forma de frenarlo después.
 
 | Fecha | Qué |
 |---|---|
-| 17/12/2026 | **2.8.2 (sin publicar):** íconos reales para programas sin dibujo propio, Releases con descargas y requisitos, README con capturas |
+| 17/12/2026 | **2.8.2 (PR 20, publicada):** íconos reales para programas sin dibujo propio, Releases con descargas y requisitos, README con capturas |
 | 17/12/2026 | **2.8.1 (PR 18, publicada):** versión de prueba del actualizador, sin cambios en el programa: para ver a la 2.8.0 instalada actualizarse sola |
 | 17/12/2026 | **2.8.0 (PR 16, publicada):** se actualiza sola al quedar libre, apertura completa, pantalla de carga e ícono nuevo |
 | 17/12/2026 | **2.7.0 (PR 15, publicada):** arreglo de «Llevar a otro disco» con enlaces, mapa del disco, carpetas de IA y reinstalar desde Restaurar |
@@ -305,7 +305,7 @@ usuarios. No hay forma de frenarlo después.
 
 ## 7. Qué sigue
 
-0. **Publicar la 2.8.2** cuando el usuario lo pida. Las capturas del README se rehacen con datos de ejemplo, nunca con los reales.
+0. Las capturas del README se rehacen con datos de ejemplo (copia aislada), nunca con los reales.
 
 1. **Respaldar la clave de los Releases** fuera de la PC (lo hace el usuario).
 2. **Probar de verdad** lo de la sección 2 de [`PENDIENTES.md`](PENDIENTES.md), sobre todo lo que borra o pide permiso

@@ -1,6 +1,6 @@
 # Pendientes de Clean IA App
 
-Actualizado el **17/12/2026**. Versión publicada: **2.8.1**. Lista para publicar: **2.8.2**. El contexto general está
+Actualizado el **17/12/2026**. Versión publicada: **2.8.2**. El contexto general está
 en [`TRASPASO.md`](TRASPASO.md).
 
 ## 1. Publicación
@@ -26,11 +26,11 @@ pero no lo instaló hasta que se abrió la ventana (el error que arregla esta ve
 La **2.8.1** (17/12) no cambia el programa: es para ver a la 2.8.0 instalada actualizarse sola desde la bandeja. **Funcionó:**
 publicada a las 21:50, se instaló sola a las 21:51:55 (el registro dice «, sola»), ejecutable igual al firmado.
 
-La **2.8.2** (17/12) está en `main` sin publicar: íconos reales para los programas que no traen dibujo propio (Xbox, Visual Studio,
+La **2.8.2** (17/12) está publicada (PR 20, 289/289 pruebas en GitHub), firmada e instalada sola en la PC del usuario (22:31, 1 minuto después del Release): íconos reales para los programas que no traen dibujo propio (Xbox, Visual Studio,
 la consola; las siglas quedan solo si no hay nada), búsqueda de la carpeta del programa por su nombre (solo para el ícono, no para
 los restos) y Releases con descargas y requisitos (`New-ReleaseBody`; la app corta las notas en `<!-- fin de novedades -->`).
 README nuevo con capturas de datos de ejemplo en `documentos/imagenes` (se hacen con una copia aislada: las reales muestran
-discos, descargas y programas del usuario y **no van al repo**). Las apps hasta la 2.8.1 no cortan en la marca: en «Qué trae
+discos, descargas y programas del usuario y **no van al repo**). Las páginas de la 2.6.0 a la 2.8.1 también se rehicieron con la plantilla (con aviso de que no son la última). Las apps hasta la 2.8.1 no cortan en la marca: en «Qué trae
 la versión» de la 2.8.2 ven también el principio de las descargas.
 
 ## 2. Pruebas sin hacer
