@@ -3751,7 +3751,7 @@ function Update-TuneCard {
     $UI.TuneWhy.Text = $why
     $UI.Tips.SetToolTip($UI.TuneWhy, $why)
     $UI.Tips.SetToolTip($UI.ChkTune, 'Una vez por día, cuando no usás la compu, analizo y aplico lo que no quita funciones.')
-    $UI.Tips.SetToolTip($UI.ChkSleep, 'Los programas sin ventana a la vista trabajan al mínimo. Se despiertan al abrirlos. Funciona mientras esté abierta o en la bandeja.')
+    $UI.Tips.SetToolTip($UI.ChkSleep, 'La IA elige qué programas sin ventana a la vista conviene dormir: trabajan al mínimo y se despiertan al abrirlos. Funciona mientras esté abierta o en la bandeja.')
     $UI.Tips.SetToolTip($UI.TuneRing, 'Baja por lo que pesa en esta PC y por lo que falta ajustar. No es una medida de velocidad.')
 }
 
@@ -3774,13 +3774,28 @@ function Set-AutoOptimize([bool]$on) {
 
 $UI.SleepTimer = New-Object Windows.Forms.Timer
 $UI.SleepTimer.Interval = 2 * 60 * 1000
-$UI.SleepTimer.Add_Tick({ if (-not $App.Game -and -not $App.Quiet['juego']) { [void][Sleeper]::SweepAsync(5, 25) } })
+$UI.SleepTimer.Add_Tick({ if (-not $App.Game -and -not $App.Quiet['juego']) { try { Update-SleepPlan } catch { }; [void][Sleeper]::SweepAsync(5, 25) } })
+
+# Aprende de lo que pasó desde la última vez y le dice a Sleeper a quiénes dejar despiertos.
+function Update-SleepPlan([switch]$Again) {
+    $notes = @([Sleeper]::TakeNotes())
+    if ($notes.Count) { Register-SleepNotes $notes }
+    $band = [int][Math]::Floor((Get-Date).Hour / 6)
+    if ($Again -or $notes.Count -or -not $App.SleepPlan -or $App.SleepBand -ne $band) { $App.SleepPlan = @{}; $App.SleepBand = $band }
+    $new = @([Sleeper]::Candidates() | Where-Object { -not $App.SleepPlan.ContainsKey($_.Split([char[]]'|')[0]) })
+    if ($new.Count) {
+        $model = Get-SleepModel; $settings = Get-Settings
+        foreach ($entry in $new) { $name, $path = $entry.Split([char[]]'|', 2); $App.SleepPlan[$name] = (Get-SleepDecision $name $path $model $settings).Dormir }
+    }
+    [Sleeper]::Avoid([string[]]@($App.SleepPlan.Keys | Where-Object { -not $App.SleepPlan[$_] }))
+}
 
 function Start-Sleeper {
     [Sleeper]::Configure($sleepKeep, $windowsHelpers, $windowsPrefix, $sleepFile)
     [Sleeper]::Repair()
     if (-not (Get-Settings).DormirFondo) { return }
     [Sleeper]::Watch($true)
+    Update-SleepPlan -Again
     [void][Sleeper]::SweepAsync(5, 25)
     $UI.SleepTimer.Start()
 }
@@ -3792,7 +3807,7 @@ function Set-Sleep([bool]$on) {
     if ($on) {
         # En el momento: lo que no tiene ventana a la vista hace un minuto ya se puede dormir.
         [Sleeper]::Configure($sleepKeep, $windowsHelpers, $windowsPrefix, $sleepFile)
-        [Sleeper]::Watch($true); [void][Sleeper]::Sweep(1, 25); $UI.SleepTimer.Start()
+        [Sleeper]::Watch($true); Update-SleepPlan -Again; [void][Sleeper]::Sweep(1, 25); $UI.SleepTimer.Start()
         $count = @([Sleeper]::Names).Count
         Set-Status $(if ($count) { "Listo: dormí $count $(if ($count -eq 1) { 'programa' } else { 'programas' }) que no estabas usando. Se despiertan al abrirlos." } else { 'Listo: cuando un programa quede sin usar, lo duermo.' }) 'accent'
     } else { Stop-Sleeper; Add-TweakRejection @('dormir'); Set-Status 'Desperté a todos los programas.' }
@@ -3803,20 +3818,39 @@ function Show-ProcessReport {
     [void](Start-Work 'Mirando qué trabaja de fondo…' '@(Get-ProcessReport)' $null {
         param($r)
         $programs = @($r | Where-Object { $_ })
-        $list = New-DialogList @(@('Programa', 330), @('Estado', 170), @('Procesador', 100, $true), @('Memoria', 110, $true)) 0 10 760
-        foreach ($program in $programs) {
+        $list = New-DialogList @(@('Programa', 260), @('Estado', 150), @('Por qué', 270), @('Procesador', 95, $true), @('Memoria', 95, $true)) 2 10 900
+        $list.CheckBoxes = $true
+        $choices = @($programs | Where-Object { $_.Decision })
+        foreach ($program in @($choices) + @($programs | Where-Object { -not $_.Decision })) {
             $row = New-Object Windows.Forms.ListViewItem([string]$program.Nombre)
-            $row.ToolTipText = $program.Proceso
+            $row.Tag = $program; $row.Checked = [bool]$program.Decision.Dormir
             [void](Add-Cell $row $program.Estado)
+            $why = if ($program.Decision) { $program.Decision.Motivo } elseif ($program.Estado -eq 'Lo dejo trabajar') { 'Trabaja aunque no lo mires' } else { '' }
+            [void](Add-Cell $row $why)
             [void](Add-Cell $row ('{0:0.0} %' -f $program.Cpu) ([double]$program.Cpu))
             [void](Add-Cell $row (Format-Size $program.Bytes) ([long]$program.Bytes))
+            $row.ToolTipText = if ($program.Decision) { "$($program.Proceso) · conviene dormirlo: $($program.Decision.Puntaje) de 100" } else { $program.Proceso }
             [void]$list.Items.Add($row)
         }
-        $free = @($programs | Where-Object { $_.Estado -eq 'Sin usar' }); $asleep = @($programs | Where-Object { $_.Estado -eq 'Dormido' }).Count
+        # Lo que no se puede dormir no se deja marcar.
+        $list.Add_ItemCheck({ if (-not $this.Items[$_.Index].Tag.Decision) { $_.NewValue = $_.CurrentValue } })
+        $App.SleepChoice = @{}
+        $list.Add_ItemChecked({ if ($_.Item.Tag.Decision -and $_.Item.ListView) { $App.SleepChoice[[string]$_.Item.Tag.Proceso] = $_.Item.Checked } })
         $on = [bool](Get-Settings).DormirFondo
-        $text = "Hay $($programs.Count) programas en marcha. $(if ($on) { "$asleep duermen porque no los usás." } elseif ($free.Count) { "$($free.Count) están sin usar: los puedo dormir." } else { 'Ninguno sobra.' }) Los de Windows y los que trabajan a propósito (descargas, copias, llamadas, programas de IA) no los toco."
-        if ($on -or -not $free.Count) { [void](Show-Dialog 'Qué trabaja de fondo' $text 'Entendido' '' $false $list 810) }
-        elseif (Show-Dialog 'Qué trabaja de fondo' $text 'Dormir lo que no uso' 'Cerrar' $false $list 810) { Set-Sleep $true }
+        $asleep = @($programs | Where-Object { $_.Estado -eq 'Dormido' }).Count
+        if (-not $choices.Count) { [void](Show-Dialog 'Qué trabaja de fondo' "Hay $($programs.Count) programas en marcha y ninguno se puede dormir: los necesita Windows o trabajan a propósito." 'Entendido' '' $false $list 950); return }
+        $who = if (Test-AIInstalled) { 'La IA de la app elige y va aprendiendo de cómo los usás, sin mandar nada afuera.' } else { 'Si instalás la IA local en Ajustes, aprende de cómo los usás.' }
+        $text = "Marcados, los que conviene dormir cuando no los usás$(if ($on) { ": ahora duermen $asleep" }). $who Si cambiás uno, se respeta tu elección. Los de Windows y los que trabajan a propósito (descargas, copias, llamadas) no se tocan."
+        if (-not (Show-Dialog 'Qué trabaja de fondo' $text $(if ($on) { 'Guardar' } else { 'Dormir los marcados' }) 'Cerrar' $false $list 950)) { return }
+        $settings = Get-Settings
+        foreach ($program in $choices) {
+            $name = [string]$program.Proceso
+            if (-not $App.SleepChoice.ContainsKey($name) -or $App.SleepChoice[$name] -eq $program.Decision.Dormir) { continue }
+            $settings.DormirSi = @($settings.DormirSi | Where-Object { $_ -ne $name }); $settings.DormirNo = @($settings.DormirNo | Where-Object { $_ -ne $name })
+            if ($App.SleepChoice[$name]) { $settings.DormirSi = @($settings.DormirSi) + $name } else { $settings.DormirNo = @($settings.DormirNo) + $name }
+        }
+        Save-Settings $settings
+        Set-Sleep $true
     })
 }
 

@@ -899,7 +899,7 @@ function Get-TuneScore([int]$points, [int]$missing) { 100 - [Math]::Min(50, 5 * 
 # Pantalla completa, pero no son juegos.
 $notGames = '^(chrome|msedge|firefox|opera|opera_gx|brave|vivaldi|iexplore|vlc|mpc-hc.*|mpc-be.*|potplayer.*|kodi|plex.*|stremio.*|netflix|spotify|powerpnt|winword|excel|outlook|ms-teams|teams|zoom|slack|mstsc|anydesk|teamviewer|parsecd|rustdesk|explorer|applicationframehost|searchhost|lockapp|obs64|code|devenv|photoshop|illustrator|premiere.*|afterfx|resolve|blender|wallpaper(32|64)|steam|steamwebhelper|epicgameslauncher|battle\.net|cleaniaapp|powershell|pwsh|windowsterminal|vmware.*|virtualbox.*|vmconnect)$'
 # Con un juego abierto se siguen necesitando: tiendas, voz, grabación, sonido, música, placa de video, periféricos, antitrampas y antivirus.
-$gameFriends = '^(steam.*|gameoverlayui.*|epic.*|eos.*|battle\.net.*|agent|riot.*|valorant.*|ea(desktop|background.*|launcher|app)?|origin.*|ubisoft.*|upc|uplay.*|gog.*|galaxy.*|xbox.*|gaming.*|gamebar.*|gameinput.*|discord.*|teamspeak.*|ts3client.*|mumble|obs.*|streamlabs.*|medal.*|spotify|nv.*|nvidia.*|amd.*|radeon.*|atie.*|igfx.*|intel.*|rtss.*|msiafterburner|lghub.*|lcore|razer.*|rz.*|steelseries.*|corsair.*|icue.*|hyperx.*|ngenuity.*|logi.*|joytokey|ds4windows|rewasd.*|rtk.*|realtek.*|nahimic.*|voicemeeter.*|audio.*|easyanticheat.*|beservice.*|battleye.*|vgc|vgtray|vgk|faceit.*|esea.*|msmpeng|parsec.*|sunshine|virtualdesktop.*|vr.*|oculus.*|ovr.*|cleaniaapp)$'
+$gameFriends = '^(.*launcher.*|playnite.*|heroic.*|itch|rockstar.*|socialclub.*|amazon games.*|steam.*|gameoverlayui.*|epic.*|eos.*|battle\.net.*|agent|riot.*|valorant.*|ea(desktop|background.*|launcher|app)?|origin.*|ubisoft.*|upc|uplay.*|gog.*|galaxy.*|xbox.*|gaming.*|gamebar.*|gameinput.*|discord.*|teamspeak.*|ts3client.*|mumble|obs.*|streamlabs.*|medal.*|spotify|nv.*|nvidia.*|amd.*|radeon.*|atie.*|igfx.*|intel.*|rtss.*|msiafterburner|lghub.*|lcore|razer.*|rz.*|steelseries.*|corsair.*|icue.*|hyperx.*|ngenuity.*|logi.*|joytokey|ds4windows|rewasd.*|rtk.*|realtek.*|nahimic.*|voicemeeter.*|audio.*|easyanticheat.*|beservice.*|battleye.*|vgc|vgtray|vgk|faceit.*|esea.*|msmpeng|parsec.*|sunshine|virtualdesktop.*|vr.*|oculus.*|ovr.*|cleaniaapp)$'
 
 # Ayudantes de Windows que se pueden frenar sin que se note. El escritorio, el sonido, el teclado y todo lo demás de Windows no se toca.
 $windowsHelpers = '^(searchhost|searchapp|searchui|startmenuexperiencehost|widgets|widgetservice|widgetboard|phoneexperiencehost|yourphone.*|crossdeviceservice|backgroundtaskhost|onedrive.*|onedrivesetup|compattelrunner|mobsync|useroobebroker|copilot.*|aihost|msteams.*)$'
@@ -911,12 +911,73 @@ $sleepFile = Join-Path $dataFolder 'dormidos.txt'
 $workers = '^(fdm|.*download.*|.*forge.*|.*diffusion.*|.*render.*|.*encod.*|tabtip.*|osk|defender.*|python.*|node|deno|bun|ruby|perl|php|java|javaw|ffmpeg.*|comfyui.*|ollama.*|lm studio|lmstudio|koboldcpp.*|llama.*|stable.*|blender.*|handbrake.*|resolve|fusion.*|adobe.*|premiere.*|afterfx|photoshop|lightroom.*|media encoder|audacity|reaper|fl64|ableton.*|davinci.*|unity.*|unrealeditor.*|godot.*|devenv|msbuild|vbcscompiler|cl|link|cargo|rustc|gcc|g\+\+|clang.*|gradle.*|dotnet|docker.*|com\.docker.*|wsl.*|vmware.*|vmmem.*|vmwp|virtualbox.*|vbox.*|qemu.*|7z.*|winrar|rar|robocopy|rsync|qbittorrent|utorrent|bittorrent|transmission.*|deluge.*|jdownloader.*|idman|aria2c|megasync|googledrivefs|dropbox.*|onedrive.*|nextcloud|syncthing.*|.*backup.*|veeam.*|macrium.*|reflect.*|acronis.*|setup.*|.*installer.*|msiexec|winget|claude.*|code|cursor|windsurf|git.*|bash|sh|cmd|powershell|pwsh|conhost|openconsole|windowsterminal|.*vpn.*|wireguard|tailscale.*|warp.*|whatsapp.*|telegram.*|signal|slack|ms-teams|teams|zoom.*|skype.*|anydesk|teamviewer.*|rustdesk|vlc|foobar2000|itunes|applemusic.*|deezer|tidal.*|aimp|musicbee|wallpaper.*|rainmeter|autohotkey.*|powertoys.*|sharex|keepass.*|bitwarden|1password.*|nvda|jaws|.*antivirus.*|avast.*|avg.*|avp.*|bdagent|mbam.*|ekrn|egui)$'
 $sleepKeep = "$($gameFriends)|$workers"
 
+# ---- La IA decide a quién conviene dormir. Nunca elige sobre lo de $sleepKeep ni lo de Windows: eso es fijo.
+
+# Punto de partida, por lo que el programa es. Desde ahí la IA corrige con lo que pasa de verdad en esta PC.
+function Get-SleepStart([string]$name, [string]$company) {
+    if ($name -match '(?i)updat|crash|telemetry|report') { return @(95, 'Busca versiones o informa fallas') }
+    if ($name -match "(?i)$windowsHelpers") { return @(90, 'Ayudante de Windows') }
+    if ($name -match '(?i)^(chrome|msedge.*|brave|firefox|opera.*|vivaldi)$') { return @(85, 'Navegador sin ventana a la vista') }
+    if ($name -match '(?i)mail|outlook|olk|thunderbird|calend|alarm|clock|remind|todo|notif|chat|messenger|sync|cloud|phone') { return @(35, 'Avisa cosas en el momento') }
+    if ($name -match '(?i)shot|captur|snip|clip|ditto|hotkey|keyboard|mouse|macro|flow|everything|monitor|display|fan|light') { return @(45, 'Responde a un atajo o maneja un aparato') }
+    return @(70, 'Sin ventana a la vista')
+}
+
+function Get-SleepFeatures([string]$name, [string]$path, [string]$company) {
+    $place = if ($path -like '*\WindowsApps\*') { 'tienda' } elseif ($path -like '*\AppData\*') { 'usuario' } elseif ($path -like '*\Program Files*') { 'programas' } else { 'otra' }
+    @('do', "do:$($name.ToLowerInvariant())", "do-empresa:$($company.ToLowerInvariant())", "do-lugar:$place")
+}
+
+function Get-ProgramCompany([string]$path) { try { ([string][Diagnostics.FileVersionInfo]::GetVersionInfo($path).CompanyName).Trim() } catch { '' } }
+
+# $null si la IA local no está instalada: entonces decide solo el punto de partida.
+function Get-SleepModel { if (Test-AIInstalled) { $model = (Get-Learning).Modelo.Dormir; if ($model -is [hashtable]) { $model } else { @{ Pesos = @{}; Ejemplos = 0; Veces = @{} } } } }
+
+# $band es la franja del día: hay programas que se usan seguido a la mañana y nunca a la noche.
+function Get-SleepDecision([string]$name, [string]$path, $model, $settings, [int]$band = [Math]::Floor((Get-Date).Hour / 6)) {
+    if ($name -in @($settings.DormirNo)) { return [pscustomobject]@{ Dormir = $false; Puntaje = 0; Motivo = 'Lo elegiste vos' } }
+    if ($name -in @($settings.DormirSi)) { return [pscustomobject]@{ Dormir = $true; Puntaje = 100; Motivo = 'Lo elegiste vos' } }
+    $company = Get-ProgramCompany $path
+    $score, $why = Get-SleepStart $name $company
+    $chance = $score / 100.0
+    if ($model) {
+        # De uno nuevo opina también por otros parecidos. Después manda lo que pasó con ese programa, primero en general y más fino en esta franja.
+        if ([int]$model.Ejemplos -ge $script:tweakModelMin) { $chance = 0.75 * $chance + 0.25 * (Get-ModelChance $model (Get-SleepFeatures $name $path $company)) }
+        $key = $name.ToLowerInvariant(); $times = $model.Veces
+        if ($times -is [hashtable] -and ($times["$key|si"] -or $times["$key|no"])) {
+            $yes = [double]$times["$key|si"]; $no = [double]$times["$key|no"]
+            $chance = (3 * $chance + $yes) / (3 + $yes + $no)
+            $chance = (4 * $chance + [double]$times["$key|$band|si"]) / (4 + [double]$times["$key|$band|si"] + [double]$times["$key|$band|no"])
+            $total = [Math]::Max(1, [int][Math]::Round($yes + $no)); $why = "No lo necesitaste $([Math]::Min($total, [int][Math]::Round($yes))) de $total $(if ($total -eq 1) { 'vez' } else { 'veces' })"
+        }
+    }
+    [pscustomobject]@{ Dormir = $chance -ge 0.5; Puntaje = [int][Math]::Round(100 * $chance); Motivo = $why }
+}
+
+# Aprende de lo que pasó: despertarlo enseguida o encontrarlo trabajando va en contra; horas sin usarse, a favor. Lo viejo pesa cada vez menos.
+function Register-SleepNotes([string[]]$notes, [int]$band = [Math]::Floor((Get-Date).Hour / 6)) {
+    if (-not (Test-AIInstalled)) { return }
+    $learning = Get-Learning; $model = $learning.Modelo.Dormir
+    foreach ($note in $notes) {
+        $kind, $name, $path = $note.Split([char[]]'|', 3); $good = $kind -eq 'descanso'
+        $model = Update-Model $model (Get-SleepFeatures $name $path (Get-ProgramCompany $path)) $good
+        if ($model.Veces -isnot [hashtable] -or $model.Veces.Count -gt 1200) { $model.Veces = @{} }
+        foreach ($key in $name.ToLowerInvariant(), "$($name.ToLowerInvariant())|$band") {
+            $model.Veces["$key|si"] = [Math]::Round(0.97 * [double]$model.Veces["$key|si"] + [int]$good, 2)
+            $model.Veces["$key|no"] = [Math]::Round(0.97 * [double]$model.Veces["$key|no"] + [int](-not $good), 2)
+        }
+    }
+    $learning.Modelo.Dormir = $model
+    Save-Learning $learning
+}
+
 # Qué es cada programa abierto y qué se hace con él. Solo mira.
 function Get-ProcessReport([int]$seconds = 3) {
     $all = @([Diagnostics.Process]::GetProcesses() | Where-Object { $_.Id -gt 4 })
     $start = @{}; foreach ($process in $all) { $start[$process.Id] = [GameBooster]::Spent($process.Id) }
     $watch = [Diagnostics.Stopwatch]::StartNew(); Start-Sleep -Seconds $seconds
     $visible = [Sleeper]::Visible(); $sleeping = [Sleeper]::Names; $groups = @{}
+    $model = Get-SleepModel; $settings = Get-Settings
     $total = $watch.Elapsed.TotalSeconds * [Environment]::ProcessorCount
     foreach ($process in $all) {
         try {
@@ -925,8 +986,10 @@ function Get-ProcessReport([int]$seconds = 3) {
             if (-not $groups[$name]) {
                 $state = if ($name -in $sleeping) { 'Dormido' } elseif (-not $path -or ($path.StartsWith($windowsPrefix, [StringComparison]::OrdinalIgnoreCase) -and $name -notmatch "(?i)$windowsHelpers")) { 'Lo necesita Windows' }
                          elseif ($visible.Contains($name)) { 'En uso' } elseif ($name -match "(?i)$sleepKeep") { 'Lo dejo trabajar' } else { 'Sin usar' }
+                $decision = if ($state -in 'Dormido', 'En uso', 'Sin usar' -and $name -notmatch "(?i)$sleepKeep") { Get-SleepDecision $name $path $model $settings } else { $null }
+                if ($state -eq 'Sin usar' -and -not $decision.Dormir) { $state = 'Lo dejo despierto' }
                 $title = ''; if ($path -and $name -ne 'svchost') { try { $title = ([string][Diagnostics.FileVersionInfo]::GetVersionInfo($path).FileDescription).Trim() } catch { } }
-                $groups[$name] = [pscustomobject]@{ Proceso = $name; Nombre = $(if ($name -eq 'svchost') { 'Servicios de Windows' } elseif ($title) { $title } else { $name }); Estado = $state; Cpu = 0.0; Bytes = 0L; Procesos = 0 }
+                $groups[$name] = [pscustomobject]@{ Proceso = $name; Nombre = $(if ($name -eq 'svchost') { 'Servicios de Windows' } elseif ($title) { $title } else { $name }); Estado = $state; Decision = $decision; Cpu = 0.0; Bytes = 0L; Procesos = 0 }
             }
             $group = $groups[$name]; $group.Procesos++; $group.Bytes += $process.PrivateMemorySize64
             $group.Cpu += 100 * [Math]::Max(0.0, [GameBooster]::Spent($process.Id) - $start[$process.Id]) / $total
@@ -1083,6 +1146,8 @@ function Start-GameMode([int]$id, [string]$path) {
         Write-Json $gameFile $state
         if ($state.PlanPuesto) { try { Set-TweakValue @{ Tipo = 'Plan'; Dato = $high } '' } catch { $state.PlanPuesto = '' } }
     }
+    # Si lo abrió un programa frenado, el juego nació frenado: se le devuelve lo normal. Es lo único que se le toca.
+    [void][GameBooster]::Heal($id)
     $folder = Get-GameFolder $path
     $session = [Diagnostics.Process]::GetCurrentProcess().SessionId
     $list = New-Object Collections.Generic.List[object]
@@ -1158,6 +1223,7 @@ function Stop-GameMode {
         # El mismo número puede ser ya de otro programa: se compara cuándo nació.
         try { if ([string][GameBooster]::BornAt([int]$entry.Id) -eq [string]$entry.Inicio) { [GameBooster]::Restore([int]$entry.Id, [uint32]$entry.Prioridad) } } catch { }
     }
+    [void][GameBooster]::HealAll()
     if ($state.PlanPuesto -and (Get-TweakValue @{ Tipo = 'Plan' }).Dato -eq $state.PlanPuesto) { try { Set-TweakValue @{ Tipo = 'Plan'; Dato = $state.Plan } '' } catch { } }
     $minutes = [int]((Get-Date) - [DateTime]::Parse($state.Desde)).TotalMinutes
     $log = Read-Json $gameLogFile @{}

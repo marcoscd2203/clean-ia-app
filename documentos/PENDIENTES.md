@@ -66,7 +66,7 @@ Lo nuevo de la 2.9.0. Las pruebas automáticas aplican y deshacen en una clave d
 - [ ] **Aplicar y deshacer ajustes de verdad**, sobre todo los que piden permiso (Mantenimiento automático, servicios, plan de energía).
 - [ ] **Seguridad:** cambiar el modo de las actualizaciones, apagar y encender Defender, con el permiso real, y seguir la guía de exclusiones.
 - [ ] **Modo juego** con juegos de verdad, incluido uno con antitrampas. En las pruebas se usan dos procesos de mentira.
-- [ ] **Dormir lo que no uso:** dejarlo activado unos días y ver que nada quede lento al volver.
+- [ ] **Dormir lo que no uso:** dejarlo activado unos días y ver que nada quede lento al volver, y que la IA elija bien.
 - [ ] **Optimizar solo:** dejarlo activado unos días y mirar qué hizo en el registro.
 - [ ] **Optimizar discos** de verdad (TRIM y desfragmentar) con el permiso de Windows.
 - [ ] Windows 10 y portátiles: los ajustes propios de cada uno salen bien en las pruebas, pero no se vieron en una PC así.

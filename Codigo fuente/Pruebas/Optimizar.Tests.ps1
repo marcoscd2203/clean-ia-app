@@ -441,6 +441,9 @@ Describe 'Dormir lo que no se usa' {
     BeforeEach { 
         $middle = Start-Process "$env:SystemRoot\System32\cmd.exe" "/c start `"`" /b `"$root\sinusar\sinusar.exe`" -n 120 127.0.0.1" -PassThru -WindowStyle Hidden; $middle.WaitForExit()
         $script:nap = @([Diagnostics.Process]::GetProcessesByName('sinusar'))[0]
+        # En GitHub las pruebas corren con prioridad baja, y se hereda. Y al nacer un programa usa el procesador: se lo deja calmar.
+        $nap.PriorityClass = 'Normal'
+        while (((Get-Date) - $nap.StartTime).TotalSeconds -lt 2) { Start-Sleep -Milliseconds 100 }
     }
     AfterEach { [Sleeper]::WakeAll(); if (-not $nap.HasExited) { $nap.Kill(); $nap.WaitForExit() } }
     It 'duerme el que no se usa, y lo despierta al volver' {
@@ -461,11 +464,84 @@ Describe 'Dormir lo que no se usa' {
         $middle = Start-Process "$env:SystemRoot\System32\cmd.exe" "/c start `"`" /b `"$root\padre\ocupado.exe`" /c `"for /l %i in (0,0,1) do @rem`"" -PassThru -WindowStyle Hidden; $middle.WaitForExit()
         $busy = @([Diagnostics.Process]::GetProcessesByName('ocupado'))[0]
         try {
+            $busy.PriorityClass = 'Normal'
             Measure-Background @($busy.Id) 1500 | Should -BeGreaterThan (40 / [Environment]::ProcessorCount)
             [Sleeper]::Configure('^(?!ocupado$)', '^$', $windowsPrefix, $note)
             [Sleeper]::Sweep(0, 0) | Should -Be 0
             $busy.Refresh(); $busy.PriorityClass | Should -Be 'Normal'
         } finally { $busy.Kill(); $busy.WaitForExit() }
+    }
+    It 'respeta al que la IA deja despierto, y lo despierta si ya dormía' {
+        [Sleeper]::Configure('^(?!sinusar$)', '^$', $windowsPrefix, $note); [void][Sleeper]::TakeNotes()
+        try {
+            [Sleeper]::Avoid(@('SinUsar')); [Sleeper]::Sweep(0, 0) | Should -Be 0
+            [Sleeper]::Avoid(@()); [Sleeper]::Sweep(0, 0) | Should -Be 1
+            [Sleeper]::Wake('sinusar')
+            @([Sleeper]::TakeNotes()) -like 'pronto|sinusar|*' | Should -HaveCount 1
+            @([Sleeper]::Candidates()) -like 'sinusar|*' | Should -HaveCount 1
+        } finally { [Sleeper]::Avoid(@()) }
+    }
+    Context 'la IA elige' {
+        BeforeEach { Install-AIEngine; Reset-Learning; $script:none = @{ DormirSi = @(); DormirNo = @() } }
+        AfterAll { Uninstall-AIEngine }
+        It 'arranca con criterio: <n> → <si>' -ForEach @(
+            @{ n = 'GoogleUpdate'; si = $true }, @{ n = 'msedge'; si = $true }, @{ n = 'zorzal'; si = $true }, @{ n = 'olk'; si = $false }, @{ n = 'Lightshot'; si = $false }) {
+            (Get-SleepDecision $n "C:\Program Files\x\$n.exe" (Get-SleepModel) $none).Dormir | Should -Be $si
+        }
+        It 'aprende del uso, por franja del día, y cambia de idea' {
+            $path = 'C:\Program Files\x\zorzal.exe'
+            Register-SleepNotes @("pronto|zorzal|$path") 1
+            (Get-SleepDecision 'zorzal' $path (Get-SleepModel) $none 1).Dormir | Should -BeFalse
+            (Get-SleepDecision 'zorzal' $path (Get-SleepModel) $none 3).Dormir | Should -BeTrue
+            foreach ($i in 1..4) { Register-SleepNotes @("descanso|zorzal|$path") 1 }
+            (Get-SleepDecision 'zorzal' $path (Get-SleepModel) $none 1).Dormir | Should -BeTrue
+            # Aprender de uno no cambia las sugerencias de limpieza ni los ajustes.
+            (Get-Learning).Modelo.Ejemplos | Should -Be 0
+        }
+        It 'acierta más que las reglas solas con un uso simulado' {
+            $random = New-Object Random 7; $right = 0; $rules = 0; $total = 0; $model = @{ Pesos = @{}; Ejemplos = 0; Veces = @{} }
+            Mock Get-Learning { @{ Modelo = @{ Dormir = $script:trial } } }; Mock Save-Learning { $script:trial = $learning.Modelo.Dormir }; Mock Get-ProgramCompany { 'x' }
+            $script:trial = $model
+            # Doce programas: la mitad se usa seguido, aunque por el nombre parezca que no.
+            foreach ($i in 1..240) {
+                $n = $random.Next(12); $often = $n % 2 -eq 0; $path = "C:\x\prog$n.exe"
+                if ($i -gt 60) { $total++; if ((Get-SleepDecision "prog$n" $path $script:trial $none 1).Dormir -ne $often) { $right++ }; if (-not $often) { $rules++ } }
+                $quick = $random.NextDouble() -lt $(if ($often) { 0.85 } else { 0.15 })
+                Register-SleepNotes @("$(if ($quick) { 'pronto' } else { 'descanso' })|prog$n|$path") 1
+            }
+            $right / $total | Should -BeGreaterThan 0.88
+            $right | Should -BeGreaterThan $rules
+        }
+        It 'lo que elige la persona manda siempre' {
+            foreach ($i in 1..5) { Register-SleepNotes @('descanso|zorzal|C:\x\zorzal.exe') }
+            (Get-SleepDecision 'zorzal' 'C:\x\zorzal.exe' (Get-SleepModel) @{ DormirSi = @(); DormirNo = @('Zorzal') }).Dormir | Should -BeFalse
+            (Get-SleepDecision 'olk' 'C:\x\olk.exe' (Get-SleepModel) @{ DormirSi = @('olk'); DormirNo = @() }).Dormir | Should -BeTrue
+        }
+        It 'sin la IA instalada decide igual, sin aprender' {
+            Uninstall-AIEngine; Register-SleepNotes @('pronto|zorzal|C:\x\zorzal.exe')
+            Get-SleepModel | Should -BeNullOrEmpty
+            (Get-SleepDecision 'zorzal' 'C:\x\zorzal.exe' $null $none).Dormir | Should -BeTrue
+        }
+    }
+    It 'lo que abre un programa dormido no queda frenado' {
+        $info = New-Object Diagnostics.ProcessStartInfo('powershell.exe', '-NoProfile -Command "foreach ($i in 1, 2) { [void][Console]::In.ReadLine(); (Start-Process ping.exe ''-n 60 127.0.0.1'' -WindowStyle Hidden -PassThru).Id }; [void][Console]::In.ReadLine()"')
+        $info.UseShellExecute = $false; $info.CreateNoWindow = $true; $info.RedirectStandardInput = $true; $info.RedirectStandardOutput = $true
+        $parent = [Diagnostics.Process]::Start($info); $children = @()
+        try {
+            $parent.PriorityClass = 'Normal'
+            $done = [GameBooster]::Quiet($parent.Id)
+            foreach ($i in 1, 2) { $parent.StandardInput.WriteLine(); $children += [Diagnostics.Process]::GetProcessById([int]$parent.StandardOutput.ReadLine()) }
+            $children[0].PriorityClass | Should -Be 'BelowNormal'
+            [GameBooster]::Heal($children[0].Id) | Should -BeTrue
+            $children[0].Refresh(); $children[0].PriorityClass | Should -Be 'Normal'
+            # Al frenado a propósito no se lo toca, y al despertarlo vuelve a lo normal, no a lo heredado.
+            $own = [GameBooster]::Quiet($children[1].Id)
+            [GameBooster]::Heal($children[1].Id) | Should -BeFalse
+            [GameBooster]::Restore($children[1].Id, $own)
+            $children[1].Refresh(); $children[1].PriorityClass | Should -Be 'Normal'
+            [GameBooster]::Restore($parent.Id, $done)
+            $parent.Refresh(); $parent.PriorityClass | Should -Be 'Normal'
+        } finally { foreach ($process in @($children) + $parent) { if (-not $process.HasExited) { $process.Kill(); $process.WaitForExit() } } }
     }
     It 'si la app se corta, la próxima vez lo despierta' {
         $done = [GameBooster]::Quiet($nap.Id)
@@ -473,7 +549,7 @@ Describe 'Dormir lo que no se usa' {
         [Sleeper]::Configure('^(?!sinusar$)', '^$', $windowsPrefix, $note); [Sleeper]::Repair()
         $nap.Refresh(); $nap.PriorityClass | Should -Be 'Normal'
     }
-    It 'no duerme lo que trabaja a propósito: <_>' -ForEach 'python', 'node', 'ffmpeg', 'qbittorrent', 'Code', 'claude', 'WhatsApp', 'Discord', 'NordVPN', 'Spotify', 'MsMpEng', 'OneDrive' {
+    It 'no duerme lo que trabaja a propósito: <_>' -ForEach 'python', 'node', 'ffmpeg', 'qbittorrent', 'Code', 'claude', 'WhatsApp', 'Discord', 'NordVPN', 'Spotify', 'MsMpEng', 'OneDrive', 'Playnite.DesktopApp', 'MinecraftLauncher' {
         [Sleeper]::Configure($sleepKeep, $windowsHelpers, $windowsPrefix, $note)
         [Sleeper]::CanSleep($_, "C:\Program Files\x\$_.exe") | Should -BeFalse
     }
@@ -534,6 +610,7 @@ Describe 'Modo juego' {
         BeforeEach {
             $script:game = Start-Process "$folder\juego\juego.exe" '-n 120 127.0.0.1' -PassThru -WindowStyle Hidden
             $script:other = Start-Process "$folder\fondo\fondo.exe" '-n 120 127.0.0.1' -PassThru -WindowStyle Hidden
+            $game.PriorityClass = 'Normal'; $other.PriorityClass = 'Normal'
             # Solo se prueba con estos dos: los programas de la persona no se tocan.
             Mock Test-CanQuiet { $name -eq 'fondo' }
         }

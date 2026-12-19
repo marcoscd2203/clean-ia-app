@@ -311,6 +311,14 @@ usuarios. No hay forma de frenarlo después.
 - **Dormir:** `Sleeper` (C#). Cada 2 minutos duerme lo que lleva 5 sin ventana a la vista; `SetWinEventHook` avisa cuando un programa pasa adelante y
   se despierta en el momento, con los que abrió. No duerme lo de `$sleepKeep`, lo que abrió un programa en uso o protegido, ni lo que usó más de
   medio núcleo (salvo navegadores minimizados y actualizadores). Anota en `dormidos.txt` y `Repair` los despierta si la app se cortó.
+- **La IA de dormir:** `Get-SleepDecision`. Parte de `Get-SleepStart` (lo que el programa es) y lo corrige el modelo `Dormir`, dentro de `modelo.json`,
+  que cuenta qué pasó con cada programa, en total y por franja del día (`Veces`). Simulado el 19/12 con 300 usos inventados: reglas solas 71 %, el
+  modelo de las sugerencias 77 %, este 86 % (90 % con 5 experiencias del programa). Falta verlo con uso real. En `Update-Model` el paso ahora se adapta
+  (`Pasos`): sumó de 1 a 4 puntos. Darle más peso a la IA, o frenarla según sus aciertos, **se probó y no convino**. Aprende solo de las notas de `Sleeper`: `pronto` (despertado antes de 15 minutos) y
+  `trabajo`, en contra; `descanso` (2 horas sin usarse), a favor, también del que se deja despierto. `DormirSi`/`DormirNo` mandan sobre la IA, y
+  `$sleepKeep` y Windows no entran en la decisión. También cuenta como trabajar mover más de 1 MB por segundo.
+- **La prioridad baja se hereda** (procesador y memoria): lo que abre un programa frenado nace frenado. `GameBooster.Heal` se lo saca, también al juego;
+  es lo único que se le toca. Lo destapó GitHub, que corre las pruebas con prioridad baja: probar también así.
 - **`[Math]::Max(0, $decimal)` en PowerShell redondea:** usar `0.0`.
 - **Probar la ventana entera:** el 19/12 se manejó con un guion, en un escritorio aparte, con el registro, los permisos, el inicio con Windows y el
   portapapeles simulados (se agregan funciones falsas al final de `$motorScript`). El portapapeles no es de cada escritorio: simularlo siempre.

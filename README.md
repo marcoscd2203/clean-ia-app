@@ -80,7 +80,7 @@ También optimiza los discos con la herramienta de Windows (TRIM en los SSD, des
 
 En **Seguridad** elegís vos cómo se actualiza Windows (todo, solo seguridad, a mano o nada), y si Defender está encendido. Para un programa que detecta por error, la app te guía hasta las exclusiones de Windows. Cada opción riesgosa lo avisa antes. El análisis nunca propone bajar la seguridad, y la «Protección contra alteraciones» de Windows se apaga a mano: la app no la esquiva.
 
-**Dormir lo que no uso** (opcional): los programas sin ventana a la vista pasan al modo de eficiencia de Windows, sin cerrarse, y se despiertan en cuanto los abrís. Quedan afuera Windows, las descargas, las copias, las llamadas, los programas de IA y todo lo que esté trabajando fuerte. «Qué trabaja de fondo» muestra cada programa, cuánto usa y por qué se lo deja o no.
+**Dormir lo que no uso** (opcional): los programas sin ventana a la vista pasan al modo de eficiencia de Windows, sin cerrarse, y se despiertan en cuanto los abrís. Quedan afuera Windows, las descargas, las copias, las llamadas, los programas de IA y todo lo que esté trabajando fuerte. La IA local elige a quién conviene dormir y aprende sola: si tuviste que despertar a un programa enseguida, lo deja; si pasa horas sin usarse, lo duerme. «Qué trabaja de fondo» muestra cada programa, cuánto usa y por qué se lo deja o no, y ahí podés cambiar la decisión.
 
 No trae trucos sin efecto como «liberar RAM» o limpiar el registro.
 
