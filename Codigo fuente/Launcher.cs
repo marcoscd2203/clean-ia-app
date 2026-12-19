@@ -24,7 +24,7 @@ internal static class Launcher
             if (!quiet && !HasArg(args, "--captura") && (HasArg(args, "--administrador") || !IsRunning())) OpenSplash();
             UseWindowsPowerShellModules();
             string ui = ReadResource("Limpiador.ps1");
-            string motor = ReadResource("Motor.ps1") + "\r\n" + ReadResource("Aplicaciones.ps1");
+            string motor = ReadResource("Motor.ps1") + "\r\n" + ReadResource("Aplicaciones.ps1") + "\r\n" + ReadResource("Optimizar.ps1");
             using (var runspace = RunspaceFactory.CreateRunspace())
             using (var shell = PowerShell.Create())
             using (Icon icon = ReadIcon())

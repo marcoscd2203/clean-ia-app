@@ -70,6 +70,24 @@ En **Arranque** apagás lo que se abre solo con Windows, sin desinstalar nada.
   </tr>
 </table>
 
+### ⚡ Optimizar Windows
+
+Analiza la PC (memoria, procesador, discos, arranque y programas de fondo), le pone un puntaje y propone qué mejorar según para qué la uses: juegos, internet, oficina o todo a la vez. Revisa unos 50 ajustes de Windows 10 y 11 y separa lo que **te conviene** de lo que es **a gusto tuyo**. Cada uno dice qué hace y qué se pierde. Cambia solo lo que marques, con un único pedido de permiso, y **Deshacer** devuelve cada valor exactamente a como estaba.
+
+También optimiza los discos con la herramienta de Windows (TRIM en los SSD, desfragmentar en los rígidos) y muestra qué usa la memoria.
+
+**Optimizar solo** (opcional): una vez por día, con la PC enchufada y sin usar, analiza con prioridad baja y aplica únicamente lo que no quita funciones ni pide permiso. Lo demás queda anotado para que lo decidas vos, y lo que deshacés no vuelve.
+
+En **Seguridad** elegís vos cómo se actualiza Windows (todo, solo seguridad, a mano o nada), y si Defender está encendido. Para un programa que detecta por error, la app te guía hasta las exclusiones de Windows. Cada opción riesgosa lo avisa antes. El análisis nunca propone bajar la seguridad, y la «Protección contra alteraciones» de Windows se apaga a mano: la app no la esquiva.
+
+**Dormir lo que no uso** (opcional): los programas sin ventana a la vista pasan al modo de eficiencia de Windows, sin cerrarse, y se despiertan en cuanto los abrís. Quedan afuera Windows, las descargas, las copias, las llamadas, los programas de IA y todo lo que esté trabajando fuerte. La IA local elige a quién conviene dormir y aprende sola: si tuviste que despertar a un programa enseguida, lo deja; si pasa horas sin usarse, lo duerme. «Qué trabaja de fondo» muestra cada programa, cuánto usa y por qué se lo deja o no, y ahí podés cambiar la decisión.
+
+No trae trucos sin efecto como «liberar RAM» o limpiar el registro.
+
+### 🎮 Modo juego
+
+Detecta cualquier juego (Steam, Epic, Xbox, GOG o suelto) y, mientras está abierto, los demás programas le ceden procesador y memoria. No toca el proceso del juego, y cierra solo los programas que vos elijas. «Preparar Windows» hace en un paso los ajustes que ayudan a los juegos. Discord, OBS, la música y los programas de la placa, el sonido y los periféricos siguen igual. Al salir, todo vuelve a como estaba.
+
 ### 💽 Disco, historial y salud
 
 - **Mapa del disco:** cuanto más grande el rectángulo, más ocupa. Doble clic para entrar; clic derecho para llevarlo a otra unidad o preguntar «¿Qué es esto?».
@@ -124,7 +142,7 @@ Los dos instaladores actualizan cualquier versión anterior. Para desinstalarla,
 | **Componentes** | Ninguno extra: usa PowerShell 5.1 y .NET Framework 4, que ya vienen con Windows |
 | **Espacio** | Unos 6 MB en el disco |
 | **Equipo** | Cualquier PC que mueva Windows 10. No necesita placa de video |
-| **Permisos** | Los de tu usuario. Solo pide permiso de administrador para lo de Windows (por ejemplo, componentes viejos), y siempre te pregunta antes |
+| **Permisos** | Los de tu usuario. Solo pide permiso de administrador para lo de Windows (por ejemplo, componentes viejos o algunos ajustes de Optimizar), y siempre te pregunta antes |
 | **Internet** | Solo para buscar actualizaciones. Lo opcional que la usa: actualizar programas con winget |
 
 ## Privacidad y seguridad

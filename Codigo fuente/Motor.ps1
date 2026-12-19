@@ -135,6 +135,17 @@ function Get-Settings {
         UltimoAvisoDisco = $null
         ResumenSemanal = $false
         UltimoResumenSemanal = $null
+        AnalisisVisto = $null
+        OptimizarSolo = $false
+        Usos = @('juegos', 'internet', 'oficina')
+        ModoJuego = $false
+        DormirFondo = $false
+        DormirSi = @()
+        DormirNo = @()
+        JuegosSi = @()
+        JuegosNo = @()
+        CerrarAlJugar = @()
+        UltimoAvisoOptimizar = $null
     }
     $saved = Read-Json $settingsFile @{}
     foreach ($key in @($saved.Keys)) { $defaults[$key] = $saved[$key] }
@@ -144,7 +155,7 @@ function Get-Settings {
     if ($defaults.VistaAplicaciones -notin 'Lista', 'Cuadricula', 'Iconos') { $defaults.VistaAplicaciones = 'Lista' }
     if ($defaults.VistaDisco -notin 'Lista', 'Mapa') { $defaults.VistaDisco = 'Lista' }
     if ($defaults.OrdenAplicaciones -notin 'Uso', 'Nombre', 'Tamaño', 'Último uso', 'Instalada') { $defaults.OrdenAplicaciones = 'Uso' }
-    $defaults.AppsIgnoradas = @($defaults.AppsIgnoradas | Where-Object { $_ })
+    foreach ($name in 'AppsIgnoradas', 'Usos', 'JuegosSi', 'JuegosNo', 'CerrarAlJugar', 'DormirSi', 'DormirNo') { $defaults[$name] = @($defaults[$name] | Where-Object { $_ }) }
     return $defaults
 }
 
@@ -1840,19 +1851,21 @@ function Update-Model($model, [string[]]$features, [bool]$accepted) {
     if (-not $model -or $model.Pesos -isnot [hashtable]) { $model = @{ Pesos = @{}; Ejemplos = 0 } }
     $target = if ($accepted) { 1.0 } else { 0.0 }
     $gap = $target - (Get-ModelChance $model $features)
-    $rate = 0.3
+    # El paso se achica en lo que ya vio muchas veces y es grande en lo nuevo: aprende rápido sin dar bandazos.
+    if ($model.Pasos -isnot [hashtable]) { $model.Pasos = @{} }
     foreach ($feature in $features) {
         $weight = [double]$model.Pesos[$feature]
-        $model.Pesos[$feature] = [Math]::Round($weight * 0.995 + $rate * $gap, 4)
+        $model.Pasos[$feature] = [Math]::Round([double]$model.Pasos[$feature] + $gap * $gap, 3)
+        $model.Pesos[$feature] = [Math]::Round($weight * 0.995 + 0.6 / [Math]::Sqrt(0.5 + $model.Pasos[$feature]) * $gap, 4)
     }
     $model.Ejemplos = 1 + [int]$model.Ejemplos
     # Que el archivo no crezca sin límite: me quedo con los 400 rasgos de más peso.
     if ($model.Pesos.Count -gt 500) {
-        $keep = @{}
+        $keep = @{}; $steps = @{}
         foreach ($entry in ($model.Pesos.GetEnumerator() | Sort-Object { [Math]::Abs($_.Value) } -Descending | Select-Object -First 400)) {
-            $keep[$entry.Key] = $entry.Value
+            $keep[$entry.Key] = $entry.Value; $steps[$entry.Key] = $model.Pasos[$entry.Key]
         }
-        $model.Pesos = $keep
+        $model.Pesos = $keep; $model.Pasos = $steps
     }
     return $model
 }
@@ -2530,7 +2543,8 @@ function Invoke-CompactVirtualDisks($disks) {
 $movesFile = Join-Path $dataFolder 'mudanzas.json'
 $moveFolderName = 'Clean IA App - Movido'
 
-function Get-MovedFolders { @(Read-Json $movesFile @() | Where-Object { $_ }) }
+# Read-Json devuelve la lista adentro de otra: hay que abrirla, o con dos o más carpetas se leen como una sola.
+function Get-MovedFolders { @(Read-Json $movesFile @() | ForEach-Object { $_ } | Where-Object { $_ }) }
 function Save-MovedFolders($items) { Write-Json $movesFile @($items) }
 
 function Test-Junction([string]$path) {

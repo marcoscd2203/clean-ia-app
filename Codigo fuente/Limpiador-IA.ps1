@@ -1,5 +1,5 @@
 ﻿# Clean IA App 2 — interfaz.
-# En el .exe, el launcher define $motorScript (Motor.ps1 + Aplicaciones.ps1), $newsText, $launcherArgs, $launcherIcon y $launcherPath.
+# En el .exe, el launcher define $motorScript (Motor.ps1 + Aplicaciones.ps1 + Optimizar.ps1), $newsText, $launcherArgs, $launcherIcon y $launcherPath.
 # Para desarrollo se puede ejecutar directo:
 #   powershell -File Limpiador-IA.ps1 [--bandeja | --auto | --captura <carpeta> | --informe <archivo> | --analizar <carpeta>]
 $ErrorActionPreference = 'Stop'
@@ -11,7 +11,7 @@ if (-not (Get-Variable motorScript -ErrorAction SilentlyContinue) -or -not $moto
     if (-not ('FileTools' -as [type])) {
         Add-Type -Path (Join-Path $sourceFolder 'Ayudantes.cs') -ReferencedAssemblies System.Windows.Forms, System.Drawing
     }
-    $motorScript = [IO.File]::ReadAllText((Join-Path $sourceFolder 'Motor.ps1')) + "`r`n" + [IO.File]::ReadAllText((Join-Path $sourceFolder 'Aplicaciones.ps1'))
+    $motorScript = [IO.File]::ReadAllText((Join-Path $sourceFolder 'Motor.ps1')) + "`r`n" + [IO.File]::ReadAllText((Join-Path $sourceFolder 'Aplicaciones.ps1')) + "`r`n" + [IO.File]::ReadAllText((Join-Path $sourceFolder 'Optimizar.ps1'))
     $newsText = [IO.File]::ReadAllText((Join-Path $sourceFolder 'Novedades.txt'))
     $launcherArgs = $args
     $launcherPath = $null
@@ -61,7 +61,7 @@ if ($reportFile) {
 # ---------------------------------------------------------------- Una sola instancia
 
 $App = @{
-    Job = $null; Actions = New-Object Collections.Generic.List[object]; CacheRows = @(); Suggestions = @(); Apps = @(); AppsSince = $null; AppSection = 'Programa'; Startup = @(); Similar = @(); Queue = @(); RemovalLog = @(); AppSort = 'Uso'
+    Job = $null; Actions = New-Object Collections.Generic.List[object]; CacheRows = @(); Suggestions = @(); Apps = @(); AppsSince = $null; AppSection = 'Programa'; Startup = @(); Tweaks = $null; Security = $null; Tune = $null; Similar = @(); Queue = @(); RemovalLog = @(); AppSort = 'Uso'
     Loaded = $false; Filling = $false; Exiting = $false; ExitAfterJob = $false; TrayHint = $false
     DiskFolder = $null; DiskResult = $null; Page = 'Inicio'; Dark = $false; P = $null; ProgressTotal = -1
 }
@@ -201,7 +201,7 @@ $G = @{
     Remove = Glyph 0xE738; Bolt = Glyph 0xE945; Info = Glyph 0xE946; Warning = Glyph 0xE7BA; Recycle = Glyph 0xE74D
     Robot = Glyph 0xE99A; Document = Glyph 0xE8A5; Move = Glyph 0xE8DE; Chart = Glyph 0xE9D2; Save = Glyph 0xE74E
     ViewList = Glyph 0xE8FD; ViewGrid = Glyph 0xE80A; ViewIcons = Glyph 0xF0E2; Store = Glyph 0xE719
-    Apps = Glyph 0xE71D; Power = Glyph 0xE7E8; Photo = Glyph 0xE91B; Compare = Glyph 0xE89A; History = Glyph 0xE81C; Download = Glyph 0xE896
+    Apps = Glyph 0xE71D; Power = Glyph 0xE7E8; Photo = Glyph 0xE91B; Compare = Glyph 0xE89A; History = Glyph 0xE81C; Gauge = Glyph 0xEC4A; Download = Glyph 0xE896; Game = Glyph 0xE7FC
 }
 
 function Get-SystemDark {
@@ -419,11 +419,21 @@ function Set-Colors($control) {
         $control.BackColor = $parentBack; $control.ForeColor = $p.Ink; $control.AccentColor = $p.Accent
         $control.OnAccentColor = $p.OnAccent; $control.SurfaceColor = $p.Surface; $control.HoverColor = $p.Hover
         $control.BorderColor = $p.Border; $control.MutedColor = $p.Muted
+        # Sobre el cartel de Juegos, que es oscuro en los dos temas.
+        if ($role -eq 'game') {
+            $control.AccentColor = [GameHero]::Violet; $control.OnAccentColor = [Drawing.Color]::White; $control.ForeColor = [Drawing.Color]::White
+            $control.SurfaceColor = [Drawing.Color]::FromArgb(0x24, 0x1A, 0x3D); $control.HoverColor = [Drawing.Color]::FromArgb(0x35, 0x28, 0x58); $control.BorderColor = [GameHero]::Violet
+        }
+    } elseif ($control -is [GameHero]) {
+        $control.BackColor = [GameHero]::Night
     } elseif ($control -is [ModernList]) {
         $control.BackColor = $p.Surface; $control.ForeColor = $p.Ink; $control.HeaderBack = $p.Surface
         $control.HeaderFore = $p.Muted; $control.LineColor = $p.Border; $control.MutedColor = $p.Muted
         $control.HoverColor = $p.Hover; $control.SelectedColor = $p.Selected; $control.AccentColor = $p.Accent
         [WindowAppearance]::SetControlTheme($control.Handle, $App.Dark)
+    } elseif ($control -is [ScoreRing]) {
+        $control.BackColor = $parentBack; $control.TrackColor = $p.Track; $control.InkColor = $p.Ink
+        $control.ForeColor = if ($role -eq 'warn') { $p.Warn } else { $p.Accent }
     } elseif ($control -is [UsageBar]) {
         $control.BackColor = $parentBack; $control.TrackColor = $p.Track
         $control.ForeColor = if ($role -eq 'warn') { $p.Warn } else { $p.Accent }
@@ -754,14 +764,15 @@ $brand.Controls.AddRange(@($brandIcon, $brandName, $brandVersion))
 $UI.Nav = [ordered]@{}
 $navItems = @(
     @('Inicio', $G.Home), @('Limpieza', $G.Clean), @('Sugerencias', $G.Idea),
-    @('Aplicaciones', $G.Apps), @('Arranque', $G.Power), @('Disco', $G.Disk), @('Cuarentena', $G.Shield), @('Historial', $G.History), @('Ajustes', $G.Settings)
+    @('Aplicaciones', $G.Apps), @('Arranque', $G.Power), @('Optimizar', $G.Gauge), @('Juegos', $G.Game), @('Disco', $G.Disk), @('Cuarentena', $G.Shield), @('Historial', $G.History), @('Ajustes', $G.Settings)
 )
 $navControls = @()
 foreach ($entry in $navItems) {
     $nav = New-Object NavButton
     $nav.Text = $entry[0]; $nav.Glyph = $entry[1]; $nav.Name = $entry[0]
     $nav.Font = $Fonts.Body; $nav.GlyphFont = $Fonts.Icon
-    $nav.Dock = 'Top'; $nav.Height = S 42
+    # Con 35 entran las once páginas en la ventana más chica.
+    $nav.Dock = 'Top'; $nav.Height = S 35
     $nav.Add_Click({ Show-Page $this.Name })
     $UI.Nav[$entry[0]] = $nav
     $navControls += $nav
@@ -840,6 +851,21 @@ $bannerButton = New-Button 'Activar' $G.Bolt $true
 $bannerButton.Add_Click({ Set-Autonomy $true })
 $bannerFlow.Controls.Add($bannerButton)
 Set-Banner $UI.AutoBanner $G.Robot $bannerTitle $bannerText $bannerFlow
+
+# Un solo aviso de Optimizar a la vez: Defender apagado, o el primer análisis de esta PC.
+$UI.TuneBanner = New-Card 18 'accent'
+$UI.TuneBanner.Dock = 'Top'; $UI.TuneBanner.Height = S 80
+$UI.TuneTitle = New-Label '' $Fonts.Section
+$UI.TuneText = New-Label '' $Fonts.Body 'muted'
+$tuneFlow = New-Flow 'Right'
+$tuneLater = New-Button 'Más tarde' '' $false $false
+$tuneLater.Add_Click({ Hide-TuneBanner })
+$UI.TuneButton = New-Button 'Ver mejoras' $G.Gauge $true
+$UI.TuneButton.Add_Click({ Open-TuneBanner })
+$tuneFlow.Controls.AddRange(@($tuneLater, $UI.TuneButton))
+Set-Banner $UI.TuneBanner $G.Gauge $UI.TuneTitle $UI.TuneText $tuneFlow
+$UI.TuneGap = New-Box 'Top' 14
+$UI.TuneBanner.Visible = $false; $UI.TuneGap.Visible = $false
 
 # Tarjeta principal: espacio libre y pronóstico.
 $hero = New-Card 24
@@ -952,7 +978,7 @@ $bottom.Controls.Add($activityCard, 1, 0)
 $UI.AutoBannerGap = New-Box 'Top' 14
 # Si la ventana es baja, la página se desplaza en lugar de aplastar o cortar lo de abajo.
 $page.AutoScroll = $true
-Add-Stack $page @($UI.HomeHeader.Panel, $UI.AutoBanner, $UI.AutoBannerGap, $hero, (New-Box 'Top' 14), $stats,
+Add-Stack $page @($UI.HomeHeader.Panel, $UI.AutoBanner, $UI.AutoBannerGap, $UI.TuneBanner, $UI.TuneGap, $hero, (New-Box 'Top' 14), $stats,
                   (New-Box 'Top' 14), (New-Box 'Bottom' 12), $bottom)
 # Unidades y Actividad tienen al menos este alto: si no entran, aparece la barra de desplazamiento.
 $page.Add_Layout({
@@ -1165,6 +1191,156 @@ $card.Controls.Add($UI.StartupList)
 Add-Stack $page @($header.Panel, (New-Box 'Bottom' 12), $card)
 
 [Splash]::Report(0.7, '')
+# ---------------------------------------------------------------- Optimizar
+
+$page = New-Page 'Optimizar'
+$header = New-PageHeader 'Optimizar' 'Ajustes de Windows con un efecto conocido. Cambio solo lo que marques, y todo se puede deshacer.'
+$UI.TweakSummary = $header.Subtitle
+$UI.TweakFilter = New-Combo 130
+$UI.TweakFilter.Margin = Pad 0 1 0 0
+foreach ($name in 'Todo', 'Juegos', 'Energía', 'Fluidez', 'Segundo plano', 'Menos ruido', 'Privacidad', 'Seguridad', 'Discos') { [void]$UI.TweakFilter.Items.Add($name) }
+$UI.TweakFilter.SelectedIndex = 0
+$UI.TweakFilter.Add_SelectedIndexChanged({ if ($null -ne $App.Tweaks) { Fill-TweakList } })
+# Un botón que abre un menú: así la barra entra también en la ventana chica.
+function New-MenuButton([string]$text, [string]$glyph, [object[]]$entries) {
+    $menu = New-Object Windows.Forms.ContextMenuStrip
+    $menu.Font = $Fonts.Body
+    foreach ($entry in $entries) { $option = $menu.Items.Add($entry[0]); $option.Add_Click($entry[1]) }
+    $App.Menus.Add($menu)
+    $button = New-Button $text $glyph
+    $button.Tag = $menu
+    $button.Add_Click({ $this.Tag.Show($this, (New-Object Drawing.Point(0, $this.Height))) })
+    return $button
+}
+$UI.TweakTools = New-MenuButton 'Herramientas' $G.Settings @(
+    @('Qué trabaja de fondo', { Show-ProcessReport }), @('Qué usa la memoria', { Show-MemoryUse }), @('Optimizar discos', { Show-DriveOptimize }), @('Revisar los ajustes de nuevo', { Start-TweakScan }))
+$UI.TweakSecurity = New-MenuButton 'Seguridad' $G.Shield @(
+    @('Defender, actualizaciones y núcleo…', { Show-Security }), @('Excluir una carpeta de Defender…', { Add-DefenderFolder }),
+    @('Excluir un archivo de Defender…', { Add-DefenderFile }), @('Ver o quitar exclusiones…', { Start-Process 'windowsdefender://threatsettings' }))
+$UI.TweakUndo = New-Button 'Deshacer' $G.Undo
+$UI.TweakUndo.Add_Click({ Undo-SelectedTweaks })
+$UI.TweakUndo.Visible = $false
+$UI.TweakApply = New-Button 'Aplicar' $G.Check
+$UI.TweakApply.Add_Click({ Invoke-SelectedTweaks })
+$header.Actions.Controls.AddRange(@($UI.TweakFilter, $UI.TweakTools, $UI.TweakSecurity, $UI.TweakUndo, $UI.TweakApply))
+$card = New-Card 6
+$card.Dock = 'Fill'
+$UI.TweakList = New-List @(@('Ajuste', 270), @('Ahora', 118), @('Para qué', 128), @('Qué cambia', 420)) 0 $true
+$UI.TweakList.Font = $Fonts.List; $UI.TweakList.StrongFont = $Fonts.Strong; $UI.TweakList.DetailColumn = 3
+$UI.TweakList.SmallImageList.ImageSize = New-Object Drawing.Size(1, (S 46))
+$UI.TweakList.MultiSelect = $false
+$UI.TweakList.EmptyText = 'Revisando Windows…'
+$UI.TweakList.Add_SelectedIndexChanged({ Update-TweakDetail })
+$card.Controls.Add($UI.TweakList)
+# Arriba, lo importante de un vistazo: cómo está la PC, un botón para mejorarla y si trabaja sola.
+$tuneCard = New-Card 12
+$tuneCard.Dock = 'Top'; $tuneCard.Height = S 140; $tuneCard.Padding = Pad 18 12 16 12
+$ringBox = New-Box 'Left' 0; $ringBox.Width = S 104
+$UI.TuneRing = New-Object ScoreRing
+$UI.TuneRing.Font = $Fonts.Title; $UI.TuneRing.Size = New-Object Drawing.Size((S 88), (S 88)); $UI.TuneRing.Location = New-Object Drawing.Point(0, (S 13))
+$ringBox.Controls.Add($UI.TuneRing)
+$tuneSide = New-Box 'Right' 0
+$UI.TweakTune = New-Button 'Optimizar ahora' $G.Bolt $true
+$UI.TweakTune.Margin = Pad 0
+$UI.TweakTune.Add_Click({ Start-SystemAnalysis })
+$tuneSide.Width = $UI.TweakTune.Width + (S 16)
+$UI.TweakTune.Location = New-Object Drawing.Point((S 16), (S 38))
+$tuneSide.Controls.Add($UI.TweakTune)
+$tuneBody = New-Box 'Fill'
+$UI.TuneHead = New-Label 'Analizando tu PC…' $Fonts.Section '' $false
+$UI.TuneHead.Dock = 'Top'; $UI.TuneHead.Height = S 28; $UI.TuneHead.AutoEllipsis = $true
+$UI.TuneWhy = New-Label 'Miro memoria, procesador, discos y programas de fondo. No cambio nada.' $Fonts.Small 'muted' $false
+$UI.TuneWhy.Dock = 'Top'; $UI.TuneWhy.Height = S 24; $UI.TuneWhy.AutoEllipsis = $true
+$UI.ChkTune = New-Object ModernCheck
+$UI.ChkTune.Font = $Fonts.Body; $UI.ChkTune.UseMnemonic = $false; $UI.ChkTune.Text = 'Optimizar solo'
+$UI.ChkTune.AutoSize = $true; $UI.ChkTune.Margin = Pad 0 4 16 0
+$UI.ChkTune.Add_CheckedChanged({ if (-not $App.Filling) { Set-AutoOptimize $this.Checked } })
+# Los tres pueden ir juntos: el análisis suma lo que le sirve a cada uno y no toca lo que alguno necesita.
+$usesFlow = New-Object Windows.Forms.FlowLayoutPanel
+$usesFlow.Dock = 'Top'; $usesFlow.Height = S 30; $usesFlow.WrapContents = $false; $usesFlow.BackColor = [Drawing.Color]::Transparent
+$usesLabel = New-Label 'La uso para:' $Fonts.Small 'muted'
+$usesLabel.Margin = Pad 0 6 6 0
+$usesFlow.Controls.Add($usesLabel)
+$UI.UseChecks = @{}
+foreach ($entry in @(@('juegos', 'Juegos'), @('internet', 'Internet'), @('oficina', 'Oficina'))) {
+    $check = New-Object ModernCheck
+    $check.Font = $Fonts.Small; $check.UseMnemonic = $false; $check.Text = $entry[1]; $check.Name = $entry[0]; $check.AutoSize = $true; $check.Margin = Pad 0 3 12 0
+    $check.Add_CheckedChanged({
+        if ($App.Filling) { return }
+        Update-Setting 'Usos' @(foreach ($name in 'juegos', 'internet', 'oficina') { if ($UI.UseChecks[$name].Checked) { $name } })
+        $UI.TuneHead.Text = 'Analizando de nuevo…'; Start-TuneRefresh
+    })
+    $UI.UseChecks[$entry[0]] = $check; $usesFlow.Controls.Add($check)
+}
+$UI.ChkSleep = New-Object ModernCheck
+$UI.ChkSleep.Font = $Fonts.Body; $UI.ChkSleep.UseMnemonic = $false; $UI.ChkSleep.Text = 'Dormir lo que no uso'
+$UI.ChkSleep.AutoSize = $true; $UI.ChkSleep.Margin = Pad 0 4 0 0
+$UI.ChkSleep.Add_CheckedChanged({ if (-not $App.Filling) { Set-Sleep $this.Checked } })
+$autoFlow = New-Object Windows.Forms.FlowLayoutPanel
+$autoFlow.Dock = 'Top'; $autoFlow.Height = S 32; $autoFlow.WrapContents = $false; $autoFlow.BackColor = [Drawing.Color]::Transparent
+$autoFlow.Controls.AddRange(@($UI.ChkTune, $UI.ChkSleep))
+Add-Stack $tuneBody @($UI.TuneHead, $UI.TuneWhy, $usesFlow, $autoFlow)
+Add-Stack $tuneCard @($ringBox, $tuneSide, $tuneBody)
+# Lo que se pierde con cada ajuste se ve siempre, antes de marcarlo.
+$tweakCard = New-Card 14
+$tweakCard.Dock = 'Bottom'; $tweakCard.Height = S 84; $tweakCard.Padding = Pad 18 12 18 10
+$UI.TweakTitle = New-Label '' $Fonts.Strong '' $false
+$UI.TweakTitle.Dock = 'Top'; $UI.TweakTitle.Height = S 24; $UI.TweakTitle.AutoEllipsis = $true
+$UI.TweakDetail = New-Label '' $Fonts.Small 'muted' $false
+$UI.TweakDetail.Dock = 'Fill'
+Add-Stack $tweakCard @($UI.TweakTitle, $UI.TweakDetail)
+Add-Stack $page @($header.Panel, $tuneCard, (New-Box 'Top' 10), (New-Box 'Bottom' 8), $tweakCard, (New-Box 'Bottom' 10), $card)
+
+# ---------------------------------------------------------------- Juegos
+
+$page = New-Page 'Juegos'
+$UI.GameHero = New-Object GameHero
+$UI.GameHero.Dock = 'Top'; $UI.GameHero.Height = S 152; $UI.GameHero.Scaling = S 100; $UI.GameHero.Scaling = $UI.GameHero.Scaling / 100
+$UI.GameHero.Font = $Fonts.Body; $UI.GameHero.HeadingFont = $Fonts.Title; $UI.GameHero.SmallFont = $Fonts.Strong
+$UI.GameSwitch = New-Button 'Activar modo juego' $G.Bolt $true $false
+$UI.GameSwitch.Tag = 'game'
+$UI.GameSwitch.Add_Click({ Set-GameAuto (-not (Get-Settings).ModoJuego) })
+$UI.GameTweaks = New-Button 'Preparar Windows' $G.Settings $false $false
+$UI.GameTweaks.Tag = 'game'
+$UI.GameTweaks.Add_Click({ Show-GamePreparation })
+$UI.GameHero.Controls.AddRange(@($UI.GameSwitch, $UI.GameTweaks))
+$UI.GameHero.Add_Resize({ Set-GameHeroLayout })
+function Set-GameHeroLayout {
+    $wide = [Math]::Max($UI.GameSwitch.Width, $UI.GameTweaks.Width); $left = $UI.GameHero.Width - $wide - (S 22)
+    $UI.GameSwitch.SetBounds($left, (S 34), $wide, $UI.GameSwitch.Height)
+    $UI.GameTweaks.SetBounds($left, (S 84), $wide, $UI.GameTweaks.Height)
+    $UI.GameHero.TextWidth = $left - (S 40)
+}
+$meters = New-Object Windows.Forms.TableLayoutPanel
+$meters.Dock = 'Top'; $meters.Height = S 72; $meters.ColumnCount = 3; $meters.RowCount = 1
+$UI.GameMeters = @{}
+$position = 0
+foreach ($entry in @(@('Cpu', 'Procesador', [GameHero]::Cyan), @('Memory', 'Memoria', [GameHero]::Violet), @('Quiet', 'Programas frenados', [GameHero]::Pink))) {
+    [void]$meters.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle('Percent', 33.33)))
+    $meter = New-Object GameMeter
+    $meter.Caption = $entry[1]; $meter.Tone = $entry[2]; $meter.Number = '—'; $meter.Font = $Fonts.Small; $meter.NumberFont = $Fonts.Section; $meter.Scaling = $UI.GameHero.Scaling
+    $meter.Dock = 'Fill'; $meter.Margin = Pad $(if ($position) { 6 } else { 0 }) 0 $(if ($position -lt 2) { 6 } else { 0 }) 0
+    $meters.Controls.Add($meter, $position, 0); $UI.GameMeters[$entry[0]] = $meter; $position++
+}
+$gameBar = New-Box 'Top' 44
+$gameActions = New-Flow 'Right'
+$UI.GameAdd = New-Button 'Agregar un juego' $G.Add $false $false
+$UI.GameAdd.Add_Click({ Add-Game })
+$UI.GameClose = New-Button 'Cerrar al jugar…' $G.Power $false $false
+$UI.GameClose.Add_Click({ Show-GameClose })
+$gameActions.Controls.AddRange(@($UI.GameClose, $UI.GameAdd))
+$UI.GameNote = New-Label 'Los marcados activan el modo juego.' $Fonts.Body 'muted' $false
+$UI.GameNote.Dock = 'Fill'; $UI.GameNote.TextAlign = 'MiddleLeft'; $UI.GameNote.AutoEllipsis = $true
+Add-Stack $gameBar @($gameActions, $UI.GameNote)
+$card = New-Card 6
+$card.Dock = 'Fill'
+$UI.GameList = New-List @(@('Juego', 330), @('De dónde es', 170), @('Última vez', 130, $true), @('Con modo juego', 130, $true)) 0 $true
+$UI.GameList.MultiSelect = $false
+$UI.GameList.EmptyText = 'Todavía no encontré juegos. Los voy sumando cuando los abras.'
+$UI.GameList.Add_ItemChecked({ if (-not $App.Filling -and $_.Item.Tag) { Set-GameChoice $_.Item.Tag $_.Item.Checked } })
+$card.Controls.Add($UI.GameList)
+Add-Stack $page @($UI.GameHero, (New-Box 'Top' 12), $meters, (New-Box 'Top' 8), $gameBar, (New-Box 'Top' 6), (New-Box 'Bottom' 12), $card)
+
 # ---------------------------------------------------------------- Disco
 
 $page = New-Page 'Disco'
@@ -1707,6 +1883,14 @@ $startupOpen = $startupMenu.Items.Add('Abrir ubicación')
 $startupOpen.Add_Click({ $entry = Get-SelectedStartup; if ($entry -and $entry.Programa) { Open-Location $entry.Programa } else { Set-Status 'No sé en qué carpeta está.' 'warn' } })
 $UI.StartupList.ContextMenuStrip = $startupMenu
 $App.Menus.Add($startupMenu)
+$tweakMenu = New-Object Windows.Forms.ContextMenuStrip
+$tweakMenu.Font = $Fonts.Body
+$tweakAdvised = $tweakMenu.Items.Add('Marcar los que convienen')
+$tweakAdvised.Add_Click({ foreach ($item in $UI.TweakList.Items) { if ($item.Tag.Estado -eq 'Recomendado') { $item.Checked = $true } } })
+$tweakClear = $tweakMenu.Items.Add('Desmarcar todo')
+$tweakClear.Add_Click({ foreach ($item in $UI.TweakList.Items) { $item.Checked = $false } })
+$UI.TweakList.ContextMenuStrip = $tweakMenu
+$App.Menus.Add($tweakMenu)
 
 # ---------------------------------------------------------------- Armado final
 
@@ -1743,6 +1927,8 @@ function Switch-Page([string]$name) {
     if ($name -eq 'Historial') { Update-HistoryPage }
     if ($name -eq 'Aplicaciones') { Update-AppIcons }
     if ($name -eq 'Arranque') { Update-StartupIcons }
+    if ($name -eq 'Optimizar') { Open-TweakPage }
+    if ($name -eq 'Juegos') { Open-GamePage }
 }
 
 function Update-Views {
@@ -1750,6 +1936,7 @@ function Update-Views {
     Fill-SuggestionList
     Fill-AppList
     Fill-StartupList
+    if ($null -ne $App.Tweaks) { Fill-TweakList }
     Fill-QuarantineList
     if ($App.Page -eq 'Historial') { Update-HistoryPage }
     Update-Home
@@ -1800,8 +1987,8 @@ function Update-Home {
     try { $forecast = Get-Forecast $systemRoot } catch { }
     $UI.HeroForecast.Tag = 'muted'
     if (-not $forecast) {
-        $UI.HeroForecast.Text = if ($autonomous) { 'Estoy midiendo cómo cambia tu espacio. En unos días te digo a qué ritmo se llena.' }
-                                else { 'Con el modo autónomo mido el disco cada media hora y te aviso antes de que se llene.' }
+        $UI.HeroForecast.Text = if ($autonomous) { 'Midiendo: en unos días te digo a qué ritmo se llena.' }
+                                else { 'Con el modo autónomo te aviso antes de que se llene.' }
     } elseif ($forecast.DiasHastaLleno) {
         $UI.HeroForecast.Text = "A este ritmo ($(Format-Size (-$forecast.BytesPorDia)) por día) el disco se llena en $($forecast.DiasHastaLleno) días."
         if ($forecast.DiasHastaLleno -lt 30) { $UI.HeroForecast.Tag = 'warn' }
@@ -2034,6 +2221,7 @@ function Start-Refresh([bool]$notify = $false) {
         $App.Apps = @($data.Apps); $App.AppsSince = $data.Desde
         $App.Loaded = $true
         Update-Views
+        Start-FirstAnalysis
         if ($App.AfterRefreshStatus) { Set-Status $App.AfterRefreshStatus 'accent'; $App.AfterRefreshStatus = $null }
         if ($App.NotifyAfterRefresh) { Send-SuggestionNotice }
     } $early)
@@ -3519,6 +3707,666 @@ function Switch-SelectedStartup {
     })
 }
 
+# ---- Optimizar Windows
+
+# Revisa en otro hilo, sin trabar los botones: la primera vez que se abre la página y después de cada cambio.
+$tuneWork = 'try { @{ Analisis = Get-SystemAnalysis; Seguridad = Get-SecurityState; Estado = Get-OptimizerState } } catch { @{ Error = $_.Exception.Message } }'
+function Open-TweakPage {
+    $UI.TweakList.FitColumns()
+    Update-TweakDetail; Update-TuneCard
+    if (-not $captureDir -and $null -eq $App.Tune) { Start-TuneRefresh }
+}
+
+function Start-TuneRefresh {
+    Start-QuietWork 'ajustes' $tuneWork {
+        param($r)
+        $answer = @($r)[-1]
+        if ($answer.Error) {
+            $UI.TuneHead.Text = 'No pude analizar la PC'; $UI.TuneWhy.Text = 'Tocá «Optimizar ahora» para probar de nuevo.'
+            $UI.TweakList.EmptyText = 'No pude revisar Windows. Está en Herramientas, «Revisar los ajustes de nuevo».'; $UI.TweakList.Invalidate(); return
+        }
+        $App.Tune = $answer.Analisis; $App.Tweaks = @($App.Tune.Ajustes); $App.Security = $answer.Seguridad; $App.OptimizerState = $answer.Estado
+        Fill-TweakList; Update-TuneCard; Update-TuneBanner
+    }
+}
+
+function Update-TuneCard {
+    $App.Filling = $true; $settings = Get-Settings; $UI.ChkTune.Checked = [bool]$settings.OptimizarSolo; $UI.ChkSleep.Checked = [bool]$settings.DormirFondo
+    foreach ($name in @($UI.UseChecks.Keys)) { $UI.UseChecks[$name].Checked = $name -in $settings.Usos }
+    $App.Filling = $false
+    $tune = $App.Tune
+    if (-not $tune) { return }
+    $missing = @($tune.Plan | Where-Object { $_.Marcado }).Count
+    $UI.TuneRing.Score = $tune.Puntaje
+    $UI.TuneRing.Tag = if ($tune.Puntaje -lt 60) { 'warn' } else { '' }
+    $UI.TuneRing.ForeColor = if ($tune.Puntaje -lt 60) { $App.P.Warn } else { $App.P.Accent }
+    $UI.TuneHead.Text = if ($missing) { "Tu PC está $($tune.Carga.Nombre): hay $missing $(if ($missing -eq 1) { 'mejora' } else { 'mejoras' }) para hacer" } else { "Tu PC está $($tune.Carga.Nombre) y bien ajustada" }
+    $state = $App.OptimizerState
+    $why = if (@($tune.Carga.Motivos).Count) { $reason = @($tune.Carga.Motivos) -join ', '; "$($reason.Substring(0, 1).ToUpper())$($reason.Substring(1))." } else { 'Memoria, procesador y disco con buen margen.' }
+    if ($UI.ChkTune.Checked -and $state -and $state.Fecha) {
+        $count = @($state.Ultimos | Where-Object { $_ }).Count
+        $why = "Trabajé sola $(Format-Age ([DateTime]::Parse($state.Fecha))): $(if ($count) { "hice $count $(if ($count -eq 1) { 'mejora' } else { 'mejoras' })" } else { 'no hizo falta cambiar nada' }). $why"
+    }
+    if ($settings.DormirFondo -and [Sleeper]::Count) { $asleep = @([Sleeper]::Names).Count; $why = "$(if ($asleep -eq 1) { '1 programa duerme' } else { "$asleep programas duermen" }). $why" }
+    $UI.TuneWhy.Text = $why
+    $UI.Tips.SetToolTip($UI.TuneWhy, $why)
+    $UI.Tips.SetToolTip($UI.ChkTune, 'Una vez por día, cuando no usás la compu, analizo y aplico lo que no quita funciones.')
+    $UI.Tips.SetToolTip($UI.ChkSleep, 'La IA elige qué programas sin ventana a la vista conviene dormir: trabajan al mínimo y se despiertan al abrirlos. Funciona mientras esté abierta o en la bandeja.')
+    $UI.Tips.SetToolTip($UI.TuneRing, 'Baja por lo que pesa en esta PC y por lo que falta ajustar. No es una medida de velocidad.')
+}
+
+# Encenderlo explica qué va a hacer. Necesita el piloto automático, que es quien mira si la compu está libre.
+function Set-AutoOptimize([bool]$on) {
+    if ($on) {
+        $text = "Una vez por día, con la compu enchufada y sin usar hace diez minutos, analizo memoria, procesos, arranque y ajustes, con prioridad baja.`n`nAplico sola nada más lo que no quita funciones: publicidad y sugerencias de Windows, grabación de juegos de fondo y programas de arranque que ya no existen. Mientras tanto, duermo los programas que no estás usando: no se cierran, y se despiertan al abrirlos. Nunca toco Defender, las actualizaciones, la Microsoft Store ni cómo se ve Windows. Lo que necesita tu permiso te lo dejo anotado.`n`nTodo se puede deshacer, y lo que deshagas no lo vuelvo a poner."
+        if (-not (Get-Settings).Bandeja) { $text += "`n`nTambién activo el piloto automático: me quedo en la bandeja y limpio lo seguro." }
+        if (-not (Show-Dialog 'Optimizar solo' $text 'Activar' 'Cancelar' $false $null 580)) { Update-TuneCard; return }
+        if (-not (Test-AIInstalled)) { Install-AIEngine }
+        Update-Setting 'OptimizarSolo' $true
+        if (-not (Get-Settings).DormirFondo) { Set-Sleep $true }
+        if (-not (Get-Settings).Bandeja) { Set-Autonomy $true } else { Sync-SettingsPage }
+        Set-Status 'Listo: optimizo sola cuando no uses la compu.' 'accent'
+    } else { Update-Setting 'OptimizarSolo' $false; Set-Status 'Ya no optimizo sola. Lo que cambié sigue igual: lo podés deshacer.' }
+    Update-TuneCard
+}
+
+# ---- Dormir lo que no se usa
+
+$UI.SleepTimer = New-Object Windows.Forms.Timer
+$UI.SleepTimer.Interval = 2 * 60 * 1000
+$UI.SleepTimer.Add_Tick({ if (-not $App.Game -and -not $App.Quiet['juego']) { try { Update-SleepPlan } catch { }; [void][Sleeper]::SweepAsync(5, 25) } })
+
+# Aprende de lo que pasó desde la última vez y le dice a Sleeper a quiénes dejar despiertos.
+function Update-SleepPlan([switch]$Again) {
+    $notes = @([Sleeper]::TakeNotes())
+    if ($notes.Count) { Register-SleepNotes $notes }
+    $band = [int][Math]::Floor((Get-Date).Hour / 6)
+    if ($Again -or $notes.Count -or -not $App.SleepPlan -or $App.SleepBand -ne $band) { $App.SleepPlan = @{}; $App.SleepBand = $band }
+    $new = @([Sleeper]::Candidates() | Where-Object { -not $App.SleepPlan.ContainsKey($_.Split([char[]]'|')[0]) })
+    if ($new.Count) {
+        $model = Get-SleepModel; $settings = Get-Settings
+        foreach ($entry in $new) { $name, $path = $entry.Split([char[]]'|', 2); $App.SleepPlan[$name] = (Get-SleepDecision $name $path $model $settings).Dormir }
+    }
+    [Sleeper]::Avoid([string[]]@($App.SleepPlan.Keys | Where-Object { -not $App.SleepPlan[$_] }))
+}
+
+function Start-Sleeper {
+    [Sleeper]::Configure($sleepKeep, $windowsHelpers, $windowsPrefix, $sleepFile)
+    [Sleeper]::Repair()
+    if (-not (Get-Settings).DormirFondo) { return }
+    [Sleeper]::Watch($true)
+    Update-SleepPlan -Again
+    [void][Sleeper]::SweepAsync(5, 25)
+    $UI.SleepTimer.Start()
+}
+
+function Stop-Sleeper { $UI.SleepTimer.Stop(); [Sleeper]::Watch($false); [Sleeper]::WakeAll() }
+
+function Set-Sleep([bool]$on) {
+    Update-Setting 'DormirFondo' $on
+    if ($on) {
+        # En el momento: lo que no tiene ventana a la vista hace un minuto ya se puede dormir.
+        [Sleeper]::Configure($sleepKeep, $windowsHelpers, $windowsPrefix, $sleepFile)
+        [Sleeper]::Watch($true); Update-SleepPlan -Again; [void][Sleeper]::Sweep(1, 25); $UI.SleepTimer.Start()
+        $count = @([Sleeper]::Names).Count
+        Set-Status $(if ($count) { "Listo: dormí $count $(if ($count -eq 1) { 'programa' } else { 'programas' }) que no estabas usando. Se despiertan al abrirlos." } else { 'Listo: cuando un programa quede sin usar, lo duermo.' }) 'accent'
+    } else { Stop-Sleeper; Add-TweakRejection @('dormir'); Set-Status 'Desperté a todos los programas.' }
+    Update-TuneCard
+}
+
+function Show-ProcessReport {
+    [void](Start-Work 'Mirando qué trabaja de fondo…' '@(Get-ProcessReport)' $null {
+        param($r)
+        $programs = @($r | Where-Object { $_ })
+        $list = New-DialogList @(@('Programa', 260), @('Estado', 150), @('Por qué', 270), @('Procesador', 95, $true), @('Memoria', 95, $true)) 2 10 900
+        $list.CheckBoxes = $true
+        $choices = @($programs | Where-Object { $_.Decision })
+        foreach ($program in @($choices) + @($programs | Where-Object { -not $_.Decision })) {
+            $row = New-Object Windows.Forms.ListViewItem([string]$program.Nombre)
+            $row.Tag = $program; $row.Checked = [bool]$program.Decision.Dormir
+            [void](Add-Cell $row $program.Estado)
+            $why = if ($program.Decision) { $program.Decision.Motivo } elseif ($program.Estado -eq 'Lo dejo trabajar') { 'Trabaja aunque no lo mires' } else { '' }
+            [void](Add-Cell $row $why)
+            [void](Add-Cell $row ('{0:0.0} %' -f $program.Cpu) ([double]$program.Cpu))
+            [void](Add-Cell $row (Format-Size $program.Bytes) ([long]$program.Bytes))
+            $row.ToolTipText = if ($program.Decision) { "$($program.Proceso) · conviene dormirlo: $($program.Decision.Puntaje) de 100" } else { $program.Proceso }
+            [void]$list.Items.Add($row)
+        }
+        # Lo que no se puede dormir no se deja marcar.
+        $list.Add_ItemCheck({ if (-not $this.Items[$_.Index].Tag.Decision) { $_.NewValue = $_.CurrentValue } })
+        $App.SleepChoice = @{}
+        $list.Add_ItemChecked({ if ($_.Item.Tag.Decision -and $_.Item.ListView) { $App.SleepChoice[[string]$_.Item.Tag.Proceso] = $_.Item.Checked } })
+        $on = [bool](Get-Settings).DormirFondo
+        $asleep = @($programs | Where-Object { $_.Estado -eq 'Dormido' }).Count
+        if (-not $choices.Count) { [void](Show-Dialog 'Qué trabaja de fondo' "Hay $($programs.Count) programas en marcha y ninguno se puede dormir: los necesita Windows o trabajan a propósito." 'Entendido' '' $false $list 950); return }
+        $who = if (Test-AIInstalled) { 'La IA de la app elige y va aprendiendo de cómo los usás, sin mandar nada afuera.' } else { 'Si instalás la IA local en Ajustes, aprende de cómo los usás.' }
+        $text = "Marcados, los que conviene dormir cuando no los usás$(if ($on) { ": ahora duermen $asleep" }). $who Si cambiás uno, se respeta tu elección. Los de Windows y los que trabajan a propósito (descargas, copias, llamadas) no se tocan."
+        if (-not (Show-Dialog 'Qué trabaja de fondo' $text $(if ($on) { 'Guardar' } else { 'Dormir los marcados' }) 'Cerrar' $false $list 950)) { return }
+        $settings = Get-Settings
+        foreach ($program in $choices) {
+            $name = [string]$program.Proceso
+            if (-not $App.SleepChoice.ContainsKey($name) -or $App.SleepChoice[$name] -eq $program.Decision.Dormir) { continue }
+            $settings.DormirSi = @($settings.DormirSi | Where-Object { $_ -ne $name }); $settings.DormirNo = @($settings.DormirNo | Where-Object { $_ -ne $name })
+            if ($App.SleepChoice[$name]) { $settings.DormirSi = @($settings.DormirSi) + $name } else { $settings.DormirNo = @($settings.DormirNo) + $name }
+        }
+        Save-Settings $settings
+        Set-Sleep $true
+    })
+}
+
+function Start-AutoOptimize {
+    Start-QuietWork 'optimizar' 'Invoke-AutoOptimize' {
+        param($r)
+        $summary = @($r | Where-Object { $_ })[-1]
+        if (-not $summary) { return }
+        $App.Tune = $null
+        if ($form.Visible -and $UI.Pages['Optimizar'].Visible) { Start-TuneRefresh }
+        $count = @($summary.Hechos).Count
+        if ($count) { Show-Balloon 'Optimicé tu PC' "$(if ($count -eq 1) { 'Hice 1 mejora' } else { "Hice $count mejoras" }): $(@($summary.Hechos | Select-Object -First 3) -join ', '). Tocá para verlas o deshacerlas." 'Optimizar'; return }
+        $last = (Get-Settings).UltimoAvisoOptimizar
+        if ($summary.Esperan -and (-not $last -or ((Get-Date) - [DateTime]::Parse($last)).TotalDays -ge 14)) {
+            Update-Setting 'UltimoAvisoOptimizar' (Get-Date).ToString('o')
+            Show-Balloon 'Hay mejoras que esperan tu visto bueno' "Son $($summary.Esperan). Tocá para revisarlas." 'Optimizar'
+        }
+    }
+}
+
+function Start-TweakScan {
+    [void](Start-Work 'Revisando los ajustes de Windows…' '@{ Ajustes = @(Get-Tweaks); Seguridad = Get-SecurityState }' $null { param($r) $App.Tweaks = @(@($r)[-1].Ajustes); $App.Security = @($r)[-1].Seguridad; Fill-TweakList })
+}
+
+function Fill-TweakList {
+    $list = $UI.TweakList
+    $marked = @(Get-ListTags $list | ForEach-Object { $_.Id })
+    $chosen = Get-SelectedTweak
+    $list.BeginUpdate()
+    $list.Items.Clear(); $list.Groups.Clear()
+    $groups = @{}
+    foreach ($entry in @(@('Recomendado', 'Te conviene cambiarlos'), @('Opcional', 'A gusto tuyo'), @('Cambiado', 'Los cambié yo: se pueden deshacer'), @('Bien', 'Ya están bien'))) {
+        $groups[$entry[0]] = New-Object Windows.Forms.ListViewGroup($entry[0], $entry[1])
+        [void]$list.Groups.Add($groups[$entry[0]])
+    }
+    $filter = [string]$UI.TweakFilter.SelectedItem
+    foreach ($tweak in @($App.Tweaks | Where-Object { $filter -eq 'Todo' -or $_.Grupo -eq $filter })) {
+        $item = New-Object Windows.Forms.ListViewItem([string]$tweak.Nombre)
+        $item.UseItemStyleForSubItems = $false
+        $item.ForeColor = $App.P.Ink; $item.Tag = $tweak
+        $group = if ($tweak.Estado -ne 'Bien') { $tweak.Estado } elseif ($tweak.Cambiado) { 'Cambiado' } else { 'Bien' }
+        $item.Group = $groups[$group]
+        $item.ToolTipText = "$($tweak.Nombre)`n$($tweak.Que)`n$($tweak.Costo)"
+        $cell = Add-Cell $item $tweak.Ahora
+        $cell.ForeColor = if ($tweak.Estado -eq 'Recomendado') { $App.P.Warn } elseif ($tweak.Estado -eq 'Bien') { $App.P.Accent } else { $App.P.Muted }
+        (Add-Cell $item $tweak.Grupo).ForeColor = $App.P.Muted
+        (Add-Cell $item $tweak.Que).ForeColor = if ($tweak.Estado -eq 'Bien') { $App.P.Muted } else { $App.P.Ink }
+        if ($tweak.Id -in $marked -and ($tweak.Estado -ne 'Bien' -or $tweak.Cambiado)) { $item.Checked = $true }
+        [void]$list.Items.Add($item)
+        if ($chosen -and $chosen.Id -eq $tweak.Id) { $item.Selected = $true }
+    }
+    $list.EndUpdate()
+    $list.FitColumns()
+    $advised = @($App.Tweaks | Where-Object { $_.Estado -eq 'Recomendado' }).Count; $fine = @($App.Tweaks | Where-Object { $_.Estado -eq 'Bien' }).Count
+    $UI.TweakSummary.Text = "$(if ($advised -eq 1) { 'Te conviene cambiar 1 ajuste' } elseif ($advised) { "Te conviene cambiar $advised ajustes" } else { 'No hay nada que te convenga cambiar' }); $fine de $(@($App.Tweaks).Count) ya están bien. Cambio solo lo que marques."
+    $off = @(if ($App.Security) { if ($App.Security.Modos.defender -eq 'apagado' -and -not $App.Security.OtroAntivirus) { 'Defender está apagado' }; if ($App.Security.Modos.actualizaciones -eq 'apagadas') { 'las actualizaciones están apagadas' } })
+    if ($off.Count) { $note = $off -join ' y '; $UI.TweakSummary.Text = "$($note.Substring(0, 1).ToUpper())$($note.Substring(1)). $($UI.TweakSummary.Text)" }
+    Set-Shown $UI.TweakUndo ([bool]@($App.Tweaks | Where-Object { $_.Cambiado }).Count)
+    Update-TweakDetail
+}
+
+function Get-SelectedTweak {
+    $item = $UI.TweakList.SelectedItems | Select-Object -First 1
+    if ($item) { return $item.Tag }
+}
+
+function Update-TweakDetail {
+    $tweak = Get-SelectedTweak
+    if (-not $tweak) { $UI.TweakTitle.Text = 'Tocá un ajuste para ver qué se pierde'; $UI.TweakDetail.Text = 'Nada viene marcado. Antes de cambiar algo anoto cómo estaba, así puedo dejarlo igual.'; return }
+    $UI.TweakTitle.Text = $tweak.Nombre
+    $extra = @()
+    if ($tweak.Estado -ne 'Bien' -and $tweak.Admin) { $extra += 'Windows te pide permiso.' }
+    if ($tweak.Estado -ne 'Bien') { $extra += switch ($tweak.Reinicio) { 'equipo' { 'Vale cuando reinicies la compu.' } 'sesion' { 'Vale cuando cierres la sesión y vuelvas a entrar.' } } }
+    if ($tweak.Cambiado) { $extra += "Lo cambié yo $(Format-Age ([DateTime]::Parse($tweak.Desde)))." }
+    $UI.TweakDetail.Text = (@($tweak.Que, $tweak.Costo) + $extra | Where-Object { $_ }) -join ' '
+}
+
+# El resultado de aplicar o deshacer, en una línea.
+function Format-TweakResults($results, [string]$one, [string]$many) {
+    $ok = @($results | Where-Object { $_.Ok }); $failed = @($results | Where-Object { -not $_.Ok })
+    $text = if ($ok.Count -eq 1) { "Listo: $one 1 ajuste." } elseif ($ok.Count) { "Listo: $many $($ok.Count) ajustes." } else { 'No cambió nada.' }
+    if (@($ok | Where-Object { $_.Reinicio -eq 'equipo' }).Count) { $text += ' Reiniciá la compu para terminar.' }
+    elseif (@($ok | Where-Object { $_.Reinicio -eq 'sesion' }).Count) { $text += ' Cerrá la sesión y volvé a entrar para terminar.' }
+    if ($failed.Count) { $text += ' No pude con ' + (@($failed | ForEach-Object { "$($_.Nombre) ($($_.Motivo))" }) -join ', ') + '.' }
+    Set-Status $text $(if ($failed.Count) { 'warn' } else { 'accent' })
+}
+
+function Complete-Tweaks($r, [string]$one, [string]$many) {
+    $answer = @($r)[-1]
+    $App.Tweaks = @($answer.Ajustes)
+    foreach ($item in $UI.TweakList.Items) { $item.Checked = $false }
+    Fill-TweakList
+    Start-TuneRefresh
+    Format-TweakResults @($answer.Resultados) $one $many
+}
+
+function Invoke-SelectedTweaks {
+    $tweaks = @(Get-ListTags $UI.TweakList | Where-Object { $_.Estado -ne 'Bien' })
+    if (-not $tweaks.Count) { Set-Status 'Marcá al menos un ajuste para cambiar.' 'warn'; return }
+    if ($App.Job) { Set-Status 'Esperá a que termine lo que estoy haciendo.' 'warn'; return }
+    $note = 'Anoto cómo está cada uno: lo podés deshacer desde esta página.'
+    $list = $null
+    if ($tweaks.Count -le 6) { $text = (@($tweaks | ForEach-Object { "•  $($_.Nombre): $($_.Costo)" }) -join "`n") + "`n`n$note" }
+    else {
+        # Muchos no entran como texto: van en una lista que se desplaza.
+        $text = "Mirá qué se pierde con cada uno. $note"
+        $list = New-DialogList @(@('Ajuste', 260), @('Qué se pierde', 530)) 0 ($tweaks.Count + 3) 820
+        $list.DetailColumn = 1; $list.SmallImageList.ImageSize = New-Object Drawing.Size(1, (S 42))
+        foreach ($tweak in $tweaks) {
+            $row = New-Object Windows.Forms.ListViewItem([string]$tweak.Nombre)
+            [void](Add-Cell $row $tweak.Costo)
+            $row.ToolTipText = "$($tweak.Nombre): $($tweak.Costo)"
+            [void]$list.Items.Add($row)
+        }
+    }
+    if (@($tweaks | Where-Object { $_.Admin }).Count) { $text += ' Windows te pide permiso una sola vez.' }
+    if (-not (Show-Dialog $(if ($tweaks.Count -eq 1) { 'Cambiar 1 ajuste' } else { "Cambiar $($tweaks.Count) ajustes" }) $text 'Cambiar' 'Cancelar' $false $list $(if ($list) { 870 } else { 600 }))) { return }
+    [void](Start-Work 'Cambiando los ajustes…' '$done = @(Invoke-Tweaks $entrada.Ids $progress); @{ Resultados = $done; Ajustes = @(Get-Tweaks) }' @{ Ids = @($tweaks | ForEach-Object { $_.Id }) } {
+        param($r) Complete-Tweaks $r 'cambié' 'cambié'
+    })
+}
+
+function Undo-SelectedTweaks {
+    $tweaks = @(Get-ListTags $UI.TweakList | Where-Object { $_.Cambiado })
+    if (-not $tweaks.Count) { $tweaks = @(Get-SelectedTweak | Where-Object { $_ -and $_.Cambiado }) }
+    if (-not $tweaks.Count) { Set-Status 'Marcá qué querés deshacer, en «Los cambié yo».' 'warn'; return }
+    [void](Start-Work 'Dejando los ajustes como estaban…' '$done = @(Undo-Tweaks $entrada.Ids $progress); $now = @(Get-Tweaks); $back = @($done | Where-Object { $_.Ok } | ForEach-Object { $_.Id }); Register-TweakDecision @($now | Where-Object { $_.Id -in $back }) @() $entrada.Nivel; Add-TweakRejection $back; @{ Resultados = $done; Ajustes = $now }' @{ Ids = @($tweaks | ForEach-Object { $_.Id }); Nivel = $(if ($App.Tune) { $App.Tune.Carga.Nivel } else { 0 }) } {
+        param($r) Complete-Tweaks $r 'dejé como estaba' 'dejé como estaban'
+    })
+}
+
+function Show-DriveOptimize {
+    [void](Start-Work 'Mirando qué discos hay…' 'Get-FixedDrives' $null {
+        param($r)
+        $drives = @($r | Where-Object { $_ })
+        if (-not $drives.Count) { Set-Status 'No encontré discos internos para optimizar.' 'warn'; return }
+        Select-DrivesToOptimize $drives
+    })
+}
+
+function Select-DrivesToOptimize($drives) {
+    $list = New-DialogList @(@('Unidad', 200), @('Tipo', 120), @('Tamaño', 90, $true), @('Qué hace Windows', 330)) 0 $drives.Count 760
+    $list.CheckBoxes = $true
+    foreach ($drive in $drives) {
+        $row = New-Object Windows.Forms.ListViewItem("$($drive.Letra): $($drive.Nombre)".Trim())
+        [void](Add-Cell $row $drive.Tipo)
+        [void](Add-Cell $row (Format-Size $drive.Bytes) ([long]$drive.Bytes))
+        [void](Add-Cell $row $(switch ($drive.Tipo) { 'SSD' { 'TRIM: segundos o pocos minutos' } 'Disco rígido' { 'Desfragmenta: puede tardar horas' } default { 'Lo que corresponda; puede tardar horas' } }))
+        $row.Tag = $drive; $row.Checked = $drive.Tipo -eq 'SSD'
+        [void]$list.Items.Add($row)
+    }
+    $App.DriveChoice = @($drives | Where-Object { $_.Tipo -eq 'SSD' })
+    $list.Add_ItemChecked({ $App.DriveChoice = @($this.CheckedItems | ForEach-Object { $_.Tag }) })
+    $text = 'Es la misma herramienta de Windows: a los SSD nunca los desfragmenta de más. Windows te pide permiso, y mientras trabaja no puedo hacer otra cosa. No muevo ni borro tus archivos.'
+    if (-not (Show-Dialog 'Optimizar discos' $text 'Optimizar los marcados' 'Cancelar' $false $list 810)) { return }
+    $letters = @($App.DriveChoice | ForEach-Object { $_.Letra })
+    if (-not $letters.Count) { Set-Status 'No marcaste ninguno.'; return }
+    [void](Start-Work 'Esperando el permiso de Windows…' 'Invoke-DriveOptimize $entrada.Letras $progress' @{ Letras = $letters } {
+        param($r)
+        $ok = @($r | Where-Object { $_.Ok }); $failed = @($r | Where-Object { -not $_.Ok })
+        $text = if ($ok.Count) { "Listo: optimicé $(@($ok | ForEach-Object { $_.Nombre }) -join ', ')." } else { 'No optimicé ningún disco.' }
+        if ($failed.Count) { $text += ' No pude con ' + (@($failed | ForEach-Object { "$($_.Nombre) ($($_.Motivo))" }) -join ', ') + '.' }
+        Set-Status $text $(if ($failed.Count) { 'warn' } else { 'accent' })
+    })
+}
+
+function Show-MemoryUse {
+    [void](Start-Work 'Mirando qué usa la memoria…' 'Get-MemoryUse' $null { param($r) Show-MemoryDialog (@($r)[-1]) })
+}
+
+function Show-MemoryDialog($use) {
+    $list = New-DialogList @(@('Programa', 330), @('Memoria', 110, $true), @('Procesos', 90, $true)) 0 $use.Programas.Count 640
+    foreach ($program in $use.Programas) {
+        $row = New-Object Windows.Forms.ListViewItem([string]$program.Nombre)
+        $row.ToolTipText = $program.Proceso
+        [void](Add-Cell $row (Format-Size $program.Bytes) ([long]$program.Bytes))
+        [void](Add-Cell $row ([string]$program.Procesos) ([int]$program.Procesos))
+        [void]$list.Items.Add($row)
+    }
+    $share = [int](100 * $use.Libre / [Math]::Max(1L, $use.Total))
+    $advice = if ($share -ge 25) { 'Tenés de sobra: cerrar programas no va a acelerar nada.' } else { 'Queda poca: cerrá lo que no uses, y apagá en Arranque lo que se abre solo.' }
+    $text = "Hay $(Format-Size $use.Libre) libres de $(Format-Size $use.Total). $advice No «libero RAM»: vaciarla a la fuerza hace que todo vuelva a cargarse más lento."
+    if (Show-Dialog 'Qué usa la memoria' $text 'Ir a Arranque' 'Cerrar' $false $list 690) { Show-Page 'Arranque' }
+}
+
+# ---- Analizar mi PC
+
+function Start-SystemAnalysis {
+    if (-not $App.Loaded) { Set-Status 'Esperá a que termine de analizar los programas.' 'warn'; return }
+    Hide-TuneBanner
+    [void](Start-Work 'Analizando tu PC…' 'Get-SystemAnalysis $entrada.Arranque $progress' @{ Arranque = @($App.Startup) } { param($r) $App.Tune = @($r)[-1]; $App.Tweaks = @($App.Tune.Ajustes); Fill-TweakList; Update-TuneCard; Show-SystemAnalysis $App.Tune })
+}
+
+function Show-SystemAnalysis($tune) {
+    $facts = $tune.Hechos
+    $text = "$($facts.Windows) · $(Format-Size $facts.Ram) de memoria · $($facts.Nucleos) hilos · Windows en $(if ($facts.Disco) { $facts.Disco } else { 'disco' }) con $($facts.DiscoLibre) % libre.`n"
+    $text += "Tu PC está $($tune.Carga.Nombre)$(if (@($tune.Carga.Motivos).Count) { ": $(@($tune.Carga.Motivos) -join ', ')" })."
+    foreach ($tip in @($tune.Consejos)) { $text += "`n•  $tip" }
+    $plan = @($tune.Plan)
+    if (-not $plan.Count) { [void](Show-Dialog 'Análisis de tu PC' "$text`n`nNo encontré nada más para aligerar: los ajustes que convienen ya están hechos." 'Entendido' '' $false $null 620); return }
+    $text += "`n`nMarqué lo que te conviene. No toco la Microsoft Store, tus programas, Defender ni las actualizaciones. Todo se puede deshacer."
+    $text += if ($tune.ConIA) { ' La IA ya tuvo en cuenta lo que elegiste antes.' } elseif ($tune.Instalada) { ' La IA aprende de lo que dejes marcado.' } else { ' Si instalás la IA local en Ajustes, aprende de lo que elijas.' }
+    $list = New-DialogList @(@('Mejora', 290), @('Para qué', 120), @('Qué se pierde', 410)) 0 ([Math]::Min(6, $plan.Count) + 2) 850
+    $list.CheckBoxes = $true; $list.DetailColumn = 2; $list.SmallImageList.ImageSize = New-Object Drawing.Size(1, (S 42))
+    foreach ($item in $plan) {
+        $row = New-Object Windows.Forms.ListViewItem([string]$item.Nombre)
+        [void](Add-Cell $row $item.Grupo); [void](Add-Cell $row $item.Costo)
+        $row.ToolTipText = "$($item.Nombre): $($item.Costo)"; $row.Tag = $item; $row.Checked = [bool]$item.Marcado
+        [void]$list.Items.Add($row)
+    }
+    $App.PlanChoice = @($plan | Where-Object { $_.Marcado } | ForEach-Object { $_.Id })
+    $list.Add_ItemChecked({ $App.PlanChoice = @($this.CheckedItems | ForEach-Object { $_.Tag.Id }) })
+    if (-not (Show-Dialog 'Análisis de tu PC' $text 'Optimizar ahora' 'Cancelar' $false $list 900)) { return }
+    $ids = @($App.PlanChoice)
+    if (-not $ids.Count) { Set-Status 'No marcaste nada, así que no cambié nada.'; return }
+    [void](Start-Work 'Optimizando tu PC…' '$done = @(Invoke-SystemPlan $entrada.Plan $entrada.Ids $entrada.Nivel $progress); @{ Resultados = $done; Ajustes = @(Get-Tweaks); Arranque = @($done | Where-Object { -not $_.Id }).Count }' @{ Plan = $plan; Ids = $ids; Nivel = $tune.Carga.Nivel } {
+        param($r)
+        $answer = @($r)[-1]
+        if ('dormir' -in $App.PlanChoice) { Set-Sleep $true; $answer.Resultados = @($answer.Resultados) + [pscustomobject]@{ Id = ''; Nombre = 'Dormir lo que no uso'; Ok = $true; Motivo = ''; Reinicio = '' } }
+        Complete-Tweaks $r 'hice' 'hice'
+        if ($answer.Arranque) { $text = $UI.StatusText.Text; $role = $UI.StatusText.Tag; Start-Refresh; $App.AfterRefreshStatus = $text }
+    })
+}
+
+# La primera vez que se usa en esta PC analiza sola, sin cambiar nada, y lo cuenta en Inicio.
+function Start-FirstAnalysis {
+    if ($captureDir) { return }
+    if ((Get-Settings).AnalisisVisto) {
+        Start-QuietWork 'analisis' 'Get-SecurityState' { param($r) $App.Security = @($r)[-1]; Update-TuneBanner }
+    } else {
+        Start-QuietWork 'analisis' '@{ Analisis = Get-SystemAnalysis; Seguridad = Get-SecurityState }' {
+            param($r) $App.FirstTune = @($r)[-1].Analisis; $App.Security = @($r)[-1].Seguridad; Update-TuneBanner
+        }
+    }
+}
+
+function Update-TuneBanner {
+    $state = $App.Security
+    $count = if ($App.FirstTune) { @($App.FirstTune.Plan | Where-Object { $_.Marcado }).Count } else { 0 }
+    $App.TuneNotice = if ($state -and $state.Modos.defender -eq 'apagado' -and -not $state.OtroAntivirus -and -not $App.DefenderLater) { 'defender' } elseif ($count) { 'analisis' } else { '' }
+    if ($App.TuneNotice -eq 'defender') {
+        $UI.TuneTitle.Text = 'Defender está apagado'; $UI.TuneText.Text = 'Encendelo apenas termines de instalar.'; $UI.TuneButton.Text = 'Encender'
+    } elseif ($count) {
+        $UI.TuneTitle.Text = if ($count -eq 1) { 'Encontré 1 mejora para tu PC' } else { "Encontré $count mejoras para tu PC" }
+        $UI.TuneText.Text = 'Miralas antes: todavía no cambié nada.'; $UI.TuneButton.Text = 'Ver mejoras'
+    }
+    $UI.TuneButton.Size = $UI.TuneButton.GetPreferredSize([Drawing.Size]::Empty)
+    Set-Shown $UI.TuneBanner ([bool]$App.TuneNotice); Set-Shown $UI.TuneGap ([bool]$App.TuneNotice)
+}
+
+function Hide-TuneBanner {
+    if ($App.TuneNotice -eq 'defender') { $App.DefenderLater = $true } else { $App.FirstTune = $null; Update-Setting 'AnalisisVisto' (Get-Date).ToString('o') }
+    Update-TuneBanner
+}
+
+function Open-TuneBanner {
+    if ($App.Job) { Set-Status 'Esperá a que termine lo que estoy haciendo.' 'warn'; return }
+    if ($App.TuneNotice -eq 'defender') { Start-SecurityChange @(@{ Id = 'defender'; Modo = 'encendido' }); return }
+    Show-Page 'Optimizar'; Start-SystemAnalysis
+}
+
+# ---- Defender, actualizaciones y aislamiento del núcleo
+
+function Show-Security {
+    [void](Start-Work 'Mirando cómo está la seguridad…' 'Get-SecurityState' $null { param($r) $App.Security = @($r)[-1]; Show-SecurityDialog $App.Security })
+}
+
+function Show-SecurityDialog($state) {
+    $controls = @(Get-ModeCatalog $state.Edicion)
+    $panel = New-Box 'None' 0 ''
+    $panel.Dock = 'None'; $panel.Size = New-Object Drawing.Size((S 640), (S (100 * $controls.Count)))
+    $App.ModeBoxes = @{}
+    for ($i = 0; $i -lt $controls.Count; $i++) {
+        $control = $controls[$i]
+        $name = New-Label $control.Nombre $Fonts.Strong
+        $name.Location = New-Object Drawing.Point(0, (S (100 * $i + 5)))
+        $combo = New-Combo 290
+        $combo.Location = New-Object Drawing.Point((S 350), (S (100 * $i)))
+        $combo.AccessibleName = $control.Nombre
+        foreach ($mode in $control.Modos) { [void]$combo.Items.Add($mode.Nombre) }
+        if ($control.Id -eq 'actualizaciones' -and $state.Cambiado) { [void]$combo.Items.Add('Como estaban antes de usar la app') }
+        $detail = New-Label '' $Fonts.Small 'muted' $false
+        $detail.Location = New-Object Drawing.Point(0, (S (100 * $i + 38))); $detail.Size = New-Object Drawing.Size((S 640), (S 54))
+        $combo.Tag = @{ Control = $control; Detalle = $detail }
+        $combo.Add_SelectedIndexChanged({
+            $mode = @($this.Tag.Control.Modos)[$this.SelectedIndex]
+            $this.Tag.Detalle.Text = if ($mode) { $mode.Que } else { 'Vuelve a poner lo que había antes de que yo cambiara algo.' }
+        })
+        $combo.SelectedIndex = [Math]::Max(0, [array]::IndexOf(@($control.Modos | ForEach-Object { $_.Id }), $state.Modos[$control.Id]))
+        $App.ModeBoxes[$control.Id] = @{ Combo = $combo; Antes = $combo.SelectedIndex; Control = $control; Elegido = $combo.SelectedIndex }
+        $combo.Name = $control.Id
+        $combo.Add_SelectedIndexChanged({ $App.ModeBoxes[$this.Name].Elegido = $this.SelectedIndex })
+        $panel.Controls.AddRange(@($name, $combo, $detail))
+    }
+    $text = 'Elegí cómo lo querés. Queda así hasta que lo cambies, también después de reiniciar.'
+    if ($state.OtroAntivirus) { $text += ' Tenés otro antivirus a cargo: por eso Defender descansa.' }
+    if ($state.ServicioApagado) { $text += ' Otro programa apagó el servicio de actualizaciones, y eso también frena la Microsoft Store: al cambiar esta opción lo vuelvo a habilitar.' }
+    if ($state.Edicion.Home) { $text += ' Tu Windows es Home: Microsoft garantiza las opciones de actualizaciones solo en Pro, así que puede no respetarlas.' }
+    if (-not (Show-Dialog 'Seguridad y actualizaciones' $text 'Guardar' 'Cancelar' $false $panel 690)) { return }
+    $choices = @(); $undo = $false
+    foreach ($box in @($App.ModeBoxes.Values | Where-Object { $_.Elegido -ne $_.Antes })) {
+        $mode = @($box.Control.Modos)[$box.Elegido]
+        if (-not $mode) { $undo = $true; continue }
+        if ($box.Control.Id -eq 'defender' -and $mode.Id -eq 'apagado' -and $state.Candado) { Show-TamperHelp; continue }
+        if ($mode.Riesgo -and -not (Show-Dialog "$($box.Control.Nombre): $($mode.Nombre.ToLower())" "$($mode.Riesgo)`n`nLo podés volver atrás desde acá cuando quieras." 'Sí, cambiarlo' 'Dejarlo como está' $true $null 560)) { continue }
+        $choices += @{ Id = $box.Control.Id; Modo = $mode.Id }
+    }
+    if ($choices.Count -or $undo) { Start-SecurityChange $choices $undo }
+}
+
+# Con esa protección encendida, Windows no deja que ningún programa apague Defender. La apaga la persona, en la pantalla de Windows.
+function Show-TamperHelp {
+    $text = "Windows tiene activada la «Protección contra alteraciones», que impide que un programa apague el antivirus. La tenés que apagar vos:`n`n1.  Tocá «Abrir Seguridad de Windows».`n2.  En «Configuración de antivirus y protección contra amenazas», entrá en «Administrar la configuración».`n3.  Apagá «Protección contra alteraciones».`n4.  Volvé acá y elegí de nuevo «Apagado».`n`nSi es por un solo programa, es más seguro excluir su carpeta: está en el menú Seguridad."
+    if (Show-Dialog 'Falta un paso en Windows' $text 'Abrir Seguridad de Windows' 'Cerrar' $false $null 580) { Start-Process 'windowsdefender://threatsettings' }
+}
+
+function Start-SecurityChange($choices, [bool]$undo = $false) {
+    [void](Start-Work 'Cambiando la seguridad…' '$done = @(); if ($entrada.Volver) { $done += @(Undo-Tweaks @("actualizaciones") $progress) }; if (@($entrada.Modos).Count) { $done += @(Set-SystemModes $entrada.Modos $progress) }; @{ Resultados = $done; Seguridad = Get-SecurityState }' @{ Modos = @($choices); Volver = $undo } {
+        param($r)
+        $answer = @($r)[-1]
+        $App.Security = $answer.Seguridad; $App.DefenderLater = $false
+        if ($null -ne $App.Tweaks) { Fill-TweakList }
+        Update-TuneBanner
+        $ok = @($answer.Resultados | Where-Object { $_.Ok }); $failed = @($answer.Resultados | Where-Object { -not $_.Ok })
+        $text = if ($ok.Count) { "Listo. $(@($ok | ForEach-Object { $_.Nombre }) -join '. ')." } else { 'No cambió nada.' }
+        if (@($ok | Where-Object { $_.Reinicio -eq 'equipo' }).Count) { $text += ' Reiniciá la compu para terminar.' }
+        if ($failed.Count) { $text += ' No pude con ' + (@($failed | ForEach-Object { "$($_.Nombre) ($($_.Motivo))" }) -join ', ') + '.' }
+        Set-Status $text $(if ($failed.Count) { 'warn' } else { 'accent' })
+    })
+}
+
+function Add-DefenderFolder {
+    $dialog = New-Object Windows.Forms.FolderBrowserDialog
+    $dialog.Description = 'Elegí la carpeta del programa que Defender frena por error'
+    if ($dialog.ShowDialog($form) -eq 'OK') { Add-DefenderExclusion $dialog.SelectedPath }
+}
+
+function Add-DefenderFile {
+    $dialog = New-Object Windows.Forms.OpenFileDialog
+    $dialog.Title = 'Elegí el archivo que Defender frena por error'
+    $dialog.DereferenceLinks = $true
+    if ($dialog.ShowDialog($form) -eq 'OK') { Add-DefenderExclusion $dialog.FileName }
+}
+
+function Add-DefenderExclusion([string]$path) {
+    try { $path = Test-ExclusionPath $path } catch { [void](Show-Dialog 'Esa no' $_.Exception.Message 'Entendido'); return }
+    $text = "Windows pide que la agregues vos. Te copio la ruta y te abro la pantalla:`n$path`n`n1.  Bajá hasta «Exclusiones» y tocá «Agregar o quitar exclusiones».`n2.  Tocá «Agregar exclusión» y elegí «Carpeta» o «Archivo».`n3.  Pegá la ruta con Ctrl+V.`n`nDefender no va a revisar nada de lo que haya ahí. Hacelo solo si bajaste el programa de su página oficial. Si ya lo mandó a su cuarentena, restauralo desde «Historial de protección»."
+    if (-not (Show-Dialog 'Excluir de Defender' $text 'Copiar y abrir' 'Cancelar' $false $null 600)) { return }
+    try { [Windows.Forms.Clipboard]::SetText($path) } catch { }
+    Start-Process 'windowsdefender://threatsettings'
+    Set-Status 'Copié la ruta: pegala en las exclusiones de Windows.' 'accent'
+}
+
+# ---- Modo juego
+
+# Mira cada 5 segundos qué ventana está adelante: no cuesta nada. Lo demás corre aparte y con prioridad baja.
+$UI.GameTimer = New-Object Windows.Forms.Timer
+$UI.GameTimer.Interval = 5000
+$UI.GameTimer.Add_Tick({ Invoke-GameTick })
+$UI.MeterTimer = New-Object Windows.Forms.Timer
+$UI.MeterTimer.Interval = 1500
+$UI.MeterTimer.Add_Tick({ if ($form.Visible -and $UI.Pages['Juegos'].Visible) { Update-GameMeters } else { $this.Stop() } })
+
+function Invoke-GameTick {
+    if ($App.Quiet['juego'] -or $App.Exiting) { return }
+    if ($App.Game) {
+        if ([GameBooster]::PathOf($App.Game.Id) -ne $App.Game.Ruta) {
+            Start-QuietWork 'juego' 'Stop-GameMode' { param($r) $App.Game = $null; Update-GamePage; $done = @($r)[-1]; if ($done) { Set-Status "Terminó $($done.Nombre): dejé todo como estaba." 'accent' } }
+        } elseif (((Get-Date) - $App.GameSwept).TotalMinutes -ge 2) { Start-GameBoost $App.Game.Id $App.Game.Ruta }
+        return
+    }
+    $front = [GameBooster]::Foreground()
+    if (-not $front.Path -or $front.Id -eq $PID) { $App.GameSeen = 0; return }
+    if ($null -eq $App.KnownGames -or ((Get-Date) - $App.KnownGamesTime).TotalMinutes -ge 10) { $App.KnownGames = @(Get-KnownGames); $App.KnownGamesTime = Get-Date }
+    if (-not (Test-IsGame $front.Path $front.FullScreen (Get-Settings) $App.KnownGames)) { $App.GameSeen = 0; return }
+    # Dos veces seguidas: una pantalla de presentación no cuenta.
+    if ($App.GameSeen -ne $front.Id) { $App.GameSeen = $front.Id; return }
+    Start-GameBoost $front.Id $front.Path
+}
+
+function Start-GameBoost([int]$id, [string]$path) {
+    $App.GameSwept = Get-Date
+    Start-QuietWork 'juego' "Start-GameMode $id $(ConvertTo-Literal $path)" { param($r) $App.Game = @($r | Where-Object { $_ })[-1]; Update-GamePage }
+}
+
+function Set-GameAuto([bool]$on) {
+    if ($on) {
+        $text = "Cuando abras un juego, sea de Steam, Epic, Xbox o cualquier otro:`n`n•  Los demás programas, incluidos los ayudantes de Windows, trabajan al mínimo y ceden el procesador y la memoria: el juego pasa siempre primero.`n•  Cierro los programas que elijas en «Cerrar al jugar», si elegís alguno.`n•  Windows pasa a Alto rendimiento, si estaba en un plan más lento y la compu está enchufada.`n•  Yo no limpio, no analizo ni te aviso nada.`n`nNo toco el juego, así que no molesta a los antitrampas. Discord, OBS, Spotify y los programas de tu placa, sonido y periféricos siguen igual. Al cerrar el juego, todo vuelve a como estaba."
+        if (-not (Get-Settings).Bandeja) { $text += "`n`nPara enterarme, me quedo en la bandeja: también se activa el piloto automático." }
+        if (-not (Show-Dialog 'Modo juego' $text 'Activar' 'Cancelar' $false $null 580)) { return }
+        Update-Setting 'ModoJuego' $true
+        if (-not (Get-Settings).Bandeja) { Set-Autonomy $true }
+        $UI.GameTimer.Start()
+        Set-Status 'Modo juego activado: abrí un juego y me encargo.' 'accent'
+    } else {
+        Update-Setting 'ModoJuego' $false
+        $UI.GameTimer.Stop()
+        if ($App.Game) { [void](Stop-GameMode); $App.Game = $null }
+        Set-Status 'Modo juego apagado.'
+    }
+    Update-GamePage
+}
+
+# Lo que queda cambiado para siempre, aparte de lo que se hace en cada partida. Se puede deshacer desde Optimizar.
+function Show-GamePreparation {
+    [void](Start-Work 'Mirando qué le saca recursos a los juegos…' '@(Get-GamePreparation)' $null {
+        param($r)
+        $tweaks = @($r | Where-Object { $_ })
+        if (-not $tweaks.Count) { [void](Show-Dialog 'Windows listo para jugar' 'Los ajustes de Windows que ayudan a los juegos ya están hechos. Lo demás lo hago en cada partida.' 'Entendido'); return }
+        $list = New-DialogList @(@('Ajuste', 250), @('Qué mejora', 340), @('Qué se pierde', 270)) 0 ($tweaks.Count + 2) 880
+        $list.CheckBoxes = $true; $list.SmallImageList.ImageSize = New-Object Drawing.Size(1, (S 42)); $list.DetailColumn = 1
+        foreach ($tweak in $tweaks) {
+            $row = New-Object Windows.Forms.ListViewItem([string]$tweak.Nombre)
+            [void](Add-Cell $row $tweak.Que); [void](Add-Cell $row $tweak.Costo)
+            $row.ToolTipText = "$($tweak.Nombre)`n$($tweak.Que)`n$($tweak.Costo)"; $row.Tag = $tweak; $row.Checked = $true
+            [void]$list.Items.Add($row)
+        }
+        $App.PrepChoice = $tweaks
+        $list.Add_ItemChecked({ $App.PrepChoice = @($this.CheckedItems | ForEach-Object { $_.Tag }) })
+        $text = "Windows gasta recursos en esto también mientras jugás. Se cambia una vez y queda; lo podés deshacer desde Optimizar.$(if (@($tweaks | Where-Object Admin).Count) { ' Windows te pide permiso una sola vez.' })"
+        if (-not (Show-Dialog 'Preparar Windows para jugar' $text 'Preparar' 'Cancelar' $false $list 930)) { return }
+        $ids = @($App.PrepChoice | ForEach-Object { $_.Id })
+        if (-not $ids.Count) { Set-Status 'No marcaste nada, así que no cambié nada.'; return }
+        [void](Start-Work 'Preparando Windows…' '$done = @(Invoke-Tweaks $entrada.Ids $progress); @{ Resultados = $done; Ajustes = @(Get-Tweaks) }' @{ Ids = $ids } { param($r) Complete-Tweaks $r 'cambié' 'cambié' })
+    })
+}
+
+function Show-GameClose {
+    $programs = @(Get-GameCloseChoices)
+    if (-not $programs.Count) { [void](Show-Dialog 'Cerrar al jugar' 'Ahora no hay programas abiertos para elegir. Abrí los que sueles dejar de fondo y volvé acá.' 'Entendido'); return }
+    $list = New-DialogList @(@('Programa', 420), @('Memoria que usa', 160, $true)) 0 ([Math]::Min(8, $programs.Count)) 620
+    $list.CheckBoxes = $true
+    foreach ($program in $programs) {
+        $row = New-Object Windows.Forms.ListViewItem([string]$program.Nombre)
+        [void](Add-Cell $row $(if ($program.Bytes) { Format-Size $program.Bytes } else { 'cerrado' }) ([long]$program.Bytes))
+        $row.Tag = $program.Proceso; $row.Checked = $program.Elegido
+        [void]$list.Items.Add($row)
+    }
+    $App.CloseChoice = @($programs | Where-Object Elegido | ForEach-Object { $_.Proceso })
+    $list.Add_ItemChecked({ $App.CloseChoice = @($this.CheckedItems | ForEach-Object { $_.Tag }) })
+    if (-not (Show-Dialog 'Cerrar al jugar' 'Marcá los que querés que cierre cuando empieza un juego. Es lo que más memoria libera. Los cierro como si tocaras la X: si hay algo sin guardar, el programa pregunta y queda abierto. Al terminar no los vuelvo a abrir.' 'Guardar' 'Cancelar' $false $list 670)) { return }
+    Update-Setting 'CerrarAlJugar' @($App.CloseChoice)
+    $count = @($App.CloseChoice).Count
+    Set-Status $(if ($count -eq 1) { 'Listo: cierro 1 programa cuando juegues.' } elseif ($count) { "Listo: cierro $count programas cuando juegues." } else { 'Listo: no cierro ningún programa.' }) 'accent'
+}
+
+function Set-GameChoice($game, [bool]$on) {
+    $settings = Get-Settings
+    $path = $game.Ruta.TrimEnd('\')
+    $settings.JuegosNo = @($settings.JuegosNo | Where-Object { $_.TrimEnd('\') -ne $path })
+    if (-not $on) { $settings.JuegosNo = @($settings.JuegosNo) + $path }
+    Save-Settings $settings
+    $game.Activo = $on
+}
+
+function Add-Game {
+    $dialog = New-Object Windows.Forms.OpenFileDialog
+    $dialog.Title = 'Elegí el programa del juego'; $dialog.Filter = 'Programas (*.exe)|*.exe'
+    if ($dialog.ShowDialog($form) -ne 'OK') { return }
+    $settings = Get-Settings
+    $settings.JuegosSi = @(@($settings.JuegosSi) + $dialog.FileName | Select-Object -Unique)
+    $settings.JuegosNo = @($settings.JuegosNo | Where-Object { $_.TrimEnd('\') -ne $dialog.FileName })
+    Save-Settings $settings
+    Fill-GameList
+}
+
+function Open-GamePage { Fill-GameList; Update-GamePage; [void][GameBooster]::Cpu(); if (-not $captureDir) { $UI.MeterTimer.Start() } }
+
+function Fill-GameList {
+    $App.Filling = $true
+    $UI.GameList.BeginUpdate()
+    $UI.GameList.Items.Clear()
+    foreach ($game in @($(if ($App.GameSample) { $App.GameSample } else { Get-GameList $App.Apps }) | Sort-Object @{ Expression = { if ($_.Ultima) { $_.Ultima } else { [DateTime]::MinValue } }; Descending = $true }, Nombre)) {
+        $item = New-Object Windows.Forms.ListViewItem([string]$game.Nombre)
+        [void](Add-Cell $item $game.Origen)
+        [void](Add-Cell $item $(if ($game.Ultima) { Format-Age $game.Ultima } else { '—' }) $(if ($game.Ultima) { $game.Ultima } else { [DateTime]::MinValue }))
+        [void](Add-Cell $item $(if ($game.Minutos -ge 60) { ('{0:0.#} h' -f ($game.Minutos / 60)) } elseif ($game.Minutos) { "$($game.Minutos) min" } else { '—' }) ([int]$game.Minutos))
+        $item.ToolTipText = $game.Ruta; $item.Tag = $game; $item.Checked = $game.Activo
+        [void]$UI.GameList.Items.Add($item)
+    }
+    $UI.GameList.EndUpdate()
+    $UI.GameList.FitColumns()
+    $App.Filling = $false
+}
+
+# Qué se hizo y cuánto sirvió, con lo medido en esta partida.
+function Format-GameEffect($game) {
+    $text = "Frené $($game.Frenados) $(if ($game.Frenados -eq 1) { 'programa' } else { 'programas' })"
+    if ($game.Antes -ge 1 -and $game.Despues -lt $game.Antes) { $text += ": usaban $('{0:0.#}' -f $game.Antes) % del procesador y ahora $('{0:0.#}' -f $game.Despues) %" }
+    $text += '.'
+    if ($game.Cerrados) { $text += " Cerré $($game.Cerrados)." }
+    if ($game.Plan) { $text += ' Windows va a Alto rendimiento.' }
+    return "$text Al salir vuelve todo a como estaba."
+}
+
+function Update-GamePage {
+    $game = $App.Game; $on = [bool](Get-Settings).ModoJuego -or $game
+    $UI.GameHero.Active = [bool]$game
+    $UI.GameHero.State = if ($game) { 'EN PARTIDA' } elseif ($on) { 'LISTO PARA JUGAR' } else { 'APAGADO' }
+    $UI.GameHero.Heading = if ($game) { $game.Nombre } else { 'MODO JUEGO' }
+    $UI.GameHero.Detail = if ($game) { Format-GameEffect $game }
+                           elseif ($on) { 'Abrí cualquier juego: lo detecto y le dejo el procesador, la memoria y la placa de video.' }
+                           else { 'Toda la PC para el juego: los demás programas esperan su turno, sin cerrarse.' }
+    $UI.GameSwitch.Text = if ($on) { 'Apagar modo juego' } else { 'Activar modo juego' }
+    $UI.GameSwitch.Accent = -not $on
+    Set-GameHeroLayout
+    Update-GameMeters
+}
+
+function Update-GameMeters {
+    $cpu = [GameBooster]::Cpu(); $memory = [GameBooster]::Memory(); $quiet = if ($App.Game) { [int]$App.Game.Frenados } else { 0 }
+    $UI.GameMeters.Cpu.Level = $cpu; $UI.GameMeters.Cpu.Number = "$cpu %"
+    $UI.GameMeters.Memory.Level = $memory; $UI.GameMeters.Memory.Number = "$memory %"
+    $UI.GameMeters.Quiet.Level = [Math]::Min(100, 2 * $quiet); $UI.GameMeters.Quiet.Number = [string]$quiet
+}
+
 # ---- Novedades
 
 # Con $since muestra todo lo que cambió desde esa versión; vacío, solo la actual.
@@ -3614,6 +4462,7 @@ $UI.Tray.Add_BalloonTipClicked({
 
 # Juegos, presentaciones o algo en pantalla completa: no interrumpo.
 function Test-DoNotDisturb {
+    if ($App.Game) { return $true }
     if (-not (Get-Settings).NoMolestar) { return $false }
     try { return [Presence]::IsBusy() } catch { return $false }
 }
@@ -3658,6 +4507,9 @@ function Invoke-AutonomyTick {
         })
         return
     }
+    $battery = $false
+    try { $battery = [string][Windows.Forms.SystemInformation]::PowerStatus.PowerLineStatus -eq 'Offline' } catch { }
+    if (Test-OptimizeDue $settings $idle $battery) { Start-AutoOptimize }
     if (-not $form.Visible) {
         $last = $settings.UltimoAvisoSugerencias
         if (-not $last -or ((Get-Date) - [DateTime]::Parse($last)).TotalDays -ge 7) { Start-Refresh $true }
@@ -3812,6 +4664,9 @@ function Exit-App {
     $App.Exiting = $true
     try { if ($form.Visible) { Save-WindowState } } catch { }
     [Splash]::Close()
+    $UI.GameTimer.Stop(); $UI.MeterTimer.Stop()
+    try { Stop-Sleeper } catch { }
+    if ($App.Game -or $App.Quiet['juego']) { try { [void](Stop-GameMode) } catch { } }
     $UI.AutoTimer.Stop(); $UI.ShowTimer.Stop(); $UI.OpenTimer.Stop(); $UI.UpdateTimer.Stop(); $UI.TrimTimer.Stop()
     Set-HotKey $false
     $UI.Tray.Visible = $false
@@ -4099,6 +4954,9 @@ if ($captureDir) {
     $App.Apps = @($usage.Apps); $App.AppsSince = $usage.Desde
     $App.Startup = @(Get-StartupItems $App.Apps)
     $App.Loaded = $true
+    $App.Tune = Get-SystemAnalysis @($App.Startup); $App.Tweaks = @($App.Tune.Ajustes)
+    $App.GameSample = @([pscustomobject]@{ Nombre = 'Juego de ejemplo'; Ruta = 'C:\Ejemplo\juego.exe'; Origen = 'Steam'; Ultima = (Get-Date).AddHours(-5); Minutos = 750; Activo = $true }
+                         [pscustomobject]@{ Nombre = 'Carreras de ejemplo'; Ruta = 'C:\Ejemplo\carreras.exe'; Origen = 'Lo reconoció Windows'; Ultima = $null; Minutos = 0; Activo = $false })
     $App.DiskResult = [DriveUsage]::ScanAsync((Get-DownloadsFolder)).GetAwaiter().GetResult()
     $App.DiskFolder = $App.DiskResult.Folder
     $issues = New-Object Collections.Generic.List[string]
@@ -4110,14 +4968,17 @@ if ($captureDir) {
         $form.Size = New-Object Drawing.Size($shot.Ancho, $shot.Alto)
         foreach ($theme in $shot.Temas) {
             Set-Theme $theme
-            Fill-DiskList
+            Fill-DiskList; Fill-TweakList
+            if ($UI.TweakList.Items.Count) { $UI.TweakList.Items[0].Selected = $true }
             foreach ($name in @($UI.Nav.Keys)) {
+                $App.Game = if ($theme -and $name -eq 'Juegos') { [pscustomobject]@{ Nombre = 'Juego de ejemplo'; Frenados = 23; Plan = $true; Antes = 14.2; Despues = 3.1; Cerrados = 0 } } else { $null }
                 Show-Page $name
                 Set-Status 'Vista previa de captura.'
                 if ($notices) {
                     $UI.UpdateTitle.Text = 'Hay una versión nueva: 9.9.9'; $UI.UpdateText.Text = 'Me cierro, la instalo y vuelvo. Windows te pide permiso.'
                     Set-Shown $UI.UpdateBox ($name -in 'Inicio', 'Sugerencias', 'Disco')
                     Set-Shown $UI.AutoBanner $true; Set-Shown $UI.AutoBannerGap $true
+                    $App.FirstTune = @{ Plan = @(1..6 | ForEach-Object { @{ Marcado = $true } }) }; Update-TuneBanner
                     $UI.PromoText.Text = 'Aceptaste siempre las sugerencias de «Entornos de Python sin usar». ¿Querés que las maneje solo de ahora en más?'
                     Set-Shown $UI.PromoBanner $true; Set-Shown $UI.PromoGap $true
                     $UI.VDiskDetail.Text = '2 discos, 48,2 GB. Compactarlos le devuelve a Windows lo que Linux ya no usa.'; Set-Shown $UI.VDisk $true; Set-Shown $UI.VDiskGap $true
@@ -4181,6 +5042,24 @@ if ($captureDir) {
         $App.Shot.Nombre = "dialogo-$tone-carpetas-ia"; Show-AIFolders
         $App.Shot.Nombre = "dialogo-$tone-reinstalar"
         Show-Reinstall @([pscustomobject]@{ Programa = 'Programa de ejemplo'; Nombre = 'Programa de ejemplo'; Id = 'Ejemplo.Programa'; Version = '3.0.24'; Exacta = $true }, [pscustomobject]@{ Programa = 'Programa de ejemplo'; Nombre = 'Programa de ejemplo (Nightly)'; Id = 'Ejemplo.Programa.Nightly'; Version = '4.0.0'; Exacta = $false })
+        # Los de Optimizar, con datos de ejemplo.
+        $App.Shot.Nombre = "dialogo-$tone-memoria"
+        Show-MemoryDialog ([pscustomobject]@{ Total = 17179869184L; Libre = 9663676416L; Programas = @([pscustomobject]@{ Proceso = 'ejemplo'; Nombre = 'Programa de ejemplo'; Procesos = 14; Bytes = 1932735283L }, [pscustomobject]@{ Proceso = 'svchost'; Nombre = 'Servicios de Windows'; Procesos = 68; Bytes = 384827392L }) })
+        $App.Shot.Nombre = "dialogo-$tone-discos"
+        Select-DrivesToOptimize @([pscustomobject]@{ Letra = 'C'; Nombre = 'Windows'; Tipo = 'SSD'; Bytes = 500107862016L }, [pscustomobject]@{ Letra = 'D'; Nombre = 'Datos'; Tipo = 'Disco rígido'; Bytes = 1000204886016L })
+        # De «Seguridad» y «Analizar mi PC».
+        $edition = @{ Version = '25H2'; Producto = 'Windows 11'; Home = $true; Insider = $false }
+        $App.Shot.Nombre = "dialogo-$tone-seguridad"
+        Show-SecurityDialog @{ Modos = @{ actualizaciones = 'seguridad'; defender = 'encendido'; nucleo = 'encendido' }; Candado = $true; OtroAntivirus = $false; Edicion = $edition; Cambiado = $true; ServicioApagado = $true }
+        $App.Shot.Nombre = "dialogo-$tone-candado"; Show-TamperHelp
+        $plan = @(Get-TweakCatalog @{ Compilacion = 26200; Portatil = $false; Hibernacion = $false; SistemaEn = 'SSD'; HaySsd = $true; Planes = @{} } | Where-Object { $_.Id -in 'grabacion', 'widgets', 'edge', 'entrega', 'compatibilidad', 'servicios', 'telemetria', 'actividad' } | ForEach-Object {
+            [pscustomobject]@{ Tipo = 'Ajuste'; Id = $_.Id; Grupo = $_.Grupo; Nombre = $_.Nombre; Costo = $_.Costo; Marcado = $_.Id -ne 'actividad' } })
+        $App.Shot.Nombre = "dialogo-$tone-analisis"
+        Show-SystemAnalysis ([pscustomobject]@{ Hechos = @{ Windows = 'Windows 11 25H2'; Ram = 8589934592L; Nucleos = 4; Disco = 'SSD'; DiscoLibre = 12 }; Carga = @{ Nivel = 2; Nombre = 'muy cargada'; Motivos = @('tiene la memoria justa', 'le queda 12 % de memoria libre', '16 programas se abren solos') }
+            Plan = $plan; Consejos = @('Reiniciá la compu: hace 12 días que no se apaga del todo.', 'Liberá espacio desde Limpieza: con el disco lleno, Windows se arrastra.'); ConIA = $false; Instalada = $true })
+        Show-Page 'Optimizar'
+        foreach ($row in $UI.TweakList.Items) { $row.Checked = $row.Tag.Estado -ne 'Bien' }
+        $App.Shot.Nombre = "dialogo-$tone-ajustes"; Invoke-SelectedTweaks
         Show-Page 'Disco'; Set-DiskView 'Mapa'; Fill-DiskList
         foreach ($size in @(@('', (S 1180), (S 760)), @('chica-', $form.MinimumSize.Width, $form.MinimumSize.Height))) {
             $form.Size = New-Object Drawing.Size($size[1], $size[2])
@@ -4206,6 +5085,9 @@ if ($settings.VersionOmitida -and -not (Test-SkippedVersion $appVersion ([string
 if ($settings.Bandeja) { Set-StartWithWindows $true }
 $UI.Tray.Visible = [bool]$settings.Bandeja -or $modeTray
 if ($settings.Bandeja -or $modeTray) { $UI.AutoTimer.Start() }
+try { $App.Game = Repair-GameMode; if ($App.Game) { $App.GameSwept = Get-Date } } catch { }
+try { Start-Sleeper } catch { }
+if ($settings.ModoJuego) { $UI.GameTimer.Start() } elseif ($App.Game) { [void](Stop-GameMode); $App.Game = $null }
 if ($settings.AtajoGlobal -and -not $captureDir) { Set-HotKey $true }
 try {
     $recovered = Repair-Quarantine

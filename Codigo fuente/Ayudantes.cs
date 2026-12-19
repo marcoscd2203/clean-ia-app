@@ -1499,6 +1499,132 @@ public class NavButton : Control
 }
 
 // Barra de uso con esquinas redondeadas.
+// Cartel de la página Juegos: siempre oscuro, con luces de neón, en los dos temas.
+public class GameHero : Panel
+{
+    private bool active;
+    private string heading = "", detail = "", state = "";
+    public bool Active { get { return active; } set { active = value; Invalidate(); } }
+    public string Heading { get { return heading; } set { heading = value; AccessibleName = value; Invalidate(); } }
+    public string Detail { get { return detail; } set { detail = value; Invalidate(); } }
+    public string State { get { return state; } set { state = value; Invalidate(); } }
+    public Font HeadingFont { get; set; }
+    public Font SmallFont { get; set; }
+    public int TextWidth { get; set; }
+    public float Scaling { get; set; }
+    public static readonly Color Violet = Color.FromArgb(0xA8, 0x55, 0xF7), Cyan = Color.FromArgb(0x22, 0xD3, 0xEE), Pink = Color.FromArgb(0xF4, 0x3F, 0x9E), Night = Color.FromArgb(0x10, 0x0B, 0x1E);
+
+    public GameHero()
+    {
+        Scaling = 1; BackColor = Night;
+        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        Graphics g = e.Graphics;
+        g.Clear(Parent != null ? Parent.BackColor : Night);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        float k = Scaling;
+        var box = new RectangleF(1, 1, Width - 3, Height - 3);
+        using (var path = Shapes.Rounded(box, 12 * k))
+        {
+            using (var back = new LinearGradientBrush(box, Color.FromArgb(0x24, 0x10, 0x46), Night, 0f)) g.FillPath(back, path);
+            GraphicsState saved = g.Save();
+            g.SetClip(path);
+            // Franjas inclinadas, más vivas con un juego en marcha.
+            int glow = active ? 70 : 30;
+            for (int i = 0; i < 4; i++)
+            {
+                float x = Width * 0.40f + i * 46 * k;
+                using (var brush = new SolidBrush(Color.FromArgb(glow - i * (glow / 5), i % 2 == 0 ? Violet : Cyan)))
+                    g.FillPolygon(brush, new[] { new PointF(x + 70 * k, 0), new PointF(x + 88 * k, 0), new PointF(x + 18 * k, Height), new PointF(x, Height) });
+            }
+            g.Restore(saved);
+            using (var edge = new LinearGradientBrush(box, active ? Pink : Violet, Cyan, 0f)) using (var pen = new Pen(edge, (active ? 2f : 1.2f) * k)) g.DrawPath(pen, path);
+        }
+        var flags = TextFormatFlags.Left | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis;
+        int left = (int)(24 * k), room = TextWidth > 0 ? TextWidth : Width - 2 * left;
+        Color tone = active ? Pink : Cyan;
+        using (var dot = new SolidBrush(tone)) g.FillEllipse(dot, left, 25 * k, 8 * k, 8 * k);
+        TextRenderer.DrawText(g, state, SmallFont ?? Font, new Rectangle(left + (int)(14 * k), (int)(18 * k), room - (int)(14 * k), (int)(22 * k)), tone, flags | TextFormatFlags.VerticalCenter);
+        TextRenderer.DrawText(g, heading, HeadingFont ?? Font, new Rectangle(left - (int)(3 * k), (int)(42 * k), room, (int)(44 * k)), Color.White, flags | TextFormatFlags.VerticalCenter);
+        TextRenderer.DrawText(g, detail, Font, new Rectangle(left, (int)(90 * k), room, Height - (int)(98 * k)), Color.FromArgb(0xC9, 0xC2, 0xDE), (flags & ~TextFormatFlags.EndEllipsis) | TextFormatFlags.WordBreak);
+    }
+}
+
+// Medidor de la página Juegos: un número y una barra en segmentos.
+public class GameMeter : Control
+{
+    private int level; private string caption = "", number = "";
+    public int Level { get { return level; } set { level = Math.Max(0, Math.Min(100, value)); Invalidate(); } }
+    public string Caption { get { return caption; } set { caption = value; Invalidate(); } }
+    public string Number { get { return number; } set { if (number == value) return; number = value; AccessibleName = caption + ": " + value; Invalidate(); } }
+    public Color Tone { get; set; }
+    public Font NumberFont { get; set; }
+    public float Scaling { get; set; }
+
+    public GameMeter()
+    {
+        Scaling = 1; Tone = GameHero.Cyan; AccessibleRole = AccessibleRole.Indicator;
+        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        Graphics g = e.Graphics;
+        g.Clear(Parent != null ? Parent.BackColor : GameHero.Night);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        float k = Scaling;
+        using (var path = Shapes.Rounded(new RectangleF(1, 1, Width - 3, Height - 3), 10 * k))
+        using (var back = new SolidBrush(Color.FromArgb(0x16, 0x10, 0x28))) using (var pen = new Pen(Color.FromArgb(120, Tone), k)) { g.FillPath(back, path); g.DrawPath(pen, path); }
+        int pad = (int)(14 * k);
+        var flags = TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis;
+        var line = new Rectangle(pad, (int)(8 * k), Width - 2 * pad, (int)(30 * k));
+        int wide = TextRenderer.MeasureText(number, NumberFont ?? Font).Width;
+        TextRenderer.DrawText(g, number, NumberFont ?? Font, line, Color.White, flags | TextFormatFlags.Right);
+        TextRenderer.DrawText(g, caption, Font, new Rectangle(line.X, line.Y, line.Width - wide, line.Height), Color.FromArgb(0xB7, 0xAE, 0xD0), flags);
+        const int parts = 16;
+        float gap = 3 * k, width = (Width - 2 * pad - gap * (parts - 1)) / parts, top = Height - 20 * k;
+        for (int i = 0; i < parts; i++)
+            using (var brush = new SolidBrush(i * 100 < level * parts ? Tone : Color.FromArgb(0x33, 0x29, 0x4D)))
+                g.FillRectangle(brush, pad + i * (width + gap), top, width, 8 * k);
+    }
+}
+
+// Un puntaje de 0 a 100 en un anillo. Sin valor muestra solo la pista.
+public class ScoreRing : Control
+{
+    private int score = -1;
+    private Color trackColor = Color.Gainsboro;
+    private Color inkColor = Color.Black;
+
+    public int Score { get { return score; } set { score = Math.Max(-1, Math.Min(100, value)); AccessibleName = score < 0 ? "Sin puntaje" : "Puntaje " + score + " de 100"; Invalidate(); } }
+    public Color TrackColor { get { return trackColor; } set { trackColor = value; Invalidate(); } }
+    public Color InkColor { get { return inkColor; } set { inkColor = value; Invalidate(); } }
+
+    public ScoreRing()
+    {
+        AccessibleRole = AccessibleRole.Indicator;
+        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        Graphics g = e.Graphics;
+        g.Clear(Parent != null ? Parent.BackColor : BackColor);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        int side = Math.Min(Width, Height);
+        float thick = side * 0.1f;
+        var box = new RectangleF((Width - side) / 2f + thick / 2 + 1, (Height - side) / 2f + thick / 2 + 1, side - thick - 2, side - thick - 2);
+        using (var pen = new Pen(trackColor, thick)) g.DrawEllipse(pen, box);
+        if (score > 0)
+            using (var pen = new Pen(ForeColor, thick) { StartCap = LineCap.Round, EndCap = LineCap.Round }) g.DrawArc(pen, box, -90, 3.6f * score);
+        TextRenderer.DrawText(g, score < 0 ? "…" : score.ToString(), Font, ClientRectangle, inkColor,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+    }
+}
+
 public class UsageBar : Control
 {
     private double value;
@@ -1833,6 +1959,10 @@ public class ModernList : ListView
         if (!fitting && MouseButtons == MouseButtons.Left && wanted != null && e.ColumnIndex < wanted.Length) wanted[e.ColumnIndex] = Columns[e.ColumnIndex].Width;
     }
 
+    [DllImport("user32.dll")] private static extern bool ShowScrollBar(IntPtr window, int bar, bool show);
+    [DllImport("user32.dll")] private static extern int GetWindowLong(IntPtr window, int index);
+    public bool HasHorizontalBar { get { return IsHandleCreated && (GetWindowLong(Handle, -16) & 0x100000) != 0; } }
+
     public void FitColumns()
     {
         if (fitting || FillColumn < 0 || FillColumn >= Columns.Count) return;
@@ -1860,9 +1990,17 @@ public class ModernList : ListView
         fitting = true;
         try { for (int i = 0; i < widths.Length; i++) if (Columns[i].Width != widths[i]) Columns[i].Width = widths[i]; }
         finally { fitting = false; }
+        // Windows deja la barra horizontal puesta aunque las columnas ya entren.
+        int sum = 0; foreach (int one in widths) sum += one;
+        if (IsHandleCreated && sum <= ClientSize.Width) ShowScrollBar(Handle, 0, false);
     }
 
-    protected override void OnResize(EventArgs e) { base.OnResize(e); FitColumns(); }
+    // Al achicarse puede aparecer la barra vertical después de acomodar las columnas: se acomodan otra vez con el ancho final.
+    protected override void OnResize(EventArgs e)
+    {
+        base.OnResize(e); FitColumns();
+        if (IsHandleCreated && !IsDisposed) BeginInvoke(new MethodInvoker(FitColumns));
+    }
 
     protected override void OnColumnClick(ColumnClickEventArgs e)
     {
@@ -2578,6 +2716,45 @@ public static class ReleaseProbe
     }
 }
 
+// Efectos visuales de Windows. Se cambian por su función propia: así valen al instante, sin cerrar la sesión.
+public static class WindowsEffects
+{
+    [StructLayout(LayoutKind.Sequential)]
+    private struct AnimationInfo { public uint Size; public int MinAnimate; }
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool SystemParametersInfo(uint action, uint param, ref int value, uint update);
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool SystemParametersInfo(uint action, uint param, IntPtr value, uint update);
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool SystemParametersInfo(uint action, uint param, ref AnimationInfo value, uint update);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr SendMessageTimeout(IntPtr window, int message, IntPtr wParam, string lParam, int flags, int wait, out IntPtr result);
+
+    // «controles,ventanas»: 1 con animaciones, 0 sin.
+    public static string GetAnimations()
+    {
+        int client = 0;
+        var windows = new AnimationInfo { Size = (uint)Marshal.SizeOf(typeof(AnimationInfo)) };
+        if (!SystemParametersInfo(0x1042, 0, ref client, 0) || !SystemParametersInfo(0x48, windows.Size, ref windows, 0)) throw new System.ComponentModel.Win32Exception();
+        return (client != 0 ? "1" : "0") + "," + (windows.MinAnimate != 0 ? "1" : "0");
+    }
+
+    public static void SetAnimations(bool client, bool windows)
+    {
+        var info = new AnimationInfo { Size = (uint)Marshal.SizeOf(typeof(AnimationInfo)), MinAnimate = windows ? 1 : 0 };
+        // 3: lo guarda en el perfil y avisa a los programas abiertos.
+        if (!SystemParametersInfo(0x1043, 0, (IntPtr)(client ? 1 : 0), 3) || !SystemParametersInfo(0x49, info.Size, ref info, 3)) throw new System.ComponentModel.Win32Exception();
+    }
+
+    // Avisa que cambiaron los ajustes, sin esperar a los programas colgados.
+    public static void Announce()
+    {
+        IntPtr ignored;
+        SendMessageTimeout((IntPtr)0xFFFF, 0x1A, IntPtr.Zero, "ImmersiveColorSet", 2, 200, out ignored);
+    }
+}
+
 public static class Presence
 {
     [DllImport("shell32.dll")]
@@ -2606,6 +2783,431 @@ public static class Presence
         if (!GetLastInputInfo(ref info)) return 0;
         return (int)(unchecked((uint)Environment.TickCount - info.Time) / 1000);
     }
+}
+
+// Para el modo juego: qué hay en primer plano, y pasar los demás programas a segundo plano. Usa solo funciones públicas de Windows.
+public static class GameBooster
+{
+    public sealed class Front { public int Id; public string Path; public bool FullScreen; }
+
+    [StructLayout(LayoutKind.Sequential)] private struct Box { public int Left, Top, Right, Bottom; }
+    [StructLayout(LayoutKind.Sequential)] private struct Throttling { public uint Version, ControlMask, StateMask; }
+    [StructLayout(LayoutKind.Sequential)] private struct MemoryStatus { public uint Length, Load; public ulong TotalPhys, AvailPhys, TotalPage, AvailPage, TotalVirtual, AvailVirtual, AvailExtended; }
+    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr window, out Box box);
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out int id);
+    [DllImport("kernel32.dll", SetLastError = true)] private static extern IntPtr OpenProcess(uint access, bool inherit, int id);
+    [DllImport("kernel32.dll")] private static extern bool CloseHandle(IntPtr handle);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern bool QueryFullProcessImageName(IntPtr process, uint flags, System.Text.StringBuilder name, ref int size);
+    [DllImport("kernel32.dll")] private static extern uint GetPriorityClass(IntPtr process);
+    [DllImport("kernel32.dll")] private static extern bool SetPriorityClass(IntPtr process, uint priority);
+    [DllImport("kernel32.dll")] private static extern bool GetProcessTimes(IntPtr process, out long created, out long exited, out long kernel, out long user);
+    [DllImport("kernel32.dll")] private static extern bool SetProcessInformation(IntPtr process, int kind, ref uint data, int size);
+    [DllImport("kernel32.dll")] private static extern bool SetProcessInformation(IntPtr process, int kind, ref Throttling data, int size);
+    [DllImport("kernel32.dll")] private static extern bool GetSystemTimes(out long idle, out long kernel, out long user);
+    [DllImport("kernel32.dll")] private static extern bool GlobalMemoryStatusEx(ref MemoryStatus status);
+
+    private const uint Query = 0x1000, SetInfo = 0x200, Normal = 0x20, AboveNormal = 0x8000, BelowNormal = 0x4000;
+    private static long lastIdle, lastTotal;
+
+    public static string PathOf(int id)
+    {
+        IntPtr handle = OpenProcess(Query, false, id);
+        if (handle == IntPtr.Zero) return "";
+        try { var text = new System.Text.StringBuilder(1024); int size = text.Capacity; return QueryFullProcessImageName(handle, 0, text, ref size) ? text.ToString() : ""; }
+        finally { CloseHandle(handle); }
+    }
+
+    public static long BornAt(int id)
+    {
+        IntPtr handle = OpenProcess(Query, false, id);
+        if (handle == IntPtr.Zero) return 0;
+        try { long created, b, c, d; return GetProcessTimes(handle, out created, out b, out c, out d) ? created : 0; }
+        finally { CloseHandle(handle); }
+    }
+
+    public static Front Foreground()
+    {
+        IntPtr window = GetForegroundWindow();
+        var front = new Front { Path = "" };
+        if (window == IntPtr.Zero) return front;
+        GetWindowThreadProcessId(window, out front.Id);
+        front.Path = PathOf(front.Id);
+        Box box;
+        if (GetWindowRect(window, out box))
+        {
+            // Una ventana maximizada se pasa del borde; una a pantalla completa coincide justo.
+            Rectangle screen = Screen.FromHandle(window).Bounds;
+            front.FullScreen = box.Left == screen.Left && box.Top == screen.Top && box.Right == screen.Right && box.Bottom == screen.Bottom;
+        }
+        return front;
+    }
+
+    [DllImport("kernel32.dll")] private static extern bool GetProcessInformation(IntPtr process, int kind, ref uint data, int size);
+    [DllImport("kernel32.dll")] private static extern bool GetProcessInformation(IntPtr process, int kind, ref Throttling data, int size);
+
+    private const uint Idle = 0x40, DidSaving = 0x100000, DidMemory = 0x200000;
+
+    // Tiempo de procesador usado hasta ahora, en segundos.
+    public static double Spent(int id)
+    {
+        IntPtr handle = OpenProcess(Query, false, id);
+        if (handle == IntPtr.Zero) return 0;
+        try { long a, b, kernel, user; return GetProcessTimes(handle, out a, out b, out kernel, out user) ? (kernel + user) / 1e7 : 0; }
+        finally { CloseHandle(handle); }
+    }
+
+    // Windows le pasa la prioridad baja a lo que abre un programa frenado: sin esto, un juego abierto desde ahí nacería frenado y quedaría así.
+    private sealed class Slow { public long Born, Since; public int Times; }
+    private static readonly Dictionary<int, Slow> slowed = new Dictionary<int, Slow>();
+    [StructLayout(LayoutKind.Sequential)] private struct Basic { public IntPtr Exit, Peb, Affinity, Priority, Id, Parent; }
+    [DllImport("ntdll.dll")] private static extern int NtQueryInformationProcess(IntPtr process, int kind, ref Basic data, int size, IntPtr used);
+
+    private static bool Inherited(IntPtr handle, int id)
+    {
+        var info = new Basic();
+        if (NtQueryInformationProcess(handle, 0, ref info, Marshal.SizeOf(typeof(Basic)), IntPtr.Zero) != 0) return false;
+        long born = BornAt(id);
+        lock (slowed) { Slow parent; return slowed.TryGetValue(info.Parent.ToInt32(), out parent) && born >= parent.Since; }
+    }
+
+    // Le devuelve lo normal a un programa que nació frenado por culpa de quien lo abrió. A los que se frenaron a propósito no los toca.
+    public static bool Heal(int id)
+    {
+        lock (slowed) { Slow own; if (slowed.Count == 0 || (slowed.TryGetValue(id, out own) && own.Times > 0 && own.Born == BornAt(id))) return false; }
+        IntPtr handle = OpenProcess(Query, false, id);
+        if (handle == IntPtr.Zero) return false;
+        try { if (GetPriorityClass(handle) != BelowNormal || !Inherited(handle, id)) return false; } finally { CloseHandle(handle); }
+        Set(id, Normal | DidMemory);
+        return true;
+    }
+
+    public static int HealAll()
+    {
+        lock (slowed) if (slowed.Count == 0) return 0;
+        int count = 0;
+        foreach (var process in System.Diagnostics.Process.GetProcesses()) { try { if (process.Id > 4 && Heal(process.Id)) count++; } catch { } finally { process.Dispose(); } }
+        return count;
+    }
+
+    // Devuelve la prioridad que tenía más qué se le cambió, o 0 si no lo tocó (prioridad especial, o Windows no deja).
+    public static uint Quiet(int id)
+    {
+        IntPtr handle = OpenProcess(Query | SetInfo, false, id);
+        if (handle == IntPtr.Zero) return 0;
+        try
+        {
+            uint before = GetPriorityClass(handle), done = before;
+            if (before != Normal && before != AboveNormal && before != BelowNormal && before != Idle) return 0;
+            if ((before == Normal || before == AboveNormal) && !SetPriorityClass(handle, BelowNormal)) return 0;
+            long born = BornAt(id); bool again;
+            lock (slowed)
+            {
+                Slow mine; again = slowed.TryGetValue(id, out mine) && mine.Born == born;
+                if (!again) slowed[id] = mine = new Slow { Born = born, Since = DateTime.UtcNow.ToFileTimeUtc() };
+                else if (mine.Times == 0) again = false;
+                mine.Times++;
+            }
+            if (!again && before == BelowNormal && Inherited(handle, id)) done = Normal | DidMemory;
+            // Lo que el programa ya había elegido para sí mismo se respeta.
+            uint memory = 0;
+            if (GetProcessInformation(handle, 0, ref memory, 4) && memory == 5) { memory = 1; if (SetProcessInformation(handle, 0, ref memory, 4)) done |= DidMemory; }
+            var saving = new Throttling { Version = 1 };
+            if (GetProcessInformation(handle, 4, ref saving, Marshal.SizeOf(typeof(Throttling))) && (saving.ControlMask & 1) == 0)
+            {
+                saving = new Throttling { Version = 1, ControlMask = 1, StateMask = 1 };
+                if (SetProcessInformation(handle, 4, ref saving, Marshal.SizeOf(typeof(Throttling)))) done |= DidSaving;
+            }
+            return done;
+        }
+        finally { CloseHandle(handle); }
+    }
+
+    public static void Restore(int id, uint done)
+    {
+        lock (slowed) { Slow mine; if (slowed.TryGetValue(id, out mine) && mine.Times > 0) mine.Times--; }
+        Set(id, done);
+    }
+
+    private static void Set(int id, uint done)
+    {
+        IntPtr handle = OpenProcess(Query | SetInfo, false, id);
+        if (handle == IntPtr.Zero) return;
+        try
+        {
+            uint priority = done & 0xFFFFF;
+            if ((priority == Normal || priority == AboveNormal) && GetPriorityClass(handle) == BelowNormal) SetPriorityClass(handle, priority);
+            uint memory = 5;
+            var free = new Throttling { Version = 1 };
+            if ((done & DidMemory) != 0) SetProcessInformation(handle, 0, ref memory, 4);
+            if ((done & DidSaving) != 0) SetProcessInformation(handle, 4, ref free, Marshal.SizeOf(typeof(Throttling)));
+        }
+        finally { CloseHandle(handle); }
+    }
+
+    // Uso del procesador desde la última vez que se preguntó.
+    public static int Cpu()
+    {
+        long idle, kernel, user;
+        if (!GetSystemTimes(out idle, out kernel, out user)) return 0;
+        long total = kernel + user, spent = total - lastTotal, rest = idle - lastIdle;
+        lastTotal = total; lastIdle = idle;
+        return spent <= 0 ? 0 : (int)Math.Max(0, Math.Min(100, 100 - 100 * rest / spent));
+    }
+
+    public static int Memory()
+    {
+        var status = new MemoryStatus(); status.Length = (uint)Marshal.SizeOf(status);
+        return GlobalMemoryStatusEx(ref status) ? (int)status.Load : 0;
+    }
+}
+
+// Duerme los programas que nadie está mirando: prioridad baja, modo de eficiencia de Windows y memoria que se cede primero. No los cierra ni
+// los congela. Se despiertan en el momento en que pasan adelante: Windows avisa el cambio de ventana, no hay que estar preguntando.
+public static class Sleeper
+{
+    private sealed class Nap { public int Id; public long Born; public uint Done; public string Name, Path; public DateTime Since; public HashSet<string> Chain; }
+    private delegate void FrontChanged(IntPtr hook, uint kind, IntPtr window, int obj, int child, uint thread, uint time);
+    private delegate bool WindowFound(IntPtr window, IntPtr data);
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] private struct Entry { public uint Size, Usage; public int Id; public IntPtr Heap; public uint Module, Threads; public int Parent; public int Priority; public uint Flags; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string File; }
+    [DllImport("user32.dll")] private static extern IntPtr SetWinEventHook(uint from, uint to, IntPtr module, FrontChanged action, int process, uint thread, uint flags);
+    [DllImport("user32.dll")] private static extern bool UnhookWinEvent(IntPtr hook);
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out int id);
+    [DllImport("user32.dll")] private static extern bool EnumWindows(WindowFound action, IntPtr data);
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr window);
+    [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(IntPtr window, int kind, out int value, int size);
+    [DllImport("kernel32.dll")] private static extern IntPtr CreateToolhelp32Snapshot(uint flags, int id);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern bool Process32FirstW(IntPtr snapshot, ref Entry entry);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern bool Process32NextW(IntPtr snapshot, ref Entry entry);
+    [DllImport("kernel32.dll")] private static extern bool CloseHandle(IntPtr handle);
+    [DllImport("kernel32.dll")] private static extern IntPtr OpenProcess(uint access, bool inherit, int id);
+    [DllImport("psapi.dll")] private static extern bool EmptyWorkingSet(IntPtr process);
+
+    private static readonly object gate = new object();
+    private static readonly Dictionary<int, Nap> naps = new Dictionary<int, Nap>();
+    private static readonly Dictionary<string, DateTime> used = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
+    private static System.Text.RegularExpressions.Regex keep, helpers, gaming;
+    // De estos se sabe que su trabajo de fondo no es algo que se esté esperando.
+    private static readonly System.Text.RegularExpressions.Regex chores = new System.Text.RegularExpressions.Regex("^(chrome|msedge.*|brave|firefox|opera.*|vivaldi)$|updat|crash|telemetry|helper", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+    private struct Mark { public double Spent, Bytes; public DateTime When; }
+    private static Dictionary<int, Mark> marks = new Dictionary<int, Mark>();
+
+    [StructLayout(LayoutKind.Sequential)] private struct IoUse { public ulong Reads, Writes, Others, ReadBytes, WriteBytes, OtherBytes; }
+    [DllImport("kernel32.dll")] private static extern bool GetProcessIoCounters(IntPtr process, out IoUse use);
+    private static double Moved(int id)
+    {
+        IntPtr handle = OpenProcess(0x1000, false, id); if (handle == IntPtr.Zero) return 0;
+        try { IoUse use; return GetProcessIoCounters(handle, out use) ? (double)use.ReadBytes + use.WriteBytes + use.OtherBytes : 0; } finally { CloseHandle(handle); }
+    }
+
+    // Más de medio núcleo, o más de 1 MB por segundo de disco y red, desde la vuelta anterior: está haciendo algo en serio, aunque no se sepa qué.
+    private static bool IsWorking(int id, string name, long born, DateTime now, Dictionary<int, Mark> next)
+    {
+        double spent = GameBooster.Spent(id), moved = Moved(id); next[id] = new Mark { Spent = spent, Bytes = moved, When = now };
+        if (chores.IsMatch(name)) return false;
+        Mark last;
+        if (!marks.TryGetValue(id, out last) || last.Spent > spent || (now - last.When).TotalSeconds < 5) last = new Mark { Spent = 0, When = DateTime.FromFileTimeUtc(born) };
+        double seconds = (now - last.When).TotalSeconds;
+        return seconds > 0 && ((spent - last.Spent) / seconds > 0.5 || (moved - last.Bytes) / seconds > 1048576);
+    }
+    private static string windows = "", file = "";
+    private static FrontChanged action;
+    private static IntPtr hook;
+    private static int sweeping;
+
+    public static int Count { get { lock (gate) return naps.Count; } }
+    public static string[] Names { get { lock (gate) { var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase); foreach (var nap in naps.Values) names.Add(nap.Name); var list = new string[names.Count]; names.CopyTo(list); return list; } } }
+
+    public static void Configure(string keepNames, string helperNames, string windowsFolder, string stateFile)
+    {
+        var options = System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant;
+        keep = new System.Text.RegularExpressions.Regex(keepNames, options); helpers = new System.Text.RegularExpressions.Regex(helperNames, options);
+        gaming = new System.Text.RegularExpressions.Regex(@"\\(Windows Defender|WindowsApps\\Microsoft\.(Gaming|Xbox))", options);
+        windows = windowsFolder; file = stateFile;
+    }
+
+    // Lo que la IA necesita para aprender: a quién hubo que despertar enseguida, quién se puso a trabajar y quién durmió horas sin que lo extrañaran.
+    private static HashSet<string> avoid = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    private static readonly Dictionary<string, DateTime> still = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
+    private static readonly List<string> notes = new List<string>();
+    private static void Note(string kind, string name, string path) { string line = kind + "|" + name + "|" + path; if (notes.Count < 200 && !notes.Contains(line)) notes.Add(line); }
+    public static string[] TakeNotes() { lock (gate) { var list = notes.ToArray(); notes.Clear(); return list; } }
+    public static void Avoid(string[] names) { lock (gate) avoid = new HashSet<string>(names ?? new string[0], StringComparer.OrdinalIgnoreCase); }
+
+    // Los programas abiertos que se podrían dormir, como nombre|ruta. Sobre estos decide la IA.
+    public static string[] Candidates()
+    {
+        int session; using (var me = System.Diagnostics.Process.GetCurrentProcess()) session = me.SessionId;
+        var found = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var process in System.Diagnostics.Process.GetProcesses())
+        {
+            try
+            {
+                if (process.SessionId != session) continue;
+                string path = GameBooster.PathOf(process.Id); if (path.Length == 0) continue;
+                string name = Path.GetFileNameWithoutExtension(path);
+                if (!found.ContainsKey(name) && CanSleep(name, path)) found[name] = name + "|" + path;
+            }
+            catch { } finally { process.Dispose(); }
+        }
+        var list = new string[found.Count]; found.Values.CopyTo(list, 0); return list;
+    }
+
+    // Hay que llamarlo desde el hilo de la ventana: es el que recibe los avisos.
+    public static void Watch(bool on)
+    {
+        if (on && hook == IntPtr.Zero) { action = OnFront; hook = SetWinEventHook(3, 3, IntPtr.Zero, action, 0, 0, 0); }
+        else if (!on && hook != IntPtr.Zero) { UnhookWinEvent(hook); hook = IntPtr.Zero; }
+    }
+
+    private static void OnFront(IntPtr h, uint kind, IntPtr window, int obj, int child, uint thread, uint time)
+    {
+        try { int id; GetWindowThreadProcessId(window, out id); string path = GameBooster.PathOf(id); if (path.Length > 0) Wake(Path.GetFileNameWithoutExtension(path)); GameBooster.Heal(id); } catch { }
+    }
+
+    // Despierta al programa y a todo lo que abrió.
+    public static void Wake(string name)
+    {
+        lock (gate)
+        {
+            DateTime now = DateTime.UtcNow; used[name] = now;
+            var ids = new List<int>();
+            foreach (var nap in naps.Values) if (string.Equals(nap.Name, name, StringComparison.OrdinalIgnoreCase) || nap.Chain.Contains(name)) ids.Add(nap.Id);
+            foreach (int id in ids) { var nap = naps[id]; if ((now - nap.Since).TotalMinutes < 15) Note("pronto", nap.Name, nap.Path); WakeOne(nap); naps.Remove(id); still.Remove(nap.Name); }
+            if (ids.Count > 0) Save();
+        }
+    }
+
+    public static void WakeAll() { lock (gate) { foreach (var nap in naps.Values) WakeOne(nap); naps.Clear(); Save(); } GameBooster.HealAll(); }
+    private static void WakeOne(Nap nap) { try { if (GameBooster.BornAt(nap.Id) == nap.Born) GameBooster.Restore(nap.Id, nap.Done); } catch { } }
+
+    // Cada cambio queda anotado: si la app se corta, la próxima vez los despierta.
+    private static void Save()
+    {
+        try
+        {
+            if (naps.Count == 0) { File.Delete(file); return; }
+            var lines = new List<string>();
+            foreach (var nap in naps.Values) lines.Add(nap.Id + "|" + nap.Born + "|" + nap.Done);
+            File.WriteAllLines(file, lines.ToArray());
+        }
+        catch { }
+    }
+
+    public static void Repair()
+    {
+        lock (gate)
+        {
+            try
+            {
+                if (naps.Count > 0 || !File.Exists(file)) return;
+                foreach (string line in File.ReadAllLines(file)) { var part = line.Split('|'); if (part.Length == 3) WakeOne(new Nap { Id = int.Parse(part[0]), Born = long.Parse(part[1]), Done = uint.Parse(part[2]) }); }
+                File.Delete(file);
+            }
+            catch { }
+        }
+    }
+
+    // Programas con alguna ventana a la vista: ni minimizada ni oculta.
+    public static HashSet<string> Visible()
+    {
+        var ids = new HashSet<int>();
+        EnumWindows((window, data) =>
+        {
+            int cloaked, id;
+            if (IsWindowVisible(window) && !IsIconic(window) && (DwmGetWindowAttribute(window, 14, out cloaked, 4) != 0 || cloaked == 0)) { GetWindowThreadProcessId(window, out id); ids.Add(id); }
+            return true;
+        }, IntPtr.Zero);
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (int id in ids) { string path = GameBooster.PathOf(id); if (path.Length > 0) names.Add(Path.GetFileNameWithoutExtension(path)); }
+        names.Remove("explorer");
+        return names;
+    }
+
+    public static bool CanSleep(string name, string path)
+    {
+        return path.Length > 3 && path[1] == ':' && !keep.IsMatch(name) && !gaming.IsMatch(path) &&
+            (helpers.IsMatch(name) || !path.StartsWith(windows, StringComparison.OrdinalIgnoreCase));
+    }
+
+    public static Task SweepAsync(int minutes, int tightAt) { return Task.Run(() => { try { Sweep(minutes, tightAt); } catch { } }); }
+
+    // Duerme lo que lleva esos minutos sin usarse. Con poca memoria libre, además le pide a Windows que le saque la que no está usando.
+    public static int Sweep(int minutes, int tightAt)
+    {
+        if (Interlocked.Exchange(ref sweeping, 1) == 1) return 0;
+        try
+        {
+            int own, session; using (var me = System.Diagnostics.Process.GetCurrentProcess()) { own = me.Id; session = me.SessionId; }
+            var visible = Visible();
+            var parents = new Dictionary<int, Entry>();
+            IntPtr snapshot = CreateToolhelp32Snapshot(2, 0);
+            if (snapshot == new IntPtr(-1)) return 0;
+            try { var entry = new Entry(); entry.Size = (uint)Marshal.SizeOf(typeof(Entry)); if (Process32FirstW(snapshot, ref entry)) do parents[entry.Id] = entry; while (Process32NextW(snapshot, ref entry)); }
+            finally { CloseHandle(snapshot); }
+            bool tight = GameBooster.Memory() > 100 - tightAt;
+            DateTime now = DateTime.UtcNow; int added = 0; var next = new Dictionary<int, Mark>();
+            lock (gate)
+            {
+                foreach (int id in new List<int>(naps.Keys)) if (!parents.ContainsKey(id) || GameBooster.BornAt(id) != naps[id].Born) naps.Remove(id);
+                // Una ventana que volvió a la vista sin pasar adelante también cuenta como uso.
+                foreach (string name in visible) used[name] = now;
+                foreach (int id in new List<int>(naps.Keys)) { var nap = naps[id]; 
+                    bool needed = visible.Contains(nap.Name) || nap.Chain.Overlaps(visible), working = IsWorking(id, nap.Name, nap.Born, now, next);
+                    if (needed || working || avoid.Contains(nap.Name))
+                    {
+                        if (working) Note("trabajo", nap.Name, nap.Path); else if (needed && (now - nap.Since).TotalMinutes < 15) Note("pronto", nap.Name, nap.Path);
+                        WakeOne(nap); naps.Remove(id); still.Remove(nap.Name);
+                    }
+                    else Rested(nap.Name, nap.Path, now);
+                }
+                foreach (var entry in parents.Values)
+                {
+                    if (entry.Id == own || entry.Id <= 4 || naps.ContainsKey(entry.Id) || next.ContainsKey(entry.Id)) continue;
+                    int its; if (!ProcessIdToSessionId(entry.Id, out its) || its != session) continue;
+                    string path = GameBooster.PathOf(entry.Id); if (path.Length == 0) continue;
+                    string name = Path.GetFileNameWithoutExtension(path);
+                    long born = GameBooster.BornAt(entry.Id);
+                    if (!CanSleep(name, path) || born == 0 || (now - DateTime.FromFileTimeUtc(born)).TotalMinutes < minutes) continue;
+                    if (IsWorking(entry.Id, name, born, now, next)) { still.Remove(name); continue; }
+                    // Lo que abrió un programa en uso también está en uso. Y si lo abrió uno protegido, se respeta.
+                    var chain = new HashSet<string>(StringComparer.OrdinalIgnoreCase); bool busy = false; Entry up = entry;
+                    for (int i = 0; i < 12; i++)
+                    {
+                        string each = Path.GetFileNameWithoutExtension(up.File); DateTime last;
+                        if (i > 0 && (each.Equals("explorer", StringComparison.OrdinalIgnoreCase) || each.Equals("svchost", StringComparison.OrdinalIgnoreCase) || each.Equals("services", StringComparison.OrdinalIgnoreCase))) break;
+                        if (i > 0) { chain.Add(each); if (keep.IsMatch(each)) busy = true; }
+                        if (visible.Contains(each) || (used.TryGetValue(each, out last) && (now - last).TotalMinutes < minutes)) busy = true;
+                        Entry above; if (busy || !parents.TryGetValue(up.Parent, out above) || above.Id == up.Id || above.Id <= 4) break;
+                        up = above;
+                    }
+                    if (busy) { still.Remove(name); continue; }
+                    // Al que se deja despierto también se lo mira: si pasa horas sin usarse, la IA lo reconsidera.
+                    if (avoid.Contains(name)) { Rested(name, path, now); continue; }
+                    uint done = GameBooster.Quiet(entry.Id);
+                    if (done == 0) continue;
+                    naps[entry.Id] = new Nap { Id = entry.Id, Born = born, Done = done, Name = name, Path = path, Since = now, Chain = chain }; added++;
+                    if (tight) Shrink(entry.Id);
+                }
+                marks = next; Save();
+            }
+            GameBooster.HealAll();
+            return added;
+        }
+        finally { Interlocked.Exchange(ref sweeping, 0); }
+    }
+
+    // Dos horas sin que nadie lo necesite: una señal a favor de dormirlo.
+    private static void Rested(string name, string path, DateTime now)
+    {
+        DateTime since;
+        if (!still.TryGetValue(name, out since)) still[name] = now;
+        else if ((now - since).TotalHours >= 2) { Note("descanso", name, path); still[name] = now; }
+    }
+
+    [DllImport("kernel32.dll")] private static extern bool ProcessIdToSessionId(int id, out int session);
+    private static void Shrink(int id) { IntPtr handle = OpenProcess(0x500, false, id); if (handle == IntPtr.Zero) return; try { EmptyWorkingSet(handle); } finally { CloseHandle(handle); } }
 }
 
 // Que el programa casi no se note: memoria mínima en la bandeja y trabajo de fondo con prioridad baja.

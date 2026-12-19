@@ -1,6 +1,6 @@
 # Traspaso del proyecto Clean IA App (antes «Limpiador de IA»)
 
-Estado al **17/12/2026**. Documento para seguir el trabajo desde otra cuenta u otra sesión de Claude sin perder
+Estado al **19/12/2026**. Documento para seguir el trabajo desde otra cuenta u otra sesión de Claude sin perder
 nada. Leelo entero antes de tocar algo; después, [`PENDIENTES.md`](PENDIENTES.md) (bugs, pruebas sin hacer y plan)
 y [`README.md`](../README.md) (qué hace la app, para el usuario final).
 
@@ -18,6 +18,7 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 | Qué | Dónde |
 |---|---|
 | Código al día | `D:\Clean App\.claude\worktrees\project-status-check-0de100` (rama `claude/project-status-check-0de100`: igual a `main`, con la 2.8.2) |
+| En curso | `D:\Clean App\.claude\worktrees\optimizar` (rama `claude/optimizar`, sale de `main`): 2.9.0 sin publicar |
 | Carpeta principal | `D:\Clean App`: rama `main`. Antes de trabajar ahí, traer lo último de GitHub |
 | GitHub | `https://github.com/marcoscd2203/clean-ia-app` (**público**), rama principal `main` |
 | Nombres viejos del repo | `shana2203/limpiador-ia` y `marcoscd2203/limpiador-ia` (redirigen) |
@@ -35,10 +36,11 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 | `version.txt` | Versión única: de acá la toman todos los scripts |
 | `Motor.ps1` | Lógica sin interfaz: catálogo de cachés, seguridad de rutas, sugerencias, aprendizaje, cuarentena, historial, limpieza automática, actualizaciones |
 | `Aplicaciones.ps1` | Aplicaciones instaladas, cuánto se usan, recomendaciones, desinstalación, búsqueda de restos, deshacer y programas de arranque. Se carga después de `Motor.ps1` |
+| `Optimizar.ps1` | Ajustes de Windows: catálogo, aplicar y deshacer, optimizar discos y uso de memoria. Se carga después de `Aplicaciones.ps1` |
 | `Novedades.txt` | Lo que cambió en cada versión: lo muestra la app y sale en el Release |
 | `Limpiador-IA.ps1` | Ventana, bandeja, navegación y acciones. Los trabajos largos corren en otro runspace con `Start-Work` |
 | `Ayudantes.cs` | Controles propios, medición y borrado de archivos (`FileTools`, `DriveUsage`), Papelera, atajo global, bajo consumo (`Frugal`) |
-| `Launcher.cs` | El `.exe`: carga los tres `.ps1` y las novedades, embebidos, y limpia `PSModulePath` |
+| `Launcher.cs` | El `.exe`: carga los `.ps1` y las novedades, embebidos, y limpia `PSModulePath` |
 | `Compilar.ps1` | Genera `CleanIAApp.exe` |
 | `Compilar-Instalador.ps1` | Genera el MSI |
 | `Compilar-Setup.ps1` + `Limpiador-IA.iss` | Generan el instalador de Inno Setup |
@@ -66,7 +68,7 @@ Del proyecto:
 - Ejecutar y probar con `powershell.exe` 5.1, no con `pwsh` 7: `Add-Type` de `Ayudantes.cs` falla ahí.
 - PowerShell no distingue mayúsculas: en `Limpiador-IA.ps1` ninguna variable puede llamarse `$app`, porque taparía a `$App`.
 - **No desinstalar aplicaciones reales para probar.** `Aplicaciones.Tests.ps1` usa una de mentira («Zorzal Prueba CIA»).
-- `Test-AppPath`, `Test-AppKey`, `Remove-LeftoverItem`, `Restore-LeftoverItem`, `Set-StartupItem`, `Get-WindowsLeftFiles` y `Clear-WindowsPart` también corren como administrador: no pueden depender de otras
+- `Test-AppPath`, `Test-AppKey`, `Remove-LeftoverItem`, `Restore-LeftoverItem`, `Set-StartupItem`, `Get-WindowsLeftFiles`, `Clear-WindowsPart`, `Set-TweakValue` y `Optimize-Drive` también corren como administrador: no pueden depender de otras
   funciones ni variables del motor, y cualquier cambio ahí necesita su prueba.
 - El repo es público: nada de claves, certificados ni datos personales, tampoco en estos documentos.
 - Hacer commit, subir a GitHub o publicar una versión solo cuando el usuario lo pida.
@@ -281,10 +283,52 @@ usuarios. No hay forma de frenarlo después.
 - **Ícono:** `AppMark` lo dibuja; `Crear-Icono.ps1` genera el `.ico`. La pantalla de carga usa el mismo dibujo con el anillo llenándose.
 - **Probar en un escritorio aparte:** ahí Windows informa «pantalla completa»; para probar actualizaciones, `NoMolestar` en `false`.
 
+### 2.9.0
+
+- **Catálogo:** `Get-TweakCatalog` en `Optimizar.ps1`. Cada ajuste dice qué hace (`Que`), qué se pierde (`Costo`), si es «Recomendado» u
+  «Opcional» y sus `Valores` (`Dato` es el bueno; `Defecto`, lo que hace Windows si el valor no existe). Los que no son de esa PC no salen.
+- **Sumar uno:** agregarlo al catálogo **y** a la lista `$allowed` de `Set-TweakValue`; una prueba comprueba que estén los dos. Los permitidos
+  están escritos ahí porque esa función corre como administrador.
+- **Deshacer:** `optimizar.json` guarda `Existia`, `Antes` y `Despues` de cada valor, antes de tocarlo. Si el usuario lo cambió después, no se pisa.
+- **Afuera a propósito:** los trucos sin efecto, y `Start_TrackProgs` y el último acceso de NTFS, que la app usa para saber qué no se usa.
+- **Lo que baja la seguridad** (Defender, actualizaciones, aislamiento del núcleo) va aparte, en `Get-ModeCatalog` y `Set-SystemModes`, con
+  advertencia. Lo pidió el usuario el 19/12. El análisis no lo propone. Con la «Protección contra alteraciones» activada Windows ignora
+  esos valores: la app abre la pantalla de Windows para que la apague la persona, y **no se esquiva**.
+- **Las exclusiones de Defender las agrega la persona** (`Test-ExclusionPath` controla la carpeta y la app abre la pantalla). El 19/12 la app
+  las agregaba sola y Defender bloqueó el motor entero como `Trojan:PowerShell/Kimsuky.DA!MTB`: no abría. Se sacó la función; no hay que
+  disfrazar código para pasar el antivirus. Lo revisa una prueba que carga los tres archivos juntos, como `Launcher.cs`.
+- **Windows Update nunca se apaga por el servicio** (`wuauserv`): rompe la Microsoft Store. Se usan directivas; la lista de permitidos
+  solo acepta volver a habilitarlo. En Windows Home, Microsoft no garantiza esas directivas.
+- **Análisis:** `Get-SystemAnalysis`. `Get-TweakScore` pone las reglas (carga de la PC, usos, lo que no se toca); la IA local mezcla su
+  opinión, hasta 40 %, desde 8 decisiones. Su modelo va en `modelo.json`, en `Optimizar`, separado del de las sugerencias.
+- **Optimizar solo:** `Invoke-AutoOptimize`, desde `Invoke-AutonomyTick`. Solo los de `$autoTweaks`: del usuario, sin permiso y sin cambiar cómo
+  se ve Windows. Uno por uno y una sola vez; lo deshecho va a `Rechazados` en `optimizador.json`. Viene apagado.
+- **Modo juego:** `GameBooster` (C#) baja la prioridad de los demás, les activa el ahorro de Windows y les baja la prioridad de memoria. No toca el
+  proceso del juego, por los antitrampas. Anota todo en `juego.json` antes de cambiar; `Repair-GameMode` lo deshace si la app se cortó.
+  Medido el 19/12 con un juego simulado (Ryzen 5 5600X, fondo al 40 %): de 150 a 160 cuadros por segundo, y el 1 % peor de 93 a 130; sin fondo da
+  161 y 133. Reservar núcleos (`SetProcessDefaultCpuSets`) **se probó y no sumó nada**: se sacó.
+- **`limite-energia` no va con juegos:** apaga el freno de Windows a los programas de fondo, que es lo que usan el modo juego y «Dormir».
+- **Dormir:** `Sleeper` (C#). Cada 2 minutos duerme lo que lleva 5 sin ventana a la vista; `SetWinEventHook` avisa cuando un programa pasa adelante y
+  se despierta en el momento, con los que abrió. No duerme lo de `$sleepKeep`, lo que abrió un programa en uso o protegido, ni lo que usó más de
+  medio núcleo (salvo navegadores minimizados y actualizadores). Anota en `dormidos.txt` y `Repair` los despierta si la app se cortó.
+- **La IA de dormir:** `Get-SleepDecision`. Parte de `Get-SleepStart` (lo que el programa es) y lo corrige el modelo `Dormir`, dentro de `modelo.json`,
+  que cuenta qué pasó con cada programa, en total y por franja del día (`Veces`). Simulado el 19/12 con 300 usos inventados: reglas solas 71 %, el
+  modelo de las sugerencias 77 %, este 86 % (90 % con 5 experiencias del programa). Falta verlo con uso real. En `Update-Model` el paso ahora se adapta
+  (`Pasos`): sumó de 1 a 4 puntos. Darle más peso a la IA, o frenarla según sus aciertos, **se probó y no convino**. Aprende solo de las notas de `Sleeper`: `pronto` (despertado antes de 15 minutos) y
+  `trabajo`, en contra; `descanso` (2 horas sin usarse), a favor, también del que se deja despierto. `DormirSi`/`DormirNo` mandan sobre la IA, y
+  `$sleepKeep` y Windows no entran en la decisión. También cuenta como trabajar mover más de 1 MB por segundo.
+- **La prioridad baja se hereda** (procesador y memoria): lo que abre un programa frenado nace frenado. `GameBooster.Heal` se lo saca, también al juego;
+  es lo único que se le toca. Lo destapó GitHub, que corre las pruebas con prioridad baja: probar también así.
+- **`[Math]::Max(0, $decimal)` en PowerShell redondea:** usar `0.0`.
+- **Probar la ventana entera:** el 19/12 se manejó con un guion, en un escritorio aparte, con el registro, los permisos, el inicio con Windows y el
+  portapapeles simulados (se agregan funciones falsas al final de `$motorScript`). El portapapeles no es de cada escritorio: simularlo siempre.
+- **Listas en JSON:** `Read-Json` devuelve una lista suelta adentro de otra. Guardar un objeto con la lista adentro, o abrirla al leer.
+
 ## 6. Historia
 
 | Fecha | Qué |
 |---|---|
+| 19/12/2026 | **2.9.0 (PR 22, publicada):** Optimizar (análisis, automático, dormir programas, seguridad), Juegos y arreglo de la lista de carpetas llevadas a otro disco |
 | 17/12/2026 | **2.8.2 (PR 20, publicada):** íconos reales para programas sin dibujo propio, Releases con descargas y requisitos, README con capturas |
 | 17/12/2026 | **2.8.1 (PR 18, publicada):** versión de prueba del actualizador, sin cambios en el programa: para ver a la 2.8.0 instalada actualizarse sola |
 | 17/12/2026 | **2.8.0 (PR 16, publicada):** se actualiza sola al quedar libre, apertura completa, pantalla de carga e ícono nuevo |

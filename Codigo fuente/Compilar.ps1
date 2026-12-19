@@ -21,6 +21,9 @@ try {
 using System.Reflection;
 [assembly: AssemblyTitle("Clean IA App")]
 [assembly: AssemblyProduct("Clean IA App")]
+[assembly: AssemblyCompany("Clean IA App")]
+[assembly: AssemblyDescription("Limpiador de disco y optimizador para Windows")]
+[assembly: AssemblyCopyright("© 2026 Clean IA App")]
 [assembly: AssemblyVersion("$version.0")]
 [assembly: AssemblyFileVersion("$version.0")]
 [assembly: AssemblyInformationalVersion("$version")]
@@ -32,7 +35,7 @@ using System.Reflection;
             /reference:System.Windows.Forms.dll /reference:System.Drawing.dll "/reference:$automation" `
             /win32icon:Limpiador-IA.ico "/win32manifest:$manifest" `
             /resource:Limpiador-IA.ps1,Limpiador.ps1 /resource:Motor.ps1,Motor.ps1 `
-            /resource:Aplicaciones.ps1,Aplicaciones.ps1 /resource:Novedades.txt,Novedades.txt /resource:Limpiador-IA.ico,Limpiador.ico `
+            /resource:Aplicaciones.ps1,Aplicaciones.ps1 /resource:Optimizar.ps1,Optimizar.ps1 /resource:Novedades.txt,Novedades.txt /resource:Limpiador-IA.ico,Limpiador.ico `
             "/out:$output" Launcher.cs Ayudantes.cs $assemblyInfo
         if ($LASTEXITCODE) { throw "Error al compilar ($LASTEXITCODE)." }
     } finally {
