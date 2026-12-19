@@ -283,22 +283,44 @@ usuarios. No hay forma de frenarlo después.
 - **Ícono:** `AppMark` lo dibuja; `Crear-Icono.ps1` genera el `.ico`. La pantalla de carga usa el mismo dibujo con el anillo llenándose.
 - **Probar en un escritorio aparte:** ahí Windows informa «pantalla completa»; para probar actualizaciones, `NoMolestar` en `false`.
 
-### 2.9.0 (sin publicar)
+### 2.9.0
 
 - **Catálogo:** `Get-TweakCatalog` en `Optimizar.ps1`. Cada ajuste dice qué hace (`Que`), qué se pierde (`Costo`), si es «Recomendado» u
   «Opcional» y sus `Valores` (`Dato` es el bueno; `Defecto`, lo que hace Windows si el valor no existe). Los que no son de esa PC no salen.
 - **Sumar uno:** agregarlo al catálogo **y** a la lista `$allowed` de `Set-TweakValue`; una prueba comprueba que estén los dos. Los permitidos
   están escritos ahí porque esa función corre como administrador.
 - **Deshacer:** `optimizar.json` guarda `Existia`, `Antes` y `Despues` de cada valor, antes de tocarlo. Si el usuario lo cambió después, no se pisa.
-- **Afuera a propósito:** lo que baja la seguridad, los trucos sin efecto, y `Start_TrackProgs` y el último acceso de NTFS, que la app usa
-  para saber qué no se usa. El piloto automático no llama a nada de este archivo.
+- **Afuera a propósito:** los trucos sin efecto, y `Start_TrackProgs` y el último acceso de NTFS, que la app usa para saber qué no se usa.
+- **Lo que baja la seguridad** (Defender, actualizaciones, aislamiento del núcleo) va aparte, en `Get-ModeCatalog` y `Set-SystemModes`, con
+  advertencia. Lo pidió el usuario el 19/12. El análisis no lo propone. Con la «Protección contra alteraciones» activada Windows ignora
+  esos valores: la app abre la pantalla de Windows para que la apague la persona, y **no se esquiva**.
+- **Las exclusiones de Defender las agrega la persona** (`Test-ExclusionPath` controla la carpeta y la app abre la pantalla). El 19/12 la app
+  las agregaba sola y Defender bloqueó el motor entero como `Trojan:PowerShell/Kimsuky.DA!MTB`: no abría. Se sacó la función; no hay que
+  disfrazar código para pasar el antivirus. Lo revisa una prueba que carga los tres archivos juntos, como `Launcher.cs`.
+- **Windows Update nunca se apaga por el servicio** (`wuauserv`): rompe la Microsoft Store. Se usan directivas; la lista de permitidos
+  solo acepta volver a habilitarlo. En Windows Home, Microsoft no garantiza esas directivas.
+- **Análisis:** `Get-SystemAnalysis`. `Get-TweakScore` pone las reglas (carga de la PC, usos, lo que no se toca); la IA local mezcla su
+  opinión, hasta 40 %, desde 8 decisiones. Su modelo va en `modelo.json`, en `Optimizar`, separado del de las sugerencias.
+- **Optimizar solo:** `Invoke-AutoOptimize`, desde `Invoke-AutonomyTick`. Solo los de `$autoTweaks`: del usuario, sin permiso y sin cambiar cómo
+  se ve Windows. Uno por uno y una sola vez; lo deshecho va a `Rechazados` en `optimizador.json`. Viene apagado.
+- **Modo juego:** `GameBooster` (C#) baja la prioridad de los demás, les activa el ahorro de Windows y les baja la prioridad de memoria. No toca el
+  proceso del juego, por los antitrampas. Anota todo en `juego.json` antes de cambiar; `Repair-GameMode` lo deshace si la app se cortó.
+  Medido el 19/12 con un juego simulado (Ryzen 5 5600X, fondo al 40 %): de 150 a 160 cuadros por segundo, y el 1 % peor de 93 a 130; sin fondo da
+  161 y 133. Reservar núcleos (`SetProcessDefaultCpuSets`) **se probó y no sumó nada**: se sacó.
+- **`limite-energia` no va con juegos:** apaga el freno de Windows a los programas de fondo, que es lo que usan el modo juego y «Dormir».
+- **Dormir:** `Sleeper` (C#). Cada 2 minutos duerme lo que lleva 5 sin ventana a la vista; `SetWinEventHook` avisa cuando un programa pasa adelante y
+  se despierta en el momento, con los que abrió. No duerme lo de `$sleepKeep`, lo que abrió un programa en uso o protegido, ni lo que usó más de
+  medio núcleo (salvo navegadores minimizados y actualizadores). Anota en `dormidos.txt` y `Repair` los despierta si la app se cortó.
+- **`[Math]::Max(0, $decimal)` en PowerShell redondea:** usar `0.0`.
+- **Probar la ventana entera:** el 19/12 se manejó con un guion, en un escritorio aparte, con el registro, los permisos, el inicio con Windows y el
+  portapapeles simulados (se agregan funciones falsas al final de `$motorScript`). El portapapeles no es de cada escritorio: simularlo siempre.
 - **Listas en JSON:** `Read-Json` devuelve una lista suelta adentro de otra. Guardar un objeto con la lista adentro, o abrirla al leer.
 
 ## 6. Historia
 
 | Fecha | Qué |
 |---|---|
-| 19/12/2026 | **2.9.0 (sin publicar):** página Optimizar y arreglo de la lista de carpetas llevadas a otro disco |
+| 19/12/2026 | **2.9.0 (PR 22, publicada):** Optimizar (análisis, automático, dormir programas, seguridad), Juegos y arreglo de la lista de carpetas llevadas a otro disco |
 | 17/12/2026 | **2.8.2 (PR 20, publicada):** íconos reales para programas sin dibujo propio, Releases con descargas y requisitos, README con capturas |
 | 17/12/2026 | **2.8.1 (PR 18, publicada):** versión de prueba del actualizador, sin cambios en el programa: para ver a la 2.8.0 instalada actualizarse sola |
 | 17/12/2026 | **2.8.0 (PR 16, publicada):** se actualiza sola al quedar libre, apertura completa, pantalla de carga e ícono nuevo |

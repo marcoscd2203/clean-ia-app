@@ -135,6 +135,15 @@ function Get-Settings {
         UltimoAvisoDisco = $null
         ResumenSemanal = $false
         UltimoResumenSemanal = $null
+        AnalisisVisto = $null
+        OptimizarSolo = $false
+        Usos = @('juegos', 'internet', 'oficina')
+        ModoJuego = $false
+        DormirFondo = $false
+        JuegosSi = @()
+        JuegosNo = @()
+        CerrarAlJugar = @()
+        UltimoAvisoOptimizar = $null
     }
     $saved = Read-Json $settingsFile @{}
     foreach ($key in @($saved.Keys)) { $defaults[$key] = $saved[$key] }
@@ -144,7 +153,7 @@ function Get-Settings {
     if ($defaults.VistaAplicaciones -notin 'Lista', 'Cuadricula', 'Iconos') { $defaults.VistaAplicaciones = 'Lista' }
     if ($defaults.VistaDisco -notin 'Lista', 'Mapa') { $defaults.VistaDisco = 'Lista' }
     if ($defaults.OrdenAplicaciones -notin 'Uso', 'Nombre', 'Tamaño', 'Último uso', 'Instalada') { $defaults.OrdenAplicaciones = 'Uso' }
-    $defaults.AppsIgnoradas = @($defaults.AppsIgnoradas | Where-Object { $_ })
+    foreach ($name in 'AppsIgnoradas', 'Usos', 'JuegosSi', 'JuegosNo', 'CerrarAlJugar') { $defaults[$name] = @($defaults[$name] | Where-Object { $_ }) }
     return $defaults
 }
 

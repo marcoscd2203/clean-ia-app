@@ -5,7 +5,7 @@ en [`TRASPASO.md`](TRASPASO.md).
 
 ## 1. Publicación
 
-La **2.9.0** (19/12) está hecha y sin publicar, en la rama `claude/optimizar`: página Optimizar y arreglo de la lista de carpetas llevadas
+La **2.9.0** (19/12) sale con el PR 22: Optimizar (análisis con puntaje, automático, dormir programas, seguridad y actualizaciones), Juegos, y arreglo de la lista de carpetas llevadas
 a otro disco (con dos o más se leían como una sola, y «Traer de vuelta» no las encontraba bien).
 
 La 2.5.1 (17/12) agrega la actualización automática cada 5 minutos y ya está instalada en la PC del usuario.
@@ -36,11 +36,38 @@ README nuevo con capturas de datos de ejemplo en `documentos/imagenes` (se hacen
 discos, descargas y programas del usuario y **no van al repo**). Las páginas de la 2.6.0 a la 2.8.1 también se rehicieron con la plantilla (con aviso de que no son la última). Las apps hasta la 2.8.1 no cortan en la marca: en «Qué trae
 la versión» de la 2.8.2 ven también el principio de las descargas.
 
+## Ideas para seguir (19/12)
+
+Optimizar y Juegos:
+
+- [ ] **Punto de restauración** de Windows antes de aplicar varios cambios que piden permiso.
+- [ ] **Antes y después:** medir el arranque de Windows, la memoria libre y el procesador en reposo, y mostrar si cada cambio sirvió.
+- [ ] **Volver a medir tras una actualización de Windows** y avisar qué ajustes volvió a cambiar.
+- [ ] **Defender apagado por un rato:** volver a encenderlo solo después del tiempo elegido.
+- [ ] **Qué demora el arranque:** Windows ya lo anota en su registro de diagnóstico; mostrar los programas que más lo retrasan.
+- [ ] **Quitar apps que vienen con Windows**, de una lista segura y reinstalables desde la Store.
+- [ ] **Modo juego por juego:** elegir la placa de video en portátiles con dos, cerrar los programas que elijas y ver temperatura y cuadros.
+- [ ] **Programas con pérdida de memoria:** avisar cuando uno crece día tras día sin bajar.
+
+Resto de la aplicación:
+
+- [ ] **Controladores:** avisar si falta alguno o falla, con el enlace al fabricante.
+- [ ] **Explicar pantallazos y cierres:** leer el visor de eventos y contarlo en palabras simples.
+- [ ] **Informe de la PC** en un archivo, sin datos personales, para pedir ayuda.
+- [ ] **Copia de seguridad** de carpetas importantes a otro disco, con aviso si hace mucho que no se hace.
+- [ ] **Qué programa usa internet** y cuánto.
+- [ ] **Buscar archivos grandes** en todas las unidades a la vez.
+- [ ] **Varias PC:** exportar los ajustes de Optimizar y aplicarlos en otra.
+
 ## 2. Pruebas sin hacer
 
 Lo nuevo de la 2.9.0. Las pruebas automáticas aplican y deshacen en una clave del registro de mentira; en la PC del usuario solo se leyó:
 
 - [ ] **Aplicar y deshacer ajustes de verdad**, sobre todo los que piden permiso (Mantenimiento automático, servicios, plan de energía).
+- [ ] **Seguridad:** cambiar el modo de las actualizaciones, apagar y encender Defender, con el permiso real, y seguir la guía de exclusiones.
+- [ ] **Modo juego** con juegos de verdad, incluido uno con antitrampas. En las pruebas se usan dos procesos de mentira.
+- [ ] **Dormir lo que no uso:** dejarlo activado unos días y ver que nada quede lento al volver.
+- [ ] **Optimizar solo:** dejarlo activado unos días y mirar qué hizo en el registro.
 - [ ] **Optimizar discos** de verdad (TRIM y desfragmentar) con el permiso de Windows.
 - [ ] Windows 10 y portátiles: los ajustes propios de cada uno salen bien en las pruebas, pero no se vieron en una PC así.
 - [ ] Captura de Optimizar con datos de ejemplo para el README.

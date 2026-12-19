@@ -21,6 +21,9 @@ try {
 using System.Reflection;
 [assembly: AssemblyTitle("Clean IA App")]
 [assembly: AssemblyProduct("Clean IA App")]
+[assembly: AssemblyCompany("Clean IA App")]
+[assembly: AssemblyDescription("Limpiador de disco y optimizador para Windows")]
+[assembly: AssemblyCopyright("© 2026 Clean IA App")]
 [assembly: AssemblyVersion("$version.0")]
 [assembly: AssemblyFileVersion("$version.0")]
 [assembly: AssemblyInformationalVersion("$version")]

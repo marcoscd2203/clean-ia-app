@@ -13,6 +13,9 @@ BeforeAll {
     [void][IO.Directory]::CreateDirectory($dataFolder)
     $logFile = Join-Path $dataFolder 'registro.log'
     $tweaksFile = Join-Path $dataFolder 'optimizar.json'
+    $optimizerFile = Join-Path $dataFolder 'optimizador.json'
+    $gameFile = Join-Path $dataFolder 'juego.json'; $gameLogFile = Join-Path $dataFolder 'partidas.json'; $settingsFile = Join-Path $dataFolder 'ajustes.json'
+    $learningFile = Join-Path $dataFolder 'aprendizaje.json'; $aiFolder = Join-Path $dataFolder 'ia'; $aiModelFile = Join-Path $aiFolder 'modelo.json'
     # Todo lo «HKCU» de los ajustes cae debajo de esta clave.
     $sandbox = 'Software\CleanIAPrueba'
     $tweakOwner = "$([Security.Principal.WindowsIdentity]::GetCurrent().User.Value)\$sandbox"
@@ -243,6 +246,406 @@ Describe 'Con permiso de administrador' {
         $done = @(Invoke-DriveOptimize @('C', 'D') $null)
         $done[0].Ok | Should -BeTrue
         $done[1].Motivo | Should -Be 'Windows no pudo (código 1)'
+    }
+}
+
+# Un registro de mentira en memoria: acá está todo en HKLM y no se puede tocar de verdad.
+Describe 'Seguridad y actualizaciones' {
+    BeforeEach {
+        if ([IO.File]::Exists($tweaksFile)) { [IO.File]::Delete($tweaksFile) }
+        $script:registry = @{}; $script:tamper = $false
+        $edition = @{ Version = '25H2'; Producto = 'Windows 11'; Home = $false; Insider = $false }
+        Mock Get-WindowsEdition { $edition }
+        Mock Get-TweakValue { $key = "$($item.Ruta)|$($item.Valor)"; if ($script:registry.ContainsKey($key)) { @{ Existe = $true; Clase = 'DWord'; Dato = $script:registry[$key] } } else { @{ Existe = $false; Clase = [string]$item.Clase; Dato = '' } } }
+        Mock Write-TweakValues {
+            foreach ($item in $items) {
+                $probe = $item.Clone(); $probe.Probar = $true; Set-TweakValue $probe 'x'
+                if ($item.Borrar) { $script:registry.Remove("$($item.Ruta)|$($item.Valor)") } else { $script:registry["$($item.Ruta)|$($item.Valor)"] = [string]$item.Dato }
+            }
+            @{}
+        }
+        Mock Get-DefenderStatus { @{ Activo = $script:registry["$rtp|DisableRealtimeMonitoring"] -ne '1'; Candado = $script:tamper; Otro = $false } }
+        Mock Write-CleanupLog { }
+        Mock Get-Tweaks { }
+        $wu = 'HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate'; $rtp = 'HKLM\SOFTWARE\Policies\Microsoft\Windows Defender\Real-Time Protection'
+    }
+    It 'todos los modos usan valores permitidos' {
+        foreach ($control in Get-ModeCatalog) {
+            foreach ($mode in $control.Modos) {
+                foreach ($name in $mode.Datos.Keys) { @($control.Valores.Valor) | Should -Contain $name }
+                foreach ($value in $control.Valores) {
+                    $probe = $value.Clone(); $probe.Dato = [string]$mode.Datos[$value.Valor]; $probe.Borrar = -not $mode.Datos.ContainsKey($value.Valor); $probe.Probar = $true
+                    { Set-TweakValue $probe 'x' } | Should -Not -Throw
+                }
+            }
+        }
+    }
+    It 'cada modo de actualizaciones queda como se eligió: <_>' -ForEach 'seguridad', 'manual', 'apagadas', 'automaticas' {
+        @(Set-SystemModes @(@{ Id = 'actualizaciones'; Modo = $_ }) $null)[0].Ok | Should -BeTrue
+        (Get-SecurityState).Modos.actualizaciones | Should -Be $_
+    }
+    It 'solo seguridad se queda en la versión actual y sigue automática' {
+        [void](Set-SystemModes @(@{ Id = 'actualizaciones'; Modo = 'seguridad' }) $null)
+        $script:registry["$wu|TargetReleaseVersionInfo"] | Should -Be '25H2'
+        $script:registry.ContainsKey("$wu\AU|NoAutoUpdate") | Should -BeFalse
+    }
+    It 'apagar las actualizaciones no toca el servicio, que la Store necesita' {
+        [void](Set-SystemModes @(@{ Id = 'actualizaciones'; Modo = 'apagadas' }) $null)
+        @($script:registry.Keys | Where-Object { $_ -like '*Services*' }).Count | Should -Be 0
+        $service = @{ Tipo = 'Registro'; Ruta = 'HKLM\SYSTEM\CurrentControlSet\Services\wuauserv'; Valor = 'Start'; Clase = 'DWord'; Probar = $true }
+        { Set-TweakValue ($service + @{ Dato = '4' }) 'x' } | Should -Throw
+        { Set-TweakValue ($service + @{ Dato = '3' }) 'x' } | Should -Not -Throw
+    }
+    It 'si otro programa apagó el servicio, lo vuelve a habilitar' {
+        $script:registry['HKLM\SYSTEM\CurrentControlSet\Services\wuauserv|Start'] = '4'
+        (Get-SecurityState).ServicioApagado | Should -BeTrue
+        [void](Set-SystemModes @(@{ Id = 'actualizaciones'; Modo = 'automaticas' }) $null)
+        $script:registry['HKLM\SYSTEM\CurrentControlSet\Services\wuauserv|Start'] | Should -Be '3'
+    }
+    It 'pasar por varios modos conserva lo que había antes de la app' {
+        $script:registry["$wu\AU|AUOptions"] = '2'; $script:registry["$wu|ExcludeWUDriversInQualityUpdate"] = '1'
+        foreach ($mode in 'seguridad', 'apagadas', 'automaticas') { [void](Set-SystemModes @(@{ Id = 'actualizaciones'; Modo = $mode }) $null) }
+        $script:registry.Count | Should -Be 0
+        (Get-SecurityState).Cambiado | Should -BeTrue
+        @(Undo-Tweaks @('actualizaciones') $null)[0].Ok | Should -BeTrue
+        $script:registry.Count | Should -Be 2
+        $script:registry["$wu\AU|AUOptions"] | Should -Be '2'
+        (Get-SecurityState).Cambiado | Should -BeFalse
+    }
+    It 'volver al punto de partida no deja nada para deshacer' {
+        foreach ($mode in 'apagadas', 'automaticas') { [void](Set-SystemModes @(@{ Id = 'actualizaciones'; Modo = $mode }) $null) }
+        @(Get-TweakChanges).Count | Should -Be 0
+    }
+    It 'Defender se apaga y se vuelve a encender sin dejar rastros' {
+        @(Set-SystemModes @(@{ Id = 'defender'; Modo = 'apagado' }) $null)[0].Ok | Should -BeTrue
+        (Get-SecurityState).Modos.defender | Should -Be 'apagado'
+        @(Set-SystemModes @(@{ Id = 'defender'; Modo = 'encendido' }) $null)[0].Ok | Should -BeTrue
+        (Get-SecurityState).Modos.defender | Should -Be 'encendido'
+        $script:registry.Count | Should -Be 0
+    }
+    It 'con la protección contra alteraciones no toca Defender y dice qué falta' {
+        $script:tamper = $true
+        $done = @(Set-SystemModes @(@{ Id = 'defender'; Modo = 'apagado' }) $null)
+        $done[0].Ok | Should -BeFalse
+        $done[0].Motivo | Should -BeLike '*Protección contra alteraciones*'
+        Should -Invoke Write-TweakValues -Times 0 -Exactly
+        $script:registry.Count | Should -Be 0
+    }
+    It 'un modo inventado no pasa' { { Set-SystemModes @(@{ Id = 'defender'; Modo = 'otro' }) $null } | Should -Throw 'Opción no permitida.' }
+    It 'excluir rechaza lo demasiado amplio: <_>' -ForEach 'C:\', 'C:\Windows', 'C:\Windows\System32', 'C:\Program Files', 'C:\Users', 'C:\Users\x\Downloads', 'C:\Users\x\AppData\Local\Temp', 'C:\Users\x', '\\otra\carpeta', 'C:\juegos\*.exe', 'C:\Program Files\..\Windows', 'C:\zorzal-no-existe' {
+        { Test-ExclusionPath $_ } | Should -Throw
+    }
+    It 'excluir acepta la carpeta de un programa' {
+        $folder = Join-Path $TestDrive 'programa'; [void][IO.Directory]::CreateDirectory($folder)
+        Test-ExclusionPath "$folder\" | Should -Be $folder
+    }
+    # Defender revisa los tres archivos juntos, como los arma Launcher.cs: por separado puede no decir nada.
+    It 'el motor completo carga sin que el antivirus lo bloquee' {
+        $source = Split-Path $PSScriptRoot
+        $text = @('Motor.ps1', 'Aplicaciones.ps1', 'Optimizar.ps1' | ForEach-Object { [IO.File]::ReadAllText("$source\$_") }) -join "`r`n"
+        $shell = [PowerShell]::Create()
+        try { { $shell.AddScript($text).Invoke() } | Should -Not -Throw } finally { $shell.Dispose() }
+    }
+}
+
+Describe 'Análisis del sistema' {
+    BeforeEach {
+        $script:facts = @{ Pc = $desktop; Windows = 'Windows 11 25H2'; Insider = $false; Ram = 8GB; RamLibre = 1GB; Nucleos = 4; Procesador = 10; Disco = 'SSD'; DiscoLibre = 40; Encendida = 1; Arranque = 4; Xbox = $false; Outlook = $false; Usos = @(); EdgePrincipal = $false }
+        $script:ids = 'widgets', 'xbox', 'telemetria', 'impresion', 'apps-fondo', 'indice', 'firewall'
+        Mock Get-SystemFacts { $script:facts }
+        Mock Get-Tweaks { foreach ($tweak in Get-TweakCatalog $desktop) { if ($tweak.Id -in $script:ids) { [pscustomobject]@{ Id = $tweak.Id; Grupo = $tweak.Grupo; Nombre = $tweak.Nombre; Estado = $tweak.Sugerir; Costo = $tweak.Costo; Admin = $true } } } }
+        Mock Write-CleanupLog { }
+        if ([IO.Directory]::Exists($aiFolder)) { [IO.Directory]::Delete($aiFolder, $true) }
+    }
+    It 'distingue una PC liviana de una cargada y dice por qué' {
+        (Get-SystemLoad $script:facts).Nivel | Should -Be 2
+        $fast = $script:facts.Clone(); $fast.Ram = 32GB; $fast.RamLibre = 20GB; $fast.Nucleos = 12
+        (Get-SystemLoad $fast).Nivel | Should -Be 0
+        $old = $fast.Clone(); $old.Disco = 'Disco rígido'
+        (Get-SystemLoad $old).Motivos | Should -Contain 'Windows está en un disco rígido'
+    }
+    It 'nunca propone lo que rompe algo que se usa, ni Defender o las actualizaciones' {
+        $plan = @((Get-SystemAnalysis @()).Plan.Id)
+        $plan | Should -Contain 'widgets'; $plan | Should -Contain 'firewall'; $plan | Should -Contain 'xbox'
+        foreach ($id in 'impresion', 'apps-fondo', 'indice', 'defender', 'actualizaciones', 'nucleo') { $plan | Should -Not -Contain $id }
+        $script:facts.Xbox = $true; $script:facts.Insider = $true
+        $plan = @((Get-SystemAnalysis @()).Plan.Id)
+        $plan | Should -Not -Contain 'xbox'; $plan | Should -Not -Contain 'telemetria'
+    }
+    It 'suma los programas de arranque que sobran, no los delicados' {
+        $startup = @([pscustomobject]@{ Id = 'a'; Nombre = 'Viejo'; Encendido = $true; Sobra = $true; Cuidado = $false; Admin = $false; Motivo = 'm' }
+                     [pscustomobject]@{ Id = 'b'; Nombre = 'Antivirus'; Encendido = $true; Sobra = $true; Cuidado = $true; Admin = $false; Motivo = 'm' })
+        $items = @((Get-SystemAnalysis $startup).Plan | Where-Object { $_.Tipo -eq 'Arranque' })
+        $items.Count | Should -Be 1
+        $items[0].Id | Should -Be 'arranque|a'
+    }
+    It 'la IA aprende de lo que se rechaza, sin mezclarse con las sugerencias' {
+        Install-AIEngine
+        $tweaks = @(Get-Tweaks)
+        foreach ($i in 1..10) { Register-TweakDecision $tweaks @('firewall', 'xbox') 2 }
+        $learning = Get-Learning
+        [int]$learning.Modelo.Ejemplos | Should -Be 0
+        [int]$learning.Modelo.Optimizar.Ejemplos | Should -Be (10 * $tweaks.Count)
+        $tune = Get-SystemAnalysis @()
+        $tune.ConIA | Should -BeTrue
+        ($tune.Plan | Where-Object Id -eq 'firewall').Marcado | Should -BeTrue
+        @($tune.Plan | Where-Object { $_.Id -eq 'widgets' -and $_.Marcado }).Count | Should -Be 0
+    }
+    It 'sin la IA instalada el análisis anda igual y no guarda nada' {
+        Register-TweakDecision @(Get-Tweaks) @() 2
+        Test-AIInstalled | Should -BeFalse
+        (Get-SystemAnalysis @()).ConIA | Should -BeFalse
+    }
+    It 'cancelar el permiso no cuenta como rechazo' {
+        Install-AIEngine
+        $plan = @((Get-SystemAnalysis @()).Plan)
+        Mock Invoke-Tweaks { [pscustomobject]@{ Id = 'widgets'; Nombre = 'Widgets'; Ok = $false; Motivo = 'x'; Reinicio = '' } }
+        [void](Invoke-SystemPlan $plan @('widgets') 2 $null)
+        (Get-Learning).Modelo.Optimizar | Should -BeNullOrEmpty
+    }
+}
+
+Describe 'Perfiles de uso' {
+    BeforeAll {
+        function Get-Score([string]$id, [string[]]$uses, $change = @{}) {
+            $facts = @{ Ram = 16GB; Nucleos = 8; Disco = 'Disco rígido'; Insider = $false; Xbox = $false; Outlook = $false; EdgePrincipal = $false; Usos = $uses }
+            foreach ($key in $change.Keys) { $facts[$key] = $change[$key] }
+            $tweak = Get-TweakCatalog $desktop | Where-Object { $_.Id -eq $id }
+            Get-TweakScore ([pscustomobject]@{ Id = $id; Grupo = $tweak.Grupo; Estado = $tweak.Sugerir }) $facts 2
+        }
+    }
+    It 'cada uso suma lo suyo, y juntos también' {
+        $all = 'juegos', 'internet', 'oficina'
+        foreach ($pair in @('gpu', 'juegos'), @('menus', 'oficina')) {
+            Get-Score $pair[0] @() | Should -Be 0
+            Get-Score $pair[0] @($pair[1]) | Should -BeGreaterOrEqual 60
+            Get-Score $pair[0] $all | Should -BeGreaterOrEqual 60
+        }
+    }
+    It 'lo que un uso necesita no se toca aunque a otro le convenga' {
+        Get-Score 'xbox' @('oficina') | Should -BeGreaterThan 0
+        Get-Score 'xbox' @('juegos', 'oficina') | Should -Be 0
+        Get-Score 'indice' @('juegos') | Should -BeGreaterThan 0
+        Get-Score 'indice' @('juegos', 'oficina') | Should -Be 0
+        Get-Score 'edge' @('internet') @{ EdgePrincipal = $true } | Should -Be 0
+    }
+    It 'para juegos no propone quitar el freno de los programas de fondo' { Get-Score 'limite-energia' @('juegos') | Should -Be 0 }
+    It 'volver a encender los permisos de Windows se ofrece sin marcar' { Get-Score 'uac' @() | Should -BeLessThan 60 }
+}
+
+Describe 'Dormir lo que no se usa' {
+    BeforeAll {
+        $script:root = Join-Path $TestDrive 'dormir'; $script:note = Join-Path $TestDrive 'dormidos.txt'
+        foreach ($name in 'sinusar', 'padre') { [void][IO.Directory]::CreateDirectory("$root\$name"); [IO.File]::Copy("$env:SystemRoot\System32\PING.EXE", "$root\$name\$name.exe") }
+    }
+    BeforeEach { 
+        $middle = Start-Process "$env:SystemRoot\System32\cmd.exe" "/c start `"`" /b `"$root\sinusar\sinusar.exe`" -n 120 127.0.0.1" -PassThru -WindowStyle Hidden; $middle.WaitForExit()
+        $script:nap = @([Diagnostics.Process]::GetProcessesByName('sinusar'))[0]
+    }
+    AfterEach { [Sleeper]::WakeAll(); if (-not $nap.HasExited) { $nap.Kill(); $nap.WaitForExit() } }
+    It 'duerme el que no se usa, y lo despierta al volver' {
+        # Solo se permite tocar el programa de la prueba.
+        [Sleeper]::Configure('^(?!sinusar$)', '^$', $windowsPrefix, $note)
+        [Sleeper]::Sweep(0, 0) | Should -Be 1
+        $nap.Refresh(); $nap.PriorityClass | Should -Be 'BelowNormal'
+        [IO.File]::Exists($note) | Should -BeTrue
+        [Sleeper]::Wake('sinusar')
+        $nap.Refresh(); $nap.PriorityClass | Should -Be 'Normal'
+        # Recién usado: no se vuelve a dormir.
+        [Sleeper]::Sweep(5, 0) | Should -Be 0
+        [IO.File]::Exists($note) | Should -BeFalse
+    }
+    It 'mide el procesador, y no duerme lo que está trabajando fuerte' {
+        # Un programa desconocido que ocupa un núcleo entero.
+        [IO.File]::Copy("$env:SystemRoot\System32\cmd.exe", "$root\padre\ocupado.exe", $true)
+        $middle = Start-Process "$env:SystemRoot\System32\cmd.exe" "/c start `"`" /b `"$root\padre\ocupado.exe`" /c `"for /l %i in (0,0,1) do @rem`"" -PassThru -WindowStyle Hidden; $middle.WaitForExit()
+        $busy = @([Diagnostics.Process]::GetProcessesByName('ocupado'))[0]
+        try {
+            Measure-Background @($busy.Id) 1500 | Should -BeGreaterThan (40 / [Environment]::ProcessorCount)
+            [Sleeper]::Configure('^(?!ocupado$)', '^$', $windowsPrefix, $note)
+            [Sleeper]::Sweep(0, 0) | Should -Be 0
+            $busy.Refresh(); $busy.PriorityClass | Should -Be 'Normal'
+        } finally { $busy.Kill(); $busy.WaitForExit() }
+    }
+    It 'si la app se corta, la próxima vez lo despierta' {
+        $done = [GameBooster]::Quiet($nap.Id)
+        [IO.File]::WriteAllText($note, "$($nap.Id)|$([GameBooster]::BornAt($nap.Id))|$done")
+        [Sleeper]::Configure('^(?!sinusar$)', '^$', $windowsPrefix, $note); [Sleeper]::Repair()
+        $nap.Refresh(); $nap.PriorityClass | Should -Be 'Normal'
+    }
+    It 'no duerme lo que trabaja a propósito: <_>' -ForEach 'python', 'node', 'ffmpeg', 'qbittorrent', 'Code', 'claude', 'WhatsApp', 'Discord', 'NordVPN', 'Spotify', 'MsMpEng', 'OneDrive' {
+        [Sleeper]::Configure($sleepKeep, $windowsHelpers, $windowsPrefix, $note)
+        [Sleeper]::CanSleep($_, "C:\Program Files\x\$_.exe") | Should -BeFalse
+    }
+    It 'duerme ayudantes y actualizadores, nunca lo que Windows necesita' {
+        [Sleeper]::Configure($sleepKeep, $windowsHelpers, $windowsPrefix, $note)
+        [Sleeper]::CanSleep('GoogleUpdate', 'C:\Program Files (x86)\Google\Update\GoogleUpdate.exe') | Should -BeTrue
+        [Sleeper]::CanSleep('Widgets', 'C:\Program Files\WindowsApps\x\Widgets.exe') | Should -BeTrue
+        foreach ($name in 'explorer', 'dwm', 'svchost', 'csrss', 'ctfmon') { [Sleeper]::CanSleep($name, "$env:SystemRoot\System32\$name.exe") | Should -BeFalse }
+    }
+}
+
+Describe 'Modo juego' {
+    BeforeEach {
+        foreach ($file in $gameFile, $gameLogFile, $settingsFile) { if ([IO.File]::Exists($file)) { [IO.File]::Delete($file) } }
+        $script:plan = '381b4222-f694-41f0-9685-ff5bb260df2e'
+        Mock Get-PcProfile { $desktop }
+        Mock Test-OnBattery { $false }
+        Mock Get-TweakValue { @{ Existe = $true; Clase = ''; Dato = $script:plan } }
+        Mock Set-TweakValue { $script:plan = $item.Dato }
+        $blank = @{ JuegosSi = @(); JuegosNo = @() }
+    }
+    It 'reconoce un juego: <Ruta>' -ForEach @(
+        @{ Ruta = 'D:\SteamLibrary\steamapps\common\Un Juego\bin\juego.exe'; Completa = $false; Es = $true }
+        @{ Ruta = 'C:\XboxGames\Otro\Content\otro.exe'; Completa = $false; Es = $true }
+        @{ Ruta = 'E:\Juegos\indie\indie.exe'; Completa = $true; Es = $true }
+        @{ Ruta = 'E:\Juegos\indie\indie.exe'; Completa = $false; Es = $false }
+        @{ Ruta = 'E:\viejo\conocido.exe'; Completa = $false; Es = $true }
+        @{ Ruta = 'C:\Program Files\Google\Chrome\Application\chrome.exe'; Completa = $true; Es = $false }
+        @{ Ruta = 'C:\Program Files\VideoLAN\VLC\vlc.exe'; Completa = $true; Es = $false }
+        @{ Ruta = 'C:\Windows\System32\mstsc.exe'; Completa = $true; Es = $false }
+        @{ Ruta = 'C:\Program Files (x86)\Epic Games\Launcher\Portal\Binaries\Win64\EpicGamesLauncher.exe'; Completa = $false; Es = $false }
+        @{ Ruta = 'D:\SteamLibrary\steamapps\common\wallpaper_engine\wallpaper64.exe'; Completa = $true; Es = $false }
+        @{ Ruta = ''; Completa = $true; Es = $false }
+    ) { Test-IsGame $Ruta $Completa $blank @('E:\viejo\conocido.exe') | Should -Be $Es }
+    It 'lo que decís vos manda' {
+        $path = 'D:\SteamLibrary\steamapps\common\Un Juego\bin\juego.exe'
+        Test-IsGame $path $true @{ JuegosSi = @(); JuegosNo = @('D:\SteamLibrary\steamapps\common\Un Juego') } @() | Should -BeFalse
+        Test-IsGame 'E:\raro\chrome.exe' $false @{ JuegosSi = @('E:\raro\chrome.exe'); JuegosNo = @() } @() | Should -BeTrue
+    }
+    It 'no frena lo que hace falta para jugar: <_>' -ForEach 'Discord', 'obs64', 'steam', 'NVDisplay.Container', 'lghub_agent', 'EasyAntiCheat_EOS', 'vgc', 'MsMpEng', 'Spotify', 'RTSS' {
+        Test-CanQuiet $_ "C:\Program Files\x\$_.exe" 'D:\juego\' | Should -BeFalse
+    }
+    It 'frena lo demás, pero no Windows ni la carpeta del juego' {
+        Test-CanQuiet 'chrome' 'C:\Program Files\Google\chrome.exe' 'D:\juego\' | Should -BeTrue
+        Test-CanQuiet 'svchost' "$env:SystemRoot\System32\svchost.exe" 'D:\juego\' | Should -BeFalse
+        Test-CanQuiet 'ayudante' 'D:\juego\ayudante.exe' 'D:\juego\' | Should -BeFalse
+    }
+    It 'frena los ayudantes de Windows, pero no el escritorio ni el sonido' {
+        foreach ($name in 'SearchHost', 'Widgets', 'PhoneExperienceHost') { Test-CanQuiet $name "$env:SystemRoot\SystemApps\x\$name.exe" 'D:\juego\' | Should -BeTrue }
+        foreach ($name in 'explorer', 'dwm', 'ctfmon', 'sihost', 'audiodg', 'TextInputHost') { Test-CanQuiet $name "$env:SystemRoot\System32\$name.exe" 'D:\juego\' | Should -BeFalse }
+    }
+    Context 'con procesos de verdad' {
+        BeforeAll {
+            # Dos copias de un programa inofensivo: una hace de juego y otra de programa de fondo.
+            $script:folder = Join-Path $TestDrive 'modo'
+            foreach ($name in 'juego', 'fondo') { [void][IO.Directory]::CreateDirectory("$folder\$name"); [IO.File]::Copy("$env:SystemRoot\System32\PING.EXE", "$folder\$name\$name.exe") }
+        }
+        BeforeEach {
+            $script:game = Start-Process "$folder\juego\juego.exe" '-n 120 127.0.0.1' -PassThru -WindowStyle Hidden
+            $script:other = Start-Process "$folder\fondo\fondo.exe" '-n 120 127.0.0.1' -PassThru -WindowStyle Hidden
+            # Solo se prueba con estos dos: los programas de la persona no se tocan.
+            Mock Test-CanQuiet { $name -eq 'fondo' }
+        }
+        AfterEach { foreach ($process in $script:game, $script:other) { if (-not $process.HasExited) { $process.Kill(); $process.WaitForExit() } } }
+        It 'frena el de fondo, no toca el juego, y al terminar deja todo igual' {
+            $done = Start-GameMode $game.Id "$folder\juego\juego.exe"
+            $done.Frenados | Should -Be 1
+            $other.Refresh(); $game.Refresh()
+            $other.PriorityClass | Should -Be 'BelowNormal'
+            $game.PriorityClass | Should -Be 'Normal'
+            $script:plan | Should -Be '8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c'
+            # Repasar no lo cuenta dos veces.
+            (Start-GameMode $game.Id "$folder\juego\juego.exe").Frenados | Should -Be 1
+            [void](Stop-GameMode)
+            $other.Refresh(); $other.PriorityClass | Should -Be 'Normal'
+            $script:plan | Should -Be '381b4222-f694-41f0-9685-ff5bb260df2e'
+            [IO.File]::Exists($gameFile) | Should -BeFalse
+        }
+        It 'si la app se corta, al volver sigue la partida o la deshace' {
+            [void](Start-GameMode $game.Id "$folder\juego\juego.exe")
+            (Repair-GameMode).Nombre | Should -Not -BeNullOrEmpty
+            $game.Kill(); $game.WaitForExit()
+            Repair-GameMode | Should -BeNullOrEmpty
+            $other.Refresh(); $other.PriorityClass | Should -Be 'Normal'
+        }
+        It 'respeta un plan propio y el que cambies durante la partida' {
+            $script:plan = '4e9c9904-0000-0000-0000-dd80a9a4ab47'
+            (Start-GameMode $game.Id "$folder\juego\juego.exe").Plan | Should -BeFalse
+            [void](Stop-GameMode); $script:plan | Should -Be '4e9c9904-0000-0000-0000-dd80a9a4ab47'
+            $script:plan = '381b4222-f694-41f0-9685-ff5bb260df2e'
+            [void](Start-GameMode $game.Id "$folder\juego\juego.exe")
+            $script:plan = 'a1841308-3541-4fab-bc81-f71556f20b4a'
+            [void](Stop-GameMode); $script:plan | Should -Be 'a1841308-3541-4fab-bc81-f71556f20b4a'
+        }
+        It 'suma el tiempo jugado' {
+            [void](Start-GameMode $game.Id "$folder\juego\juego.exe"); [void](Stop-GameMode)
+            $list = @(Get-GameList @() | Where-Object { $_.Ruta -like "$folder*" })
+            $list.Count | Should -Be 1
+            $list[0].Ultima | Should -Not -BeNullOrEmpty
+        }
+    }
+}
+
+Describe 'Optimizador automático' {
+    BeforeEach {
+        if ([IO.File]::Exists($optimizerFile)) { [IO.File]::Delete($optimizerFile) }
+        $item = { param($id, $admin, $marked = $true) [pscustomobject]@{ Tipo = 'Ajuste'; Id = $id; Nombre = $id; Costo = 'c'; Admin = $admin; Marcado = $marked; Elemento = $null } }
+        $script:plan = @((& $item 'publicidad' $false), (& $item 'opinion' $false $false), (& $item 'transparencias' $false), (& $item 'firewall' $true), (& $item 'recomendados' $true))
+        $script:idle = $true
+        Mock Test-StillIdle { $script:idle }
+        Mock Get-ProcessSample { @{ Nombre = 'zorzal'; Cpu = 12.5 } }
+        Mock Get-StartupItems { }
+        Mock Get-SystemAnalysis { [pscustomobject]@{ Plan = $script:plan; Carga = @{ Puntos = 2 } } }
+        Mock Invoke-Tweaks { foreach ($id in $ids) { [pscustomobject]@{ Id = $id; Nombre = $id; Ok = $true } } }
+        Mock Disable-StartupItems { foreach ($entry in $items) { [pscustomobject]@{ Nombre = $entry.Nombre; Ok = $true; Error = $null } } }
+        Mock Invoke-ElevatedRemoval { throw 'nunca pide permiso solo' }
+        Mock Write-CleanupLog { }
+    }
+    It 'aplica solo lo seguro: ni lo que pide permiso, ni lo que cambia cómo se ve, ni lo que no conviene' {
+        $done = Invoke-AutoOptimize
+        $done.Hechos | Should -Be 'publicidad'
+        $done.Esperan | Should -Be 3
+        Should -Invoke Invoke-Tweaks -Times 1 -Exactly -ParameterFilter { "$ids" -eq 'publicidad' }
+    }
+    It 'lo que puede cambiar solo es siempre del usuario, nunca de seguridad' {
+        $catalog = @(Get-TweakCatalog $desktop)
+        foreach ($id in $autoTweaks) {
+            $tweak = $catalog | Where-Object { $_.Id -eq $id }
+            $tweak | Should -Not -BeNullOrEmpty
+            $tweak.Grupo | Should -Not -Be 'Seguridad'
+            foreach ($value in $tweak.Valores) { Test-TweakAdmin $value | Should -BeFalse -Because $id }
+        }
+    }
+    It 'lo deshecho no vuelve, y no insiste con lo que ya aplicó' {
+        Add-TweakRejection @('publicidad')
+        @((Invoke-AutoOptimize).Hechos).Count | Should -Be 0
+        [IO.File]::Delete($optimizerFile)
+        [void](Invoke-AutoOptimize)
+        @((Invoke-AutoOptimize).Hechos).Count | Should -Be 0
+    }
+    It 'si volvés a usar la compu no toca nada' {
+        $script:idle = $false
+        Invoke-AutoOptimize | Should -BeNullOrEmpty
+        Should -Invoke Invoke-Tweaks -Times 0 -Exactly
+    }
+    It 'apaga del arranque solo los programas que ya no existen' {
+        $script:plan = @([pscustomobject]@{ Tipo = 'Arranque'; Id = 'arranque|a'; Nombre = 'a'; Costo = 'Su programa ya no existe: podés apagarla sin problema.'; Admin = $false; Marcado = $true; Elemento = [pscustomobject]@{ Nombre = 'Fantasma' } }
+                         [pscustomobject]@{ Tipo = 'Arranque'; Id = 'arranque|b'; Nombre = 'b'; Costo = 'No la abrís desde hace 90 días.'; Admin = $false; Marcado = $true; Elemento = [pscustomobject]@{ Nombre = 'Vivo' } })
+        (Invoke-AutoOptimize).Hechos | Should -Be 'Fantasma'
+    }
+    It 'avisa de un programa que trabaja de fondo recién a la tercera vez' {
+        foreach ($i in 1..2) { [void](Invoke-AutoOptimize) }
+        @(Get-BackgroundHogs).Count | Should -Be 0
+        [void](Invoke-AutoOptimize)
+        $hog = @(Get-BackgroundHogs)
+        $hog.Count | Should -Be 1
+        $hog[0].Nombre | Should -Be 'zorzal'
+        @((Get-OptimizerState).Puntajes).Count | Should -Be 3
+    }
+    It 'trabaja una vez por día, enchufada, sin uso y solo si está activado' {
+        $on = @{ OptimizarSolo = $true }
+        Test-OptimizeDue $on 900 $false | Should -BeTrue
+        Test-OptimizeDue $on 900 $true | Should -BeFalse
+        Test-OptimizeDue $on 300 $false | Should -BeFalse
+        Test-OptimizeDue $on -1 $false | Should -BeFalse
+        Test-OptimizeDue @{ OptimizarSolo = $false } 900 $false | Should -BeFalse
+        [void](Invoke-AutoOptimize)
+        Test-OptimizeDue $on 900 $false | Should -BeFalse
+    }
+    It 'el puntaje queda entre 0 y 100' {
+        Get-TuneScore 0 0 | Should -Be 100
+        Get-TuneScore 50 50 | Should -Be 10
     }
 }
 

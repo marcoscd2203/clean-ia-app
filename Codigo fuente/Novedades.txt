@@ -1,7 +1,12 @@
 ﻿# Novedades de cada versión. La app las muestra después de actualizarse y salen en el Release de GitHub.
 ## 2.9.0
-- Página nueva, Optimizar: reviso unos 40 ajustes de Windows 10 y 11 (juegos, energía, fluidez, segundo plano, publicidad, privacidad y discos) y te digo cuáles te conviene cambiar.
-- Cada ajuste dice qué hace y qué se pierde. Cambio solo lo que marques, y «Deshacer» lo deja exactamente como estaba.
+- Página nueva, Optimizar: analizo tu PC, le pongo un puntaje y te propongo qué mejorar entre unos 50 ajustes de Windows 10 y 11. Decime si la usás para juegos, internet u oficina, o para todo a la vez.
+- Optimizar solo: si lo activás, una vez por día y con la compu sin usar, aplico lo que no quita funciones. La IA local aprende de lo que aceptás y de lo que deshacés.
+- Dormir lo que no uso: los programas sin ventana a la vista trabajan al mínimo, sin cerrarse, y se despiertan al abrirlos. No toco descargas, llamadas, copias ni lo que esté trabajando fuerte.
+- Qué trabaja de fondo: cada programa abierto, cuánto usa y si lo necesita Windows, lo usás vos o está de más.
+- Página nueva, Juegos: con cualquier juego abierto, los demás programas le ceden el procesador y la memoria, y te digo cuánto dejaron de usar. Podés elegir cuáles cerrar al jugar y preparar Windows en un paso. Al salir, todo vuelve a como estaba.
+- Seguridad: elegí cómo se actualiza Windows (todo, solo seguridad, a mano o nada), apagá o encendé Defender, o seguí la guía para excluir un programa que detecta por error.
+- Cada ajuste dice qué hace y qué se pierde. «Deshacer» lo deja exactamente como estaba.
 - Optimizar discos: TRIM en los SSD y desfragmentar en los rígidos, con la herramienta de Windows.
 - Memoria: qué programas la están usando, y si vale la pena cerrar alguno.
 - Arreglado: si habías llevado dos o más carpetas a otro disco, la lista para traerlas de vuelta se leía mal.

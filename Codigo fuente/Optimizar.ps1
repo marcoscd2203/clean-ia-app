@@ -1,12 +1,14 @@
 ﻿# Optimizar Windows: revisa ajustes con un efecto conocido, cambia solo lo que se pide y lo deja como estaba.
-# Se carga después de Motor.ps1 y Aplicaciones.ps1. Nunca lo usa el piloto automático.
+# Se carga después de Motor.ps1 y Aplicaciones.ps1. El piloto automático solo usa Invoke-AutoOptimize, si la persona lo activó.
 #
-# Regla para sumar un ajuste: tiene que hacer algo comprobable, decir qué se pierde y poder deshacerse. No entra nada que
-# baje la seguridad (Defender, Windows Update, aislamiento del núcleo) ni trucos sin efecto o que empeoran (liberar RAM, limpiar el
-# registro, sacar el archivo de paginación, Win32PrioritySeparation, la «reserva de ancho de banda»). Tampoco Start_TrackProgs ni la
-# fecha de último acceso de NTFS: la app los necesita para saber qué no usás.
+# Regla para sumar un ajuste: tiene que hacer algo comprobable, decir qué se pierde y poder deshacerse. No entran trucos sin efecto o
+# que empeoran (liberar RAM, limpiar el registro, sacar el archivo de paginación, Win32PrioritySeparation, la «reserva de ancho de
+# banda»). Tampoco Start_TrackProgs ni la fecha de último acceso de NTFS: la app los necesita para saber qué no usás.
+# Lo que baja la seguridad (Defender, actualizaciones, aislamiento del núcleo) está aparte, en Get-ModeCatalog: solo lo elige la
+# persona, con su advertencia. El análisis nunca lo propone, y la protección contra alteraciones de Windows no se esquiva.
 
 $tweaksFile = Join-Path $dataFolder 'optimizar.json'
+$optimizerFile = Join-Path $dataFolder 'optimizador.json'
 # Los ajustes «HKCU» se leen y escriben por el SID: así el proceso con permisos toca los de este usuario y no otros.
 $tweakOwner = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 $powerPlans = @{
@@ -34,7 +36,7 @@ function Set-TweakValue($item, [string]$owner) {
                 "$cv\Themes\Personalize" = 'EnableTransparency'
                 "$cv\ContentDeliveryManager" = 'SilentInstalledAppsEnabled', 'SystemPaneSuggestionsEnabled', 'SoftLandingEnabled', 'RotatingLockScreenOverlayEnabled', 'SubscribedContent-310093Enabled',
                     'SubscribedContent-338387Enabled', 'SubscribedContent-338388Enabled', 'SubscribedContent-338389Enabled', 'SubscribedContent-338393Enabled', 'SubscribedContent-353694Enabled', 'SubscribedContent-353696Enabled'
-                "$cv\Explorer\Advanced" = 'ShowSyncProviderNotifications', 'Start_IrisRecommendations', 'TaskbarAnimations', 'ListviewShadow', 'ListviewAlphaSelect'
+                "$cv\Explorer\Advanced" = 'ShowSyncProviderNotifications', 'Start_IrisRecommendations', 'TaskbarAnimations', 'ListviewShadow', 'ListviewAlphaSelect', 'HideFileExt'
                 "$cv\Explorer\Serialize" = 'StartupDelayInMSec'
                 "$cv\UserProfileEngagement" = 'ScoobeSystemSettingEnabled'
                 "$cv\AdvertisingInfo" = 'Enabled'
@@ -47,12 +49,29 @@ function Set-TweakValue($item, [string]$owner) {
                 "$hp\Windows\AppPrivacy" = 'LetAppsRunInBackground'
                 "$hp\Windows\DeliveryOptimization" = 'DODownloadMode'
                 "$hp\Windows\DataCollection" = 'AllowTelemetry'
-                "$hp\Windows\System" = 'PublishUserActivities', 'UploadUserActivities'
+                "$hp\Windows\System" = 'PublishUserActivities', 'UploadUserActivities', 'EnableSmartScreen'
                 "$hp\Windows\Windows Feeds" = 'EnableFeeds'
                 "$hp\Windows\Windows Search" = 'AllowCortana'
                 "$hp\Windows\WindowsAI" = 'DisableAIDataAnalysis'
                 "$hp\Dsh" = 'AllowNewsAndInterests'
                 "$hp\Edge" = 'StartupBoostEnabled', 'BackgroundModeEnabled'
+                "$cv\Explorer\AutoplayHandlers" = 'DisableAutoplay'
+                "$hp\Windows\WindowsUpdate" = 'TargetReleaseVersion', 'TargetReleaseVersionInfo', 'ProductVersion', 'ExcludeWUDriversInQualityUpdate', 'SetDisableUXWUAccess'
+                "$hp\Windows\WindowsUpdate\AU" = 'NoAutoUpdate', 'AUOptions'
+                "$hp\Windows Defender" = 'PUAProtection'
+                "$hp\Windows Defender\Real-Time Protection" = 'DisableRealtimeMonitoring', 'DisableBehaviorMonitoring', 'DisableIOAVProtection', 'DisableScriptScanning'
+                'HKLM\SOFTWARE\Policies\Microsoft\Windows NT\DNSClient' = 'EnableMulticast'
+                'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer' = 'SmartScreenEnabled'
+                'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System' = 'EnableLUA', 'ConsentPromptBehaviorAdmin'
+                'HKLM\SOFTWARE\Microsoft\Windows\Windows Error Reporting' = 'Disabled'
+                "$ccs\Control\DeviceGuard\Scenarios\HypervisorEnforcedCodeIntegrity" = 'Enabled'
+                "$ccs\Control\Lsa" = 'RunAsPPL'
+                "$ccs\Control\Terminal Server" = 'fDenyTSConnections'
+                "$ccs\Control\Remote Assistance" = 'fAllowToGetHelp'
+                "$ccs\Services\LanmanServer\Parameters" = 'SMB1'
+                "$ccs\Services\SharedAccess\Parameters\FirewallPolicy\DomainProfile" = 'EnableFirewall'
+                "$ccs\Services\SharedAccess\Parameters\FirewallPolicy\StandardProfile" = 'EnableFirewall'
+                "$ccs\Services\SharedAccess\Parameters\FirewallPolicy\PublicProfile" = 'EnableFirewall'
                 'HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Schedule\Maintenance' = 'MaintenanceDisabled'
                 'HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile' = 'SystemResponsiveness', 'NetworkThrottlingIndex'
                 "$ccs\Control\GraphicsDrivers" = 'HwSchMode'
@@ -61,9 +80,11 @@ function Set-TweakValue($item, [string]$owner) {
                 "$ccs\Control\FileSystem" = 'DisableDeleteNotification'
             }
             # De los servicios, solo estos y solo su forma de arrancar.
-            foreach ($service in 'SysMain', 'WSearch', 'DiagTrack', 'MapsBroker', 'Fax', 'RetailDemo', 'WMPNetworkSvc', 'XblAuthManager', 'XblGameSave', 'XboxNetApiSvc', 'Spooler') { $allowed["$ccs\Services\$service"] = 'Start' }
+            foreach ($service in 'SysMain', 'WSearch', 'DiagTrack', 'MapsBroker', 'Fax', 'RetailDemo', 'WMPNetworkSvc', 'XblAuthManager', 'XblGameSave', 'XboxNetApiSvc', 'Spooler', 'wuauserv') { $allowed["$ccs\Services\$service"] = 'Start' }
             if (-not $allowed.ContainsKey([string]$item.Ruta) -or @($allowed[[string]$item.Ruta]) -notcontains [string]$item.Valor) { throw 'Ajuste no permitido.' }
-            $isService = $item.Ruta -like "$ccs\Services\*"
+            $isService = $item.Ruta -like "$ccs\Services\*" -and $item.Valor -eq 'Start'
+            # El servicio de Windows Update solo se vuelve a habilitar: apagarlo rompe la Microsoft Store.
+            if ($item.Ruta -like '*\wuauserv' -and [string]$item.Dato -ne '3') { throw 'Arranque de servicio no permitido.' }
             if ($isService -and ($item.Borrar -or [string]$item.Dato -notmatch '^[234]$')) { throw 'Arranque de servicio no permitido.' }
             if (-not $item.Borrar -and [string]$item.Clase -notin 'DWord', 'String') { throw 'Ese ajuste tiene un formato que no conozco, así que no lo toqué.' }
             if ($item.Probar) { return }
@@ -92,7 +113,7 @@ function Set-TweakValue($item, [string]$owner) {
             if ($LASTEXITCODE) { throw "Windows no dejó cambiar el plan de energía (código $LASTEXITCODE)." }
         }
         'Tarea' {
-            if ($item.Ruta -ne '\Microsoft\Windows\Defrag\' -or $item.Valor -ne 'ScheduledDefrag') { throw 'Tarea no permitida.' }
+            if ("$($item.Ruta)$($item.Valor)" -notin '\Microsoft\Windows\Defrag\ScheduledDefrag', '\Microsoft\Windows\Application Experience\Microsoft Compatibility Appraiser') { throw 'Tarea no permitida.' }
             if ($item.Probar) { return }
             if ([string]$item.Dato -eq '1') { [void](Enable-ScheduledTask -TaskPath $item.Ruta -TaskName $item.Valor -ErrorAction Stop) }
             else { [void](Disable-ScheduledTask -TaskPath $item.Ruta -TaskName $item.Valor -ErrorAction Stop) }
@@ -318,6 +339,13 @@ function Get-TweakCatalog($pc) {
        Que = 'Apaga mapas sin conexión, fax, modo de tienda y compartir música en red.'; Costo = 'Perdés esas funciones. El ahorro es mínimo: casi siempre están quietos.'
        Valores = @(foreach ($name in 'MapsBroker', 'Fax', 'RetailDemo', 'WMPNetworkSvc') { New-TweakService $name }) }
 
+    @{ Id = 'compatibilidad'; Grupo = 'Segundo plano'; Nombre = 'Revisión de compatibilidad'; Sugerir = 'Opcional'; Bien = 'Apagada'; Mal = 'Activada'; Reinicio = ''
+       Que = 'Windows deja de revisar cada día todos tus programas. Esa tarea carga mucho el disco y el procesador en PC lentas.'; Costo = 'Windows Update puede tardar más en avisar si un programa no va con una versión nueva.'
+       Valores = @(@{ Tipo = 'Tarea'; Ruta = '\Microsoft\Windows\Application Experience\'; Valor = 'Microsoft Compatibility Appraiser'; Clase = ''; Dato = '0'; Defecto = '1' }) }
+    @{ Id = 'errores'; Grupo = 'Segundo plano'; Nombre = 'Informes de errores'; Sugerir = 'Opcional'; Bien = 'Apagados'; Mal = 'Activados'; Reinicio = ''
+       Que = 'Cuando un programa falla, Windows no arma ni manda un informe.'; Costo = 'Microsoft no se entera de la falla, y cuesta más averiguar por qué se cerró algo.'
+       Valores = @(New-TweakValue 'HKLM\SOFTWARE\Microsoft\Windows\Windows Error Reporting' 'Disabled' 1 0) }
+
     @{ Id = 'sugerencias'; Grupo = 'Menos ruido'; Nombre = 'Sugerencias y publicidad de Windows'; Sugerir = 'Recomendado'; Bien = 'Apagadas'; Mal = 'Activadas'; Reinicio = ''
        Que = 'Apaga los consejos, las apps recomendadas y los avisos de OneDrive y Microsoft 365 en Inicio, Configuración y el Explorador.'; Costo = 'No perdés ninguna función.'
        Valores = @(@(foreach ($name in 'SystemPaneSuggestionsEnabled', 'SoftLandingEnabled', 'SubscribedContent-310093Enabled', 'SubscribedContent-338388Enabled', 'SubscribedContent-338389Enabled',
@@ -362,6 +390,44 @@ function Get-TweakCatalog($pc) {
            Que = 'Cortana no corre ni escucha en segundo plano.'; Costo = 'Microsoft ya la retiró: buscar sigue andando igual.'; Valores = @(New-TweakValue "$policy\Windows\Windows Search" 'AllowCortana' 0 1) }
     }
 
+    $fire = 'HKLM\SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy'
+    @{ Id = 'firewall'; Grupo = 'Seguridad'; Nombre = 'Firewall de Windows'; Sugerir = 'Recomendado'; Bien = 'Activado'; Mal = 'Apagado'; Reinicio = 'equipo'
+       Que = 'Frena las conexiones que nadie pidió, en redes de casa, del trabajo y públicas.'; Costo = 'Algún programa puede pedirte permiso la primera vez. Si usás el firewall de otro antivirus, no hace falta.'
+       Valores = @(foreach ($name in 'DomainProfile', 'StandardProfile', 'PublicProfile') { New-TweakValue "$fire\$name" 'EnableFirewall' 1 1 }) }
+    $path = 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System'
+    @{ Id = 'uac'; Grupo = 'Seguridad'; Nombre = 'Pedido de permiso (UAC)'; Sugerir = 'Recomendado'; Bien = 'Activado'; Mal = 'Apagado'; Reinicio = 'equipo'
+       Que = 'Ningún programa puede cambiar Windows sin que vos digas que sí.'; Costo = 'Vas a ver el cartel de permiso cuando un programa lo necesite.'
+       Valores = @((New-TweakValue $path 'EnableLUA' 1 1), ((New-TweakValue $path 'ConsentPromptBehaviorAdmin' 5 5) + @{ Sirve = { param($v) $v -in '1', '2', '3', '4' } })) }
+    @{ Id = 'smartscreen'; Grupo = 'Seguridad'; Nombre = 'SmartScreen'; Sugerir = 'Recomendado'; Bien = 'Activado'; Mal = 'Apagado'; Reinicio = 'sesion'
+       Que = 'Te avisa antes de abrir un programa bajado de internet que nadie conoce.'; Costo = 'A veces desconfía de programas chicos que son buenos: tocás «Más información» y seguís.'
+       Valores = @((New-TweakValue "$policy\Windows\System" 'EnableSmartScreen' 1 1),
+                   ((New-TweakValue 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer' 'SmartScreenEnabled' 'Warn' 'Warn' 'String') + @{ Sirve = { param($v) $v -ne 'Off' } })) }
+    @{ Id = 'smb1'; Grupo = 'Seguridad'; Nombre = 'Red antigua (SMB 1)'; Sugerir = 'Recomendado'; Bien = 'Apagada'; Mal = 'Activada'; Reinicio = 'equipo'
+       Que = 'Apaga la forma vieja de compartir archivos, la que usó el virus WannaCry.'; Costo = 'Un disco de red o una impresora de hace más de diez años puede dejar de ver esta PC.'
+       Valores = @(New-TweakValue 'HKLM\SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters' 'SMB1' 0 0) }
+    @{ Id = 'pua'; Grupo = 'Seguridad'; Nombre = 'Bloquear programas molestos'; Sugerir = 'Opcional'; Bien = 'Activado'; Mal = 'Sin definir'; Reinicio = ''
+       Que = 'Defender frena también los programas que traen publicidad o instalan otros sin avisar.'; Costo = 'Puede frenar algún descargador o activador. Solo sirve con Defender encendido.'
+       Valores = @(New-TweakValue "$policy\Windows Defender" 'PUAProtection' 1 0) }
+    @{ Id = 'reproduccion'; Grupo = 'Seguridad'; Nombre = 'Reproducción automática'; Sugerir = 'Opcional'; Bien = 'Apagada'; Mal = 'Activada'; Reinicio = ''
+       Que = 'Al enchufar un pendrive no se abre nada solo.'; Costo = 'Lo abrís vos desde el Explorador.'; Valores = @(New-TweakValue "$cv\Explorer\AutoplayHandlers" 'DisableAutoplay' 1 0) }
+    @{ Id = 'extensiones'; Grupo = 'Seguridad'; Nombre = 'Ver la extensión de los archivos'; Sugerir = 'Opcional'; Bien = 'Activado'; Mal = 'Apagado'; Reinicio = 'sesion'
+       Que = 'Se nota cuando «factura.pdf.exe» es en realidad un programa.'; Costo = 'Los nombres se ven más largos. Al renombrar, cuidá de no borrar la extensión.'; Valores = @(New-TweakValue "$cv\Explorer\Advanced" 'HideFileExt' 0 1) }
+    @{ Id = 'escritorio-remoto'; Grupo = 'Seguridad'; Nombre = 'Escritorio remoto'; Sugerir = 'Opcional'; Bien = 'Apagado'; Mal = 'Permitido'; Reinicio = ''
+       Que = 'Nadie puede entrar a esta PC desde otra con el Escritorio remoto de Windows.'; Costo = 'Si entrás desde el trabajo o el celular, dejalo. AnyDesk y TeamViewer no dependen de esto.'
+       Valores = @(New-TweakValue 'HKLM\SYSTEM\CurrentControlSet\Control\Terminal Server' 'fDenyTSConnections' 1 1) }
+    @{ Id = 'asistencia'; Grupo = 'Seguridad'; Nombre = 'Asistencia remota'; Sugerir = 'Opcional'; Bien = 'Apagada'; Mal = 'Permitida'; Reinicio = ''
+       Que = 'Apaga la ayuda a distancia vieja de Windows, que casi nadie usa.'; Costo = 'No vas a poder invitar a alguien con esa herramienta. «Asistencia rápida» sigue andando.'
+       Valores = @(New-TweakValue 'HKLM\SYSTEM\CurrentControlSet\Control\Remote Assistance' 'fAllowToGetHelp' 0 1) }
+    @{ Id = 'llmnr'; Grupo = 'Seguridad'; Nombre = 'Búsqueda de nombres en la red'; Sugerir = 'Opcional'; Bien = 'Apagada'; Mal = 'Activada'; Reinicio = 'equipo'
+       Que = 'Evita que otro equipo de la misma red se haga pasar por uno conocido. Sirve en wifi públicas.'; Costo = 'En una red vieja, alguna PC puede no aparecer por su nombre.'
+       Valores = @(New-TweakValue 'HKLM\SOFTWARE\Policies\Microsoft\Windows NT\DNSClient' 'EnableMulticast' 0 1) }
+    # 2 es la variante sin candado en el firmware: con 1 no se podría deshacer.
+    if ($pc.Compilacion -ge 22621) {
+        @{ Id = 'lsa'; Grupo = 'Seguridad'; Nombre = 'Proteger las contraseñas guardadas'; Sugerir = 'Opcional'; Bien = 'Activado'; Mal = 'Sin definir'; Reinicio = 'equipo'
+           Que = 'Otros programas no pueden leer de la memoria las claves de tu sesión.'; Costo = 'Algún lector de tarjetas o programa de acceso viejo puede dejar de andar.'
+           Valores = @((New-TweakValue 'HKLM\SYSTEM\CurrentControlSet\Control\Lsa' 'RunAsPPL' 2 0) + @{ Sirve = { param($v) $v -eq '1' } }) }
+    }
+
     @{ Id = 'mantenimiento'; Grupo = 'Discos'; Nombre = 'Mantenimiento automático'; Sugerir = 'Recomendado'; Bien = 'Activado'; Mal = 'Apagado'; Reinicio = ''
        Que = 'Windows vuelve a optimizar los discos solo: TRIM en los SSD y desfragmentar en los rígidos.'; Costo = 'Trabaja unos minutos por día, cuando no estás usando la compu.'
        Valores = @((New-TweakValue 'HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Schedule\Maintenance' 'MaintenanceDisabled' 0 0),
@@ -387,6 +453,7 @@ function Save-TweakChanges($changes) { Write-Json $tweaksFile @{ Cambios = @($ch
 # ¿Sigue como lo dejó la app? Si lo cambiaste vos después, manda lo tuyo.
 function Test-TweakKept($entry) {
     $now = Get-TweakValue $entry
+    if ($entry.Quitado) { return -not $now.Existe }
     return $now.Existe -and $now.Dato -eq [string]$entry.Despues
 }
 
@@ -501,6 +568,157 @@ function Undo-Tweaks([string[]]$ids, $progress) {
     Save-TweakChanges $changes
 }
 
+# ---------------------------------------------------------------- Actualizaciones, Defender y aislamiento del núcleo
+
+# Cada control tiene varios modos. Un modo fija todos los valores del control: lo que no figura en Datos se borra.
+function Get-ModeCatalog($info = $null) {
+    if (-not $info) { $info = Get-WindowsEdition }
+    $wu = 'HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate'; $rtp = 'HKLM\SOFTWARE\Policies\Microsoft\Windows Defender\Real-Time Protection'
+    $value = { param($path, $name, $kind = 'DWord') @{ Tipo = 'Registro'; Ruta = $path; Valor = $name; Clase = $kind } }
+    @{ Id = 'actualizaciones'; Nombre = 'Actualizaciones de Windows'; Reinicio = ''
+       Valores = @((& $value "$wu\AU" 'NoAutoUpdate'), (& $value "$wu\AU" 'AUOptions'), (& $value $wu 'SetDisableUXWUAccess'), (& $value $wu 'TargetReleaseVersion'),
+                   (& $value $wu 'TargetReleaseVersionInfo' 'String'), (& $value $wu 'ProductVersion' 'String'), (& $value $wu 'ExcludeWUDriversInQualityUpdate'))
+       Modos = @(
+           @{ Id = 'automaticas'; Nombre = 'Automáticas'; Datos = @{}; Riesgo = ''; Que = 'Windows baja e instala todo solo: seguridad, controladores y versiones nuevas.' }
+           @{ Id = 'seguridad'; Nombre = 'Solo las de seguridad'; Riesgo = ''
+              Datos = @{ TargetReleaseVersion = '1'; TargetReleaseVersionInfo = $info.Version; ProductVersion = $info.Producto; ExcludeWUDriversInQualityUpdate = '1' }
+              Que = "El paquete mensual de seguridad se instala solo. Te quedás en la versión $($info.Version), sin controladores ni versiones nuevas, hasta que Microsoft deje de darle soporte. Ese paquete también trae correcciones: Microsoft no las separa." }
+           @{ Id = 'manual'; Nombre = 'Solo cuando yo las busque'; Datos = @{ NoAutoUpdate = '1' }
+              Riesgo = 'Windows deja de instalar solo los arreglos de seguridad. Acordate de buscarlos vos cada tanto.'
+              Que = 'Nada se instala solo. Las buscás vos en Configuración › Windows Update.' }
+           @{ Id = 'apagadas'; Nombre = 'Apagadas por completo'; Datos = @{ NoAutoUpdate = '1'; SetDisableUXWUAccess = '1' }
+              Riesgo = 'Windows no recibe más arreglos de seguridad, ni a mano, hasta que vuelvas a elegir otra opción acá. Cada mes que pasa la PC queda más expuesta.'
+              Que = 'Windows no busca ni instala nada, y el botón para buscar queda bloqueado. La Microsoft Store y tus programas se siguen actualizando.' }) }
+    @{ Id = 'defender'; Nombre = 'Antivirus de Windows (Defender)'; Reinicio = ''
+       Valores = @(foreach ($name in 'DisableRealtimeMonitoring', 'DisableBehaviorMonitoring', 'DisableIOAVProtection', 'DisableScriptScanning') { & $value $rtp $name })
+       Modos = @(
+           @{ Id = 'encendido'; Nombre = 'Encendido'; Datos = @{}; Riesgo = ''; Que = 'Revisa cada archivo y programa en el momento en que se abre.' }
+           @{ Id = 'apagado'; Nombre = 'Apagado hasta que lo encienda'; Datos = @{ DisableRealtimeMonitoring = '1'; DisableBehaviorMonitoring = '1'; DisableIOAVProtection = '1'; DisableScriptScanning = '1' }
+              Riesgo = 'La PC queda sin antivirus, también después de reiniciar, hasta que lo enciendas vos. Un virus puede robar tus claves o cifrar tus archivos sin que nada lo frene. Conviene solo si tenés otro antivirus o la PC no usa internet.'
+              Que = 'No revisa nada, ni después de reiniciar. Vuelve solo si lo encendés acá.' }) }
+    @{ Id = 'nucleo'; Nombre = 'Aislamiento del núcleo'; Reinicio = 'equipo'
+       Valores = @(& $value 'HKLM\SYSTEM\CurrentControlSet\Control\DeviceGuard\Scenarios\HypervisorEnforcedCodeIntegrity' 'Enabled')
+       Modos = @(
+           @{ Id = 'encendido'; Nombre = 'Encendido'; Datos = @{ Enabled = '1' }; Riesgo = ''; Que = 'Impide que un controlador falso tome el control de Windows. Un controlador muy viejo puede dejar de cargar.' }
+           @{ Id = 'apagado'; Nombre = 'Apagado'; Datos = @{ Enabled = '0' }
+              Riesgo = 'Un programa con permisos puede cargar un controlador malicioso y esconderse del antivirus. Algunos juegos en línea piden que esté encendido.'
+              Que = 'Puede sumar algo de velocidad en juegos y en procesadores de antes de 2018.' }) }
+}
+
+function Get-WindowsEdition {
+    $key = Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -ErrorAction SilentlyContinue
+    $flight = Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\WindowsSelfHost\Applicability' -ErrorAction SilentlyContinue
+    @{ Version = $(if ($key.DisplayVersion) { [string]$key.DisplayVersion } else { [string]$key.ReleaseId }); Producto = $(if ([int]$key.CurrentBuildNumber -ge 22000) { 'Windows 11' } else { 'Windows 10' })
+       Home = [string]$key.EditionID -like 'Core*'; Insider = [string]$flight.IsBuildFlightingEnabled -eq '1' }
+}
+
+# Lo que dice el propio Defender. $null en Activo: no se pudo saber (por ejemplo, no está instalado).
+function Get-DefenderStatus {
+    try {
+        $status = Get-CimInstance -Namespace 'root/Microsoft/Windows/Defender' -ClassName MSFT_MpComputerStatus -ErrorAction Stop
+        @{ Activo = [bool]$status.RealTimeProtectionEnabled; Candado = [bool]$status.IsTamperProtected; Otro = [string]$status.AMRunningMode -match 'Passive|Not running' }
+    } catch { @{ Activo = $null; Candado = $false; Otro = $false } }
+}
+
+function Get-SecurityState {
+    $info = Get-WindowsEdition; $defender = Get-DefenderStatus
+    $read = { param($path, $name) $now = Get-TweakValue @{ Tipo = 'Registro'; Ruta = $path; Valor = $name }; if ($now.Existe) { $now.Dato } else { '' } }
+    $wu = 'HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate'
+    $none = (& $read "$wu\AU" 'NoAutoUpdate') -eq '1'
+    $updates = if ($none -and (& $read $wu 'SetDisableUXWUAccess') -eq '1') { 'apagadas' }
+               elseif ($none -or (& $read "$wu\AU" 'AUOptions') -in '1', '2') { 'manual' }
+               elseif ((& $read $wu 'TargetReleaseVersion') -eq '1') { 'seguridad' } else { 'automaticas' }
+    $off = (& $read 'HKLM\SOFTWARE\Policies\Microsoft\Windows Defender\Real-Time Protection' 'DisableRealtimeMonitoring') -eq '1'
+    $changed = @(Get-TweakChanges | Where-Object { $_.Id -eq 'actualizaciones' } | ForEach-Object { $_.Valores | Where-Object { Test-TweakKept $_ } })
+    @{
+        Modos = @{ actualizaciones = $updates
+                   defender = $(if ($null -eq $defender.Activo) { if ($off) { 'apagado' } else { 'encendido' } } elseif ($defender.Activo) { 'encendido' } else { 'apagado' })
+                   nucleo = $(if ((& $read 'HKLM\SYSTEM\CurrentControlSet\Control\DeviceGuard\Scenarios\HypervisorEnforcedCodeIntegrity' 'Enabled') -eq '1') { 'encendido' } else { 'apagado' }) }
+        Candado = $defender.Candado; OtroAntivirus = $defender.Otro; DefenderPorDirectiva = $off; Edicion = $info; Cambiado = [bool]$changed.Count
+        ServicioApagado = (& $read 'HKLM\SYSTEM\CurrentControlSet\Services\wuauserv' 'Start') -eq '4'
+    }
+}
+
+# $choices: lista de Id y Modo. Todo va en un solo pedido de permiso. Igual que con los ajustes, primero anota cómo estaba y después
+# lee de nuevo. Al pasar de un modo a otro se conserva lo que había antes de que la app tocara algo.
+function Set-SystemModes($choices, $progress) {
+    $catalog = @(Get-ModeCatalog)
+    $results = New-Object Collections.Generic.List[object]
+    $changes = New-Object Collections.Generic.List[object]
+    foreach ($change in @(Get-TweakChanges)) { $changes.Add($change) }
+    $items = New-Object Collections.Generic.List[object]
+    $chosen = New-Object Collections.Generic.List[object]
+    foreach ($choice in @($choices)) {
+        $control = @($catalog | Where-Object { $_.Id -eq $choice.Id })[0]
+        $mode = @($control.Modos | Where-Object { $_.Id -eq $choice.Modo })[0]
+        if (-not $mode) { throw 'Opción no permitida.' }
+        if ($control.Id -eq 'defender' -and $mode.Id -eq 'apagado' -and (Get-DefenderStatus).Candado) {
+            $results.Add([pscustomobject]@{ Id = $control.Id; Nombre = $control.Nombre; Ok = $false; Motivo = 'primero apagá la «Protección contra alteraciones» en Seguridad de Windows'; Reinicio = '' })
+            continue
+        }
+        $chosen.Add(@{ Control = $control; Modo = $mode })
+        $old = @($changes | Where-Object { $_.Id -eq $control.Id })[0]
+        $kept = @{}
+        foreach ($entry in @(if ($old) { $old.Valores })) { if (Test-TweakKept $entry) { $kept[(Get-TweakKey $entry)] = $entry } }
+        $values = @(foreach ($value in $control.Valores) {
+            $now = Get-TweakValue $value; $before = $kept[(Get-TweakKey $value)]
+            $wanted = [string]$mode.Datos[$value.Valor]; $remove = -not $mode.Datos.ContainsKey($value.Valor)
+            if ($(if ($remove) { $now.Existe } else { -not $now.Existe -or $now.Dato -ne $wanted })) {
+                $items.Add(@{ Tipo = $value.Tipo; Ruta = $value.Ruta; Valor = $value.Valor; Clase = $value.Clase; Dato = $wanted; Borrar = $remove })
+            }
+            $existed = if ($before) { [bool]$before.Existia } else { $now.Existe }; $was = if ($before) { [string]$before.Antes } else { $now.Dato }
+            # Si queda igual que al principio, no hay nada que deshacer.
+            if ($remove -ne $existed -and ($remove -or $was -eq $wanted)) { continue }
+            @{ Tipo = $value.Tipo; Ruta = $value.Ruta; Valor = $value.Valor; Clase = $value.Clase; Existia = $existed; Antes = $was; Despues = $wanted; Quitado = $remove
+               ClaseAntes = $(if ($before) { $before.ClaseAntes } else { $now.Clase }) }
+        })
+        if ($old) { [void]$changes.Remove($old) }
+        $changes.Add(@{ Id = $control.Id; Nombre = $control.Nombre; Fecha = (Get-Date).ToString('o'); Valores = $values })
+        # Si otro programa apagó el servicio de Windows Update, ni las actualizaciones ni la Store andan.
+        $service = @{ Tipo = 'Registro'; Ruta = 'HKLM\SYSTEM\CurrentControlSet\Services\wuauserv'; Valor = 'Start'; Clase = 'DWord'; Dato = '3'; Borrar = $false }
+        if ($control.Id -eq 'actualizaciones' -and (Get-TweakValue $service).Dato -eq '4') { $items.Add($service) }
+    }
+    if (-not $chosen.Count) { return $results.ToArray() }
+    if ($progress) { $progress.Texto = 'Esperando el permiso de Windows…' }
+    Save-TweakChanges $changes
+    $errors = if ($items.Count) { Write-TweakValues $items.ToArray() } else { @{} }
+    foreach ($change in $changes) { if ($change.Id -in @($chosen | ForEach-Object { $_.Control.Id })) { $change.Valores = @($change.Valores | Where-Object { Test-TweakKept $_ }) } }
+    Save-TweakChanges $changes
+    foreach ($entry in $chosen) {
+        $control = $entry.Control; $mode = $entry.Modo; $reason = ''; $restart = $control.Reinicio
+        foreach ($value in $control.Valores) {
+            $now = Get-TweakValue $value
+            $right = if ($mode.Datos.ContainsKey($value.Valor)) { $now.Existe -and $now.Dato -eq [string]$mode.Datos[$value.Valor] } else { -not $now.Existe }
+            if (-not $right) { $reason = [string]$errors[(Get-TweakKey $value)]; if (-not $reason) { $reason = 'Windows no lo dejó cambiar' }; break }
+        }
+        if (-not $reason -and $control.Id -eq 'defender') {
+            # Defender tarda unos segundos en enterarse. Si no, lo toma al reiniciar.
+            if ($progress) { $progress.Texto = 'Esperando a que Defender responda…' }
+            $wanted = $mode.Id -eq 'encendido'; $status = Get-DefenderStatus
+            for ($i = 0; $i -lt 10 -and $null -ne $status.Activo -and $status.Activo -ne $wanted; $i++) { Start-Sleep -Seconds 1; $status = Get-DefenderStatus }
+            if ($null -ne $status.Activo -and $status.Activo -ne $wanted) { $restart = 'equipo' }
+        }
+        if (-not $reason) { Write-CleanupLog 'Seguridad' "$($control.Nombre): $($mode.Nombre)" 0 '' }
+        $results.Add([pscustomobject]@{ Id = $control.Id; Nombre = "$($control.Nombre): $($mode.Nombre.ToLower())"; Ok = -not $reason; Motivo = $reason; Reinicio = $restart })
+    }
+    return $results.ToArray()
+}
+
+# ---------------------------------------------------------------- Exclusiones de Defender
+
+# La app no agrega exclusiones: es lo que hace un virus para esconderse, y Defender bloquea a quien lo intenta. Las agrega la persona, en la
+# pantalla de Windows. Acá solo se controla que no sea una carpeta tan amplia que deje media PC sin revisar.
+function Test-ExclusionPath([string]$path) {
+    if ($path -notmatch '^[A-Za-z]:\\' -or $path -match '[*?%"<>|]') { throw 'Esa ruta no sirve para una exclusión.' }
+    $path = [IO.Path]::GetFullPath($path).TrimEnd('\')
+    $broad = @($env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:ProgramData, "$env:SystemDrive\Users") | Where-Object { $_ }
+    $isBroad = $path -match '^[A-Za-z]:$' -or $path -in $broad -or "$path\" -like "$env:SystemRoot\*" -or
+        $path -match '^[A-Za-z]:\\Users\\[^\\]+(\\(Downloads|Desktop|Documents|OneDrive[^\\]*|AppData(\\(Local|LocalLow|Roaming)(\\Temp)?)?))?$'
+    if ($isBroad) { throw 'Es una carpeta demasiado amplia: cualquier virus que caiga ahí pasaría sin revisar. Elegí la del programa.' }
+    if (-not [IO.File]::Exists($path) -and -not [IO.Directory]::Exists($path)) { throw 'No encontré esa carpeta o ese archivo.' }
+    return $path
+}
+
 # ---------------------------------------------------------------- Optimizar discos ahora
 
 # Corre como administrador: no depende de nada más que de sí misma. /O hace lo que corresponde a cada disco.
@@ -546,4 +764,434 @@ function Get-MemoryUse([int]$top = 12) {
         [pscustomobject]@{ Proceso = $_; Nombre = $(if ($_ -eq 'svchost') { 'Servicios de Windows' } elseif ($title) { $title } else { $_ }); Procesos = $groups[$_].Procesos; Bytes = [long]$groups[$_].Bytes }
     })
     return [pscustomobject]@{ Total = [long]$os.TotalVisibleMemorySize * 1KB; Libre = [long]$os.FreePhysicalMemory * 1KB; Programas = $list }
+}
+
+# ---------------------------------------------------------------- Análisis del sistema
+
+# Solo lectura. $startup es la lista de Arranque, si ya está hecha.
+function Get-SystemFacts($startup = $null) {
+    $pc = Get-PcProfile; $edition = Get-WindowsEdition
+    $os = Get-CimInstance Win32_OperatingSystem
+    $cpus = @(Get-CimInstance Win32_Processor)
+    $drive = New-Object IO.DriveInfo($systemRoot)
+    if ($null -eq $startup) { $startup = @(Get-StartupItems @()) }
+    $store = $null
+    try { $store = @(Get-AppxPackage -Name 'Microsoft.GamingApp' -ErrorAction Stop) } catch { }
+    @{
+        Pc = $pc; Windows = "$($edition.Producto) $($edition.Version)"; Insider = $edition.Insider
+        Ram = [long]$os.TotalVisibleMemorySize * 1KB; RamLibre = [long]$os.FreePhysicalMemory * 1KB
+        Nucleos = [int](($cpus | Measure-Object NumberOfLogicalProcessors -Sum).Sum); Procesador = [int](($cpus | Measure-Object LoadPercentage -Average).Average)
+        Disco = $pc.SistemaEn; DiscoLibre = [int](100 * $drive.AvailableFreeSpace / [Math]::Max(1L, $drive.TotalSize))
+        Encendida = [int]((Get-Date) - $os.LastBootUpTime).TotalDays
+        Arranque = @($startup | Where-Object { $_ -and $_.Encendido }).Count
+        # Si no se pudo averiguar, cuenta como que se usa: ante la duda no se toca.
+        Xbox = $null -eq $store -or $store.Count -gt 0
+        Usos = @((Get-Settings).Usos)
+        EdgePrincipal = [string](Get-ItemProperty -LiteralPath 'HKCU:\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice' -ErrorAction SilentlyContinue).ProgId -like 'MSEdge*'
+        Outlook = [bool](Get-Item -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\OUTLOOK.EXE' -ErrorAction SilentlyContinue)
+    }
+}
+
+# Qué tan cargada está la PC (0 liviana, 1 algo cargada, 2 muy cargada) y por qué.
+function Get-SystemLoad($facts) {
+    $points = 0; $reasons = New-Object Collections.Generic.List[string]
+    $free = 100 * $facts.RamLibre / [Math]::Max(1L, $facts.Ram)
+    if ($facts.Ram -le 4.5GB) { $points += 3; $reasons.Add('tiene poca memoria') } elseif ($facts.Ram -le 8.5GB) { $points += 1; $reasons.Add('tiene la memoria justa') }
+    if ($free -lt 15) { $points += 3; $reasons.Add("le queda $([int]$free) % de memoria libre") } elseif ($free -lt 25) { $points += 1; $reasons.Add('la memoria está bastante ocupada') }
+    if ($facts.Nucleos -le 2) { $points += 3; $reasons.Add('el procesador es chico') } elseif ($facts.Nucleos -le 4) { $points += 1; $reasons.Add('el procesador es modesto') }
+    if ($facts.Procesador -ge 70) { $points += 2; $reasons.Add("el procesador está al $($facts.Procesador) %") }
+    if ($facts.Disco -eq 'Disco rígido') { $points += 3; $reasons.Add('Windows está en un disco rígido') }
+    if ($facts.DiscoLibre -lt 10) { $points += 2; $reasons.Add("al disco le queda $($facts.DiscoLibre) % libre") }
+    if ($facts.Arranque -ge 15) { $points += 2; $reasons.Add("$($facts.Arranque) programas se abren solos") } elseif ($facts.Arranque -ge 8) { $points += 1; $reasons.Add("$($facts.Arranque) programas se abren solos") }
+    $level = if ($points -ge 5) { 2 } elseif ($points -ge 2) { 1 } else { 0 }
+    @{ Nivel = $level; Nombre = @('liviana', 'algo cargada', 'muy cargada')[$level]; Motivos = $reasons.ToArray(); Puntos = $points }
+}
+
+# Puntaje de 0 a 100 según esta PC. 0: no se propone. Lo que no está en la tabla es cuestión de gusto o rompe algo que podés estar usando
+# (impresora, avisos de las apps de la Store, Game Pass), así que el análisis no lo toca: queda en la lista para marcarlo a mano.
+function Get-TweakScore($tweak, $facts, [int]$level) {
+    if ($tweak.Estado -eq 'Bien') { return 0 }
+    if ($tweak.Id -eq 'xbox' -and $facts.Xbox) { return 0 }
+    if ($tweak.Id -eq 'telemetria' -and $facts.Insider) { return 0 }
+    if ($tweak.Id -eq 'indice' -and ($facts.Outlook -or $facts.Disco -ne 'Disco rígido')) { return 0 }
+    # Para qué se usa la PC. Se suman: lo que un uso necesita no se toca, aunque a otro le convenga.
+    $games = 'juegos' -in $facts.Usos; $office = 'oficina' -in $facts.Usos; $web = 'internet' -in $facts.Usos
+    # Sin ese freno, los programas de fondo compiten de igual a igual con el juego.
+    if ($games -and $tweak.Id -in 'xbox', 'limite-energia') { return 0 }
+    if ($office -and $tweak.Id -in 'indice', 'actividad') { return 0 }
+    if ($web -and $facts.EdgePrincipal -and $tweak.Id -eq 'edge') { return 0 }
+    # Quien apagó los carteles de permiso lo hizo a propósito: se ofrece, sin marcar.
+    if ($tweak.Id -eq 'uac') { return 55 }
+    if ($tweak.Estado -eq 'Recomendado') { return 88 }
+    if ($games -and $tweak.Id -in 'gpu', 'juegos-ventana', 'multimedia') { return 66 }
+    if ($web -and $tweak.Id -eq 'entrega') { return 80 }
+    if ($office -and $tweak.Id -eq 'menus') { return 64 }
+    $weak = $facts.Ram -le 8.5GB -or $facts.Nucleos -le 4
+    $base = @{ entrega = 70; compatibilidad = 68; telemetria = 65; widgets = 63; edge = 63; servicios = 62; xbox = 62; destacados = 61; opinion = 61; 'a-medida' = 61
+               bloqueo = 50; actividad = 50; errores = 48; efectos = 48; transparencias = 48; animaciones = 46; sysmain = 35; indice = 35 }[[string]$tweak.Id]
+    if (-not $base) { return 0 }
+    if ($tweak.Grupo -in 'Segundo plano', 'Fluidez') { $base += 8 * $level; if ($weak) { $base += 10 } }
+    return [Math]::Min(95, $base)
+}
+
+$script:tweakModelMin = 8
+function Get-TweakFeatures($tweak, [int]$level) { @('aj', "aj:$($tweak.Id)", "aj-grupo:$($tweak.Grupo)", "aj-carga:$($tweak.Grupo)/$level") }
+
+# La IA aprende de cada plan: qué dejaste marcado, qué sacaste y qué deshiciste. Va aparte de lo que aprende de las sugerencias.
+function Register-TweakDecision($tweaks, [string[]]$accepted, [int]$level) {
+    if (-not (Test-AIInstalled)) { return }
+    $learning = Get-Learning
+    foreach ($tweak in @($tweaks)) { $learning.Modelo.Optimizar = Update-Model $learning.Modelo.Optimizar (Get-TweakFeatures $tweak $level) ($tweak.Id -in $accepted) }
+    Save-Learning $learning
+}
+
+# El análisis completo: cómo está la PC, qué conviene cambiar y qué no puede arreglar un ajuste.
+function Get-SystemAnalysis($startup = $null, $progress = $null) {
+    if ($progress) { $progress.Texto = 'Analizando tu PC…' }
+    $facts = Get-SystemFacts $startup
+    $load = Get-SystemLoad $facts
+    $tweaks = @(Get-Tweaks $facts.Pc)
+    $model = if (Test-AIInstalled) { (Get-Learning).Modelo.Optimizar } else { $null }
+    $trained = $model -is [hashtable] -and [int]$model.Ejemplos -ge $script:tweakModelMin
+    $plan = @(foreach ($tweak in $tweaks) {
+        $score = Get-TweakScore $tweak $facts $load.Nivel
+        if (-not $score) { continue }
+        # Lo que deshiciste o dejaste sin marcar baja; lo que aceptás, sube.
+        # Cuantas más decisiones tuyas vio, más pesa su opinión, hasta un 40 %.
+        if ($trained) { $weight = [Math]::Min(0.4, [int]$model.Ejemplos / 60); $score = (1 - $weight) * $score + 100 * $weight * (Get-ModelChance $model (Get-TweakFeatures $tweak $load.Nivel)) }
+        if ($score -lt 45) { continue }
+        [pscustomobject]@{ Tipo = 'Ajuste'; Id = $tweak.Id; Grupo = $tweak.Grupo; Nombre = $tweak.Nombre; Costo = $tweak.Costo; Admin = $tweak.Admin; Puntaje = [int]$score; Marcado = $score -ge 60; Elemento = $null }
+    })
+    $plan = @($plan | Sort-Object Puntaje -Descending)
+    if (-not (Get-Settings).DormirFondo) {
+        $plan = @([pscustomobject]@{ Tipo = 'Dormir'; Id = 'dormir'; Grupo = 'Segundo plano'; Nombre = 'Dormir lo que no uso'; Costo = 'Los programas sin ventana a la vista trabajan al mínimo, sin cerrarse. Al abrirlos se despiertan.'; Admin = $false; Puntaje = 90; Marcado = 'dormir' -notin (Get-OptimizerState).Rechazados; Elemento = $null }) + $plan
+    }
+    $plan += @($startup | Where-Object { $_ -and $_.Encendido -and $_.Sobra -and -not $_.Cuidado } | ForEach-Object {
+        [pscustomobject]@{ Tipo = 'Arranque'; Id = "arranque|$($_.Id)"; Grupo = 'Arranque'; Nombre = "Que $($_.Nombre) no se abra solo"; Costo = $_.Motivo; Admin = $_.Admin; Puntaje = 80; Marcado = $true; Elemento = $_ }
+    })
+    $tips = New-Object Collections.Generic.List[string]
+    if ($facts.Encendida -ge 7) { $tips.Add("Reiniciá la compu: hace $($facts.Encendida) días que no se apaga del todo.") }
+    if ($facts.DiscoLibre -lt 15) { $tips.Add('Liberá espacio desde Limpieza: con el disco lleno, Windows se arrastra.') }
+    if ($facts.Disco -eq 'Disco rígido') { $tips.Add('Pasar Windows a un SSD acelera más que todos los ajustes juntos.') }
+    elseif ($facts.Ram -le 4.5GB) { $tips.Add('Sumar memoria es lo que más se va a notar.') }
+    foreach ($hog in @(Get-BackgroundHogs | Select-Object -First 2)) { $tips.Add("$($hog.Nombre) usa $($hog.Cpu) % del procesador cuando no estás. Si no lo dejás trabajando a propósito, fijate si lo necesitás.") }
+    [pscustomobject]@{ Puntaje = Get-TuneScore $load.Puntos @($plan | Where-Object { $_.Marcado }).Count; Hechos = $facts; Carga = $load; Plan = $plan; Consejos = $tips.ToArray(); ConIA = [bool]$trained; Instalada = Test-AIInstalled; Ajustes = $tweaks }
+}
+
+# Aplica lo elegido del plan. $plan es todo lo que se ofreció, para que la IA aprenda también de lo que no quisiste.
+function Invoke-SystemPlan($plan, [string[]]$ids, [int]$level, $progress) {
+    $tweaks = @($plan | Where-Object { $_.Tipo -eq 'Ajuste' })
+    $done = @(Invoke-Tweaks @($tweaks | Where-Object { $_.Id -in $ids } | ForEach-Object { $_.Id }) $progress)
+    $items = @($plan | Where-Object { $_.Tipo -eq 'Arranque' -and $_.Id -in $ids } | ForEach-Object { $_.Elemento })
+    if ($items.Count) {
+        $done += @(Disable-StartupItems $items | ForEach-Object { [pscustomobject]@{ Id = ''; Nombre = $_.Nombre; Ok = $_.Ok; Motivo = [string]$_.Error; Reinicio = '' } })
+    }
+    # Si no diste permiso no es un rechazo: solo cuenta lo que se llegó a hacer.
+    if (@($done | Where-Object { $_.Ok }).Count) { Register-TweakDecision $tweaks $ids $level }
+    return $done
+}
+
+# De 0 a 100: baja por lo que pesa en esta PC (hasta 50) y por lo que falta mejorar (hasta 40). No es una medida de velocidad.
+function Get-TuneScore([int]$points, [int]$missing) { 100 - [Math]::Min(50, 5 * $points) - [Math]::Min(40, 4 * $missing) }
+
+# ---------------------------------------------------------------- Qué programas se frenan y cuáles no
+
+# Pantalla completa, pero no son juegos.
+$notGames = '^(chrome|msedge|firefox|opera|opera_gx|brave|vivaldi|iexplore|vlc|mpc-hc.*|mpc-be.*|potplayer.*|kodi|plex.*|stremio.*|netflix|spotify|powerpnt|winword|excel|outlook|ms-teams|teams|zoom|slack|mstsc|anydesk|teamviewer|parsecd|rustdesk|explorer|applicationframehost|searchhost|lockapp|obs64|code|devenv|photoshop|illustrator|premiere.*|afterfx|resolve|blender|wallpaper(32|64)|steam|steamwebhelper|epicgameslauncher|battle\.net|cleaniaapp|powershell|pwsh|windowsterminal|vmware.*|virtualbox.*|vmconnect)$'
+# Con un juego abierto se siguen necesitando: tiendas, voz, grabación, sonido, música, placa de video, periféricos, antitrampas y antivirus.
+$gameFriends = '^(steam.*|gameoverlayui.*|epic.*|eos.*|battle\.net.*|agent|riot.*|valorant.*|ea(desktop|background.*|launcher|app)?|origin.*|ubisoft.*|upc|uplay.*|gog.*|galaxy.*|xbox.*|gaming.*|gamebar.*|gameinput.*|discord.*|teamspeak.*|ts3client.*|mumble|obs.*|streamlabs.*|medal.*|spotify|nv.*|nvidia.*|amd.*|radeon.*|atie.*|igfx.*|intel.*|rtss.*|msiafterburner|lghub.*|lcore|razer.*|rz.*|steelseries.*|corsair.*|icue.*|hyperx.*|ngenuity.*|logi.*|joytokey|ds4windows|rewasd.*|rtk.*|realtek.*|nahimic.*|voicemeeter.*|audio.*|easyanticheat.*|beservice.*|battleye.*|vgc|vgtray|vgk|faceit.*|esea.*|msmpeng|parsec.*|sunshine|virtualdesktop.*|vr.*|oculus.*|ovr.*|cleaniaapp)$'
+
+# Ayudantes de Windows que se pueden frenar sin que se note. El escritorio, el sonido, el teclado y todo lo demás de Windows no se toca.
+$windowsHelpers = '^(searchhost|searchapp|searchui|startmenuexperiencehost|widgets|widgetservice|widgetboard|phoneexperiencehost|yourphone.*|crossdeviceservice|backgroundtaskhost|onedrive.*|onedrivesetup|compattelrunner|mobsync|useroobebroker|copilot.*|aihost|msteams.*)$'
+
+# ---------------------------------------------------------------- Dormir lo que no se usa
+
+$sleepFile = Join-Path $dataFolder 'dormidos.txt'
+# Trabajan a propósito sin que los mires: frenarlos sería romper lo que les pediste. También los que avisan cosas en el momento.
+$workers = '^(fdm|.*download.*|.*forge.*|.*diffusion.*|.*render.*|.*encod.*|tabtip.*|osk|defender.*|python.*|node|deno|bun|ruby|perl|php|java|javaw|ffmpeg.*|comfyui.*|ollama.*|lm studio|lmstudio|koboldcpp.*|llama.*|stable.*|blender.*|handbrake.*|resolve|fusion.*|adobe.*|premiere.*|afterfx|photoshop|lightroom.*|media encoder|audacity|reaper|fl64|ableton.*|davinci.*|unity.*|unrealeditor.*|godot.*|devenv|msbuild|vbcscompiler|cl|link|cargo|rustc|gcc|g\+\+|clang.*|gradle.*|dotnet|docker.*|com\.docker.*|wsl.*|vmware.*|vmmem.*|vmwp|virtualbox.*|vbox.*|qemu.*|7z.*|winrar|rar|robocopy|rsync|qbittorrent|utorrent|bittorrent|transmission.*|deluge.*|jdownloader.*|idman|aria2c|megasync|googledrivefs|dropbox.*|onedrive.*|nextcloud|syncthing.*|.*backup.*|veeam.*|macrium.*|reflect.*|acronis.*|setup.*|.*installer.*|msiexec|winget|claude.*|code|cursor|windsurf|git.*|bash|sh|cmd|powershell|pwsh|conhost|openconsole|windowsterminal|.*vpn.*|wireguard|tailscale.*|warp.*|whatsapp.*|telegram.*|signal|slack|ms-teams|teams|zoom.*|skype.*|anydesk|teamviewer.*|rustdesk|vlc|foobar2000|itunes|applemusic.*|deezer|tidal.*|aimp|musicbee|wallpaper.*|rainmeter|autohotkey.*|powertoys.*|sharex|keepass.*|bitwarden|1password.*|nvda|jaws|.*antivirus.*|avast.*|avg.*|avp.*|bdagent|mbam.*|ekrn|egui)$'
+$sleepKeep = "$($gameFriends)|$workers"
+
+# Qué es cada programa abierto y qué se hace con él. Solo mira.
+function Get-ProcessReport([int]$seconds = 3) {
+    $all = @([Diagnostics.Process]::GetProcesses() | Where-Object { $_.Id -gt 4 })
+    $start = @{}; foreach ($process in $all) { $start[$process.Id] = [GameBooster]::Spent($process.Id) }
+    $watch = [Diagnostics.Stopwatch]::StartNew(); Start-Sleep -Seconds $seconds
+    $visible = [Sleeper]::Visible(); $sleeping = [Sleeper]::Names; $groups = @{}
+    $total = $watch.Elapsed.TotalSeconds * [Environment]::ProcessorCount
+    foreach ($process in $all) {
+        try {
+            $name = $process.ProcessName; if ($name -in 'Registry', 'Memory Compression', 'Idle') { continue }
+            $path = [GameBooster]::PathOf($process.Id)
+            if (-not $groups[$name]) {
+                $state = if ($name -in $sleeping) { 'Dormido' } elseif (-not $path -or ($path.StartsWith($windowsPrefix, [StringComparison]::OrdinalIgnoreCase) -and $name -notmatch "(?i)$windowsHelpers")) { 'Lo necesita Windows' }
+                         elseif ($visible.Contains($name)) { 'En uso' } elseif ($name -match "(?i)$sleepKeep") { 'Lo dejo trabajar' } else { 'Sin usar' }
+                $title = ''; if ($path -and $name -ne 'svchost') { try { $title = ([string][Diagnostics.FileVersionInfo]::GetVersionInfo($path).FileDescription).Trim() } catch { } }
+                $groups[$name] = [pscustomobject]@{ Proceso = $name; Nombre = $(if ($name -eq 'svchost') { 'Servicios de Windows' } elseif ($title) { $title } else { $name }); Estado = $state; Cpu = 0.0; Bytes = 0L; Procesos = 0 }
+            }
+            $group = $groups[$name]; $group.Procesos++; $group.Bytes += $process.PrivateMemorySize64
+            $group.Cpu += 100 * [Math]::Max(0.0, [GameBooster]::Spent($process.Id) - $start[$process.Id]) / $total
+        } catch { } finally { $process.Dispose() }
+    }
+    $groups.Values | Sort-Object @{ Expression = { [Math]::Round($_.Cpu, 1) }; Descending = $true }, @{ Expression = 'Bytes'; Descending = $true }
+}
+
+# ---------------------------------------------------------------- Optimizador automático
+
+# Lo único que puede cambiar solo: nada de esto quita una función, cambia cómo se ve Windows ni pide permiso. El resto espera tu visto bueno.
+$autoTweaks = 'modo-juego', 'grabacion', 'apps-solas', 'publicidad', 'sugerencias', 'recomendados', 'destacados', 'opinion', 'a-medida'
+
+function Get-OptimizerState {
+    $state = Read-Json $optimizerFile @{}
+    foreach ($name in 'Rechazados', 'Aplicados', 'Muestras', 'Puntajes') { $state[$name] = @($state[$name] | Where-Object { $_ }) }
+    return $state
+}
+
+# Lo que deshiciste no se vuelve a poner solo nunca más.
+function Add-TweakRejection([string[]]$ids) {
+    if (-not @($ids).Count) { return }
+    $state = Get-OptimizerState
+    $state.Rechazados = @(@($state.Rechazados) + $ids | Select-Object -Unique)
+    Write-Json $optimizerFile $state
+}
+
+# Una vez por día, con la compu enchufada y sin tocar por diez minutos. $idle: segundos sin uso, o -1 si no se sabe.
+function Test-OptimizeDue($settings, [int]$idle, [bool]$battery) {
+    if (-not $settings.OptimizarSolo -or $battery -or $idle -lt 600) { return $false }
+    $last = (Get-OptimizerState).Fecha
+    return -not $last -or ((Get-Date) - [DateTime]::Parse($last)).TotalHours -ge 24
+}
+
+function Test-StillIdle { try { [Presence]::IdleSeconds() -ge 60 -and -not [Presence]::IsBusy() } catch { $false } }
+
+# Qué programas trabajan con la PC libre: compara el tiempo de procesador al principio y al final de unos segundos.
+function Get-ProcessSample([int]$seconds = 5) {
+    $read = {
+        $times = @{}
+        foreach ($process in [Diagnostics.Process]::GetProcesses()) {
+            try { if ($process.Id -gt 4 -and $process.Id -ne $PID) { $times[$process.Id] = @{ Nombre = $process.ProcessName; Tiempo = $process.TotalProcessorTime.TotalSeconds } } } catch { } finally { $process.Dispose() }
+        }
+        $times
+    }
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    $before = & $read; Start-Sleep -Seconds $seconds; $after = & $read
+    $total = $clock.Elapsed.TotalSeconds * [Environment]::ProcessorCount
+    $sum = @{}
+    foreach ($id in $after.Keys) { if ($before[$id] -and $before[$id].Nombre -eq $after[$id].Nombre) { $sum[$after[$id].Nombre] += $after[$id].Tiempo - $before[$id].Tiempo } }
+    foreach ($name in $sum.Keys) {
+        $cpu = [Math]::Round(100 * $sum[$name] / $total, 1)
+        if ($cpu -ge 3) { @{ Nombre = $name; Cpu = $cpu } }
+    }
+}
+
+# Los que aparecen en al menos tres de los últimos análisis. Uno solo puede ser una tarea suelta.
+function Get-BackgroundHogs {
+    $seen = @{}
+    foreach ($sample in (Get-OptimizerState).Muestras) { foreach ($program in @($sample.Programas | Where-Object { $_ })) { $seen[[string]$program.Nombre] = @($seen[[string]$program.Nombre]) + [double]$program.Cpu | Where-Object { $_ } } }
+    @(foreach ($name in $seen.Keys) {
+        if (@($seen[$name]).Count -ge 3) { [pscustomobject]@{ Nombre = $name; Veces = @($seen[$name]).Count; Cpu = [int][Math]::Round((@($seen[$name]) | Measure-Object -Average).Average) } }
+    }) | Sort-Object Cpu -Descending
+}
+
+# Analiza con prioridad baja, aplica lo seguro y deja anotado el resto. Si volvés a usar la compu, no cambia nada y prueba otro día.
+function Invoke-AutoOptimize {
+    if (-not (Test-StillIdle)) { return }
+    $programs = @(Get-ProcessSample)
+    $tune = Get-SystemAnalysis @(Get-StartupItems @())
+    if (-not (Test-StillIdle)) { return }
+    $state = Get-OptimizerState
+    $safe = @($tune.Plan | Where-Object { $_.Tipo -eq 'Ajuste' -and $_.Marcado -and -not $_.Admin -and $_.Id -in $autoTweaks -and $_.Id -notin $state.Rechazados -and $_.Id -notin $state.Aplicados })
+    $dead = @($tune.Plan | Where-Object { $_.Tipo -eq 'Arranque' -and -not $_.Admin -and $_.Costo -like 'Su programa ya no existe*' -and $_.Id -notin $state.Aplicados })
+    $done = @(if ($safe.Count) { Invoke-Tweaks @($safe | ForEach-Object { $_.Id }) $null })
+    if ($dead.Count) { $done += @(Disable-StartupItems @($dead | ForEach-Object { $_.Elemento }) | ForEach-Object { [pscustomobject]@{ Nombre = $_.Nombre; Ok = $_.Ok } }) }
+    $names = @($done | Where-Object { $_.Ok } | ForEach-Object { $_.Nombre })
+    # Una sola vez cada uno: si después aparece de nuevo como estaba, lo cambió alguien y se respeta.
+    $state.Aplicados = @(@($state.Aplicados) + @($safe + $dead | ForEach-Object { $_.Id }) | Select-Object -Unique)
+    $tried = @($safe + $dead | ForEach-Object { $_.Id })
+    $waiting = @($tune.Plan | Where-Object { $_.Marcado -and $_.Id -notin $tried -and $_.Id -notin $state.Rechazados }).Count
+    $score = Get-TuneScore $tune.Carga.Puntos $waiting
+    $state.Muestras = @(@($state.Muestras) + @{ Fecha = (Get-Date).ToString('o'); Programas = $programs } | Select-Object -Last 14)
+    $state.Puntajes = @(@($state.Puntajes) + @{ Fecha = (Get-Date).ToString('o'); Puntaje = $score } | Select-Object -Last 60)
+    $state.Fecha = (Get-Date).ToString('o'); $state.Ultimos = $names; $state.Esperan = $waiting
+    Write-Json $optimizerFile $state
+    [pscustomobject]@{ Hechos = $names; Esperan = $waiting; Puntaje = $score }
+}
+
+# ---------------------------------------------------------------- Modo juego
+
+# Mientras hay un juego abierto, los demás programas pasan a segundo plano para Windows: menos procesador, menos energía y su memoria es la
+# primera que se cede. No cierra nada ni toca el proceso del juego: un antitrampas podría tomarlo a mal, y con frenar al resto alcanza.
+$gameFile = Join-Path $dataFolder 'juego.json'
+$gameLogFile = Join-Path $dataFolder 'partidas.json'
+$gameFolders = '\\steamapps\\common\\[^\\]+\\|\\XboxGames\\[^\\]+\\|\\Epic Games\\(?!Launcher\\)[^\\]+\\|\\GOG Games\\[^\\]+\\|\\GOG Galaxy\\Games\\[^\\]+\\|\\Riot Games\\(?!Riot Client\\)[^\\]+\\|\\(EA|Origin) Games\\[^\\]+\\|\\Ubisoft Game Launcher\\games\\[^\\]+\\'
+function Get-KnownGames {
+    $root = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('System\GameConfigStore\Children')
+    if (-not $root) { return }
+    try {
+        foreach ($id in $root.GetSubKeyNames()) { $key = $root.OpenSubKey($id); if ($key) { try { $path = [string]$key.GetValue('MatchedExeFullPath') } finally { $key.Dispose() }; if ($path -match '^[A-Za-z]:\\') { $path } } }
+    } finally { $root.Dispose() }
+}
+
+# Lo que pertenece al juego: su carpeta en la tienda, o la del programa.
+function Get-GameFolder([string]$path) {
+    if ($path -match "(?i)^(.*?($gameFolders))") { return $Matches[1] }
+    return [IO.Path]::GetDirectoryName($path).TrimEnd('\') + '\'
+}
+
+# $known: rutas que Windows ya reconoció como juegos. Lo que dijo la persona manda sobre todo lo demás.
+function Test-IsGame([string]$path, [bool]$fullScreen, $settings, $known) {
+    if ($path -notmatch '^[A-Za-z]:\\') { return $false }
+    foreach ($entry in $settings.JuegosNo) { if ($path -eq $entry -or $path.StartsWith("$($entry.TrimEnd('\'))\", [StringComparison]::OrdinalIgnoreCase)) { return $false } }
+    if ($path -in $settings.JuegosSi) { return $true }
+    $name = [IO.Path]::GetFileNameWithoutExtension($path)
+    if ($name -match "(?i)$notGames" -or $path.StartsWith($windowsPrefix, [StringComparison]::OrdinalIgnoreCase)) { return $false }
+    return $path -match "(?i)$gameFolders" -or $path -in $known -or $fullScreen
+}
+
+function Get-GameName([string]$path) {
+    if ($path -match '(?i)\\(?:steamapps\\common|XboxGames|Epic Games|GOG Games)\\([^\\]+)\\') { return $Matches[1] }
+    $title = ''
+    try { $title = ([string][Diagnostics.FileVersionInfo]::GetVersionInfo($path).FileDescription).Trim() } catch { }
+    if ($title -and $title -notmatch '(?i)bootstrap|unreal|unity|launcher') { $title } else { [IO.Path]::GetFileNameWithoutExtension($path) }
+}
+
+# ¿Se puede frenar este programa mientras jugás?
+function Test-CanQuiet([string]$name, [string]$path, [string]$gameFolder) {
+    return $path -match '^[A-Za-z]:\\' -and $name -notmatch "(?i)$gameFriends" -and
+        ($name -match "(?i)$windowsHelpers" -or -not $path.StartsWith($windowsPrefix, [StringComparison]::OrdinalIgnoreCase)) -and
+        -not $path.StartsWith($gameFolder, [StringComparison]::OrdinalIgnoreCase) -and $path -notmatch '(?i)\\(Windows Defender|WindowsApps\\Microsoft\.(Gaming|Xbox))'
+}
+
+# Cuánto procesador usan entre todos, en % de la PC, durante unos segundos.
+function Measure-Background([int[]]$ids, [int]$milliseconds = 2000) {
+    $start = @{}; foreach ($id in $ids) { $start[$id] = [GameBooster]::Spent($id) }
+    $watch = [Diagnostics.Stopwatch]::StartNew(); Start-Sleep -Milliseconds $milliseconds
+    $spent = 0.0; foreach ($id in $ids) { $spent += [Math]::Max(0.0, [GameBooster]::Spent($id) - $start[$id]) }
+    return [Math]::Round(100 * $spent / $watch.Elapsed.TotalSeconds / [Environment]::ProcessorCount, 1)
+}
+
+# También sirve para repasar durante la partida: suma lo que se abrió después y no repite lo ya hecho.
+function Start-GameMode([int]$id, [string]$path) {
+    $state = Read-Json $gameFile $null
+    if ($state -and [int]$state.Id -ne $id) { [void](Stop-GameMode); $state = $null }
+    if (-not $state) {
+        $active = (Get-TweakValue @{ Tipo = 'Plan' }).Dato
+        $state = @{ Id = $id; Ruta = $path; Nombre = Get-GameName $path; Desde = (Get-Date).ToString('o'); Plan = $active; PlanPuesto = ''; Procesos = @() }
+        # El plan propio o el de máximo rendimiento se respeta. A batería no se toca.
+        $high = '8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c'
+        if ($active -in '381b4222-f694-41f0-9685-ff5bb260df2e', 'a1841308-3541-4fab-bc81-f71556f20b4a' -and (Get-PcProfile).Planes[$high] -and -not (Test-OnBattery)) { $state.PlanPuesto = $high }
+        # Se anota antes de cambiar: si la app se corta, al abrirla de nuevo lo deja como estaba.
+        Write-Json $gameFile $state
+        if ($state.PlanPuesto) { try { Set-TweakValue @{ Tipo = 'Plan'; Dato = $high } '' } catch { $state.PlanPuesto = '' } }
+    }
+    $folder = Get-GameFolder $path
+    $session = [Diagnostics.Process]::GetCurrentProcess().SessionId
+    $list = New-Object Collections.Generic.List[object]
+    $done = @{}
+    $first = $null -eq $state.Antes
+    if ($first) { $state.Antes = 0; $state.Despues = 0; $state.Cerrados = @() }
+    foreach ($entry in @($state.Procesos | Where-Object { $_ })) { $list.Add($entry); $done["$($entry.Id)|$($entry.Inicio)"] = $true }
+    $close = @(if ($first) { (Get-Settings).CerrarAlJugar })
+    $found = New-Object Collections.Generic.List[object]
+    foreach ($process in [Diagnostics.Process]::GetProcesses()) {
+        try {
+            if ($process.SessionId -ne $session -or $process.Id -in $id, $PID) { continue }
+            if (-not (Test-CanQuiet $process.ProcessName ([GameBooster]::PathOf($process.Id)) $folder)) { continue }
+            # Como tocar la X: si hay algo sin guardar, el programa pregunta y queda abierto.
+            if ($process.ProcessName -in $close -and $process.CloseMainWindow()) { $state.Cerrados = @(@($state.Cerrados) + $process.ProcessName | Select-Object -Unique) }
+            $born = [string][GameBooster]::BornAt($process.Id)
+            if (-not $done["$($process.Id)|$born"]) { $found.Add(@{ Id = $process.Id; Inicio = $born; Prioridad = ''; Nombre = $process.ProcessName }) }
+        } catch { } finally { $process.Dispose() }
+    }
+    if ($first -and $found.Count) { $state.Antes = Measure-Background @($found | ForEach-Object { $_.Id }) }
+    foreach ($entry in $found) {
+        $before = [GameBooster]::Quiet($entry.Id)
+        if ($before) { $entry.Prioridad = [string]$before; $list.Add($entry) }
+    }
+    $state.Procesos = $list.ToArray()
+    Write-Json $gameFile $state
+    if ($first -and $found.Count) { $state.Despues = Measure-Background @($found | ForEach-Object { $_.Id }); Write-Json $gameFile $state }
+    return Get-GameSummary $state
+}
+
+# Lo que muestra la página Juegos.
+function Get-GameSummary($state) {
+    [pscustomobject]@{ Id = [int]$state.Id; Ruta = $state.Ruta; Nombre = $state.Nombre; Desde = $state.Desde; Frenados = @($state.Procesos | Where-Object { $_ }).Count; Plan = [bool]$state.PlanPuesto
+                       Antes = [double]$state.Antes; Despues = [double]$state.Despues; Cerrados = @($state.Cerrados | Where-Object { $_ }).Count }
+}
+
+# Programas abiertos con ventana que se podrían cerrar antes de jugar, del que más memoria usa al que menos.
+function Get-GameCloseChoices {
+    $chosen = @((Get-Settings).CerrarAlJugar); $groups = @{}
+    $processes = [Diagnostics.Process]::GetProcesses()
+    $windows = @($processes | Where-Object { try { $_.MainWindowHandle -ne [IntPtr]::Zero } catch { $false } } | ForEach-Object { $_.ProcessName } | Select-Object -Unique)
+    foreach ($process in $processes) {
+        try {
+            $name = $process.ProcessName
+            if ($name -notin $windows) { continue }
+            $path = [GameBooster]::PathOf($process.Id)
+            if ($name -match "(?i)$windowsHelpers" -or -not (Test-CanQuiet $name $path '?:\')) { continue }
+            if (-not $groups[$name]) { $title = ([string][Diagnostics.FileVersionInfo]::GetVersionInfo($path).FileDescription).Trim(); $groups[$name] = [pscustomobject]@{ Proceso = $name; Nombre = $(if ($title) { $title } else { $name }); Bytes = 0L; Elegido = $name -in $chosen } }
+            $groups[$name].Bytes += $process.PrivateMemorySize64
+        } catch { } finally { $process.Dispose() }
+    }
+    foreach ($name in $chosen) { if (-not $groups[$name]) { $groups[$name] = [pscustomobject]@{ Proceso = $name; Nombre = $name; Bytes = 0L; Elegido = $true } } }
+    $groups.Values | Sort-Object Bytes -Descending
+}
+
+# Ajustes de Windows con efecto en los juegos que todavía faltan. Solo los que le sacan trabajo a la PC mientras jugás, sin bajar la seguridad.
+$gameTweaks = 'modo-juego', 'grabacion', 'gpu', 'juegos-ventana', 'multimedia', 'apps-fondo', 'entrega', 'edge', 'compatibilidad'
+function Get-GamePreparation {
+    $facts = Get-SystemFacts @(); $facts.Usos = @(@($facts.Usos) + 'juegos' | Select-Object -Unique)
+    $missing = @(Get-Tweaks | Where-Object { $_.Id -in $gameTweaks -and $_.Estado -ne 'Bien' })
+    foreach ($id in $gameTweaks) { $missing | Where-Object { $_.Id -eq $id -and -not ($id -eq 'edge' -and $facts.EdgePrincipal -and 'internet' -in $facts.Usos) } }
+}
+
+function Test-OnBattery {
+    try { $battery = @(Get-CimInstance Win32_Battery -ErrorAction Stop); return [bool]@($battery | Where-Object { [int]$_.BatteryStatus -eq 1 }).Count } catch { return $false }
+}
+
+# Todo vuelve a como estaba. El plan solo si nadie lo cambió durante la partida.
+function Stop-GameMode {
+    $state = Read-Json $gameFile $null
+    if (-not $state) { return }
+    foreach ($entry in @($state.Procesos | Where-Object { $_ })) {
+        # El mismo número puede ser ya de otro programa: se compara cuándo nació.
+        try { if ([string][GameBooster]::BornAt([int]$entry.Id) -eq [string]$entry.Inicio) { [GameBooster]::Restore([int]$entry.Id, [uint32]$entry.Prioridad) } } catch { }
+    }
+    if ($state.PlanPuesto -and (Get-TweakValue @{ Tipo = 'Plan' }).Dato -eq $state.PlanPuesto) { try { Set-TweakValue @{ Tipo = 'Plan'; Dato = $state.Plan } '' } catch { } }
+    $minutes = [int]((Get-Date) - [DateTime]::Parse($state.Desde)).TotalMinutes
+    $log = Read-Json $gameLogFile @{}
+    $folder = (Get-GameFolder $state.Ruta).ToLowerInvariant()
+    $old = $log[$folder]
+    $log[$folder] = @{ Nombre = $state.Nombre; Ruta = $state.Ruta; Ultima = (Get-Date).ToString('o'); Minutos = $minutes + $(if ($old) { [int]$old.Minutos } else { 0 }) }
+    Write-Json $gameLogFile $log
+    [IO.File]::Delete($gameFile)
+    return [pscustomobject]@{ Nombre = $state.Nombre; Minutos = $minutes }
+}
+
+# Si la app se cerró en medio de una partida: sigue si el juego sigue abierto; si no, deja todo como estaba.
+function Repair-GameMode {
+    $state = Read-Json $gameFile $null
+    if (-not $state) { return }
+    if ([GameBooster]::PathOf([int]$state.Id) -eq $state.Ruta) { return Get-GameSummary $state }
+    [void](Stop-GameMode)
+}
+
+# Los de Steam salen de las aplicaciones; el resto, de lo que Windows reconoció, lo que se jugó con la app y lo agregado a mano.
+function Get-GameList($apps) {
+    $settings = Get-Settings; $log = Read-Json $gameLogFile @{}
+    $found = [ordered]@{}
+    foreach ($entry in @($apps | Where-Object { $_.SteamId -and $_.Carpeta -and $_.Nombre -notmatch '(?i)^(Steamworks|Steam Linux|Proton|Wallpaper Engine)' })) { $folder = $entry.Carpeta.TrimEnd('\') + '\'; $found[$folder.ToLowerInvariant()] = @{ Nombre = $entry.Nombre; Ruta = $folder; Origen = 'Steam'; Ultima = $entry.UltimoUso } }
+    foreach ($path in @(Get-KnownGames) + @($settings.JuegosSi) + @($log.Values | ForEach-Object { $_.Ruta })) {
+        if (-not $path -or -not [IO.File]::Exists($path)) { continue }
+        $folder = Get-GameFolder $path; $key = $folder.ToLowerInvariant()
+        if ($found.Contains($key) -or ($path -notin $settings.JuegosSi -and [IO.Path]::GetFileNameWithoutExtension($path) -match "(?i)$notGames")) { continue }
+        $found[$key] = @{ Nombre = Get-GameName $path; Ruta = $(if ($path -match "(?i)$gameFolders") { $folder } else { $path }); Origen = $(if ($path -in $settings.JuegosSi) { 'Lo agregaste vos' } elseif ($path -match '(?i)\\steamapps\\') { 'Steam' } elseif ($path -match '(?i)\\XboxGames\\') { 'Xbox' } elseif ($path -match '(?i)\\Epic Games\\') { 'Epic Games' } else { 'Lo reconoció Windows' }); Ultima = $null }
+    }
+    foreach ($key in $found.Keys) {
+        $game = $found[$key]; $played = $log[$key]
+        $last = $game.Ultima; if ($played) { $date = [DateTime]::Parse($played.Ultima); if (-not $last -or $date -gt $last) { $last = $date } }
+        $off = @($settings.JuegosNo | Where-Object { $_.TrimEnd('\') -eq $game.Ruta.TrimEnd('\') }).Count
+        [pscustomobject]@{ Nombre = $game.Nombre; Ruta = $game.Ruta; Origen = $game.Origen; Ultima = $last; Minutos = $(if ($played) { [int]$played.Minutos } else { 0 }); Activo = -not $off }
+    }
 }
