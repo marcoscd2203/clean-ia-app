@@ -1,9 +1,12 @@
 # Pendientes de Clean IA App
 
-Actualizado el **17/12/2026**. Versión publicada: **2.8.2**. El contexto general está
+Actualizado el **19/12/2026**. Versión publicada: **2.8.2**. Preparada, sin publicar: **2.9.0**. El contexto general está
 en [`TRASPASO.md`](TRASPASO.md).
 
 ## 1. Publicación
+
+La **2.9.0** (19/12) está hecha y sin publicar, en la rama `claude/optimizar`: página Optimizar y arreglo de la lista de carpetas llevadas
+a otro disco (con dos o más se leían como una sola, y «Traer de vuelta» no las encontraba bien).
 
 La 2.5.1 (17/12) agrega la actualización automática cada 5 minutos y ya está instalada en la PC del usuario.
 La 2.5.2 (17/12) no cambia el programa: es para ver al actualizador nuevo trabajar de verdad.
@@ -34,6 +37,15 @@ discos, descargas y programas del usuario y **no van al repo**). Las páginas de
 la versión» de la 2.8.2 ven también el principio de las descargas.
 
 ## 2. Pruebas sin hacer
+
+Lo nuevo de la 2.9.0. Las pruebas automáticas aplican y deshacen en una clave del registro de mentira; en la PC del usuario solo se leyó:
+
+- [ ] **Aplicar y deshacer ajustes de verdad**, sobre todo los que piden permiso (Mantenimiento automático, servicios, plan de energía).
+- [ ] **Optimizar discos** de verdad (TRIM y desfragmentar) con el permiso de Windows.
+- [ ] Windows 10 y portátiles: los ajustes propios de cada uno salen bien en las pruebas, pero no se vieron en una PC así.
+- [ ] Captura de Optimizar con datos de ejemplo para el README.
+- [ ] En la ventana chica, Inicio corta el texto «Estoy midiendo cómo cambia tu espacio…» (termina en puntos suspensivos).
+- [x] Pruebas (19/12): pasan 315, se saltea 1 y fallan las 6 de siempre con Pester 5. En GitHub todavía no corrieron. Capturas revisadas.
 
 - [x] La 2.5.1 instalada pasó sola a la 2.5.2 (17/12, 01:27, unos 5 minutos después del Release) y quedó abierta.
 

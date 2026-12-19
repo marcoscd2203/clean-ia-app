@@ -1,4 +1,10 @@
 ﻿# Novedades de cada versión. La app las muestra después de actualizarse y salen en el Release de GitHub.
+## 2.9.0
+- Página nueva, Optimizar: reviso unos 40 ajustes de Windows 10 y 11 (juegos, energía, fluidez, segundo plano, publicidad, privacidad y discos) y te digo cuáles te conviene cambiar.
+- Cada ajuste dice qué hace y qué se pierde. Cambio solo lo que marques, y «Deshacer» lo deja exactamente como estaba.
+- Optimizar discos: TRIM en los SSD y desfragmentar en los rígidos, con la herramienta de Windows.
+- Memoria: qué programas la están usando, y si vale la pena cerrar alguno.
+- Arreglado: si habías llevado dos o más carpetas a otro disco, la lista para traerlas de vuelta se leía mal.
 ## 2.8.2
 - Aplicaciones: los programas que no traen dibujo propio ahora muestran uno real (Xbox, Visual Studio, la consola de Windows) en vez de una sigla. Si no anotan su carpeta, la busco por su nombre para sacar el ícono de ahí.
 - Las páginas de descarga en GitHub ahora muestran qué archivo bajar y qué necesita tu PC.

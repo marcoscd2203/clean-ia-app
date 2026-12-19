@@ -32,7 +32,7 @@ using System.Reflection;
             /reference:System.Windows.Forms.dll /reference:System.Drawing.dll "/reference:$automation" `
             /win32icon:Limpiador-IA.ico "/win32manifest:$manifest" `
             /resource:Limpiador-IA.ps1,Limpiador.ps1 /resource:Motor.ps1,Motor.ps1 `
-            /resource:Aplicaciones.ps1,Aplicaciones.ps1 /resource:Novedades.txt,Novedades.txt /resource:Limpiador-IA.ico,Limpiador.ico `
+            /resource:Aplicaciones.ps1,Aplicaciones.ps1 /resource:Optimizar.ps1,Optimizar.ps1 /resource:Novedades.txt,Novedades.txt /resource:Limpiador-IA.ico,Limpiador.ico `
             "/out:$output" Launcher.cs Ayudantes.cs $assemblyInfo
         if ($LASTEXITCODE) { throw "Error al compilar ($LASTEXITCODE)." }
     } finally {

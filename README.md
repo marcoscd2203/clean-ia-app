@@ -70,6 +70,14 @@ En **Arranque** apagás lo que se abre solo con Windows, sin desinstalar nada.
   </tr>
 </table>
 
+### ⚡ Optimizar Windows
+
+Revisa unos 40 ajustes de Windows 10 y 11 (juegos, energía, fluidez, segundo plano, publicidad, privacidad y discos) y separa lo que **te conviene** de lo que es **a gusto tuyo**. Cada uno dice qué hace y qué se pierde. Cambia solo lo que marques, con un único pedido de permiso, y **Deshacer** devuelve cada valor exactamente a como estaba.
+
+También optimiza los discos con la herramienta de Windows (TRIM en los SSD, desfragmentar en los rígidos) y muestra qué usa la memoria.
+
+No toca Windows Defender, Windows Update ni el aislamiento del núcleo, y no trae trucos sin efecto como «liberar RAM» o limpiar el registro. El piloto automático nunca cambia estos ajustes.
+
 ### 💽 Disco, historial y salud
 
 - **Mapa del disco:** cuanto más grande el rectángulo, más ocupa. Doble clic para entrar; clic derecho para llevarlo a otra unidad o preguntar «¿Qué es esto?».
@@ -124,7 +132,7 @@ Los dos instaladores actualizan cualquier versión anterior. Para desinstalarla,
 | **Componentes** | Ninguno extra: usa PowerShell 5.1 y .NET Framework 4, que ya vienen con Windows |
 | **Espacio** | Unos 6 MB en el disco |
 | **Equipo** | Cualquier PC que mueva Windows 10. No necesita placa de video |
-| **Permisos** | Los de tu usuario. Solo pide permiso de administrador para lo de Windows (por ejemplo, componentes viejos), y siempre te pregunta antes |
+| **Permisos** | Los de tu usuario. Solo pide permiso de administrador para lo de Windows (por ejemplo, componentes viejos o algunos ajustes de Optimizar), y siempre te pregunta antes |
 | **Internet** | Solo para buscar actualizaciones. Lo opcional que la usa: actualizar programas con winget |
 
 ## Privacidad y seguridad

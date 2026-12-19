@@ -2578,6 +2578,45 @@ public static class ReleaseProbe
     }
 }
 
+// Efectos visuales de Windows. Se cambian por su función propia: así valen al instante, sin cerrar la sesión.
+public static class WindowsEffects
+{
+    [StructLayout(LayoutKind.Sequential)]
+    private struct AnimationInfo { public uint Size; public int MinAnimate; }
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool SystemParametersInfo(uint action, uint param, ref int value, uint update);
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool SystemParametersInfo(uint action, uint param, IntPtr value, uint update);
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool SystemParametersInfo(uint action, uint param, ref AnimationInfo value, uint update);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr SendMessageTimeout(IntPtr window, int message, IntPtr wParam, string lParam, int flags, int wait, out IntPtr result);
+
+    // «controles,ventanas»: 1 con animaciones, 0 sin.
+    public static string GetAnimations()
+    {
+        int client = 0;
+        var windows = new AnimationInfo { Size = (uint)Marshal.SizeOf(typeof(AnimationInfo)) };
+        if (!SystemParametersInfo(0x1042, 0, ref client, 0) || !SystemParametersInfo(0x48, windows.Size, ref windows, 0)) throw new System.ComponentModel.Win32Exception();
+        return (client != 0 ? "1" : "0") + "," + (windows.MinAnimate != 0 ? "1" : "0");
+    }
+
+    public static void SetAnimations(bool client, bool windows)
+    {
+        var info = new AnimationInfo { Size = (uint)Marshal.SizeOf(typeof(AnimationInfo)), MinAnimate = windows ? 1 : 0 };
+        // 3: lo guarda en el perfil y avisa a los programas abiertos.
+        if (!SystemParametersInfo(0x1043, 0, (IntPtr)(client ? 1 : 0), 3) || !SystemParametersInfo(0x49, info.Size, ref info, 3)) throw new System.ComponentModel.Win32Exception();
+    }
+
+    // Avisa que cambiaron los ajustes, sin esperar a los programas colgados.
+    public static void Announce()
+    {
+        IntPtr ignored;
+        SendMessageTimeout((IntPtr)0xFFFF, 0x1A, IntPtr.Zero, "ImmersiveColorSet", 2, 200, out ignored);
+    }
+}
+
 public static class Presence
 {
     [DllImport("shell32.dll")]

@@ -1233,7 +1233,7 @@ $results = foreach ($item in (ConvertFrom-Json ([Text.Encoding]::UTF8.GetString(
 [IO.File]::WriteAllText(__RESULT__, (ConvertTo-Json @{ Lista = @($results) } -Depth 4), (New-Object Text.UTF8Encoding($false)))
 '@
 
-# $action: Remove-LeftoverItem, Restore-LeftoverItem o Set-StartupItem.
+# $action: Remove-LeftoverItem, Restore-LeftoverItem, Set-StartupItem, Set-TweakValue u Optimize-Drive.
 function Invoke-ElevatedRemoval($items, [string]$action = 'Remove-LeftoverItem') {
     $folder = Join-Path $dataFolder 'desinstalar'
     [void][IO.Directory]::CreateDirectory($folder)

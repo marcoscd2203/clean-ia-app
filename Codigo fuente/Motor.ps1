@@ -2530,7 +2530,8 @@ function Invoke-CompactVirtualDisks($disks) {
 $movesFile = Join-Path $dataFolder 'mudanzas.json'
 $moveFolderName = 'Clean IA App - Movido'
 
-function Get-MovedFolders { @(Read-Json $movesFile @() | Where-Object { $_ }) }
+# Read-Json devuelve la lista adentro de otra: hay que abrirla, o con dos o más carpetas se leen como una sola.
+function Get-MovedFolders { @(Read-Json $movesFile @() | ForEach-Object { $_ } | Where-Object { $_ }) }
 function Save-MovedFolders($items) { Write-Json $movesFile @($items) }
 
 function Test-Junction([string]$path) {

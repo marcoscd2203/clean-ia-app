@@ -1,6 +1,6 @@
 # Traspaso del proyecto Clean IA App (antes «Limpiador de IA»)
 
-Estado al **17/12/2026**. Documento para seguir el trabajo desde otra cuenta u otra sesión de Claude sin perder
+Estado al **19/12/2026**. Documento para seguir el trabajo desde otra cuenta u otra sesión de Claude sin perder
 nada. Leelo entero antes de tocar algo; después, [`PENDIENTES.md`](PENDIENTES.md) (bugs, pruebas sin hacer y plan)
 y [`README.md`](../README.md) (qué hace la app, para el usuario final).
 
@@ -18,6 +18,7 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 | Qué | Dónde |
 |---|---|
 | Código al día | `D:\Clean App\.claude\worktrees\project-status-check-0de100` (rama `claude/project-status-check-0de100`: igual a `main`, con la 2.8.2) |
+| En curso | `D:\Clean App\.claude\worktrees\optimizar` (rama `claude/optimizar`, sale de `main`): 2.9.0 sin publicar |
 | Carpeta principal | `D:\Clean App`: rama `main`. Antes de trabajar ahí, traer lo último de GitHub |
 | GitHub | `https://github.com/marcoscd2203/clean-ia-app` (**público**), rama principal `main` |
 | Nombres viejos del repo | `shana2203/limpiador-ia` y `marcoscd2203/limpiador-ia` (redirigen) |
@@ -35,10 +36,11 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 | `version.txt` | Versión única: de acá la toman todos los scripts |
 | `Motor.ps1` | Lógica sin interfaz: catálogo de cachés, seguridad de rutas, sugerencias, aprendizaje, cuarentena, historial, limpieza automática, actualizaciones |
 | `Aplicaciones.ps1` | Aplicaciones instaladas, cuánto se usan, recomendaciones, desinstalación, búsqueda de restos, deshacer y programas de arranque. Se carga después de `Motor.ps1` |
+| `Optimizar.ps1` | Ajustes de Windows: catálogo, aplicar y deshacer, optimizar discos y uso de memoria. Se carga después de `Aplicaciones.ps1` |
 | `Novedades.txt` | Lo que cambió en cada versión: lo muestra la app y sale en el Release |
 | `Limpiador-IA.ps1` | Ventana, bandeja, navegación y acciones. Los trabajos largos corren en otro runspace con `Start-Work` |
 | `Ayudantes.cs` | Controles propios, medición y borrado de archivos (`FileTools`, `DriveUsage`), Papelera, atajo global, bajo consumo (`Frugal`) |
-| `Launcher.cs` | El `.exe`: carga los tres `.ps1` y las novedades, embebidos, y limpia `PSModulePath` |
+| `Launcher.cs` | El `.exe`: carga los `.ps1` y las novedades, embebidos, y limpia `PSModulePath` |
 | `Compilar.ps1` | Genera `CleanIAApp.exe` |
 | `Compilar-Instalador.ps1` | Genera el MSI |
 | `Compilar-Setup.ps1` + `Limpiador-IA.iss` | Generan el instalador de Inno Setup |
@@ -66,7 +68,7 @@ Del proyecto:
 - Ejecutar y probar con `powershell.exe` 5.1, no con `pwsh` 7: `Add-Type` de `Ayudantes.cs` falla ahí.
 - PowerShell no distingue mayúsculas: en `Limpiador-IA.ps1` ninguna variable puede llamarse `$app`, porque taparía a `$App`.
 - **No desinstalar aplicaciones reales para probar.** `Aplicaciones.Tests.ps1` usa una de mentira («Zorzal Prueba CIA»).
-- `Test-AppPath`, `Test-AppKey`, `Remove-LeftoverItem`, `Restore-LeftoverItem`, `Set-StartupItem`, `Get-WindowsLeftFiles` y `Clear-WindowsPart` también corren como administrador: no pueden depender de otras
+- `Test-AppPath`, `Test-AppKey`, `Remove-LeftoverItem`, `Restore-LeftoverItem`, `Set-StartupItem`, `Get-WindowsLeftFiles`, `Clear-WindowsPart`, `Set-TweakValue` y `Optimize-Drive` también corren como administrador: no pueden depender de otras
   funciones ni variables del motor, y cualquier cambio ahí necesita su prueba.
 - El repo es público: nada de claves, certificados ni datos personales, tampoco en estos documentos.
 - Hacer commit, subir a GitHub o publicar una versión solo cuando el usuario lo pida.
@@ -281,10 +283,22 @@ usuarios. No hay forma de frenarlo después.
 - **Ícono:** `AppMark` lo dibuja; `Crear-Icono.ps1` genera el `.ico`. La pantalla de carga usa el mismo dibujo con el anillo llenándose.
 - **Probar en un escritorio aparte:** ahí Windows informa «pantalla completa»; para probar actualizaciones, `NoMolestar` en `false`.
 
+### 2.9.0 (sin publicar)
+
+- **Catálogo:** `Get-TweakCatalog` en `Optimizar.ps1`. Cada ajuste dice qué hace (`Que`), qué se pierde (`Costo`), si es «Recomendado» u
+  «Opcional» y sus `Valores` (`Dato` es el bueno; `Defecto`, lo que hace Windows si el valor no existe). Los que no son de esa PC no salen.
+- **Sumar uno:** agregarlo al catálogo **y** a la lista `$allowed` de `Set-TweakValue`; una prueba comprueba que estén los dos. Los permitidos
+  están escritos ahí porque esa función corre como administrador.
+- **Deshacer:** `optimizar.json` guarda `Existia`, `Antes` y `Despues` de cada valor, antes de tocarlo. Si el usuario lo cambió después, no se pisa.
+- **Afuera a propósito:** lo que baja la seguridad, los trucos sin efecto, y `Start_TrackProgs` y el último acceso de NTFS, que la app usa
+  para saber qué no se usa. El piloto automático no llama a nada de este archivo.
+- **Listas en JSON:** `Read-Json` devuelve una lista suelta adentro de otra. Guardar un objeto con la lista adentro, o abrirla al leer.
+
 ## 6. Historia
 
 | Fecha | Qué |
 |---|---|
+| 19/12/2026 | **2.9.0 (sin publicar):** página Optimizar y arreglo de la lista de carpetas llevadas a otro disco |
 | 17/12/2026 | **2.8.2 (PR 20, publicada):** íconos reales para programas sin dibujo propio, Releases con descargas y requisitos, README con capturas |
 | 17/12/2026 | **2.8.1 (PR 18, publicada):** versión de prueba del actualizador, sin cambios en el programa: para ver a la 2.8.0 instalada actualizarse sola |
 | 17/12/2026 | **2.8.0 (PR 16, publicada):** se actualiza sola al quedar libre, apertura completa, pantalla de carga e ícono nuevo |

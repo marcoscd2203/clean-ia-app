@@ -45,6 +45,13 @@ Describe 'Carpetas que no se mueven' {
 }
 
 Describe 'Llevar a otro disco y traer de vuelta' {
+    It 'con varias carpetas llevadas lee cada una por separado' {
+        $movesFile = Join-Path $TestDrive 'mudanzas-varias.json'
+        Save-MovedFolders @(@{ Id = 'a'; Origen = 'C:\x' }, @{ Id = 'b'; Origen = 'C:\y' })
+        $moved = @(Get-MovedFolders)
+        $moved.Count | Should -Be 2
+        $moved[1].Id | Should -Be 'b'
+    }
     It 'mueve, deja un enlace que funciona y lo deshace sin perder nada' {
         if (-not $script:other) { Set-ItResult -Skipped -Because 'no hay otra unidad fija'; return }
         $folder = Join-Path $TestDrive 'ComfyUI\models'

@@ -1,5 +1,5 @@
 ﻿# Clean IA App 2 — interfaz.
-# En el .exe, el launcher define $motorScript (Motor.ps1 + Aplicaciones.ps1), $newsText, $launcherArgs, $launcherIcon y $launcherPath.
+# En el .exe, el launcher define $motorScript (Motor.ps1 + Aplicaciones.ps1 + Optimizar.ps1), $newsText, $launcherArgs, $launcherIcon y $launcherPath.
 # Para desarrollo se puede ejecutar directo:
 #   powershell -File Limpiador-IA.ps1 [--bandeja | --auto | --captura <carpeta> | --informe <archivo> | --analizar <carpeta>]
 $ErrorActionPreference = 'Stop'
@@ -11,7 +11,7 @@ if (-not (Get-Variable motorScript -ErrorAction SilentlyContinue) -or -not $moto
     if (-not ('FileTools' -as [type])) {
         Add-Type -Path (Join-Path $sourceFolder 'Ayudantes.cs') -ReferencedAssemblies System.Windows.Forms, System.Drawing
     }
-    $motorScript = [IO.File]::ReadAllText((Join-Path $sourceFolder 'Motor.ps1')) + "`r`n" + [IO.File]::ReadAllText((Join-Path $sourceFolder 'Aplicaciones.ps1'))
+    $motorScript = [IO.File]::ReadAllText((Join-Path $sourceFolder 'Motor.ps1')) + "`r`n" + [IO.File]::ReadAllText((Join-Path $sourceFolder 'Aplicaciones.ps1')) + "`r`n" + [IO.File]::ReadAllText((Join-Path $sourceFolder 'Optimizar.ps1'))
     $newsText = [IO.File]::ReadAllText((Join-Path $sourceFolder 'Novedades.txt'))
     $launcherArgs = $args
     $launcherPath = $null
@@ -61,7 +61,7 @@ if ($reportFile) {
 # ---------------------------------------------------------------- Una sola instancia
 
 $App = @{
-    Job = $null; Actions = New-Object Collections.Generic.List[object]; CacheRows = @(); Suggestions = @(); Apps = @(); AppsSince = $null; AppSection = 'Programa'; Startup = @(); Similar = @(); Queue = @(); RemovalLog = @(); AppSort = 'Uso'
+    Job = $null; Actions = New-Object Collections.Generic.List[object]; CacheRows = @(); Suggestions = @(); Apps = @(); AppsSince = $null; AppSection = 'Programa'; Startup = @(); Tweaks = $null; Similar = @(); Queue = @(); RemovalLog = @(); AppSort = 'Uso'
     Loaded = $false; Filling = $false; Exiting = $false; ExitAfterJob = $false; TrayHint = $false
     DiskFolder = $null; DiskResult = $null; Page = 'Inicio'; Dark = $false; P = $null; ProgressTotal = -1
 }
@@ -201,7 +201,7 @@ $G = @{
     Remove = Glyph 0xE738; Bolt = Glyph 0xE945; Info = Glyph 0xE946; Warning = Glyph 0xE7BA; Recycle = Glyph 0xE74D
     Robot = Glyph 0xE99A; Document = Glyph 0xE8A5; Move = Glyph 0xE8DE; Chart = Glyph 0xE9D2; Save = Glyph 0xE74E
     ViewList = Glyph 0xE8FD; ViewGrid = Glyph 0xE80A; ViewIcons = Glyph 0xF0E2; Store = Glyph 0xE719
-    Apps = Glyph 0xE71D; Power = Glyph 0xE7E8; Photo = Glyph 0xE91B; Compare = Glyph 0xE89A; History = Glyph 0xE81C; Download = Glyph 0xE896
+    Apps = Glyph 0xE71D; Power = Glyph 0xE7E8; Photo = Glyph 0xE91B; Compare = Glyph 0xE89A; History = Glyph 0xE81C; Gauge = Glyph 0xEC4A; Download = Glyph 0xE896
 }
 
 function Get-SystemDark {
@@ -754,14 +754,15 @@ $brand.Controls.AddRange(@($brandIcon, $brandName, $brandVersion))
 $UI.Nav = [ordered]@{}
 $navItems = @(
     @('Inicio', $G.Home), @('Limpieza', $G.Clean), @('Sugerencias', $G.Idea),
-    @('Aplicaciones', $G.Apps), @('Arranque', $G.Power), @('Disco', $G.Disk), @('Cuarentena', $G.Shield), @('Historial', $G.History), @('Ajustes', $G.Settings)
+    @('Aplicaciones', $G.Apps), @('Arranque', $G.Power), @('Optimizar', $G.Gauge), @('Disco', $G.Disk), @('Cuarentena', $G.Shield), @('Historial', $G.History), @('Ajustes', $G.Settings)
 )
 $navControls = @()
 foreach ($entry in $navItems) {
     $nav = New-Object NavButton
     $nav.Text = $entry[0]; $nav.Glyph = $entry[1]; $nav.Name = $entry[0]
     $nav.Font = $Fonts.Body; $nav.GlyphFont = $Fonts.Icon
-    $nav.Dock = 'Top'; $nav.Height = S 42
+    # Con 38 entran las diez páginas en la ventana más chica.
+    $nav.Dock = 'Top'; $nav.Height = S 38
     $nav.Add_Click({ Show-Page $this.Name })
     $UI.Nav[$entry[0]] = $nav
     $navControls += $nav
@@ -1165,6 +1166,47 @@ $card.Controls.Add($UI.StartupList)
 Add-Stack $page @($header.Panel, (New-Box 'Bottom' 12), $card)
 
 [Splash]::Report(0.7, '')
+# ---------------------------------------------------------------- Optimizar
+
+$page = New-Page 'Optimizar'
+$header = New-PageHeader 'Optimizar' 'Ajustes de Windows con un efecto conocido. Cambio solo lo que marques, y todo se puede deshacer.'
+$UI.TweakSummary = $header.Subtitle
+$UI.TweakFilter = New-Combo 130
+$UI.TweakFilter.Margin = Pad 0 1 0 0
+foreach ($name in 'Todo', 'Juegos', 'Energía', 'Fluidez', 'Segundo plano', 'Menos ruido', 'Privacidad', 'Discos') { [void]$UI.TweakFilter.Items.Add($name) }
+$UI.TweakFilter.SelectedIndex = 0
+$UI.TweakFilter.Add_SelectedIndexChanged({ if ($null -ne $App.Tweaks) { Fill-TweakList } })
+$UI.TweakMemory = New-Button 'Memoria' $G.Chart
+$UI.TweakMemory.Add_Click({ Show-MemoryUse })
+$UI.TweakDrives = New-Button 'Optimizar discos' $G.Disk
+$UI.TweakDrives.Add_Click({ Show-DriveOptimize })
+$UI.TweakUndo = New-Button 'Deshacer' $G.Undo
+$UI.TweakUndo.Add_Click({ Undo-SelectedTweaks })
+$UI.TweakUndo.Visible = $false
+$UI.TweakScan = New-Button 'Revisar' $G.Refresh
+$UI.TweakScan.Add_Click({ Start-TweakScan })
+$UI.TweakApply = New-Button 'Aplicar lo marcado' $G.Check $true
+$UI.TweakApply.Add_Click({ Invoke-SelectedTweaks })
+$header.Actions.Controls.AddRange(@($UI.TweakFilter, $UI.TweakMemory, $UI.TweakDrives, $UI.TweakUndo, $UI.TweakScan, $UI.TweakApply))
+$card = New-Card 6
+$card.Dock = 'Fill'
+$UI.TweakList = New-List @(@('Ajuste', 270), @('Ahora', 118), @('Para qué', 128), @('Qué cambia', 420)) 0 $true
+$UI.TweakList.Font = $Fonts.List; $UI.TweakList.StrongFont = $Fonts.Strong; $UI.TweakList.DetailColumn = 3
+$UI.TweakList.SmallImageList.ImageSize = New-Object Drawing.Size(1, (S 46))
+$UI.TweakList.MultiSelect = $false
+$UI.TweakList.EmptyText = 'Revisando Windows…'
+$UI.TweakList.Add_SelectedIndexChanged({ Update-TweakDetail })
+$card.Controls.Add($UI.TweakList)
+# Lo que se pierde con cada ajuste se ve siempre, antes de marcarlo.
+$tweakCard = New-Card 14
+$tweakCard.Dock = 'Bottom'; $tweakCard.Height = S 84; $tweakCard.Padding = Pad 18 12 18 10
+$UI.TweakTitle = New-Label '' $Fonts.Strong '' $false
+$UI.TweakTitle.Dock = 'Top'; $UI.TweakTitle.Height = S 24; $UI.TweakTitle.AutoEllipsis = $true
+$UI.TweakDetail = New-Label '' $Fonts.Small 'muted' $false
+$UI.TweakDetail.Dock = 'Fill'
+Add-Stack $tweakCard @($UI.TweakTitle, $UI.TweakDetail)
+Add-Stack $page @($header.Panel, (New-Box 'Bottom' 12), $tweakCard, (New-Box 'Bottom' 12), $card)
+
 # ---------------------------------------------------------------- Disco
 
 $page = New-Page 'Disco'
@@ -1707,6 +1749,14 @@ $startupOpen = $startupMenu.Items.Add('Abrir ubicación')
 $startupOpen.Add_Click({ $entry = Get-SelectedStartup; if ($entry -and $entry.Programa) { Open-Location $entry.Programa } else { Set-Status 'No sé en qué carpeta está.' 'warn' } })
 $UI.StartupList.ContextMenuStrip = $startupMenu
 $App.Menus.Add($startupMenu)
+$tweakMenu = New-Object Windows.Forms.ContextMenuStrip
+$tweakMenu.Font = $Fonts.Body
+$tweakAdvised = $tweakMenu.Items.Add('Marcar los que convienen')
+$tweakAdvised.Add_Click({ foreach ($item in $UI.TweakList.Items) { if ($item.Tag.Estado -eq 'Recomendado') { $item.Checked = $true } } })
+$tweakClear = $tweakMenu.Items.Add('Desmarcar todo')
+$tweakClear.Add_Click({ foreach ($item in $UI.TweakList.Items) { $item.Checked = $false } })
+$UI.TweakList.ContextMenuStrip = $tweakMenu
+$App.Menus.Add($tweakMenu)
 
 # ---------------------------------------------------------------- Armado final
 
@@ -1743,6 +1793,7 @@ function Switch-Page([string]$name) {
     if ($name -eq 'Historial') { Update-HistoryPage }
     if ($name -eq 'Aplicaciones') { Update-AppIcons }
     if ($name -eq 'Arranque') { Update-StartupIcons }
+    if ($name -eq 'Optimizar') { Open-TweakPage }
 }
 
 function Update-Views {
@@ -1750,6 +1801,7 @@ function Update-Views {
     Fill-SuggestionList
     Fill-AppList
     Fill-StartupList
+    if ($null -ne $App.Tweaks) { Fill-TweakList }
     Fill-QuarantineList
     if ($App.Page -eq 'Historial') { Update-HistoryPage }
     Update-Home
@@ -3519,6 +3571,184 @@ function Switch-SelectedStartup {
     })
 }
 
+# ---- Optimizar Windows
+
+# La primera vez revisa en otro hilo, sin trabar los botones. Después, solo con «Revisar».
+function Open-TweakPage {
+    $UI.TweakList.FitColumns()
+    Update-TweakDetail
+    if ($null -ne $App.Tweaks -or $captureDir) { return }
+    Start-QuietWork 'ajustes' 'try { @{ Ajustes = @(Get-Tweaks) } } catch { @{ Error = $_.Exception.Message } }' {
+        param($r)
+        $answer = @($r)[-1]
+        if ($answer.Error) { $UI.TweakList.EmptyText = 'No pude revisar Windows. Tocá «Revisar» para probar de nuevo.'; $UI.TweakList.Invalidate(); return }
+        $App.Tweaks = @($answer.Ajustes)
+        Fill-TweakList
+    }
+}
+
+function Start-TweakScan {
+    [void](Start-Work 'Revisando los ajustes de Windows…' 'Get-Tweaks' $null { param($r) $App.Tweaks = @($r | Where-Object { $_ }); Fill-TweakList })
+}
+
+function Fill-TweakList {
+    $list = $UI.TweakList
+    $marked = @(Get-ListTags $list | ForEach-Object { $_.Id })
+    $chosen = Get-SelectedTweak
+    $list.BeginUpdate()
+    $list.Items.Clear(); $list.Groups.Clear()
+    $groups = @{}
+    foreach ($entry in @(@('Recomendado', 'Te conviene cambiarlos'), @('Opcional', 'A gusto tuyo'), @('Cambiado', 'Los cambié yo: se pueden deshacer'), @('Bien', 'Ya están bien'))) {
+        $groups[$entry[0]] = New-Object Windows.Forms.ListViewGroup($entry[0], $entry[1])
+        [void]$list.Groups.Add($groups[$entry[0]])
+    }
+    $filter = [string]$UI.TweakFilter.SelectedItem
+    foreach ($tweak in @($App.Tweaks | Where-Object { $filter -eq 'Todo' -or $_.Grupo -eq $filter })) {
+        $item = New-Object Windows.Forms.ListViewItem([string]$tweak.Nombre)
+        $item.UseItemStyleForSubItems = $false
+        $item.ForeColor = $App.P.Ink; $item.Tag = $tweak
+        $group = if ($tweak.Estado -ne 'Bien') { $tweak.Estado } elseif ($tweak.Cambiado) { 'Cambiado' } else { 'Bien' }
+        $item.Group = $groups[$group]
+        $item.ToolTipText = "$($tweak.Nombre)`n$($tweak.Que)`n$($tweak.Costo)"
+        $cell = Add-Cell $item $tweak.Ahora
+        $cell.ForeColor = if ($tweak.Estado -eq 'Recomendado') { $App.P.Warn } elseif ($tweak.Estado -eq 'Bien') { $App.P.Accent } else { $App.P.Muted }
+        (Add-Cell $item $tweak.Grupo).ForeColor = $App.P.Muted
+        (Add-Cell $item $tweak.Que).ForeColor = if ($tweak.Estado -eq 'Bien') { $App.P.Muted } else { $App.P.Ink }
+        if ($tweak.Id -in $marked -and ($tweak.Estado -ne 'Bien' -or $tweak.Cambiado)) { $item.Checked = $true }
+        [void]$list.Items.Add($item)
+        if ($chosen -and $chosen.Id -eq $tweak.Id) { $item.Selected = $true }
+    }
+    $list.EndUpdate()
+    $list.FitColumns()
+    $advised = @($App.Tweaks | Where-Object { $_.Estado -eq 'Recomendado' }).Count; $fine = @($App.Tweaks | Where-Object { $_.Estado -eq 'Bien' }).Count
+    $UI.TweakSummary.Text = "$(if ($advised -eq 1) { 'Te conviene cambiar 1 ajuste' } elseif ($advised) { "Te conviene cambiar $advised ajustes" } else { 'No hay nada que te convenga cambiar' }); $fine de $(@($App.Tweaks).Count) ya están bien. Cambio solo lo que marques."
+    Set-Shown $UI.TweakUndo ([bool]@($App.Tweaks | Where-Object { $_.Cambiado }).Count)
+    Update-TweakDetail
+}
+
+function Get-SelectedTweak {
+    $item = $UI.TweakList.SelectedItems | Select-Object -First 1
+    if ($item) { return $item.Tag }
+}
+
+function Update-TweakDetail {
+    $tweak = Get-SelectedTweak
+    if (-not $tweak) { $UI.TweakTitle.Text = 'Tocá un ajuste para ver qué se pierde'; $UI.TweakDetail.Text = 'Nada viene marcado. Antes de cambiar algo anoto cómo estaba, así puedo dejarlo igual.'; return }
+    $UI.TweakTitle.Text = $tweak.Nombre
+    $extra = @()
+    if ($tweak.Estado -ne 'Bien' -and $tweak.Admin) { $extra += 'Windows te pide permiso.' }
+    if ($tweak.Estado -ne 'Bien') { $extra += switch ($tweak.Reinicio) { 'equipo' { 'Vale cuando reinicies la compu.' } 'sesion' { 'Vale cuando cierres la sesión y vuelvas a entrar.' } } }
+    if ($tweak.Cambiado) { $extra += "Lo cambié yo $(Format-Age ([DateTime]::Parse($tweak.Desde)))." }
+    $UI.TweakDetail.Text = (@($tweak.Que, $tweak.Costo) + $extra | Where-Object { $_ }) -join ' '
+}
+
+# El resultado de aplicar o deshacer, en una línea.
+function Format-TweakResults($results, [string]$one, [string]$many) {
+    $ok = @($results | Where-Object { $_.Ok }); $failed = @($results | Where-Object { -not $_.Ok })
+    $text = if ($ok.Count -eq 1) { "Listo: $one 1 ajuste." } elseif ($ok.Count) { "Listo: $many $($ok.Count) ajustes." } else { 'No cambió nada.' }
+    if (@($ok | Where-Object { $_.Reinicio -eq 'equipo' }).Count) { $text += ' Reiniciá la compu para terminar.' }
+    elseif (@($ok | Where-Object { $_.Reinicio -eq 'sesion' }).Count) { $text += ' Cerrá la sesión y volvé a entrar para terminar.' }
+    if ($failed.Count) { $text += ' No pude con ' + (@($failed | ForEach-Object { "$($_.Nombre) ($($_.Motivo))" }) -join ', ') + '.' }
+    Set-Status $text $(if ($failed.Count) { 'warn' } else { 'accent' })
+}
+
+function Complete-Tweaks($r, [string]$one, [string]$many) {
+    $answer = @($r)[-1]
+    $App.Tweaks = @($answer.Ajustes)
+    foreach ($item in $UI.TweakList.Items) { $item.Checked = $false }
+    Fill-TweakList
+    Format-TweakResults @($answer.Resultados) $one $many
+}
+
+function Invoke-SelectedTweaks {
+    $tweaks = @(Get-ListTags $UI.TweakList | Where-Object { $_.Estado -ne 'Bien' })
+    if (-not $tweaks.Count) { Set-Status 'Marcá al menos un ajuste para cambiar.' 'warn'; return }
+    if ($App.Job) { Set-Status 'Esperá a que termine lo que estoy haciendo.' 'warn'; return }
+    $note = 'Anoto cómo está cada uno: lo podés deshacer desde esta página.'
+    $list = $null
+    if ($tweaks.Count -le 6) { $text = (@($tweaks | ForEach-Object { "•  $($_.Nombre): $($_.Costo)" }) -join "`n") + "`n`n$note" }
+    else {
+        # Muchos no entran como texto: van en una lista que se desplaza.
+        $text = "Mirá qué se pierde con cada uno. $note"
+        $list = New-DialogList @(@('Ajuste', 260), @('Qué se pierde', 530)) 0 ($tweaks.Count + 3) 820
+        $list.DetailColumn = 1; $list.SmallImageList.ImageSize = New-Object Drawing.Size(1, (S 42))
+        foreach ($tweak in $tweaks) {
+            $row = New-Object Windows.Forms.ListViewItem([string]$tweak.Nombre)
+            [void](Add-Cell $row $tweak.Costo)
+            $row.ToolTipText = "$($tweak.Nombre): $($tweak.Costo)"
+            [void]$list.Items.Add($row)
+        }
+    }
+    if (@($tweaks | Where-Object { $_.Admin }).Count) { $text += ' Windows te pide permiso una sola vez.' }
+    if (-not (Show-Dialog $(if ($tweaks.Count -eq 1) { 'Cambiar 1 ajuste' } else { "Cambiar $($tweaks.Count) ajustes" }) $text 'Cambiar' 'Cancelar' $false $list $(if ($list) { 870 } else { 600 }))) { return }
+    [void](Start-Work 'Cambiando los ajustes…' '$done = @(Invoke-Tweaks $entrada.Ids $progress); @{ Resultados = $done; Ajustes = @(Get-Tweaks) }' @{ Ids = @($tweaks | ForEach-Object { $_.Id }) } {
+        param($r) Complete-Tweaks $r 'cambié' 'cambié'
+    })
+}
+
+function Undo-SelectedTweaks {
+    $tweaks = @(Get-ListTags $UI.TweakList | Where-Object { $_.Cambiado })
+    if (-not $tweaks.Count) { $tweaks = @(Get-SelectedTweak | Where-Object { $_ -and $_.Cambiado }) }
+    if (-not $tweaks.Count) { Set-Status 'Marcá qué querés deshacer, en «Los cambié yo».' 'warn'; return }
+    [void](Start-Work 'Dejando los ajustes como estaban…' '$done = @(Undo-Tweaks $entrada.Ids $progress); @{ Resultados = $done; Ajustes = @(Get-Tweaks) }' @{ Ids = @($tweaks | ForEach-Object { $_.Id }) } {
+        param($r) Complete-Tweaks $r 'dejé como estaba' 'dejé como estaban'
+    })
+}
+
+function Show-DriveOptimize {
+    [void](Start-Work 'Mirando qué discos hay…' 'Get-FixedDrives' $null {
+        param($r)
+        $drives = @($r | Where-Object { $_ })
+        if (-not $drives.Count) { Set-Status 'No encontré discos internos para optimizar.' 'warn'; return }
+        Select-DrivesToOptimize $drives
+    })
+}
+
+function Select-DrivesToOptimize($drives) {
+    $list = New-DialogList @(@('Unidad', 200), @('Tipo', 120), @('Tamaño', 90, $true), @('Qué hace Windows', 330)) 0 $drives.Count 760
+    $list.CheckBoxes = $true
+    foreach ($drive in $drives) {
+        $row = New-Object Windows.Forms.ListViewItem("$($drive.Letra): $($drive.Nombre)".Trim())
+        [void](Add-Cell $row $drive.Tipo)
+        [void](Add-Cell $row (Format-Size $drive.Bytes) ([long]$drive.Bytes))
+        [void](Add-Cell $row $(switch ($drive.Tipo) { 'SSD' { 'TRIM: segundos o pocos minutos' } 'Disco rígido' { 'Desfragmenta: puede tardar horas' } default { 'Lo que corresponda; puede tardar horas' } }))
+        $row.Tag = $drive; $row.Checked = $drive.Tipo -eq 'SSD'
+        [void]$list.Items.Add($row)
+    }
+    $App.DriveChoice = @($drives | Where-Object { $_.Tipo -eq 'SSD' })
+    $list.Add_ItemChecked({ $App.DriveChoice = @($this.CheckedItems | ForEach-Object { $_.Tag }) })
+    $text = 'Es la misma herramienta de Windows: a los SSD nunca los desfragmenta de más. Windows te pide permiso, y mientras trabaja no puedo hacer otra cosa. No muevo ni borro tus archivos.'
+    if (-not (Show-Dialog 'Optimizar discos' $text 'Optimizar los marcados' 'Cancelar' $false $list 810)) { return }
+    $letters = @($App.DriveChoice | ForEach-Object { $_.Letra })
+    if (-not $letters.Count) { Set-Status 'No marcaste ninguno.'; return }
+    [void](Start-Work 'Esperando el permiso de Windows…' 'Invoke-DriveOptimize $entrada.Letras $progress' @{ Letras = $letters } {
+        param($r)
+        $ok = @($r | Where-Object { $_.Ok }); $failed = @($r | Where-Object { -not $_.Ok })
+        $text = if ($ok.Count) { "Listo: optimicé $(@($ok | ForEach-Object { $_.Nombre }) -join ', ')." } else { 'No optimicé ningún disco.' }
+        if ($failed.Count) { $text += ' No pude con ' + (@($failed | ForEach-Object { "$($_.Nombre) ($($_.Motivo))" }) -join ', ') + '.' }
+        Set-Status $text $(if ($failed.Count) { 'warn' } else { 'accent' })
+    })
+}
+
+function Show-MemoryUse {
+    [void](Start-Work 'Mirando qué usa la memoria…' 'Get-MemoryUse' $null { param($r) Show-MemoryDialog (@($r)[-1]) })
+}
+
+function Show-MemoryDialog($use) {
+    $list = New-DialogList @(@('Programa', 330), @('Memoria', 110, $true), @('Procesos', 90, $true)) 0 $use.Programas.Count 640
+    foreach ($program in $use.Programas) {
+        $row = New-Object Windows.Forms.ListViewItem([string]$program.Nombre)
+        $row.ToolTipText = $program.Proceso
+        [void](Add-Cell $row (Format-Size $program.Bytes) ([long]$program.Bytes))
+        [void](Add-Cell $row ([string]$program.Procesos) ([int]$program.Procesos))
+        [void]$list.Items.Add($row)
+    }
+    $share = [int](100 * $use.Libre / [Math]::Max(1L, $use.Total))
+    $advice = if ($share -ge 25) { 'Tenés de sobra: cerrar programas no va a acelerar nada.' } else { 'Queda poca: cerrá lo que no uses, y apagá en Arranque lo que se abre solo.' }
+    $text = "Hay $(Format-Size $use.Libre) libres de $(Format-Size $use.Total). $advice No «libero RAM»: vaciarla a la fuerza hace que todo vuelva a cargarse más lento."
+    if (Show-Dialog 'Qué usa la memoria' $text 'Ir a Arranque' 'Cerrar' $false $list 690) { Show-Page 'Arranque' }
+}
+
 # ---- Novedades
 
 # Con $since muestra todo lo que cambió desde esa versión; vacío, solo la actual.
@@ -4099,6 +4329,7 @@ if ($captureDir) {
     $App.Apps = @($usage.Apps); $App.AppsSince = $usage.Desde
     $App.Startup = @(Get-StartupItems $App.Apps)
     $App.Loaded = $true
+    $App.Tweaks = @(Get-Tweaks)
     $App.DiskResult = [DriveUsage]::ScanAsync((Get-DownloadsFolder)).GetAwaiter().GetResult()
     $App.DiskFolder = $App.DiskResult.Folder
     $issues = New-Object Collections.Generic.List[string]
@@ -4110,7 +4341,8 @@ if ($captureDir) {
         $form.Size = New-Object Drawing.Size($shot.Ancho, $shot.Alto)
         foreach ($theme in $shot.Temas) {
             Set-Theme $theme
-            Fill-DiskList
+            Fill-DiskList; Fill-TweakList
+            if ($UI.TweakList.Items.Count) { $UI.TweakList.Items[0].Selected = $true }
             foreach ($name in @($UI.Nav.Keys)) {
                 Show-Page $name
                 Set-Status 'Vista previa de captura.'
@@ -4181,6 +4413,14 @@ if ($captureDir) {
         $App.Shot.Nombre = "dialogo-$tone-carpetas-ia"; Show-AIFolders
         $App.Shot.Nombre = "dialogo-$tone-reinstalar"
         Show-Reinstall @([pscustomobject]@{ Programa = 'Programa de ejemplo'; Nombre = 'Programa de ejemplo'; Id = 'Ejemplo.Programa'; Version = '3.0.24'; Exacta = $true }, [pscustomobject]@{ Programa = 'Programa de ejemplo'; Nombre = 'Programa de ejemplo (Nightly)'; Id = 'Ejemplo.Programa.Nightly'; Version = '4.0.0'; Exacta = $false })
+        # Los de Optimizar, con datos de ejemplo.
+        $App.Shot.Nombre = "dialogo-$tone-memoria"
+        Show-MemoryDialog ([pscustomobject]@{ Total = 17179869184L; Libre = 9663676416L; Programas = @([pscustomobject]@{ Proceso = 'ejemplo'; Nombre = 'Programa de ejemplo'; Procesos = 14; Bytes = 1932735283L }, [pscustomobject]@{ Proceso = 'svchost'; Nombre = 'Servicios de Windows'; Procesos = 68; Bytes = 384827392L }) })
+        $App.Shot.Nombre = "dialogo-$tone-discos"
+        Select-DrivesToOptimize @([pscustomobject]@{ Letra = 'C'; Nombre = 'Windows'; Tipo = 'SSD'; Bytes = 500107862016L }, [pscustomobject]@{ Letra = 'D'; Nombre = 'Datos'; Tipo = 'Disco rígido'; Bytes = 1000204886016L })
+        Show-Page 'Optimizar'
+        foreach ($row in $UI.TweakList.Items) { $row.Checked = $row.Tag.Estado -ne 'Bien' }
+        $App.Shot.Nombre = "dialogo-$tone-ajustes"; Invoke-SelectedTweaks
         Show-Page 'Disco'; Set-DiskView 'Mapa'; Fill-DiskList
         foreach ($size in @(@('', (S 1180), (S 760)), @('chica-', $form.MinimumSize.Width, $form.MinimumSize.Height))) {
             $form.Size = New-Object Drawing.Size($size[1], $size[2])
