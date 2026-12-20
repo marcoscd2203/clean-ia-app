@@ -1,4 +1,10 @@
 ﻿# Novedades de cada versión. La app las muestra después de actualizarse y salen en el Release de GitHub.
+## 2.12.0
+- Arreglé el error «La ruta de acceso especificada o el nombre de archivo son demasiado largos», que en algunas PC cortaba el análisis al abrir. Ahora salteo esa carpeta y sigo.
+- «Quitar procesos», en Optimizar: elegís los programas y servicios que no usás, los cierro y no se vuelven a abrir solos hasta que vos quieras.
+- Optimizar es más fácil: al entrar ves solo lo que te conviene y un botón para hacerlo. Todos los ajustes siguen ahí, en «Ver todos».
+- «Deshacer» ahora te muestra lo que cambié y elegís qué dejar como estaba.
+- Si una parte del análisis falla, las demás siguen igual.
 ## 2.11.0
 - El asistente ahora ayuda a hacer: pedile que limpie, que optimice, que ordene el arranque o que prepare la PC para jugar, y Gemini te arma un plan. Lo revisás, destildás lo que no quieras y lo hago de una vez.
 - Sabe más de tu PC: el puntaje y el detalle de las mejoras, tus juegos, qué falta para jugar y qué trabaja de fondo.

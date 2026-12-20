@@ -156,6 +156,31 @@ Describe 'Windows' {
         [IO.File]::Exists("$fake\System32\algo.dll") | Should -BeTrue
     }
 
+    # La app corre con el límite viejo de 260 letras; PowerShell no. Por eso se prueba en un ejecutable como el de la app.
+    It 'una ruta demasiado larga no corta el análisis' {
+        $deep = "$fake\SoftwareDistribution\Download\a"
+        while ($deep.Length -lt 320) { $deep += '\carpeta-con-un-nombre-bastante-largo-0123456789' }
+        [void](cmd /c "mkdir `"\\?\$deep`"")
+        $hostExe = Join-Path $TestDrive 'como-la-app.exe'
+        Add-Type -OutputAssembly $hostExe -OutputType ConsoleApplication -ReferencedAssemblies ([psobject].Assembly.Location) -TypeDefinition @'
+using System; using System.IO; using System.Management.Automation;
+public static class ComoLaApp { public static void Main(string[] args) { using (var shell = PowerShell.Create()) {
+    shell.AddScript(File.ReadAllText(args[0]));
+    try { foreach (var item in shell.Invoke()) Console.WriteLine(item); } catch (Exception error) { Console.WriteLine("FALLA " + error.Message); }
+    foreach (var error in shell.Streams.Error) Console.WriteLine("FALLA " + error); } } }
+'@
+        $script = Join-Path $TestDrive 'larga.ps1'
+        [IO.File]::WriteAllText($script, "`$ErrorActionPreference = 'Stop'`nfunction Get-WindowsLeftFiles {$((Get-Command Get-WindowsLeftFiles -CommandType Function).Definition)}`n@(Get-WindowsLeftFiles '$fake' 'descargas').Count", (New-Object Text.UTF8Encoding($true)))
+        try { & $hostExe $script | Should -Be '1' } finally { [void](cmd /c "rmdir /s /q `"\\?\$fake\SoftwareDistribution`"") }
+    }
+
+    It 'si una parte no se puede medir, las demás siguen' {
+        Mock Get-WindowsLeftFiles { throw 'no se puede' }
+        $rows = @(Measure-Catalog @([pscustomobject]@{ Id = 'a'; Nombre = 'A'; Admin = 'descargas' }, [pscustomobject]@{ Id = 'b'; Nombre = 'B'; Admin = 'componentes' }) $null)
+        $rows.Id | Should -Be @('a', 'b')
+        $rows[0].Bytes | Should -Be 0
+    }
+
     It 'el trabajo con permisos arma un script válido y lee su respuesta' {
         # Sin pedir permiso ni tocar Windows: se cambia la carpeta y se apaga lo real.
         Mock Start-Process -ParameterFilter { $Verb -eq 'RunAs' } {
