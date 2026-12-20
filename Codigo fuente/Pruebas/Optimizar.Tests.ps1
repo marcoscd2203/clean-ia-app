@@ -234,6 +234,13 @@ Describe 'Con permiso de administrador' {
         $answers.Count | Should -Be 2
         $answers[0].Error | Should -BeNullOrEmpty
         $answers[1].Error | Should -Be 'Ajuste no permitido.'
+        # Set-Launcher usa Set-StartupItem: las dos tienen que viajar al script con permisos.
+        $answers = @(Invoke-ElevatedRemoval @(@{ Indice = 0; Tipo = 'Servicio'; Ruta = ''; Valor = 'WSearch'; Encender = $false; Probar = $true },
+            @{ Indice = 1; Tipo = 'Servicio'; Ruta = ''; Valor = 'RpcSs'; Encender = $false; Probar = $true },
+            @{ Indice = 2; Tipo = 'Registro'; Ruta = 'HKLM\SOFTWARE\Otra'; Valor = 'x'; Encender = $false }) 'Set-Launcher')
+        $answers[0].Error | Should -BeNullOrEmpty
+        $answers[1].Error | Should -Be 'Servicio no permitido.'
+        $answers[2].Error | Should -Be 'Clave no permitida.'
     }
     It 'optimizar discos solo acepta letras de unidad' {
         { Optimize-Drive @{ Letra = 'C & calc' } '' } | Should -Throw 'Unidad no permitida.'
@@ -734,4 +741,73 @@ Describe 'Memoria y efectos' {
         $use.Programas[0].Bytes | Should -BeGreaterOrEqual $use.Programas[4].Bytes
     }
     It 'lee las animaciones de Windows' { [WindowsEffects]::GetAnimations() | Should -Match '^[01],[01]$' }
+}
+
+Describe 'Quitar procesos que no se usan' {
+    BeforeEach {
+        $offFile = Join-Path $dataFolder 'apagados.json'
+        if ([IO.File]::Exists($offFile)) { [IO.File]::Delete($offFile) }
+        function New-Piece([string]$type, [string]$name, [string]$file, [bool]$admin = $true, [bool]$on = $true) {
+            [pscustomobject]@{ Tipo = $type; Ruta = $(if ($type -eq 'Tarea') { '\' } elseif ($type -eq 'Registro') { 'HKCU\x' } else { '' }); Valor = $name; Nombre = $name; Programa = $file; Admin = $admin; Windows = $false; Sobra = $false; Encendido = $on; Andando = $true; Antes = 'auto' }
+        }
+        $pieces = @(New-Piece 'Servicio' 'ToolSvc 1.2.3' 'C:\Prueba\Tool\svc.exe'; New-Piece 'Tarea' 'Tool diaria' 'C:\Prueba\Tool\tool.exe'; New-Piece 'Registro' 'Tool' 'C:\Prueba\Tool\tool.exe' $false)
+        $script:calls = New-Object Collections.Generic.List[string]
+        Mock Set-Launcher { $calls.Add("$($item.Tipo) $($item.Valor) $($item.Encender)") }
+        Mock Invoke-ElevatedRemoval { foreach ($item in $items) { $calls.Add("admin $($item.Tipo) $($item.Valor) $($item.Encender) $($item.Antes)"); @{ Indice = $item.Indice; Error = '' } } }
+        Mock Stop-OffProcesses { }
+        Mock Write-CleanupLog { }
+    }
+
+    It 'no deja tocar lo esencial: <Tipo> <Valor>' -ForEach @(
+        @{ Tipo = 'Servicio'; Ruta = ''; Valor = 'WinDefend' }, @{ Tipo = 'Servicio'; Ruta = ''; Valor = 'RpcSs' }, @{ Tipo = 'Servicio'; Ruta = ''; Valor = 'Audiosrv' }, @{ Tipo = 'Servicio'; Ruta = ''; Valor = 'wuauserv' }
+        @{ Tipo = 'Servicio'; Ruta = ''; Valor = 'Tcpip' }, @{ Tipo = 'Servicio'; Ruta = ''; Valor = 'x" & calc' }, @{ Tipo = 'Servicio'; Ruta = ''; Valor = 'NoExisteEste' }
+        @{ Tipo = 'Tarea'; Ruta = '\Microsoft\Windows\Defrag\'; Valor = 'ScheduledDefrag' }, @{ Tipo = 'Tarea'; Ruta = '\'; Valor = '*' }
+    ) {
+        $real = [scriptblock]::Create((Get-Content (Join-Path (Split-Path $PSScriptRoot) 'Optimizar.ps1') -Raw -Encoding UTF8)).Ast.Find({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Set-Launcher' }, $true).Body.GetScriptBlock()
+        { & $real @{ Tipo = $Tipo; Ruta = $Ruta; Valor = $Valor; Encender = $false; Probar = $true } 'x' } | Should -Throw
+    }
+    It 'junta en una fila todo lo que levanta al mismo programa y saltea lo protegido' {
+        $rows = @(Get-RemovablePrograms @() @($pieces + (New-Piece 'Servicio' 'NVIDIA cosa' 'C:\Prueba\NVIDIA\a.exe') + (New-Piece 'Tarea' 'Apagada' 'C:\Prueba\Otra\b.exe' $true $false)))
+        $rows.Count | Should -Be 1
+        @($rows[0].Piezas).Count | Should -Be 3
+        $rows[0].Como | Should -Be 'Servicio, Tarea, Arranque'
+    }
+    It 'apaga todo con un solo permiso y después lo deja como estaba' {
+        $rows = @(Get-RemovablePrograms @() $pieces)
+        @(Disable-Programs $rows $null)[0].Ok | Should -BeTrue
+        Should -Invoke Invoke-ElevatedRemoval -Times 1 -Exactly
+        @(Get-OffPrograms)[0].Piezas.Count | Should -Be 3
+        $calls.Clear()
+        @(Enable-Programs @($rows[0].Id) $null)[0].Ok | Should -BeTrue
+        $calls | Should -Contain 'admin Servicio ToolSvc 1.2.3 True auto'
+        $calls | Should -Contain 'Registro Tool True'
+        @(Get-OffPrograms).Count | Should -Be 0
+    }
+    It 'sin permiso no anota lo que no se apagó' {
+        Mock Invoke-ElevatedRemoval { throw 'cancelado' }
+        $result = @(Disable-Programs @(Get-RemovablePrograms @() $pieces) $null)[0]
+        $result.Ok | Should -BeFalse
+        @(@(Get-OffPrograms)[0].Piezas).Count | Should -Be 1
+        Should -Invoke Stop-OffProcesses -Times 0 -Exactly
+    }
+    It 'si vuelve solo, lo apaga de nuevo sin pedir permiso, aunque haya cambiado de versión' {
+        [void](Disable-Programs @(Get-RemovablePrograms @() $pieces) $null); $calls.Clear()
+        (Watch-OffPrograms @($pieces[2])).DeNuevo.Count | Should -Be 1
+        $calls | Should -Contain 'Registro Tool False'
+        $watch = Watch-OffPrograms @(New-Piece 'Servicio' 'ToolSvc 1.3.0' 'C:\Prueba\Tool\svc.exe')
+        $watch.Esperan.Count | Should -Be 1
+        # Avisa una vez por día y nunca abre el pedido de permiso.
+        (Watch-OffPrograms @(New-Piece 'Servicio' 'ToolSvc 1.3.0' 'C:\Prueba\Tool\svc.exe')).Esperan.Count | Should -Be 0
+        Should -Invoke Invoke-ElevatedRemoval -Times 1 -Exactly
+    }
+    It 'si lo prendés vos desde Arranque, deja de vigilarlo' {
+        [void](Disable-Programs @(Get-RemovablePrograms @() $pieces) $null)
+        Remove-OffPiece $pieces[2]
+        $calls.Clear(); [void](Watch-OffPrograms @($pieces[2]))
+        $calls.Count | Should -Be 0
+    }
+    It 'todos los servicios de Windows que ofrece están permitidos y explicados' {
+        $source = Get-Content (Join-Path (Split-Path $PSScriptRoot) 'Optimizar.ps1') -Raw -Encoding UTF8
+        foreach ($name in $offWindows.Keys) { ([regex]::Matches($source, "'$name'")).Count | Should -BeGreaterThan 0; $offWindows[$name][1] | Should -Not -BeNullOrEmpty }
+    }
 }

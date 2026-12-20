@@ -129,6 +129,7 @@ function Get-Settings {
         AppsIgnoradas = @()
         VistaAplicaciones = 'Lista'
         VistaDisco = 'Lista'
+        VistaOptimizar = 'Facil'
         OrdenAplicaciones = 'Uso'
         UltimaVersionVista = $null
         VersionOmitida = $null
@@ -155,6 +156,7 @@ function Get-Settings {
     $defaults.Exclusiones = @($defaults.Exclusiones | Where-Object { $_ })
     $defaults.CarpetasVigiladas = @($defaults.CarpetasVigiladas | Where-Object { $_ })
     if ($defaults.VistaAplicaciones -notin 'Lista', 'Cuadricula', 'Iconos') { $defaults.VistaAplicaciones = 'Lista' }
+    if ($defaults.VistaOptimizar -notin 'Facil', 'Todo') { $defaults.VistaOptimizar = 'Facil' }
     if ($defaults.VistaDisco -notin 'Lista', 'Mapa') { $defaults.VistaDisco = 'Lista' }
     if ($defaults.OrdenAplicaciones -notin 'Uso', 'Nombre', 'Tamaño', 'Último uso', 'Instalada') { $defaults.OrdenAplicaciones = 'Uso' }
     foreach ($name in 'AppsIgnoradas', 'Usos', 'JuegosSi', 'JuegosNo', 'CerrarAlJugar', 'DormirSi', 'DormirNo') { $defaults[$name] = @($defaults[$name] | Where-Object { $_ }) }
@@ -566,8 +568,10 @@ function Get-WindowsLeftFiles([string]$windows, [string]$part) {
         $pending = New-Object Collections.Generic.Stack[string]
         $pending.Push($(if ($place[0]) { [IO.Path]::Combine($windows, $place[0]) } else { $windows }))
         while ($pending.Count) {
-            $folder = New-Object IO.DirectoryInfo($pending.Pop())
+            $path = $pending.Pop()
+            # Adentro del try: con una ruta de más de 260 letras ya falla al crearlo.
             try {
+                $folder = New-Object IO.DirectoryInfo($path)
                 if (-not $folder.Exists -or ($folder.Attributes -band [IO.FileAttributes]::ReparsePoint)) { continue }
                 foreach ($file in $folder.GetFiles($place[1])) { if (-not ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -and ($part -eq 'descargas' -or $file.LastWriteTime -lt $old)) { $file } }
                 if ($place[2]) { foreach ($child in $folder.GetDirectories()) { $pending.Push($child.FullName) } }
@@ -764,7 +768,8 @@ function Measure-Catalog($catalog, $progress) {
         $index++
         if ($progress) { $progress.Texto = "Midiendo $($entry.Nombre)…"; $progress.Hecho = $index; $progress.Total = $catalog.Count }
         $bytes = 0L; $files = 0
-        if ($entry.Admin) {
+        # Si una parte no se puede medir, queda con lo que se llegó a sumar y las demás siguen.
+        try { if ($entry.Admin) {
             foreach ($file in @(if ($entry.Admin -ne 'componentes') { Get-WindowsLeftFiles $windowsPrefix.TrimEnd('\') $entry.Admin })) { $bytes += $file.Length; $files++ }
         } else {
             foreach ($path in $entry.Rutas) {
@@ -772,7 +777,7 @@ function Measure-Catalog($catalog, $progress) {
                         else { [FileTools]::Measure($path, $entry.EdadDias) }
                 $bytes += $size.Bytes; $files += $size.Files
             }
-        }
+        } } catch { }
         [pscustomobject]@{
             Id = $entry.Id; Nombre = $entry.Nombre; Categoria = $entry.Categoria; Bytes = $bytes; Archivos = $files
             Abierta = (Test-Running $entry.Proceso $running); Entrada = $entry; SinMedir = ($entry.Admin -eq 'componentes')
@@ -979,7 +984,7 @@ function Get-OllamaSuggestions($settings, $learning, $minDays) {
     # Con Ollama abierto no se toca nada: podría estar cargando el modelo.
     if (Test-Running '^ollama' (Get-RunningNames)) { return }
     $models = @()
-    foreach ($file in [IO.Directory]::GetFiles($manifests, '*', 'AllDirectories')) {
+    foreach ($file in @(try { [IO.Directory]::GetFiles($manifests, '*', 'AllDirectories') } catch { })) {
         try {
             $manifest = ConvertFrom-Json ([IO.File]::ReadAllText($file))
             $digests = @($manifest.layers | ForEach-Object { $_.digest }) + @($manifest.config.digest) | Where-Object { $_ }
@@ -1397,7 +1402,7 @@ function Get-DevSuggestions($settings, $learning, [int]$minDays = 7) {
     if (Test-Running '^(studio64|idea64|emulator|qemu-system|java|gradle)' (Get-RunningNames)) { return }
     $home_ = if ($env:ANDROID_AVD_HOME) { $env:ANDROID_AVD_HOME } else { "$userProfile\.android\avd" }
     if ([IO.Directory]::Exists($home_)) {
-        foreach ($file in [IO.Directory]::GetFiles($home_, '*.ini')) {
+        foreach ($file in @(try { [IO.Directory]::GetFiles($home_, '*.ini') } catch { })) {
             $name = [IO.Path]::GetFileNameWithoutExtension($file)
             $text = try { [IO.File]::ReadAllText($file) } catch { continue }
             $folder = if ($text -match '(?m)^path=(.+?)\s*$') { $Matches[1] } else { "$home_\$name.avd" }
@@ -1559,6 +1564,7 @@ function Invoke-Suggestion($suggestion, $settings, [string]$origin = 'Manual') {
     return Move-ToQuarantine $suggestion $settings $origin
 }
 
+# Cada parte va en su try: si una carpeta rara hace fallar a una, las demás sugerencias salen igual.
 function Get-Suggestions($settings, $progress) {
     if (-not $settings) { $settings = Get-Settings }
     $learning = Get-Learning
@@ -1580,7 +1586,7 @@ function Get-Suggestions($settings, $progress) {
             & $add (New-Suggestion 'modelos' "Hugging Face · $name" @($repo) $use.Bytes $use.Ultimo "Descargado y sin usar hace $([int]((Get-Date) - $use.Ultimo).TotalDays) días; se vuelve a bajar solo si hace falta" 65 $learning)
         }
         # PyTorch Hub.
-        foreach ($file in @(if ([IO.Directory]::Exists("$userProfile\.cache\torch\hub\checkpoints")) { [IO.Directory]::GetFiles("$userProfile\.cache\torch\hub\checkpoints") })) {
+        foreach ($file in @(if ([IO.Directory]::Exists("$userProfile\.cache\torch\hub\checkpoints")) { try { [IO.Directory]::GetFiles("$userProfile\.cache\torch\hub\checkpoints") } catch { } })) {
             $use = Get-LastUse $file
             if ($use.Bytes -lt 50MB -or ((Get-Date) - $use.Ultimo).TotalDays -lt $minDays -or (Test-Excluded $settings $file)) { continue }
             & $add (New-Suggestion 'modelos' "PyTorch · $(Split-Path $file -Leaf)" @($file) $use.Bytes $use.Ultimo 'Pesos descargados por PyTorch; se vuelven a bajar si hacen falta' 65 $learning)
@@ -1596,7 +1602,7 @@ function Get-Suggestions($settings, $progress) {
                 }
             }
         }
-        & $add (Get-OllamaSuggestions $settings $learning $minDays)
+        try { & $add (Get-OllamaSuggestions $settings $learning $minDays) } catch { }
     }
 
     if (-not (& $skipCategory 'modelos-comfy')) {
@@ -1609,7 +1615,7 @@ function Get-Suggestions($settings, $progress) {
         if ($progress) { $progress.Texto = 'Buscando instaladores viejos…' }
         $downloads = Get-DownloadsFolder
         if ([IO.Directory]::Exists($downloads) -and -not (Test-Excluded $settings $downloads)) {
-            foreach ($file in (New-Object IO.DirectoryInfo($downloads)).GetFiles()) {
+            foreach ($file in @(try { (New-Object IO.DirectoryInfo($downloads)).GetFiles() } catch { })) {
                 if ($file.Extension -notin '.exe','.msi','.msix','.msixbundle','.appx','.iso') { continue }
                 if ($file.Length -lt 5MB -or ((Get-Date) - $file.LastWriteTime).TotalDays -lt 30) { continue }
                 & $add (New-Suggestion 'instaladores' $file.Name @($file.FullName) $file.Length $file.LastWriteTime 'Instalador descargado hace más de un mes' 72 $learning)
@@ -1643,7 +1649,7 @@ function Get-Suggestions($settings, $progress) {
 
     if (-not (& $skipCategory 'capturas')) {
         if ($progress) { $progress.Texto = 'Revisando capturas de pantalla…' }
-        & $add @(Get-ScreenshotSuggestions $settings $learning $minDays)
+        try { & $add @(Get-ScreenshotSuggestions $settings $learning $minDays) } catch { }
     }
 
     if (-not (& $skipCategory 'grandes') -or -not (& $skipCategory 'duplicados') -or -not (& $skipCategory 'comprimidos')) {
@@ -1661,7 +1667,7 @@ function Get-Suggestions($settings, $progress) {
     }
 
     if ($watched -and -not (& $skipCategory 'comprimidos')) {
-        & $add @(Get-ExtractedArchiveSuggestions $settings $learning $watched)
+        try { & $add @(Get-ExtractedArchiveSuggestions $settings $learning $watched) } catch { }
     }
 
     if ($watched -and -not (& $skipCategory 'duplicados')) {
@@ -1694,7 +1700,7 @@ function Get-Suggestions($settings, $progress) {
     if (-not (& $skipCategory 'entornos')) {
         if ($progress) { $progress.Texto = 'Buscando entornos de Python…' }
         $installs = @(Get-AIInstalls $settings)
-        & $add (Get-VirtualEnvSuggestions $settings $learning $minDays $installs)
+        try { & $add (Get-VirtualEnvSuggestions $settings $learning $minDays $installs) } catch { }
     }
 
     if (-not (& $skipCategory 'proyectos')) {
@@ -1705,13 +1711,13 @@ function Get-Suggestions($settings, $progress) {
 
     if (-not (& $skipCategory 'emuladores')) {
         if ($progress) { $progress.Texto = 'Revisando Android y Gradle…' }
-        & $add @(Get-DevSuggestions $settings $learning)
+        try { & $add @(Get-DevSuggestions $settings $learning) } catch { }
     }
 
     if (-not (& $skipCategory 'modelos-dup')) {
         if ($progress) { $progress.Texto = 'Buscando modelos repetidos…' }
         if ($null -eq $installs) { $installs = @(Get-AIInstalls $settings) }
-        $unify = @(Get-ModelDuplicateSuggestions $settings $learning $installs)
+        $unify = @(try { Get-ModelDuplicateSuggestions $settings $learning $installs } catch { })
         if ($unify.Count) {
             # Un modelo repetido se unifica en lugar de ir a la cuarentena como duplicado común.
             $ids = @($unify | ForEach-Object Id)

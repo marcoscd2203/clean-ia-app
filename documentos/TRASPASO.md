@@ -18,7 +18,7 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 | Qué | Dónde |
 |---|---|
 | Código al día | `D:\Clean App\.claude\worktrees\project-status-check-0de100` (rama `claude/project-status-check-0de100`: igual a `main`, con la 2.8.2) |
-| En curso | `D:\Clean App\.claude\worktrees\optimizar` (rama `claude/optimizar`, sale de `main`): trabajo de la 2.11.0 |
+| En curso | `D:\Clean App\.claude\worktrees\optimizar` (rama `claude/optimizar`, sale de `main`): igual a `main` con la 2.11.0, más estos documentos |
 | Carpeta principal | `D:\Clean App`: rama `main`. Antes de trabajar ahí, traer lo último de GitHub |
 | GitHub | `https://github.com/marcoscd2203/clean-ia-app` (**público**), rama principal `main` |
 | Nombres viejos del repo | `shana2203/limpiador-ia` y `marcoscd2203/limpiador-ia` (redirigen) |
@@ -367,11 +367,28 @@ usuarios. No hay forma de frenarlo después.
 - **PowerShell 5.1:** `@($lista)` falla con «Los tipos de argumentos no coinciden» si `$lista` es un `List[object]` con objetos adentro: usar `.ToArray()`.
 - `Set-Banner` hace crecer el cartel si el texto ocupa más renglones en la ventana chica.
 
+### 2.12.0: rutas de más de 260 letras
+
+- El ejecutable corre con el límite viejo de .NET (260 letras) y `powershell.exe` no: un error así **no aparece en las pruebas comunes**. Para probarlo hay que usar un ejecutable como el de la app
+  (ver «una ruta demasiado larga no corta el análisis», en `Profunda.Tests.ps1`).
+- `New-Object IO.DirectoryInfo` y `IO.FileInfo` fallan al crearse si la ruta es larga: siempre adentro del `try`. Lo que está en esas rutas se saltea.
+
+### 2.12.0: Optimizar más fácil y «Quitar procesos»
+
+- `VistaOptimizar` (`Facil` o `Todo`): la fácil muestra el mismo plan que «Optimizar ahora» (`Get-EasyTweaks`) y lo que se puede deshacer. Las casillas se esconden con `HideChecks`.
+- Las listas (`ModernList`) podían fallar con «El valor de '0' no es válido para 'index'» si se dibujaban a mitad de un vaciado. Está cubierto en el control; igual conviene vaciar entre `BeginUpdate` y `EndUpdate`.
+- «Quitar procesos» (final de `Optimizar.ps1`): `Get-Launchers` junta servicios, tareas y arranque; `Get-RemovablePrograms` arma una fila por programa; `Disable-Programs` guarda cómo estaba cada pieza en
+  `apagados.json` y `Enable-Programs` lo devuelve. Lo que pide permiso va en un solo pedido, por `Set-Launcher`, que vuelve a comprobar cada cosa como administrador.
+- De los servicios de Windows solo se ofrecen los de `$offWindows` (la lista está repetida dentro de `Set-Launcher`: cambiar las dos). Seguridad, controladores, sonido y antitrampas no aparecen.
+- `Watch-OffPrograms` corre cada 30 minutos: lo del usuario que volvió lo apaga de nuevo; si hace falta permiso, avisa una vez por día y nunca lo pide solo.
+- Cada parte de `Get-Suggestions` va en su `try`: si una falla, las demás siguen.
+
 ## 6. Historia
 
 | Fecha | Qué |
 |---|---|
-| 20/12/2026 | **2.11.0:** Gemini arma planes con las funciones de la app, sabe más de la PC y tiene un botón en cada página |
+| 20/12/2026 | **2.12.0 (sin publicar):** «Quitar procesos», vista fácil de Optimizar, elegir qué deshacer, y una ruta demasiado larga ya no corta el análisis |
+| 20/12/2026 | **2.11.0 (PR 26, publicada):** Gemini arma planes con las funciones de la app, sabe más de la PC y tiene un botón en cada página |
 | 19/12/2026 | **2.10.1 (PR 24, publicada):** el actualizador espera a que la app se cierre de verdad |
 | 19/12/2026 | **2.10.0 (PR 23, publicada):** asistente con Gemini por un Worker propio |
 | 19/12/2026 | **2.9.0 (PR 22, publicada):** Optimizar (análisis, automático, dormir programas, seguridad), Juegos y arreglo de la lista de carpetas llevadas a otro disco |

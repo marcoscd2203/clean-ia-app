@@ -1,11 +1,17 @@
 # Pendientes de Clean IA App
 
-Actualizado el **20/12/2026**. Versión publicada: **2.10.1**. El contexto general está
+Actualizado el **20/12/2026**. Versión publicada: **2.11.0**. El contexto general está
 en [`TRASPASO.md`](TRASPASO.md).
 
 ## 1. Publicación
 
-La **2.11.0** (20/12) une a Gemini con el resto de la app: arma un plan con códigos que pone la app (limpieza, sugerencias de confianza alta, arranque, ajustes, modo juego y dormir), la persona
+La **2.12.0** está en la rama `claude/optimizar`, sin publicar (incluye lo que iba a ser la 2.11.1). Arregla un error que el usuario vio en otra PC: una ruta de más de 260 letras en las
+descargas de Windows Update cortaba todo el análisis. Suma la vista fácil de Optimizar, elegir qué deshacer y «Quitar procesos».
+
+- [ ] Publicarla, cuando el usuario lo pida, y confirmar en esa otra PC que el análisis termina.
+- [ ] Probar «Quitar procesos» con un programa real, reiniciar, ver que no vuelve y volver a activarlo. Solo se probó con servicios y tareas simulados; la lista real se miró sin cambiar nada.
+
+La **2.11.0** (20/12, PR 26) está publicada y firmada, con Defender sin detecciones en los tres archivos. Une a Gemini con el resto de la app: arma un plan con códigos que pone la app (limpieza, sugerencias de confianza alta, arranque, ajustes, modo juego y dormir), la persona
 lo revisa y confirma una vez. Suma más datos y el botón «Gemini» en siete páginas. El Worker ya atiende `/v2/preguntar` y sigue con `/v1/preguntar` para las 2.10.
 
 - [x] Probado con Gemini real y una PC de ejemplo (20/12): 12 pedidos. Los planes eligieron lo que correspondía, respetó «no toques Spotify», se negó a apagar el antivirus y el UAC, e ignoró una orden escondida en el nombre de un programa. Una respuesta falló por «saturado», del lado de Google.

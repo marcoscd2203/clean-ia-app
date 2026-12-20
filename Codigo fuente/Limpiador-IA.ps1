@@ -1235,15 +1235,19 @@ function New-MenuButton([string]$text, [string]$glyph, [object[]]$entries) {
 }
 $UI.TweakTools = New-MenuButton 'Herramientas' $G.Settings @(
     @('Qué trabaja de fondo', { Show-ProcessReport }), @('Qué usa la memoria', { Show-MemoryUse }), @('Optimizar discos', { Show-DriveOptimize }), @('Revisar los ajustes de nuevo', { Start-TweakScan }))
+$UI.TweakOff = New-MenuButton 'Quitar procesos' $G.Power @(
+    @('Quitar los que no uso…', { Show-RemovePrograms }), @('Volver a activar los que quité…', { Show-OffPrograms }))
 $UI.TweakSecurity = New-MenuButton 'Seguridad' $G.Shield @(
     @('Defender, actualizaciones y núcleo…', { Show-Security }), @('Excluir una carpeta de Defender…', { Add-DefenderFolder }),
     @('Excluir un archivo de Defender…', { Add-DefenderFile }), @('Ver o quitar exclusiones…', { Start-Process 'windowsdefender://threatsettings' }))
 $UI.TweakUndo = New-Button 'Deshacer' $G.Undo
 $UI.TweakUndo.Add_Click({ Undo-SelectedTweaks })
 $UI.TweakUndo.Visible = $false
-$UI.TweakApply = New-Button 'Aplicar' $G.Check
+$UI.TweakView = New-Button 'Ver todos' $G.ViewGrid $false $false
+$UI.TweakView.Add_Click({ $view = if ($App.TweakEasy) { 'Todo' } else { 'Facil' }; Update-Setting 'VistaOptimizar' $view; Set-TweakView $view })
+$UI.TweakApply = New-Button 'Aplicar marcados' $G.Check $true
 $UI.TweakApply.Add_Click({ Invoke-SelectedTweaks })
-$header.Actions.Controls.AddRange(@((New-AskButton 'Optimizar'), $UI.TweakFilter, $UI.TweakTools, $UI.TweakSecurity, $UI.TweakUndo, $UI.TweakApply))
+$header.Actions.Controls.AddRange(@((New-AskButton 'Optimizar'), $UI.TweakFilter, $UI.TweakView, $UI.TweakSecurity, $UI.TweakTools, $UI.TweakUndo))
 $card = New-Card 6
 $card.Dock = 'Fill'
 $UI.TweakList = New-List @(@('Ajuste', 270), @('Ahora', 118), @('Para qué', 128), @('Qué cambia', 420)) 0 $true
@@ -1264,9 +1268,12 @@ $tuneSide = New-Box 'Right' 0
 $UI.TweakTune = New-Button 'Optimizar ahora' $G.Bolt $true
 $UI.TweakTune.Margin = Pad 0
 $UI.TweakTune.Add_Click({ Start-SystemAnalysis })
-$tuneSide.Width = $UI.TweakTune.Width + (S 16)
-$UI.TweakTune.Location = New-Object Drawing.Point((S 16), (S 38))
-$tuneSide.Controls.Add($UI.TweakTune)
+$tuneWidth = [Math]::Max($UI.TweakTune.Width, $UI.TweakOff.Width)
+$tuneSide.Width = $tuneWidth + (S 16)
+foreach ($entry in @(@($UI.TweakTune, 18), @($UI.TweakOff, 62))) {
+    $entry[0].AutoSize = $false; $entry[0].Width = $tuneWidth
+    $entry[0].Location = New-Object Drawing.Point((S 16), (S $entry[1])); $tuneSide.Controls.Add($entry[0])
+}
 $tuneBody = New-Box 'Fill'
 $UI.TuneHead = New-Label 'Analizando tu PC…' $Fonts.Section '' $false
 $UI.TuneHead.Dock = 'Top'; $UI.TuneHead.Height = S 28; $UI.TuneHead.AutoEllipsis = $true
@@ -1309,7 +1316,11 @@ $UI.TweakTitle = New-Label '' $Fonts.Strong '' $false
 $UI.TweakTitle.Dock = 'Top'; $UI.TweakTitle.Height = S 24; $UI.TweakTitle.AutoEllipsis = $true
 $UI.TweakDetail = New-Label '' $Fonts.Small 'muted' $false
 $UI.TweakDetail.Dock = 'Fill'
-Add-Stack $tweakCard @($UI.TweakTitle, $UI.TweakDetail)
+$UI.TweakApplyBox = New-Box 'Right' 0
+$UI.TweakApplyBox.Width = $UI.TweakApply.Width + (S 16)
+$UI.TweakApply.Location = New-Object Drawing.Point((S 16), (S 10))
+$UI.TweakApplyBox.Controls.Add($UI.TweakApply)
+Add-Stack $tweakCard @($UI.TweakApplyBox, $UI.TweakTitle, $UI.TweakDetail)
 Add-Stack $page @($header.Panel, $tuneCard, (New-Box 'Top' 10), (New-Box 'Bottom' 8), $tweakCard, (New-Box 'Bottom' 10), $card)
 
 # ---------------------------------------------------------------- Juegos
@@ -3786,6 +3797,34 @@ function Switch-SelectedStartup {
 
 # Revisa en otro hilo, sin trabar los botones: la primera vez que se abre la página y después de cada cambio.
 $tuneWork = 'try { @{ Analisis = Get-SystemAnalysis; Seguridad = Get-SecurityState; Estado = Get-OptimizerState } } catch { @{ Error = $_.Exception.Message } }'
+# Vista fácil: solo lo que hace «Optimizar ahora» y lo que ya se cambió. La otra muestra todos los ajustes, para elegir uno por uno.
+function Set-TweakView([string]$view) {
+    $App.TweakEasy = $view -ne 'Todo'
+    $UI.TweakList.HideChecks = $App.TweakEasy
+    $UI.TweakView.Text = if ($App.TweakEasy) { 'Ver todos' } else { 'Vista fácil' }
+    $UI.TweakView.Glyph = if ($App.TweakEasy) { $G.ViewGrid } else { $G.Bolt }
+    $UI.TweakView.Size = $UI.TweakView.GetPreferredSize([Drawing.Size]::Empty)
+    $UI.Tips.SetToolTip($UI.TweakView, $(if ($App.TweakEasy) { 'Ver todos los ajustes y elegir uno por uno' } else { 'Ver solo lo que te conviene' }))
+    # El filtro sale de la barra, no se esconde: así los demás botones tienen lugar para su texto.
+    $flow = $UI.TweakView.Parent
+    if ($App.TweakEasy) { $flow.Controls.Remove($UI.TweakFilter) } elseif (-not $UI.TweakFilter.Parent) { $flow.Controls.Add($UI.TweakFilter); $flow.Controls.SetChildIndex($UI.TweakFilter, 1); Set-Colors $UI.TweakFilter }
+    Set-Compact $flow ($flow.Parent.Width - [Windows.Forms.TextRenderer]::MeasureText($flow.Parent.Name, $Fonts.Title).Width - (S 12))
+    Set-Shown $UI.TweakApplyBox (-not $App.TweakEasy)
+    if ($null -ne $App.Tweaks) { Fill-TweakList }
+}
+
+# Las filas de la vista fácil: el plan, en el mismo orden que en «Optimizar ahora», y lo que se puede deshacer.
+function Get-EasyTweaks {
+    $plan = @($App.Tune.Plan | Where-Object { $_ })
+    foreach ($item in $plan) {
+        $tweak = @($App.Tweaks | Where-Object { $_.Id -eq $item.Id })[0]
+        if ($item.Tipo -eq 'Ajuste') { if (-not $tweak -or $tweak.Estado -eq 'Bien') { continue } }
+        else { $tweak = [pscustomobject]@{ Id = $item.Id; Nombre = $item.Nombre; Grupo = $item.Grupo; Que = $item.Costo; Costo = ''; Estado = 'Opcional'; Ahora = $(if ($item.Tipo -eq 'Dormir') { 'Apagado' } else { 'Se abre solo' }); Admin = $item.Admin; Cambiado = $false; Reinicio = '' } }
+        [pscustomobject]@{ Grupo = $(if ($item.Marcado) { 'Recomendado' } else { 'Opcional' }); Ajuste = $tweak }
+    }
+    foreach ($tweak in @($App.Tweaks | Where-Object { $_.Cambiado -and $_.Estado -eq 'Bien' })) { [pscustomobject]@{ Grupo = 'Cambiado'; Ajuste = $tweak } }
+}
+
 function Open-TweakPage {
     $UI.TweakList.FitColumns()
     Update-TweakDetail; Update-TuneCard
@@ -3929,6 +3968,91 @@ function Show-ProcessReport {
     })
 }
 
+# Quita de en medio lo que trabaja sin que lo uses: lo cierra y apaga todo lo que lo vuelve a abrir.
+function Show-RemovePrograms {
+    [void](Start-Work 'Buscando qué se abre solo…' '@(Get-RemovablePrograms $entrada.Apps)' @{ Apps = @($App.Apps) } {
+        param($r)
+        Show-RemoveDialog @($r | Where-Object { $_ })
+    })
+}
+
+function Show-RemoveDialog([object[]]$programs) {
+    if (-not $programs.Count) { [void](Show-Dialog 'Quitar procesos que no uso' 'No encontré nada para quitar: lo que trabaja solo lo necesita Windows, tu antivirus o algún aparato de la PC.' 'Entendido'); return }
+    $back = @(Get-OffPrograms | Where-Object { $_.Volvio } | ForEach-Object { $_.Id })
+    $list = New-DialogList @(@('Programa', 280), @('Cómo se abre', 170), @('Memoria', 90, $true), @('Si lo quitás', 340)) 3 12 920
+    $list.CheckBoxes = $true; $list.DetailColumn = 3; $list.SmallImageList.ImageSize = New-Object Drawing.Size(1, (S 42))
+    $groups = @{}
+    foreach ($entry in @(@('Volvio', 'Los quitaste y se volvieron a activar'), @('SinUso', 'Parece que no los usás'), @('Programa', 'Programas que trabajan solos'), @('Windows', 'Funciones de Windows que se pueden apagar'))) {
+        $groups[$entry[0]] = New-Object Windows.Forms.ListViewGroup($entry[0], $entry[1]); [void]$list.Groups.Add($groups[$entry[0]])
+    }
+    foreach ($program in $programs) {
+        $row = New-Object Windows.Forms.ListViewItem([string]$program.Nombre)
+        [void](Add-Cell $row $program.Como)
+        [void](Add-Cell $row $(if ($program.Bytes) { Format-Size $program.Bytes } else { '–' }) ([long]$program.Bytes))
+        [void](Add-Cell $row $program.Costo)
+        $row.Tag = $program; $row.ToolTipText = "$($program.Costo)`n$(@($program.Piezas | ForEach-Object { $_.Programa } | Where-Object { $_ } | Select-Object -Unique) -join "`n")"
+        $row.Group = $groups[$(if ($program.Id -in $back) { 'Volvio' } else { $program.Grupo })]
+        $row.Checked = $program.Id -in $back
+        [void]$list.Items.Add($row)
+    }
+    $App.OffChoice = @($programs | Where-Object { $_.Id -in $back })
+    $list.Add_ItemChecked({ $App.OffChoice = @($this.CheckedItems | ForEach-Object { $_.Tag }) })
+    $text = 'Marcá los que no usás. Los cierro y no se vuelven a abrir solos hasta que vos quieras. No desinstalo nada y los recuperás desde el mismo botón.'
+    if (-not (Show-Dialog 'Quitar procesos que no uso' $text 'Quitar los marcados' 'Cancelar' $false $list 970)) { return }
+    $chosen = @($App.OffChoice)
+    if (-not $chosen.Count) { Set-Status 'No marcaste nada, así que no cambié nada.' 'warn'; return }
+    [void](Start-Work 'Quitando lo que elegiste…' 'Disable-Programs $entrada.Programas $progress' @{ Programas = $chosen } {
+        param($r)
+        $results = @($r | Where-Object { $_ }); $good = @($results | Where-Object { $_.Ok }); $bad = @($results | Where-Object { -not $_.Ok }); $open = @($good | Where-Object { $_.Abierto })
+        $bytes = [long]($good | Measure-Object Bytes -Sum).Sum
+        $App.Tune = $null
+        $text = if ($good.Count) { "Quité $(@($good | ForEach-Object { $_.Nombre }) -join ', ')$(if ($bytes -ge 10MB) { " y liberé $(Format-Size $bytes) de memoria" })." } else { 'No pude quitar nada.' }
+        if ($open.Count) { $text += " $(@($open | ForEach-Object { $_.Nombre }) -join ', '): sigue abierto hasta que lo cierres o reinicies." }
+        if ($bad.Count) { $text += " No pude con $(@($bad | ForEach-Object { "$($_.Nombre) ($($_.Motivo))" }) -join ', ')." }
+        $App.AfterRefreshStatus = $text
+        Start-Refresh $true
+        Set-Status $text $(if ($bad.Count) { 'warn' } else { 'ok' })
+    })
+}
+
+function Show-OffPrograms {
+    $programs = @(Get-OffPrograms | Sort-Object { $_.Nombre })
+    if (-not $programs.Count) { [void](Show-Dialog 'Volver a activar' 'No quitaste ningún proceso todavía.' 'Entendido'); return }
+    $list = New-DialogList @(@('Programa', 280), @('Cuándo lo quité', 170), @('Sin él', 340)) 2 ([Math]::Min(8, $programs.Count) + 2) 820
+    $list.CheckBoxes = $true; $list.DetailColumn = 2; $list.SmallImageList.ImageSize = New-Object Drawing.Size(1, (S 42))
+    foreach ($program in $programs) {
+        $row = New-Object Windows.Forms.ListViewItem([string]$program.Nombre)
+        [void](Add-Cell $row $(if ($program.Volvio) { 'Se volvió a activar' } else { Format-Age ([DateTime]::Parse($program.Fecha)) })); [void](Add-Cell $row ([string]$program.Costo))
+        $row.Tag = [string]$program.Id; [void]$list.Items.Add($row)
+    }
+    $App.OffChoice = @()
+    $list.Add_ItemChecked({ $App.OffChoice = @($this.CheckedItems | ForEach-Object { $_.Tag }) })
+    if (-not (Show-Dialog 'Volver a activar' 'Marcá los que querés de vuelta. Quedan como estaban antes de quitarlos.' 'Volver a activar' 'Cancelar' $false $list 870)) { return }
+    $ids = @($App.OffChoice)
+    if (-not $ids.Count) { Set-Status 'No marcaste nada, así que no cambié nada.' 'warn'; return }
+    [void](Start-Work 'Volviendo a activar lo que elegiste…' 'Enable-Programs $entrada.Ids $progress' @{ Ids = $ids } {
+        param($r)
+        $good = @($r | Where-Object { $_ -and $_.Ok }); $bad = @($r | Where-Object { $_ -and -not $_.Ok })
+        $text = if ($good.Count) { "Volví a activar $(@($good | ForEach-Object { $_.Nombre }) -join ', '). Si no abre ahora, abre al reiniciar." } else { 'No pude volver a activar nada.' }
+        if ($bad.Count) { $text += " No pude con $(@($bad | ForEach-Object { "$($_.Nombre) ($($_.Motivo))" }) -join ', ')." }
+        $App.Tune = $null; $App.AfterRefreshStatus = $text
+        Start-Refresh $true
+        Set-Status $text $(if ($bad.Count) { 'warn' } else { 'ok' })
+    })
+}
+
+# Cada tanto mira que lo que quitaste siga quitado. Nunca pide permiso sola: si hace falta, avisa.
+function Start-OffWatch {
+    if (-not @(Get-OffPrograms).Count) { return }
+    Start-QuietWork 'quitados' 'Watch-OffPrograms' {
+        param($r)
+        $watch = @($r | Where-Object { $_ })[-1]
+        if (-not $watch) { return }
+        if (@($watch.Esperan).Count) { Show-Balloon 'Algo que quitaste se volvió a activar' "$(@($watch.Esperan) -join ', '). Para quitarlo otra vez, entrá a Optimizar, «Quitar procesos»." 'Optimizar' }
+        elseif (@($watch.DeNuevo).Count) { Show-Balloon 'Lo mantuve apagado' "$(@($watch.DeNuevo) -join ', ') quiso volver a abrirse solo." 'Optimizar' }
+    }
+}
+
 function Start-AutoOptimize {
     Start-QuietWork 'optimizar' 'Invoke-AutoOptimize' {
         param($r)
@@ -3952,35 +4076,41 @@ function Start-TweakScan {
 
 function Fill-TweakList {
     $list = $UI.TweakList
+    $easy = $App.TweakEasy
     $marked = @(Get-ListTags $list | ForEach-Object { $_.Id })
     $chosen = Get-SelectedTweak
     $list.BeginUpdate()
     $list.Items.Clear(); $list.Groups.Clear()
     $groups = @{}
-    foreach ($entry in @(@('Recomendado', 'Te conviene cambiarlos'), @('Opcional', 'A gusto tuyo'), @('Cambiado', 'Los cambié yo: se pueden deshacer'), @('Bien', 'Ya están bien'))) {
+    foreach ($entry in @(@('Recomendado', $(if ($easy) { 'Te conviene: lo hago con «Optimizar ahora»' } else { 'Te conviene cambiarlos' })), @('Opcional', $(if ($easy) { 'Para pensarlo: no vienen marcados' } else { 'A gusto tuyo' })), @('Cambiado', 'Los cambié yo: se pueden deshacer'), @('Bien', 'Ya están bien'))) {
         $groups[$entry[0]] = New-Object Windows.Forms.ListViewGroup($entry[0], $entry[1])
         [void]$list.Groups.Add($groups[$entry[0]])
     }
     $filter = [string]$UI.TweakFilter.SelectedItem
-    foreach ($tweak in @($App.Tweaks | Where-Object { $filter -eq 'Todo' -or $_.Grupo -eq $filter })) {
+    $rows = if ($easy) { @(Get-EasyTweaks) } else {
+        @($App.Tweaks | Where-Object { $filter -eq 'Todo' -or $_.Grupo -eq $filter } | ForEach-Object { [pscustomobject]@{ Ajuste = $_; Grupo = $(if ($_.Estado -ne 'Bien') { $_.Estado } elseif ($_.Cambiado) { 'Cambiado' } else { 'Bien' }) } })
+    }
+    foreach ($entry in $rows) {
+        $tweak = $entry.Ajuste
         $item = New-Object Windows.Forms.ListViewItem([string]$tweak.Nombre)
         $item.UseItemStyleForSubItems = $false
         $item.ForeColor = $App.P.Ink; $item.Tag = $tweak
-        $group = if ($tweak.Estado -ne 'Bien') { $tweak.Estado } elseif ($tweak.Cambiado) { 'Cambiado' } else { 'Bien' }
-        $item.Group = $groups[$group]
+        $item.Group = $groups[$entry.Grupo]
         $item.ToolTipText = "$($tweak.Nombre)`n$($tweak.Que)`n$($tweak.Costo)"
         $cell = Add-Cell $item $tweak.Ahora
-        $cell.ForeColor = if ($tweak.Estado -eq 'Recomendado') { $App.P.Warn } elseif ($tweak.Estado -eq 'Bien') { $App.P.Accent } else { $App.P.Muted }
+        $cell.ForeColor = if ($entry.Grupo -eq 'Recomendado') { $App.P.Warn } elseif ($tweak.Estado -eq 'Bien') { $App.P.Accent } else { $App.P.Muted }
         (Add-Cell $item $tweak.Grupo).ForeColor = $App.P.Muted
         (Add-Cell $item $tweak.Que).ForeColor = if ($tweak.Estado -eq 'Bien') { $App.P.Muted } else { $App.P.Ink }
         if ($tweak.Id -in $marked -and ($tweak.Estado -ne 'Bien' -or $tweak.Cambiado)) { $item.Checked = $true }
         [void]$list.Items.Add($item)
         if ($chosen -and $chosen.Id -eq $tweak.Id) { $item.Selected = $true }
     }
+    $list.EmptyText = if ($easy) { 'No hay nada que cambiar: tu PC ya está bien ajustada.' } else { 'No hay ajustes de este tipo.' }
     $list.EndUpdate()
     $list.FitColumns()
     $advised = @($App.Tweaks | Where-Object { $_.Estado -eq 'Recomendado' }).Count; $fine = @($App.Tweaks | Where-Object { $_.Estado -eq 'Bien' }).Count
     $UI.TweakSummary.Text = "$(if ($advised -eq 1) { 'Te conviene cambiar 1 ajuste' } elseif ($advised) { "Te conviene cambiar $advised ajustes" } else { 'No hay nada que te convenga cambiar' }); $fine de $(@($App.Tweaks).Count) ya están bien. Cambio solo lo que marques."
+    if ($easy) { $UI.TweakSummary.Text = 'Tocá «Optimizar ahora», mirá la lista y confirmá. Todo se puede deshacer.' }
     $off = @(if ($App.Security) { if ($App.Security.Modos.defender -eq 'apagado' -and -not $App.Security.OtroAntivirus) { 'Defender está apagado' }; if ($App.Security.Modos.actualizaciones -eq 'apagadas') { 'las actualizaciones están apagadas' } })
     if ($off.Count) { $note = $off -join ' y '; $UI.TweakSummary.Text = "$($note.Substring(0, 1).ToUpper())$($note.Substring(1)). $($UI.TweakSummary.Text)" }
     Set-Shown $UI.TweakUndo ([bool]@($App.Tweaks | Where-Object { $_.Cambiado }).Count)
@@ -3994,7 +4124,7 @@ function Get-SelectedTweak {
 
 function Update-TweakDetail {
     $tweak = Get-SelectedTweak
-    if (-not $tweak) { $UI.TweakTitle.Text = 'Tocá un ajuste para ver qué se pierde'; $UI.TweakDetail.Text = 'Nada viene marcado. Antes de cambiar algo anoto cómo estaba, así puedo dejarlo igual.'; return }
+    if (-not $tweak) { $UI.TweakTitle.Text = 'Tocá un ajuste para ver qué se pierde'; $UI.TweakDetail.Text = "$(if (-not $App.TweakEasy) { 'Nada viene marcado. ' })Antes de cambiar algo anoto cómo estaba, así puedo dejarlo igual."; return }
     $UI.TweakTitle.Text = $tweak.Nombre
     $extra = @()
     if ($tweak.Estado -ne 'Bien' -and $tweak.Admin) { $extra += 'Windows te pide permiso.' }
@@ -4048,10 +4178,30 @@ function Invoke-SelectedTweaks {
     })
 }
 
+# Qué deshacer, de todo lo que cambió la app. Si había una fila elegida, viene marcada solo esa.
+function Select-TweaksToUndo($tweaks, [string[]]$ids) {
+    if (-not $tweaks.Count) { return }
+    $list = New-DialogList @(@('Ajuste', 300), @('Cuándo lo cambié', 170), @('Qué hace', 330)) 0 ([Math]::Min(6, $tweaks.Count) + 2) 820
+    $list.CheckBoxes = $true; $list.DetailColumn = 2; $list.SmallImageList.ImageSize = New-Object Drawing.Size(1, (S 42))
+    foreach ($tweak in $tweaks) {
+        $row = New-Object Windows.Forms.ListViewItem([string]$tweak.Nombre)
+        [void](Add-Cell $row (Format-Age ([DateTime]::Parse($tweak.Desde)))); [void](Add-Cell $row $tweak.Que)
+        $row.Tag = $tweak; $row.ToolTipText = $tweak.Que; $row.Checked = $tweak.Id -in $ids
+        [void]$list.Items.Add($row)
+    }
+    $App.UndoChoice = @($tweaks | Where-Object { $_.Id -in $ids })
+    $list.Add_ItemChecked({ $App.UndoChoice = @($this.CheckedItems | ForEach-Object { $_.Tag }) })
+    if (-not (Show-Dialog 'Deshacer cambios' 'Marcá lo que querés dejar como estaba antes.' 'Deshacer' 'Cancelar' $false $list 870)) { return }
+    $App.UndoChoice
+}
+
 function Undo-SelectedTweaks {
     $tweaks = @(Get-ListTags $UI.TweakList | Where-Object { $_.Cambiado })
-    if (-not $tweaks.Count) { $tweaks = @(Get-SelectedTweak | Where-Object { $_ -and $_.Cambiado }) }
-    if (-not $tweaks.Count) { Set-Status 'Marcá qué querés deshacer, en «Los cambié yo».' 'warn'; return }
+    if ($App.Job) { Set-Status 'Esperá a que termine lo que estoy haciendo.' 'warn'; return }
+    if ($App.TweakEasy -or -not $tweaks.Count) {
+        $tweaks = @(Select-TweaksToUndo @($App.Tweaks | Where-Object { $_.Cambiado }) @($tweaks | ForEach-Object { $_.Id }))
+        if (-not $tweaks.Count) { Set-Status 'No deshice nada.'; return }
+    }
     [void](Start-Work 'Dejando los ajustes como estaban…' '$done = @(Undo-Tweaks $entrada.Ids $progress); $now = @(Get-Tweaks); $back = @($done | Where-Object { $_.Ok } | ForEach-Object { $_.Id }); Register-TweakDecision @($now | Where-Object { $_.Id -in $back }) @() $entrada.Nivel; Add-TweakRejection $back; @{ Resultados = $done; Ajustes = $now }' @{ Ids = @($tweaks | ForEach-Object { $_.Id }); Nivel = $(if ($App.Tune) { $App.Tune.Carga.Nivel } else { 0 }) } {
         param($r) Complete-Tweaks $r 'dejé como estaba' 'dejé como estaban'
     })
@@ -4903,6 +5053,7 @@ function Invoke-AutonomyTick {
     Send-MonthlySummary $settings
     Send-FullDiskWarning $settings
     Send-WeeklySummary $settings
+    Start-OffWatch
     if (Test-GrowthDue) { Start-QuietWork 'crecimiento' 'Save-GrowthSnapshot $null' { param($r) } }
     if (-not $App.HealthTime -or ((Get-Date) - $App.HealthTime).TotalHours -ge 24) { Update-HealthCard $true }
     $idle = -1
@@ -5326,6 +5477,7 @@ $App.Filling = $false
 Sync-SettingsPage
 Set-AppView $startSettings.VistaAplicaciones
 Set-DiskView $startSettings.VistaDisco
+Set-TweakView $startSettings.VistaOptimizar
 $App.Filling = $true; $App.AppSort = $startSettings.OrdenAplicaciones; $UI.AppSort.SelectedItem = $App.AppSort; $App.Filling = $false
 Update-AppSections
 Show-Page 'Inicio'
@@ -5487,9 +5639,30 @@ if ($captureDir) {
         $App.Shot.Nombre = "dialogo-$tone-analisis"
         Show-SystemAnalysis ([pscustomobject]@{ Hechos = @{ Windows = 'Windows 11 25H2'; Ram = 8589934592L; Nucleos = 4; Disco = 'SSD'; DiscoLibre = 12 }; Carga = @{ Nivel = 2; Nombre = 'muy cargada'; Motivos = @('tiene la memoria justa', 'le queda 12 % de memoria libre', '16 programas se abren solos') }
             Plan = $plan; Consejos = @('Reiniciá la compu: hace 12 días que no se apaga del todo.', 'Liberá espacio desde Limpieza: con el disco lleno, Windows se arrastra.'); ConIA = $false; Instalada = $true })
+        # Las dos vistas de Optimizar, con mejoras de ejemplo para la fácil.
+        $real = $App.Tune
+        $App.Tune = [pscustomobject]@{ Plan = @($App.Tweaks | Where-Object { $_.Estado -ne 'Bien' } | Select-Object -First 6 | ForEach-Object { [pscustomobject]@{ Tipo = 'Ajuste'; Id = $_.Id; Grupo = $_.Grupo; Nombre = $_.Nombre; Costo = $_.Costo; Marcado = $_.Id -ne 'uac' } }); Puntaje = 72; Carga = $real.Carga }
         Show-Page 'Optimizar'
+        foreach ($view in 'Facil', 'Todo') {
+            Set-TweakView $view
+            foreach ($size in @(@('', (S 1180), (S 760)), @('chica-', $form.MinimumSize.Width, $form.MinimumSize.Height))) {
+                $form.Size = New-Object Drawing.Size($size[1], $size[2])
+                [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 120; [Windows.Forms.Application]::DoEvents()
+                $picture = New-Object Drawing.Bitmap($form.ClientSize.Width, $form.ClientSize.Height)
+                foreach ($top in @($sidebar, $main)) { $top.DrawToBitmap($picture, $top.Bounds) }
+                $picture.Save((Join-Path $captureDir "$($size[0])$tone-Optimizar-$($view.ToLower()).png"), [Drawing.Imaging.ImageFormat]::Png); $picture.Dispose()
+                foreach ($issue in @(Find-LayoutIssues $form)) { $issues.Add("$($size[0])Optimizar-$view · $issue") }
+            }
+        }
+        $App.Tune = $real
         foreach ($row in $UI.TweakList.Items) { $row.Checked = $row.Tag.Estado -ne 'Bien' }
         $App.Shot.Nombre = "dialogo-$tone-ajustes"; Invoke-SelectedTweaks
+        $App.Shot.Nombre = "dialogo-$tone-deshacer"; [void](Select-TweaksToUndo @($App.Tweaks | Select-Object -First 4 | ForEach-Object { [pscustomobject]@{ Id = $_.Id; Nombre = $_.Nombre; Que = $_.Que; Desde = (Get-Date).AddDays(-2).ToString('o') } }) @())
+        Set-TweakView 'Facil'
+        $App.Shot.Nombre = "dialogo-$tone-quitar"
+        Show-RemoveDialog @([pscustomobject]@{ Id = 'a'; Nombre = 'Actualizador de ejemplo'; Como = 'Servicio, Tarea'; Bytes = 48MB; Grupo = 'Programa'; Costo = 'Deja de actualizarse solo: hacelo vos cada tanto.'; Piezas = @() }
+            [pscustomobject]@{ Id = 'b'; Nombre = 'Programa viejo de ejemplo'; Como = 'Arranque'; Bytes = 212MB; Grupo = 'SinUso'; Costo = 'Sigue instalado: lo abrís vos cuando lo necesites.'; Piezas = @() }
+            [pscustomobject]@{ Id = 'c'; Nombre = 'Telemetría de Windows'; Como = 'Servicio'; Bytes = 0L; Grupo = 'Windows'; Costo = 'Windows manda menos datos de uso a Microsoft. No perdés ninguna función.'; Piezas = @() })
         Show-Page 'Disco'; Set-DiskView 'Mapa'; Fill-DiskList
         foreach ($size in @(@('', (S 1180), (S 760)), @('chica-', $form.MinimumSize.Width, $form.MinimumSize.Height))) {
             $form.Size = New-Object Drawing.Size($size[1], $size[2])

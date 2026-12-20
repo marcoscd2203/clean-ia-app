@@ -1261,3 +1261,265 @@ function Get-GameList($apps) {
         [pscustomobject]@{ Nombre = $game.Nombre; Ruta = $game.Ruta; Origen = $game.Origen; Ultima = $last; Minutos = $(if ($played) { [int]$played.Minutos } else { 0 }); Activo = -not $off }
     }
 }
+
+# ---------------------------------------------------------------- Quitar procesos que no se usan
+
+# Un programa vuelve solo porque algo lo levanta: un servicio, una tarea programada o el arranque de Windows. Se apagan los tres, se
+# guarda cómo estaban y se vigila que sigan así. No se desinstala nada ni se bloquea el programa: si lo abrís vos, anda.
+$offFile = Join-Path $dataFolder 'apagados.json'
+# Seguridad, controladores, sonido, antitrampas y lo que mantiene a Office: ni se ofrecen.
+$offProtected = '(?i)security|defender|antivirus|anti-?malware|firewall|kaspersky|bitdefender|avast|\bavg\b|\beset\b|malwarebytes|mcafee|norton|sophos|realtek|\brtk|synaptics|\belan\b|nahimic|dolby|audio|nvidia|\bintel|\bamd\b|radeon|bluetooth|wi-?fi|clicktorun|easyanticheat|battleye|\bvgc\b|vanguard|faceit|bitlocker|clean ?ia|limpiador'
+# De los servicios de Windows, solo estos: se sabe qué se pierde con cada uno.
+$offWindows = [ordered]@{
+    DiagTrack = @('Telemetría de Windows', 'Windows manda menos datos de uso a Microsoft. No perdés ninguna función.')
+    MapsBroker = @('Mapas sin conexión', 'Los mapas descargados dejan de actualizarse.')
+    Fax = @('Fax', 'No vas a poder mandar faxes.')
+    RetailDemo = @('Modo de demostración de tienda', 'Solo lo usan las PC en exhibición.')
+    WMPNetworkSvc = @('Compartir música en la red', 'Otros aparatos no ven tu biblioteca del Reproductor multimedia.')
+    PhoneSvc = @('Telefonía', 'Dejan de andar las llamadas desde la PC.')
+    lfsvc = @('Ubicación', 'Las apps no saben dónde estás: el clima y los mapas te lo van a preguntar.')
+    StiSvc = @('Escáner y cámaras', 'No vas a poder escanear.')
+    Spooler = @('Impresión', 'No vas a poder imprimir ni usar «Guardar como PDF» de Windows.')
+    WSearch = @('Índice de búsqueda', 'Buscar archivos pasa a ser más lento, y la búsqueda de Outlook anda mal.')
+    XblAuthManager = @('Cuenta de Xbox', 'Dejan de andar Game Pass y los juegos que usan tu cuenta de Xbox.')
+    XblGameSave = @('Partidas guardadas de Xbox', 'Los juegos de Xbox no guardan en la nube.')
+    XboxNetApiSvc = @('Red de Xbox', 'Deja de andar el multijugador de los juegos de Xbox.')
+}
+
+# También corre como administrador: no depende más que de sí misma y de Set-StartupItem.
+# $item: Tipo, Ruta, Valor, Encender y, al volver a prender, Antes (auto, delayed-auto o demand) y Andaba.
+function Set-Launcher($item, [string]$owner) {
+    $name = [string]$item.Valor
+    $bad = '(?i)security|defender|antivirus|anti-?malware|firewall|kaspersky|bitdefender|avast|\beset\b|malwarebytes|mcafee|norton|sophos|bitlocker'
+    if ($item.Tipo -eq 'Servicio') {
+        if ($name -notmatch '^[\w .\-$]{1,200}$' -or $name -match $bad) { throw 'Servicio no permitido.' }
+        $key = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey("SYSTEM\CurrentControlSet\Services\$name")
+        if (-not $key) { throw 'Ese servicio ya no está.' }
+        try { $image = [Environment]::ExpandEnvironmentVariables([string]$key.GetValue('ImagePath')); $type = [int]$key.GetValue('Type'); $guard = [int]$key.GetValue('LaunchProtected', 0) } finally { $key.Dispose() }
+        $known = 'DiagTrack', 'MapsBroker', 'Fax', 'RetailDemo', 'WMPNetworkSvc', 'PhoneSvc', 'lfsvc', 'StiSvc', 'Spooler', 'WSearch', 'XblAuthManager', 'XblGameSave', 'XboxNetApiSvc'
+        # Los controladores, lo protegido por Windows y los servicios propios del sistema no se tocan.
+        $system = $image -notmatch '^\s*"?[A-Za-z]:\\' -or $image.Trim(' "').StartsWith("$env:SystemRoot\", [StringComparison]::OrdinalIgnoreCase)
+        if ($name -notin $known -and (-not ($type -band 0x30) -or $guard -or $system -or $image -match $bad)) { throw 'Servicio no permitido.' }
+        $mode = if (-not $item.Encender) { 'disabled' } elseif ([string]$item.Antes -in 'auto', 'delayed-auto', 'demand') { [string]$item.Antes } else { throw 'Arranque no permitido.' }
+        if ($item.Probar) { return }
+        [void](& "$env:SystemRoot\System32\sc.exe" config $name start= $mode)
+        if ($LASTEXITCODE) { throw "Windows no dejó cambiar el servicio (código $LASTEXITCODE)." }
+        # Si no se puede parar o arrancar ahora, vale igual desde el próximo inicio.
+        [void](& "$env:SystemRoot\System32\sc.exe" $(if (-not $item.Encender) { 'stop' } elseif ($item.Andaba) { 'start' } else { 'query' }) $name)
+        return
+    }
+    if ($item.Tipo -eq 'Tarea') {
+        $path = [string]$item.Ruta
+        if ($path -notmatch '^\\' -or $path -like '\Microsoft\*' -or "$path$name" -match '[*?\[\]]' -or $name -match $bad) { throw 'Tarea no permitida.' }
+        if ($item.Probar) { return }
+        if (-not (Get-ScheduledTask -TaskPath $path -TaskName $name -ErrorAction SilentlyContinue)) { throw 'Esa tarea ya no está.' }
+        if ($item.Encender) { [void](Enable-ScheduledTask -TaskPath $path -TaskName $name -ErrorAction Stop); return }
+        [void](Disable-ScheduledTask -TaskPath $path -TaskName $name -ErrorAction Stop)
+        Stop-ScheduledTask -TaskPath $path -TaskName $name -ErrorAction SilentlyContinue
+        return
+    }
+    if ($item.Probar) { return }
+    Set-StartupItem @{ Indice = 0; Tipo = $item.Tipo; Ruta = $item.Ruta; Valor = $name; Encender = [bool]$item.Encender } $owner
+}
+
+# Todo lo que levanta programas en esta PC, prendido o apagado. Solo mira.
+function Get-Launchers($apps) {
+    try {
+        foreach ($service in @(Get-CimInstance Win32_Service -ErrorAction Stop)) {
+            $name = [string]$service.Name
+            $known = $offWindows.Contains($name)
+            $file = if ($service.PathName) { [string](Split-UninstallCommand ([Environment]::ExpandEnvironmentVariables([string]$service.PathName))).Archivo } else { '' }
+            if (-not $known -and (-not $file -or $file -notmatch '^[A-Za-z]:\\' -or $file.StartsWith($windowsPrefix, [StringComparison]::OrdinalIgnoreCase))) { continue }
+            if (-not $known -and (Get-ItemProperty -LiteralPath "HKLM:\SYSTEM\CurrentControlSet\Services\$name" -ErrorAction SilentlyContinue).LaunchProtected) { continue }
+            [pscustomobject]@{ Tipo = 'Servicio'; Ruta = ''; Valor = $name; Nombre = [string]$service.DisplayName; Programa = $file; Admin = $true; Windows = $known; Sobra = $false
+                Encendido = [string]$service.StartMode -ne 'Disabled'; Andando = [string]$service.State -eq 'Running'
+                Antes = $(if ([string]$service.StartMode -eq 'Auto') { if ($service.DelayedAutoStart) { 'delayed-auto' } else { 'auto' } } else { 'demand' }) }
+        }
+    } catch { }
+    try {
+        foreach ($task in @(Get-ScheduledTask -ErrorAction Stop | Where-Object { $_.TaskPath -notlike '\Microsoft\*' })) {
+            $file = [Environment]::ExpandEnvironmentVariables([string]@($task.Actions)[0].Execute).Trim(' "')
+            # Las que corren algo de Windows (un script, por ejemplo) las armó alguien a propósito.
+            if ($file -notmatch '^[A-Za-z]:\\' -or $file.StartsWith($windowsPrefix, [StringComparison]::OrdinalIgnoreCase)) { continue }
+            [pscustomobject]@{ Tipo = 'Tarea'; Ruta = [string]$task.TaskPath; Valor = [string]$task.TaskName; Nombre = [string]$task.TaskName; Programa = $file; Admin = $true; Windows = $false; Sobra = $false
+                Encendido = [string]$task.State -ne 'Disabled'; Andando = [string]$task.State -eq 'Running'; Antes = '' }
+        }
+    } catch { }
+    foreach ($item in @(Get-StartupItems $apps)) {
+        if ($item.Cuidado) { continue }
+        [pscustomobject]@{ Tipo = $item.Tipo; Ruta = $item.Ruta; Valor = $item.Valor; Nombre = $item.Nombre; Programa = $item.Programa; Admin = $item.Admin; Windows = $false; Sobra = $item.Sobra
+            Encendido = $item.Encendido; Andando = $false; Antes = '' }
+    }
+}
+
+# Los actualizadores cambian el número de versión de su servicio: sin números sigue siendo el mismo.
+function Get-LauncherKey($piece) { ("$($piece.Tipo)|$($piece.Ruta)|$($piece.Valor)" -replace '\{[0-9A-Fa-f\-]{36}\}', '' -replace '\d+(\.\d+)*', '#').ToLowerInvariant() }
+
+function Get-OffPrograms { @((Read-Json $offFile @{}).Programas | Where-Object { $_ -and $_.Id }) }
+function Save-OffPrograms($programs) { Write-Json $offFile @{ Programas = @($programs | Where-Object { @($_.Piezas).Count }) } }
+
+# Qué se pierde, en una línea.
+function Get-OffCost([string]$text, [bool]$service, [bool]$updater) {
+    if ($text -match '(?i)tailscale|vpn|anydesk|teamviewer|rustdesk|sunshine|parsec|remote|splashtop') { return 'Sin él no anda la conexión o el acceso remoto que da.' }
+    if ($updater) { return 'Deja de actualizarse solo: hacelo vos cada tanto.' }
+    if ($text -match '(?i)steam|epic|gaming|xbox|riot|ubisoft|battle\.net|gog|gameinput|rockstar') { return 'Lo usan los juegos o su tienda: si jugás, mejor dejalo.' }
+    if ($text -match '(?i)backup|respaldo|sync|drive|dropbox|onedrive|cloud') { return 'Deja de guardar o sincronizar solo tus archivos.' }
+    if ($service) { return 'Su programa sigue instalado, pero puede necesitar este servicio para andar.' }
+    return 'Sigue instalado: lo abrís vos cuando lo necesites.'
+}
+
+# Una fila por programa, con todo lo que lo levanta. Solo lo que está prendido y trabaja o va a trabajar solo.
+function Get-RemovablePrograms($apps, $launchers = $null) {
+    if ($null -eq $launchers) { $launchers = @(Get-Launchers $apps) }
+    $memory = @{}
+    foreach ($process in [Diagnostics.Process]::GetProcesses()) {
+        try { $path = [GameBooster]::PathOf($process.Id); if ($path) { $memory[$path] = [long]$memory[$path] + $process.PrivateMemorySize64 } } catch { } finally { $process.Dispose() }
+    }
+    $groups = [ordered]@{}; $titles = @{}; $known = @{}
+    foreach ($piece in @($launchers | Where-Object { $_.Encendido })) {
+        # Un servicio a pedido y parado no ocupa nada.
+        if ($piece.Tipo -eq 'Servicio' -and $piece.Antes -eq 'demand' -and -not $piece.Andando) { continue }
+        # Del mismo fabricante y con el mismo nombre es el mismo programa, aunque tenga partes en otra carpeta.
+        $company = ''; $title = ''
+        if ($piece.Programa -and -not $piece.Windows) { try { $info = [Diagnostics.FileVersionInfo]::GetVersionInfo($piece.Programa); $company = ([string]$info.CompanyName).Trim(); $title = ([string]$info.FileDescription).Trim() } catch { } }
+        # Hay quien publica su programa sin completar la descripción.
+        if ($title -match '[<>]|^TODO') { $title = '' }
+        $folder = if ($piece.Programa) { [IO.Path]::GetDirectoryName($piece.Programa).ToLowerInvariant() } else { "$($piece.Ruta)|$($piece.Valor)".ToLowerInvariant() }
+        $same = "$company|$title".ToLowerInvariant()
+        $key = if ($piece.Windows) { "windows|$($piece.Valor)" } elseif ($groups.Contains($folder)) { $folder } elseif ($title -and $known[$same]) { $known[$same] } else { $folder }
+        if ($title -and -not $known[$same]) { $known[$same] = $key }
+        if (-not $titles[$key] -or -not $titles[$key][0]) { $titles[$key] = @($title, $company) }
+        if (-not $groups.Contains($key)) { $groups[$key] = New-Object Collections.Generic.List[object] }
+        $groups[$key].Add($piece)
+    }
+    $rows = foreach ($key in $groups.Keys) {
+        $pieces = $groups[$key].ToArray(); $first = $pieces[0]
+        $title, $company = $titles[$key]
+        $app = @($apps | Where-Object { $_ -and $_.Carpeta -and $first.Programa -and $first.Programa.StartsWith("$($_.Carpeta)\", [StringComparison]::OrdinalIgnoreCase) } | Sort-Object { $_.Carpeta.Length } -Descending)[0]
+        $name = if ($first.Windows) { $offWindows[$first.Valor][0] } elseif ($title) { $title } elseif ($app) { [string]$app.Corto } else {
+            # «update-S-1-5-21…» no dice nada: sin los códigos, y si solo queda «update», con el nombre de la carpeta de arriba.
+            $plain = ($first.Nombre -replace 'S-1-5-[\d\-]+|\{[0-9A-Fa-f\-]+\}|\b[0-9A-F]{12,}\b', '').Trim(' -_')
+            if ($plain -match '^(?i)updat\w*$' -and $first.Programa) { "Actualizador de $([IO.Path]::GetFileName([IO.Path]::GetDirectoryName([IO.Path]::GetDirectoryName($first.Programa))))" } elseif ($plain) { $plain } else { $first.Nombre }
+        }
+        $text = "$name $company $(@($pieces | ForEach-Object { "$($_.Nombre) $($_.Valor)" }) -join ' ') $($first.Programa)"
+        if (-not $first.Windows -and $text -match $offProtected) { continue }
+        $bytes = 0L
+        if (-not $first.Windows) { foreach ($file in @($pieces | ForEach-Object { $_.Programa } | Where-Object { $_ } | Select-Object -Unique)) { $bytes += [long]$memory[$file] } }
+        $unused = [bool]@($pieces | Where-Object { $_.Sobra }).Count -or ($app -and $app.Nivel -eq 'Poco' -and $app.UltimoUso -and ((Get-Date) - $app.UltimoUso).TotalDays -ge $unusedAppDays)
+        $how = @($pieces | ForEach-Object { switch ($_.Tipo) { 'Servicio' { 'Servicio' } 'Tarea' { 'Tarea' } default { 'Arranque' } } } | Select-Object -Unique) -join ', '
+        [pscustomobject]@{
+            Id = $key; Nombre = $name; Como = $how; Bytes = $bytes; Andando = [bool]($bytes -or @($pieces | Where-Object { $_.Andando }).Count)
+            Grupo = $(if ($first.Windows) { 'Windows' } elseif ($unused) { 'SinUso' } else { 'Programa' })
+            Costo = $(if ($first.Windows) { $offWindows[$first.Valor][1] } else { Get-OffCost $text ([bool]@($pieces | Where-Object { $_.Tipo -eq 'Servicio' }).Count) (-not @($pieces | Where-Object { "$title $($_.Nombre) $($_.Programa)" -notmatch '(?i)updat|upgrade|actualiz' }).Count) })
+            Admin = [bool]@($pieces | Where-Object { $_.Admin }).Count; Piezas = $pieces
+        }
+    }
+    @($rows | Sort-Object @{ Expression = 'Bytes'; Descending = $true }, Nombre)
+}
+
+# Prende o apaga las piezas, con un solo permiso para todas. Devuelve los errores por pieza.
+function Write-Launchers($pieces, [bool]$on) {
+    $errors = @{}; $admin = New-Object Collections.Generic.List[object]
+    foreach ($piece in $pieces) {
+        if ($piece.Admin) { $admin.Add($piece); continue }
+        try { Set-Launcher @{ Tipo = $piece.Tipo; Ruta = $piece.Ruta; Valor = $piece.Valor; Encender = $on } $tweakOwner } catch { $errors["$($piece.Tipo)|$($piece.Ruta)|$($piece.Valor)"] = $_.Exception.Message }
+    }
+    if ($admin.Count) {
+        $index = 0; $answers = $null
+        $list = @(foreach ($piece in $admin) { @{ Indice = $index++; Tipo = $piece.Tipo; Ruta = $piece.Ruta; Valor = $piece.Valor; Encender = $on; Antes = [string]$piece.Antes; Andaba = [bool]$piece.Andando } })
+        try { $answers = @(Invoke-ElevatedRemoval $list 'Set-Launcher') } catch { }
+        for ($i = 0; $i -lt $admin.Count; $i++) {
+            $answer = @($answers | Where-Object { $_ -and [int]$_.Indice -eq $i })[0]
+            $reason = if (-not $answer) { 'hacía falta el permiso de Windows' } else { [string]$answer.Error }
+            if ($reason) { $errors["$($admin[$i].Tipo)|$($admin[$i].Ruta)|$($admin[$i].Valor)"] = $reason }
+        }
+    }
+    return $errors
+}
+
+# Cierra lo que quedó abierto, salvo que tenga una ventana a la vista: ahí puede haber algo sin guardar.
+function Stop-OffProcesses([string[]]$files) {
+    $visible = [Sleeper]::Visible(); $open = New-Object Collections.Generic.List[string]
+    foreach ($process in [Diagnostics.Process]::GetProcesses()) {
+        try {
+            $path = [GameBooster]::PathOf($process.Id)
+            if (-not $path -or $path -notin $files -or $path.StartsWith($windowsPrefix, [StringComparison]::OrdinalIgnoreCase)) { continue }
+            if ($visible.Contains($process.ProcessName)) { $open.Add($path); continue }
+            $process.Kill(); [void]$process.WaitForExit(3000)
+        } catch { if ($path) { $open.Add($path) } } finally { $process.Dispose() }
+    }
+    return $open.ToArray()
+}
+
+# Apaga los elegidos y anota cómo estaba cada pieza antes de tocarla.
+function Disable-Programs($programs, $progress) {
+    $programs = @($programs)
+    if (-not $programs.Count) { return @() }
+    if ($progress) { $progress.Texto = if (@($programs | Where-Object { $_.Admin }).Count) { 'Esperando el permiso de Windows…' } else { 'Apagando lo que elegiste…' } }
+    $saved = New-Object Collections.Generic.List[object]
+    foreach ($entry in @(Get-OffPrograms)) { $saved.Add($entry) }
+    $errors = Write-Launchers @($programs | ForEach-Object { $_.Piezas }) $false
+    foreach ($program in $programs) {
+        $done = @($program.Piezas | Where-Object { -not $errors["$($_.Tipo)|$($_.Ruta)|$($_.Valor)"] })
+        $failed = @($program.Piezas | ForEach-Object { $errors["$($_.Tipo)|$($_.Ruta)|$($_.Valor)"] } | Where-Object { $_ })
+        $open = @(if ($done.Count -and -not $failed.Count) { Stop-OffProcesses @($program.Piezas | Where-Object { -not $_.Windows } | ForEach-Object { $_.Programa } | Where-Object { $_ }) })
+        if ($done.Count) {
+            $old = @($saved | Where-Object { $_.Id -eq $program.Id })[0]
+            $keys = @($done | ForEach-Object { Get-LauncherKey $_ })
+            # Si volvió con otro número, la pieza nueva reemplaza a la anotada.
+            $pieces = @(if ($old) { $old.Piezas | Where-Object { (Get-LauncherKey $_) -notin $keys } }) + @($done | ForEach-Object { @{ Tipo = $_.Tipo; Ruta = $_.Ruta; Valor = $_.Valor; Nombre = $_.Nombre; Programa = $_.Programa; Admin = $_.Admin; Antes = $_.Antes; Andando = $_.Andando } })
+            if ($old) { [void]$saved.Remove($old) }
+            $saved.Add(@{ Id = $program.Id; Nombre = $program.Nombre; Costo = $program.Costo; Fecha = (Get-Date).ToString('o'); Piezas = $pieces })
+            Write-CleanupLog 'Proceso quitado' $program.Nombre ([long]$program.Bytes) $program.Como
+        }
+        [pscustomobject]@{ Nombre = $program.Nombre; Ok = -not $failed.Count; Motivo = [string]$failed[0]; Abierto = [bool]$open.Count; Bytes = $(if ($open.Count -or $failed.Count) { 0L } else { [long]$program.Bytes }) }
+    }
+    Save-OffPrograms $saved
+}
+
+# Deja cada pieza como estaba. Lo que ya no existe se olvida.
+function Enable-Programs([string[]]$ids, $progress) {
+    $saved = @(Get-OffPrograms); $chosen = @($saved | Where-Object { $_.Id -in $ids })
+    if (-not $chosen.Count) { return @() }
+    if ($progress) { $progress.Texto = 'Volviendo a activar lo que elegiste…' }
+    $errors = Write-Launchers @($chosen | ForEach-Object { $_.Piezas }) $true
+    foreach ($program in $chosen) {
+        $left = @($program.Piezas | Where-Object { $errors["$($_.Tipo)|$($_.Ruta)|$($_.Valor)"] -and $errors["$($_.Tipo)|$($_.Ruta)|$($_.Valor)"] -notmatch 'ya no está' })
+        $reason = if ($left.Count) { [string]$errors["$($left[0].Tipo)|$($left[0].Ruta)|$($left[0].Valor)"] } else { '' }
+        $program.Piezas = $left
+        if (-not $left.Count) { Write-CleanupLog 'Proceso reactivado' $program.Nombre 0 '' }
+        [pscustomobject]@{ Nombre = $program.Nombre; Ok = -not $left.Count; Motivo = $reason }
+    }
+    Save-OffPrograms $saved
+}
+
+# Si prendés una pieza desde otra parte de la app, manda eso: deja de vigilarse.
+function Remove-OffPiece($item) {
+    $saved = @(Get-OffPrograms)
+    if (-not $saved.Count) { return }
+    $key = Get-LauncherKey $item
+    foreach ($program in $saved) { $program.Piezas = @($program.Piezas | Where-Object { (Get-LauncherKey $_) -ne $key }) }
+    Save-OffPrograms $saved
+}
+
+# Algunos programas se vuelven a anotar al actualizarse. Lo que no pide permiso se apaga de nuevo; lo demás se avisa, una vez por día.
+# Nunca abre solo un pedido de permiso.
+function Watch-OffPrograms($launchers = $null) {
+    $saved = @(Get-OffPrograms)
+    if (-not $saved.Count) { return }
+    if ($null -eq $launchers) { $launchers = @(Get-Launchers @()) }
+    $on = @{}; foreach ($piece in @($launchers | Where-Object { $_.Encendido })) { $on[(Get-LauncherKey $piece)] = $piece }
+    $again = New-Object Collections.Generic.List[string]; $waiting = New-Object Collections.Generic.List[string]
+    foreach ($program in $saved) {
+        $back = @($program.Piezas | ForEach-Object { $on[(Get-LauncherKey $_)] } | Where-Object { $_ })
+        $program.Volvio = $false
+        if (-not $back.Count) { continue }
+        $errors = Write-Launchers @($back | Where-Object { -not $_.Admin }) $false
+        if (@($back | Where-Object { $_.Admin }).Count -or $errors.Count) {
+            $program.Volvio = $true
+            if ($program.Aviso -ne (Get-Date).ToString('yyyy-MM-dd')) { $program.Aviso = (Get-Date).ToString('yyyy-MM-dd'); $waiting.Add($program.Nombre) }
+        } else { $again.Add($program.Nombre); Write-CleanupLog 'Proceso quitado' $program.Nombre 0 'se había vuelto a activar solo' }
+    }
+    Save-OffPrograms $saved
+    [pscustomobject]@{ DeNuevo = $again.ToArray(); Esperan = $waiting.ToArray() }
+}

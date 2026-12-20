@@ -1902,6 +1902,10 @@ public class ModernList : ListView
     private readonly ListViewSorter sorter = new ListViewSorter();
     private Color headerBack = Color.WhiteSmoke, headerFore = Color.DimGray, lineColor = Color.Gainsboro, mutedColor = Color.Gray;
     private string emptyText = "";
+    private bool hideChecks;
+    // Para una lista que a veces es solo para mirar: las casillas no se ven ni se dejan marcar.
+    public bool HideChecks { get { return hideChecks; } set { hideChecks = value; Invalidate(); } }
+    protected override void OnItemCheck(ItemCheckEventArgs e) { if (hideChecks) e.NewValue = CheckState.Unchecked; base.OnItemCheck(e); }
 
     public Color HeaderBack { get { return headerBack; } set { headerBack = value; Invalidate(); } }
     public Color HeaderFore { get { return headerFore; } set { headerFore = value; Invalidate(); } }
@@ -2085,7 +2089,7 @@ public class ModernList : ListView
     // Lo que va antes del nombre: acá la casilla; las listas con íconos agregan el suyo. Devuelve cuánto lugar ocupa.
     protected virtual int DrawLead(Graphics g, ListViewItem item, Rectangle cell)
     {
-        if (!CheckBoxes) return 0;
+        if (!CheckBoxes || hideChecks) return 0;
         int side = Px(18);
         DrawCheck(g, new Rectangle(cell.X + Px(2), cell.Y + (cell.Height - side) / 2, side, side), item.Checked);
         return side + Px(12);
@@ -2213,7 +2217,7 @@ public class ModernList : ListView
     {
         if (DrawGroupTitle(ref m)) return;
         // La casilla la dibujo yo, así que el clic sobre ella también lo atiendo yo.
-        if ((m.Msg == 0x0201 || m.Msg == 0x0203) && CheckBoxes && View == View.Details)
+        if ((m.Msg == 0x0201 || m.Msg == 0x0203) && CheckBoxes && !hideChecks && View == View.Details)
         {
             Point point = PointOf(m);
             ListViewItem item = point.X < Px(34) ? GetItemAt(Px(20), point.Y) : null;
@@ -2228,8 +2232,13 @@ public class ModernList : ListView
             }
         }
         base.WndProc(ref m);
-        if (m.Msg == 0x000F) using (Graphics g = CreateGraphics()) ClearBelow(g);
-        if (m.Msg == 0x0317) using (Graphics g = Graphics.FromHdc(m.WParam)) ClearBelow(g);
+        // Si se dibuja a mitad de un vaciado, Windows ya no tiene las filas y .NET todavía sí: se saltea, porque enseguida se dibuja de nuevo.
+        try
+        {
+            if (m.Msg == 0x000F) using (Graphics g = CreateGraphics()) ClearBelow(g);
+            if (m.Msg == 0x0317) using (Graphics g = Graphics.FromHdc(m.WParam)) ClearBelow(g);
+        }
+        catch (ArgumentException) { }
         if ((m.Msg == 0x000F || m.Msg == 0x0317) && Items.Count == 0 && emptyText.Length > 0)
         {
             using (Graphics g = m.Msg == 0x0317 ? Graphics.FromHdc(m.WParam) : CreateGraphics())

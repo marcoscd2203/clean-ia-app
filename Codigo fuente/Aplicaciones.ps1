@@ -1233,7 +1233,7 @@ $results = foreach ($item in (ConvertFrom-Json ([Text.Encoding]::UTF8.GetString(
 [IO.File]::WriteAllText(__RESULT__, (ConvertTo-Json @{ Lista = @($results) } -Depth 4), (New-Object Text.UTF8Encoding($false)))
 '@
 
-# $action: Remove-LeftoverItem, Restore-LeftoverItem, Set-StartupItem, Set-TweakValue u Optimize-Drive.
+# $action: Remove-LeftoverItem, Restore-LeftoverItem, Set-StartupItem, Set-TweakValue, Optimize-Drive o Set-Launcher.
 function Invoke-ElevatedRemoval($items, [string]$action = 'Remove-LeftoverItem') {
     $folder = Join-Path $dataFolder 'desinstalar'
     [void][IO.Directory]::CreateDirectory($folder)
@@ -1242,7 +1242,7 @@ function Invoke-ElevatedRemoval($items, [string]$action = 'Remove-LeftoverItem')
     $bytes = [Text.Encoding]::UTF8.GetBytes((ConvertTo-Json @{ Lista = @($items) } -Depth 5))
     [IO.File]::WriteAllBytes($list, $bytes)
     $sha = [Security.Cryptography.SHA256]::Create()
-    $functions = @(foreach ($name in 'Test-AppPath', 'Test-AppKey', 'Move-InUse', $action) { "function $name {`r`n$((Get-Command $name -CommandType Function).Definition)`r`n}" }) -join "`r`n"
+    $functions = @(foreach ($name in @('Test-AppPath', 'Test-AppKey', 'Move-InUse', 'Set-StartupItem', $action | Select-Object -Unique)) { "function $name {`r`n$((Get-Command $name -CommandType Function).Definition)`r`n}" }) -join "`r`n"
     $script = $elevatedScript.Replace('__FUNCTIONS__', $functions).Replace('__ACTION__', $action).Replace('__FILE__', (ConvertTo-Literal $list)).Replace('__RESULT__', (ConvertTo-Literal $result)).
         Replace('__HASH__', (ConvertTo-Literal ([BitConverter]::ToString($sha.ComputeHash($bytes))))).Replace('__OWNER__', (ConvertTo-Literal ([Security.Principal.WindowsIdentity]::GetCurrent().User.Value)))
     # El script es largo para la línea de comandos: va en un archivo y la línea lleva su huella.
@@ -1664,5 +1664,7 @@ function Switch-StartupItem($item, [bool]$on) {
         try { $answer = @(Invoke-ElevatedRemoval @($change) 'Set-StartupItem') } catch { throw 'Hacía falta permiso de administrador, así que no cambié nada.' }
         if ($answer[0].Error) { throw $answer[0].Error }
     } else { Set-StartupItem $change '' }
+    # Si lo prendés vos, deja de vigilarse (ver Optimizar.ps1, que se carga después).
+    if ($on -and (Test-Path Function:\Remove-OffPiece)) { Remove-OffPiece $item }
     Write-CleanupLog $(if ($on) { 'Arranque encendido' } else { 'Arranque apagado' }) $item.Nombre 0 $item.Comando
 }
