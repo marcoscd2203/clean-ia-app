@@ -1332,7 +1332,7 @@ function Get-Launchers($apps) {
             if (-not $known -and (-not $file -or $file -notmatch '^[A-Za-z]:\\' -or $file.StartsWith($windowsPrefix, [StringComparison]::OrdinalIgnoreCase))) { continue }
             if (-not $known -and (Get-ItemProperty -LiteralPath "HKLM:\SYSTEM\CurrentControlSet\Services\$name" -ErrorAction SilentlyContinue).LaunchProtected) { continue }
             [pscustomobject]@{ Tipo = 'Servicio'; Ruta = ''; Valor = $name; Nombre = [string]$service.DisplayName; Programa = $file; Admin = $true; Windows = $known; Sobra = $false
-                Encendido = [string]$service.StartMode -ne 'Disabled'; Andando = [string]$service.State -eq 'Running'
+                Encendido = [string]$service.StartMode -ne 'Disabled'; Andando = [string]$service.State -eq 'Running'; Proceso = [int]$service.ProcessId
                 Antes = $(if ([string]$service.StartMode -eq 'Auto') { if ($service.DelayedAutoStart) { 'delayed-auto' } else { 'auto' } } else { 'demand' }) }
         }
     } catch { }
@@ -1371,9 +1371,9 @@ function Get-OffCost([string]$text, [bool]$service, [bool]$updater) {
 # Una fila por programa, con todo lo que lo levanta. Solo lo que está prendido y trabaja o va a trabajar solo.
 function Get-RemovablePrograms($apps, $launchers = $null) {
     if ($null -eq $launchers) { $launchers = @(Get-Launchers $apps) }
-    $memory = @{}
+    $memory = @{}; $byId = @{}
     foreach ($process in [Diagnostics.Process]::GetProcesses()) {
-        try { $path = [GameBooster]::PathOf($process.Id); if ($path) { $memory[$path] = [long]$memory[$path] + $process.PrivateMemorySize64 } } catch { } finally { $process.Dispose() }
+        try { $byId[$process.Id] = $process.PrivateMemorySize64; $path = [GameBooster]::PathOf($process.Id); if ($path) { $memory[$path] = [long]$memory[$path] + $process.PrivateMemorySize64 } } catch { } finally { $process.Dispose() }
     }
     $groups = [ordered]@{}; $titles = @{}; $known = @{}
     foreach ($piece in @($launchers | Where-Object { $_.Encendido })) {
@@ -1404,7 +1404,11 @@ function Get-RemovablePrograms($apps, $launchers = $null) {
         $text = "$name $company $(@($pieces | ForEach-Object { "$($_.Nombre) $($_.Valor)" }) -join ' ') $($first.Programa)"
         if (-not $first.Windows -and $text -match $offProtected) { continue }
         $bytes = 0L
-        if (-not $first.Windows) { foreach ($file in @($pieces | ForEach-Object { $_.Programa } | Where-Object { $_ } | Select-Object -Unique)) { $bytes += [long]$memory[$file] } }
+        if (-not $first.Windows) {
+            foreach ($file in @($pieces | ForEach-Object { $_.Programa } | Where-Object { $_ } | Select-Object -Unique)) { $bytes += [long]$memory[$file] }
+            # De los servicios del sistema, Windows no dice qué archivo son sin ser administrador: van por número.
+            foreach ($id in @($pieces | Where-Object { $_.Proceso -and -not $memory[$_.Programa] } | ForEach-Object { $_.Proceso } | Select-Object -Unique)) { $bytes += [long]$byId[$id] }
+        }
         $unused = [bool]@($pieces | Where-Object { $_.Sobra }).Count -or ($app -and $app.Nivel -eq 'Poco' -and $app.UltimoUso -and ((Get-Date) - $app.UltimoUso).TotalDays -ge $unusedAppDays)
         $how = @($pieces | ForEach-Object { switch ($_.Tipo) { 'Servicio' { 'Servicio' } 'Tarea' { 'Tarea' } default { 'Arranque' } } } | Select-Object -Unique) -join ', '
         [pscustomobject]@{

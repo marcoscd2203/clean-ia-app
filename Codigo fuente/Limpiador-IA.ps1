@@ -1234,9 +1234,9 @@ function New-MenuButton([string]$text, [string]$glyph, [object[]]$entries) {
     return $button
 }
 $UI.TweakTools = New-MenuButton 'Herramientas' $G.Settings @(
-    @('Qué trabaja de fondo', { Show-ProcessReport }), @('Qué usa la memoria', { Show-MemoryUse }), @('Optimizar discos', { Show-DriveOptimize }), @('Revisar los ajustes de nuevo', { Start-TweakScan }))
-$UI.TweakOff = New-MenuButton 'Quitar procesos' $G.Power @(
-    @('Quitar los que no uso…', { Show-RemovePrograms }), @('Volver a activar los que quité…', { Show-OffPrograms }))
+    @('Qué trabaja de fondo', { Show-ProcessReport }), @('Qué usa la memoria', { Show-MemoryUse }), @('Optimizar discos', { Show-DriveOptimize }), @('Revisar los ajustes de nuevo', { Start-TweakScan }), @('Volver a activar lo que quité…', { Show-OffPrograms }))
+$UI.TweakOff = New-Button 'Quitar procesos' $G.Power
+$UI.TweakOff.Add_Click({ Show-RemovePrograms })
 $UI.TweakSecurity = New-MenuButton 'Seguridad' $G.Shield @(
     @('Defender, actualizaciones y núcleo…', { Show-Security }), @('Excluir una carpeta de Defender…', { Add-DefenderFolder }),
     @('Excluir un archivo de Defender…', { Add-DefenderFile }), @('Ver o quitar exclusiones…', { Start-Process 'windowsdefender://threatsettings' }))
@@ -1246,7 +1246,8 @@ $UI.TweakUndo.Visible = $false
 $UI.TweakView = New-Button 'Ver todos' $G.ViewGrid $false $false
 $UI.TweakView.Add_Click({ $view = if ($App.TweakEasy) { 'Todo' } else { 'Facil' }; Update-Setting 'VistaOptimizar' $view; Set-TweakView $view })
 $UI.TweakApply = New-Button 'Aplicar marcados' $G.Check $true
-$UI.TweakApply.Add_Click({ Invoke-SelectedTweaks })
+$UI.TweakApply.AutoSize = $false
+$UI.TweakApply.Add_Click({ if ($App.TweakEasy) { Switch-SelectedProgram } else { Invoke-SelectedTweaks } })
 $header.Actions.Controls.AddRange(@((New-AskButton 'Optimizar'), $UI.TweakFilter, $UI.TweakView, $UI.TweakSecurity, $UI.TweakTools, $UI.TweakUndo))
 $card = New-Card 6
 $card.Dock = 'Fill'
@@ -2731,11 +2732,12 @@ $UI.QuietTimer.Interval = 700
 $UI.QuietTimer.Add_Tick({ Complete-QuietWork })
 $App.Quiet = @{}
 
-function Start-QuietWork([string]$name, [string]$work, [scriptblock]$done) {
+function Start-QuietWork([string]$name, [string]$work, [scriptblock]$done, $inputData = $null) {
     if ($App.Quiet[$name]) { return }
     $runspace = [runspacefactory]::CreateRunspace()
     $runspace.Open()
     $runspace.SessionStateProxy.SetVariable('progress', $null)
+    $runspace.SessionStateProxy.SetVariable('entrada', $inputData)
     $shell = [powershell]::Create()
     $shell.Runspace = $runspace
     $prefix = "try { [void][Frugal]::BeginBackground() } catch { }`r`n"
@@ -3822,13 +3824,47 @@ function Get-EasyTweaks {
         else { $tweak = [pscustomobject]@{ Id = $item.Id; Nombre = $item.Nombre; Grupo = $item.Grupo; Que = $item.Costo; Costo = ''; Estado = 'Opcional'; Ahora = $(if ($item.Tipo -eq 'Dormir') { 'Apagado' } else { 'Se abre solo' }); Admin = $item.Admin; Cambiado = $false; Reinicio = '' } }
         [pscustomobject]@{ Grupo = $(if ($item.Marcado) { 'Recomendado' } else { 'Opcional' }); Ajuste = $tweak }
     }
+    foreach ($program in @($App.Programs | Where-Object { $_ } | Sort-Object @{ Expression = { $_.Grupo -ne 'SinUso' } }, @{ Expression = { $_.Grupo -eq 'Windows' } }, @{ Expression = 'Bytes'; Descending = $true }, Nombre)) {
+        $now = if ($program.Bytes) { Format-Size $program.Bytes } elseif ($program.Andando) { 'Andando' } else { 'Se abre solo' }
+        [pscustomobject]@{ Grupo = 'Proceso'; Ajuste = (New-ProgramRow $program.Id $program.Nombre $program.Costo $now $program.Como $program.Admin $program) }
+    }
     foreach ($tweak in @($App.Tweaks | Where-Object { $_.Cambiado -and $_.Estado -eq 'Bien' })) { [pscustomobject]@{ Grupo = 'Cambiado'; Ajuste = $tweak } }
+    # Los que se volvieron a activar ya están arriba, con los que trabajan.
+    if ($null -ne $App.Programs) {
+        foreach ($program in @(Get-OffPrograms | Where-Object { $_.Id -notin @($App.Programs | ForEach-Object { $_.Id }) } | Sort-Object { $_.Nombre })) {
+            [pscustomobject]@{ Grupo = 'Quitado'; Ajuste = (New-ProgramRow $program.Id $program.Nombre $program.Costo 'Quitado' 'Proceso' ([bool]@($program.Piezas | Where-Object { $_.Admin }).Count) $null) }
+        }
+    }
+}
+
+function New-ProgramRow($id, $name, $cost, $now, $how, $admin, $program) {
+    [pscustomobject]@{ Id = "proceso|$id"; Proceso = [string]$id; Nombre = $name; Grupo = $how; Que = $cost; Costo = ''; Estado = 'Proceso'; Ahora = $now; Admin = $admin; Cambiado = $false; Reinicio = ''; Programa = $program }
+}
+
+# Los procesos que se abren solos se ven en la misma página. Si no cambió nada, la lista no se mueve.
+function Start-ProgramRefresh {
+    Start-QuietWork 'procesos' '@{ Programas = @(Get-RemovablePrograms $entrada) }' {
+        param($r)
+        $old = @($App.Programs | ForEach-Object { $_.Id }) -join '|'; $first = $null -eq $App.Programs
+        $App.Programs = @(@($r)[-1].Programas | Where-Object { $_ })
+        if ($null -ne $App.Tweaks -and $App.TweakEasy -and ($first -or $old -ne (@($App.Programs | ForEach-Object { $_.Id }) -join '|'))) { Fill-TweakList }
+    } @($App.Apps)
+}
+
+# El botón de abajo, con un proceso elegido: lo quita o lo vuelve a activar.
+function Switch-SelectedProgram {
+    $row = Get-SelectedTweak
+    if (-not $row -or $row.Estado -ne 'Proceso') { return }
+    if ($App.Job) { Set-Status 'Esperá a que termine lo que estoy haciendo.' 'warn'; return }
+    if (-not $row.Programa) { Start-ProgramRestore @($row.Proceso); return }
+    if (Show-Dialog "Quitar $($row.Nombre)" "$($row.Que)`n`nLo cierro y no se vuelve a abrir solo hasta que vos quieras. No lo desinstalo: queda en esta misma lista para volver a activarlo.$(if ($row.Admin) { ' Windows te pide permiso.' })" 'Quitar' 'Cancelar') { Start-ProgramRemoval @($row.Programa) }
 }
 
 function Open-TweakPage {
     $UI.TweakList.FitColumns()
     Update-TweakDetail; Update-TuneCard
     if (-not $captureDir -and $null -eq $App.Tune) { Start-TuneRefresh }
+    if (-not $captureDir) { Start-ProgramRefresh }
 }
 
 function Start-TuneRefresh {
@@ -3997,15 +4033,19 @@ function Show-RemoveDialog([object[]]$programs) {
     }
     $App.OffChoice = @($programs | Where-Object { $_.Id -in $back })
     $list.Add_ItemChecked({ $App.OffChoice = @($this.CheckedItems | ForEach-Object { $_.Tag }) })
-    $text = 'Marcá los que no usás. Los cierro y no se vuelven a abrir solos hasta que vos quieras. No desinstalo nada y los recuperás desde el mismo botón.'
+    $text = 'Marcá los que no usás. Los cierro y no se vuelven a abrir solos hasta que vos quieras. No desinstalo nada y los recuperás desde la lista de Optimizar.'
     if (-not (Show-Dialog 'Quitar procesos que no uso' $text 'Quitar los marcados' 'Cancelar' $false $list 970)) { return }
     $chosen = @($App.OffChoice)
     if (-not $chosen.Count) { Set-Status 'No marcaste nada, así que no cambié nada.' 'warn'; return }
+    Start-ProgramRemoval $chosen
+}
+
+function Start-ProgramRemoval([object[]]$chosen) {
     [void](Start-Work 'Quitando lo que elegiste…' 'Disable-Programs $entrada.Programas $progress' @{ Programas = $chosen } {
         param($r)
         $results = @($r | Where-Object { $_ }); $good = @($results | Where-Object { $_.Ok }); $bad = @($results | Where-Object { -not $_.Ok }); $open = @($good | Where-Object { $_.Abierto })
         $bytes = [long]($good | Measure-Object Bytes -Sum).Sum
-        $App.Tune = $null
+        $App.Tune = $null; Start-ProgramRefresh
         $text = if ($good.Count) { "Quité $(@($good | ForEach-Object { $_.Nombre }) -join ', ')$(if ($bytes -ge 10MB) { " y liberé $(Format-Size $bytes) de memoria" })." } else { 'No pude quitar nada.' }
         if ($open.Count) { $text += " $(@($open | ForEach-Object { $_.Nombre }) -join ', '): sigue abierto hasta que lo cierres o reinicies." }
         if ($bad.Count) { $text += " No pude con $(@($bad | ForEach-Object { "$($_.Nombre) ($($_.Motivo))" }) -join ', ')." }
@@ -4030,12 +4070,17 @@ function Show-OffPrograms {
     if (-not (Show-Dialog 'Volver a activar' 'Marcá los que querés de vuelta. Quedan como estaban antes de quitarlos.' 'Volver a activar' 'Cancelar' $false $list 870)) { return }
     $ids = @($App.OffChoice)
     if (-not $ids.Count) { Set-Status 'No marcaste nada, así que no cambié nada.' 'warn'; return }
+    Start-ProgramRestore $ids
+}
+
+function Start-ProgramRestore([string[]]$ids) {
     [void](Start-Work 'Volviendo a activar lo que elegiste…' 'Enable-Programs $entrada.Ids $progress' @{ Ids = $ids } {
         param($r)
         $good = @($r | Where-Object { $_ -and $_.Ok }); $bad = @($r | Where-Object { $_ -and -not $_.Ok })
         $text = if ($good.Count) { "Volví a activar $(@($good | ForEach-Object { $_.Nombre }) -join ', '). Si no abre ahora, abre al reiniciar." } else { 'No pude volver a activar nada.' }
         if ($bad.Count) { $text += " No pude con $(@($bad | ForEach-Object { "$($_.Nombre) ($($_.Motivo))" }) -join ', ')." }
         $App.Tune = $null; $App.AfterRefreshStatus = $text
+        Start-ProgramRefresh
         Start-Refresh $true
         Set-Status $text $(if ($bad.Count) { 'warn' } else { 'ok' })
     })
@@ -4082,7 +4127,7 @@ function Fill-TweakList {
     $list.BeginUpdate()
     $list.Items.Clear(); $list.Groups.Clear()
     $groups = @{}
-    foreach ($entry in @(@('Recomendado', $(if ($easy) { 'Te conviene: lo hago con «Optimizar ahora»' } else { 'Te conviene cambiarlos' })), @('Opcional', $(if ($easy) { 'Para pensarlo: no vienen marcados' } else { 'A gusto tuyo' })), @('Cambiado', 'Los cambié yo: se pueden deshacer'), @('Bien', 'Ya están bien'))) {
+    foreach ($entry in @(@('Recomendado', $(if ($easy) { 'Te conviene: lo hago con «Optimizar ahora»' } else { 'Te conviene cambiarlos' })), @('Proceso', 'Se abren solos: tocá uno para quitarlo'), @('Opcional', $(if ($easy) { 'Para pensarlo: no vienen marcados' } else { 'A gusto tuyo' })), @('Cambiado', 'Los cambié yo: se pueden deshacer'), @('Quitado', 'Los quitaste vos: tocá uno para volver a activarlo'), @('Bien', 'Ya están bien'))) {
         $groups[$entry[0]] = New-Object Windows.Forms.ListViewGroup($entry[0], $entry[1])
         [void]$list.Groups.Add($groups[$entry[0]])
     }
@@ -4110,7 +4155,7 @@ function Fill-TweakList {
     $list.FitColumns()
     $advised = @($App.Tweaks | Where-Object { $_.Estado -eq 'Recomendado' }).Count; $fine = @($App.Tweaks | Where-Object { $_.Estado -eq 'Bien' }).Count
     $UI.TweakSummary.Text = "$(if ($advised -eq 1) { 'Te conviene cambiar 1 ajuste' } elseif ($advised) { "Te conviene cambiar $advised ajustes" } else { 'No hay nada que te convenga cambiar' }); $fine de $(@($App.Tweaks).Count) ya están bien. Cambio solo lo que marques."
-    if ($easy) { $UI.TweakSummary.Text = 'Tocá «Optimizar ahora», mirá la lista y confirmá. Todo se puede deshacer.' }
+    if ($easy) { $UI.TweakSummary.Text = 'Tocá «Optimizar ahora», o elegí abajo un proceso para quitarlo. Todo se puede deshacer.' }
     $off = @(if ($App.Security) { if ($App.Security.Modos.defender -eq 'apagado' -and -not $App.Security.OtroAntivirus) { 'Defender está apagado' }; if ($App.Security.Modos.actualizaciones -eq 'apagadas') { 'las actualizaciones están apagadas' } })
     if ($off.Count) { $note = $off -join ' y '; $UI.TweakSummary.Text = "$($note.Substring(0, 1).ToUpper())$($note.Substring(1)). $($UI.TweakSummary.Text)" }
     Set-Shown $UI.TweakUndo ([bool]@($App.Tweaks | Where-Object { $_.Cambiado }).Count)
@@ -4124,6 +4169,9 @@ function Get-SelectedTweak {
 
 function Update-TweakDetail {
     $tweak = Get-SelectedTweak
+    $isProgram = $App.TweakEasy -and $tweak -and $tweak.Estado -eq 'Proceso'
+    $UI.TweakApply.Text = if (-not $App.TweakEasy) { 'Aplicar marcados' } elseif ($isProgram -and -not $tweak.Programa) { 'Volver a activar' } else { 'Quitar' }
+    Set-Shown $UI.TweakApplyBox ($isProgram -or -not $App.TweakEasy)
     if (-not $tweak) { $UI.TweakTitle.Text = 'Tocá un ajuste para ver qué se pierde'; $UI.TweakDetail.Text = "$(if (-not $App.TweakEasy) { 'Nada viene marcado. ' })Antes de cambiar algo anoto cómo estaba, así puedo dejarlo igual."; return }
     $UI.TweakTitle.Text = $tweak.Nombre
     $extra = @()
@@ -5037,6 +5085,23 @@ function Show-Balloon([string]$title, [string]$text, [string]$page = '') {
     $UI.Tray.ShowBalloonTip(8000)
 }
 
+# Cómo salió la actualización se avisa siempre, con la ventana abierta o no. Si estás jugando o hay algo en pantalla completa, espera.
+# Sin el ícono de la bandeja Windows no muestra avisos: si no lo usás, aparece solo por un momento.
+$UI.NoteTimer = New-Object Windows.Forms.Timer
+$UI.NoteTimer.Add_Tick({
+    if ($App.UpdateNote) {
+        if (Test-DoNotDisturb) { $this.Interval = 30 * 1000; return }
+        $note = $App.UpdateNote; $App.UpdateNote = $null
+        $this.Interval = 20 * 1000
+        $UI.Tray.Visible = $true
+        Show-Balloon $note.Titulo $note.Texto
+        return
+    }
+    $this.Stop()
+    $UI.Tray.Visible = [bool](Get-Settings).Bandeja -or $modeTray
+})
+function Send-UpdateNote($note) { $App.UpdateNote = $note; $UI.NoteTimer.Interval = 4000; $UI.NoteTimer.Start() }
+
 $UI.AutoTimer = New-Object Windows.Forms.Timer
 $UI.AutoTimer.Interval = 2 * 60 * 1000
 $UI.AutoTimer.Add_Tick({ Invoke-AutonomyTick })
@@ -5230,7 +5295,7 @@ function Exit-App {
     $UI.GameTimer.Stop(); $UI.MeterTimer.Stop(); $UI.AskTimer.Stop(); Stop-Assistant
     try { Stop-Sleeper } catch { }
     if ($App.Game -or $App.Quiet['juego']) { try { [void](Stop-GameMode) } catch { } }
-    $UI.AutoTimer.Stop(); $UI.ShowTimer.Stop(); $UI.OpenTimer.Stop(); $UI.UpdateTimer.Stop(); $UI.TrimTimer.Stop()
+    $UI.AutoTimer.Stop(); $UI.ShowTimer.Stop(); $UI.OpenTimer.Stop(); $UI.UpdateTimer.Stop(); $UI.NoteTimer.Stop(); $UI.TrimTimer.Stop()
     Set-HotKey $false
     $UI.Tray.Visible = $false
     $UI.Tray.Dispose()
@@ -5642,9 +5707,11 @@ if ($captureDir) {
         # Las dos vistas de Optimizar, con mejoras de ejemplo para la fácil.
         $real = $App.Tune
         $App.Tune = [pscustomobject]@{ Plan = @($App.Tweaks | Where-Object { $_.Estado -ne 'Bien' } | Select-Object -First 6 | ForEach-Object { [pscustomobject]@{ Tipo = 'Ajuste'; Id = $_.Id; Grupo = $_.Grupo; Nombre = $_.Nombre; Costo = $_.Costo; Marcado = $_.Id -ne 'uac' } }); Puntaje = 72; Carga = $real.Carga }
+        $App.Programs = @(@('a', 'Programa viejo de ejemplo', 'Arranque', 212MB, 'SinUso'), @('b', 'Actualizador de ejemplo', 'Servicio, Tarea', 48MB, 'Programa') | ForEach-Object { [pscustomobject]@{ Id = $_[0]; Nombre = $_[1]; Como = $_[2]; Bytes = [long]$_[3]; Grupo = $_[4]; Costo = 'Sigue instalado: lo abrís vos cuando lo necesites.'; Andando = $true; Admin = $false; Piezas = @() } })
         Show-Page 'Optimizar'
         foreach ($view in 'Facil', 'Todo') {
             Set-TweakView $view
+            if ($view -eq 'Facil') { foreach ($row in $UI.TweakList.Items) { if ($row.Tag.Proceso -eq 'a') { $row.Selected = $true; $row.EnsureVisible() } } }
             foreach ($size in @(@('', (S 1180), (S 760)), @('chica-', $form.MinimumSize.Width, $form.MinimumSize.Height))) {
                 $form.Size = New-Object Drawing.Size($size[1], $size[2])
                 [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 120; [Windows.Forms.Application]::DoEvents()
@@ -5704,11 +5771,12 @@ if ($outcome) {
     if ($outcome.Ok) {
         Update-Setting 'ActualizacionFallida' $null
         $App.AfterRefreshStatus = "Me actualicé a la versión $appVersion."
-        if ($modeTray) { Show-Balloon 'Clean IA App' "Me actualicé a la versión $appVersion." }
+        Send-UpdateNote (Get-UpdateNote $newsText $appVersion ([bool](Get-Settings).VersionOmitida))
     } else {
         Update-Setting 'ActualizacionFallida' @{ Version = $outcome.Version; Fecha = (Get-Date).ToString('o') }
         $text = "No pude instalar la versión $($outcome.Version): $($outcome.Mensaje) Vuelvo a probar en 3 días."
-        if ($modeTray) { Show-Balloon 'Clean IA App' $text } else { $App.AfterRefreshStatus = $text }
+        $App.AfterRefreshStatus = $text
+        Send-UpdateNote @{ Titulo = "No pude instalar la versión $($outcome.Version)"; Texto = "$($outcome.Mensaje) Sigo en la $appVersion y vuelvo a probar en 3 días." }
     }
 }
 $UI.UpdateTimer.Start()

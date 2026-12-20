@@ -76,7 +76,7 @@ Analiza la PC (memoria, procesador, discos, arranque y programas de fondo), le p
 
 Al entrar ves solo lo que te conviene y un botón, **Optimizar ahora**. «Ver todos» muestra los ajustes completos para elegir uno por uno.
 
-**Quitar procesos**: lista los programas y servicios que trabajan solos y dice qué se pierde sin cada uno. Los que marques se cierran y se apaga todo lo que los levanta (servicio, tarea programada y arranque). Si uno se vuelve a activar por su cuenta, la app lo apaga de nuevo o te avisa. No desinstala nada y los recuperás desde el mismo botón. El antivirus, los controladores y lo esencial de Windows no aparecen.
+**Quitar procesos**: lista los programas y servicios que trabajan solos y dice qué se pierde sin cada uno. Los que marques se cierran y se apaga todo lo que los levanta (servicio, tarea programada y arranque). Si uno se vuelve a activar por su cuenta, la app lo apaga de nuevo o te avisa. Los mismos procesos se ven en la lista de la página: tocás uno para quitarlo o volver a activarlo. No desinstala nada. El antivirus, los controladores y lo esencial de Windows no aparecen.
 
 También optimiza los discos con la herramienta de Windows (TRIM en los SSD, desfragmentar en los rígidos) y muestra qué usa la memoria.
 

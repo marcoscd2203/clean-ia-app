@@ -2786,6 +2786,14 @@ function Get-ReleaseNotes([string]$text, [string]$current, [string]$since = '') 
     return @($all | Where-Object { $v = [version]$_.Version; $_.Cambios.Count -and $v -le $now -and $(if ($from) { $v -gt $from } else { $v -eq $now }) } | Sort-Object { [version]$_.Version } -Descending)
 }
 
+# El aviso de Windows después de actualizarse: la versión y lo primero que cambió. Windows corta en 255 letras.
+function Get-UpdateNote([string]$news, [string]$version, [bool]$back) {
+    if ($back) { return @{ Titulo = "Volví a la versión $version"; Texto = 'Tus ajustes y la cuarentena siguen igual.' } }
+    $change = [string]@(@(Get-ReleaseNotes $news $version)[0].Cambios | Where-Object { $_ })[0]
+    if ($change.Length -gt 180) { $change = $change.Substring(0, 180) -replace '\s+\S*$', '…' }
+    @{ Titulo = "Me actualicé a la versión $version"; Texto = "$change Tocá para ver qué cambió.".Trim() }
+}
+
 # El texto de un Release de GitHub, sin las marcas de Markdown. Lo que sigue a «<!-- fin de novedades -->»
 # (descargas, requisitos) es para la página de GitHub, no para la app.
 function ConvertFrom-ReleaseBody([string]$body) {

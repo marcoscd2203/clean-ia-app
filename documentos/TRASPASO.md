@@ -383,10 +383,17 @@ usuarios. No hay forma de frenarlo después.
 - `Watch-OffPrograms` corre cada 30 minutos: lo del usuario que volvió lo apaga de nuevo; si hace falta permiso, avisa una vez por día y nunca lo pide solo.
 - Cada parte de `Get-Suggestions` va en su `try`: si una falla, las demás siguen.
 
+### 2.12.1: los procesos a la vista y el aviso de actualización
+
+- La vista fácil suma los grupos «Se abren solos» y «Los quitaste vos» (`Get-EasyTweaks`, `New-ProgramRow`, `Start-ProgramRefresh`, `Switch-SelectedProgram`). El botón de abajo cambia según la fila elegida.
+- La memoria de los servicios del sistema se busca por número de proceso: sin ser administrador Windows no da la ruta.
+- `Send-UpdateNote` avisa cómo salió la actualización, con la ventana abierta o no. Espera si hay un juego o pantalla completa, y si la bandeja está apagada muestra el ícono 20 segundos, porque sin ícono no hay aviso.
+
 ## 6. Historia
 
 | Fecha | Qué |
 |---|---|
+| 20/12/2026 | **2.12.1 (sin publicar):** los procesos se ven en Optimizar y aviso de Windows al actualizarse |
 | 20/12/2026 | **2.12.0 (PR 27, publicada):** «Quitar procesos», vista fácil de Optimizar, elegir qué deshacer, y una ruta demasiado larga ya no corta el análisis |
 | 20/12/2026 | **2.11.0 (PR 26, publicada):** Gemini arma planes con las funciones de la app, sabe más de la PC y tiene un botón en cada página |
 | 19/12/2026 | **2.10.1 (PR 24, publicada):** el actualizador espera a que la app se cierre de verdad |
