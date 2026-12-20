@@ -295,6 +295,28 @@ Describe 'Get-UpdaterScript' {
         $errors.Count | Should -Be 0
         $script | Should -Not -Match '__[A-Z]+__'
         $script | Should -Match ([regex]::Escape("'C:\Users\O''Neil\Setup.exe'"))
-        $script | Should -Match 'Wait-Process -Id 1234'
+        $script | Should -Match 'Get-Process -Id 1234'
+    }
+
+    It 'espera a la app aunque ya se esté cerrando' {
+        # La espera de verdad, sin la instalación, arrancando justo cuando el proceso termina.
+        $update = @{ Version = '9.9.9'; Tipo = 'Inno'; Archivo = 'C:\nada.exe' }
+        $failures = foreach ($turn in 1..12) {
+            $name = 'prueba-' + [guid]::NewGuid().ToString('N')
+            $signal = New-Object Threading.EventWaitHandle($false, 'ManualReset', $name)
+            $code = "`$x = New-Object byte[] 100MB; for (`$i = 0; `$i -lt `$x.Length; `$i += 4096) { `$x[`$i] = 1 }; [void][Threading.EventWaitHandle]::OpenExisting('$name').Set()"
+            $process = Start-Process powershell.exe -WindowStyle Hidden -PassThru -ArgumentList "-NoProfile -EncodedCommand $([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($code)))"
+            $id = $process.Id
+            $process.Dispose()
+            $script = Get-UpdaterScript $update 'C:\nada\CleanIAApp.exe' '' $id
+            $start = $script.IndexOf('    # Se pregunta hasta')
+            $wait = [scriptblock]::Create($script.Substring($start, $script.IndexOf('    # Se vuelve a comprobar') - $start))
+            if (-not $signal.WaitOne(30000)) { 'no arrancó'; continue }
+            $signal.Dispose()
+            Start-Sleep -Milliseconds ($turn % 4)
+            try { & $wait } catch { $_.Exception.Message }
+            if (Get-Process -Id $id -ErrorAction SilentlyContinue) { 'siguió sin esperar' }
+        }
+        @($failures) | Should -BeNullOrEmpty
     }
 }

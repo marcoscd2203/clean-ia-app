@@ -18,7 +18,7 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 | Qué | Dónde |
 |---|---|
 | Código al día | `D:\Clean App\.claude\worktrees\project-status-check-0de100` (rama `claude/project-status-check-0de100`: igual a `main`, con la 2.8.2) |
-| En curso | `D:\Clean App\.claude\worktrees\optimizar` (rama `claude/optimizar`, sale de `main`): 2.9.0 sin publicar |
+| En curso | `D:\Clean App\.claude\worktrees\optimizar` (rama `claude/optimizar`, sale de `main`): 2.10.1 sin commit ni publicar |
 | Carpeta principal | `D:\Clean App`: rama `main`. Antes de trabajar ahí, traer lo último de GitHub |
 | GitHub | `https://github.com/marcoscd2203/clean-ia-app` (**público**), rama principal `main` |
 | Nombres viejos del repo | `shana2203/limpiador-ia` y `marcoscd2203/limpiador-ia` (redirigen) |
@@ -349,10 +349,17 @@ usuarios. No hay forma de frenarlo después.
 - **Pruebas:** `Pruebas\ServidorFalso.cs` es un servidor de mentira en un puerto libre. Sirve también para manejar la ventana entera.
 - **`--captura` deja la charla vacía:** Windows no dibuja un `RichTextBox` con `DrawToBitmap`. Para verla, `PrintWindow` con la opción 2.
 
+### 2.10.1: espera del actualizador
+
+- `Wait-Process` vuelve antes de tiempo si el proceso ya se está cerrando: pasó en 25 de 48 intentos, con unos 20 ms de diferencia. El actualizador lo tomaba como «La app no se cerró a tiempo» y
+  esa versión quedaba en pausa 3 días. Ahora pregunta con `Get-Process` hasta que no esté, con un tope de 60 segundos. No volver a `Wait-Process`.
+- La espera la hace la versión instalada, no la nueva: el arreglo se nota recién en la actualización que sigue a la 2.10.1.
+
 ## 6. Historia
 
 | Fecha | Qué |
 |---|---|
+| 19/12/2026 | **2.10.0 (PR 23, publicada):** asistente con Gemini por un Worker propio |
 | 19/12/2026 | **2.9.0 (PR 22, publicada):** Optimizar (análisis, automático, dormir programas, seguridad), Juegos y arreglo de la lista de carpetas llevadas a otro disco |
 | 17/12/2026 | **2.8.2 (PR 20, publicada):** íconos reales para programas sin dibujo propio, Releases con descargas y requisitos, README con capturas |
 | 17/12/2026 | **2.8.1 (PR 18, publicada):** versión de prueba del actualizador, sin cambios en el programa: para ver a la 2.8.0 instalada actualizarse sola |

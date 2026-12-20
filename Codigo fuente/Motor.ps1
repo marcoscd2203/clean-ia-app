@@ -3076,8 +3076,12 @@ $exe = __EXE__
 $held = $null
 function Get-Setup([string]$hive) { Get-ItemProperty -LiteralPath "${hive}:\Software\Microsoft\Windows\CurrentVersion\Uninstall\__KEY__" -ErrorAction SilentlyContinue }
 try {
-    try { Wait-Process -Id __PID__ -Timeout 60 } catch { }
-    if (Get-Process -Id __PID__ -ErrorAction SilentlyContinue) { throw 'La app no se cerró a tiempo.' }
+    # Se pregunta hasta que no esté: Wait-Process vuelve antes de tiempo si la app ya se estaba cerrando.
+    $limit = [DateTime]::UtcNow.AddSeconds(60)
+    while (Get-Process -Id __PID__ -ErrorAction SilentlyContinue) {
+        if ([DateTime]::UtcNow -gt $limit) { throw 'La app no se cerró a tiempo.' }
+        Start-Sleep -Milliseconds 100
+    }
     # Se vuelve a comprobar justo antes de instalar, y hasta terminar nadie puede cambiar el archivo.
     $held = [IO.File]::Open(__FILE__, 'Open', 'Read', 'Read')
     if ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($held)).Replace('-', '') -ne __SHA__) { throw 'El archivo descargado cambió; no lo instalo.' }
