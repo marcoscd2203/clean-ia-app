@@ -53,8 +53,8 @@ Describe 'Novedades' {
     It 'deja afuera lo que el Release trae para la página: descargas, requisitos, imágenes' {
         $body = New-ReleaseBody '9.9.9' @('Uno', 'Dos')
         ConvertFrom-ReleaseBody $body | Should -Be "Novedades de la 9.9.9`n• Uno`n• Dos"
-        $body | Should -Match 'Setup-Clean-IA-App-9\.9\.9\.exe'
-        $body | Should -Match 'releases/download/v9\.9\.9/CleanIAApp\.exe'
+        $body | Should -Match 'Setup-NitroSweep-9\.9\.9\.exe'
+        $body | Should -Match 'releases/download/v9\.9\.9/NitroSweep\.exe'
         $body | Should -Match 'Windows 10'
     }
 }

@@ -30,3 +30,28 @@ Describe 'Teclado en los botones' {
         $button.Dispose()
     }
 }
+
+Describe 'Animaciones' {
+    BeforeEach {
+        [Motion]::Off = $false
+        $script:window = New-Object Windows.Forms.Form
+        $script:bar = New-Object UsageBar
+        $window.Controls.Add($bar)
+        $script:value = New-Object MotionValue($bar)
+    }
+    AfterEach { [Motion]::Off = $false; $window.Dispose() }
+    It 'lo que no se ve cambia de una vez, sin dejar el reloj andando' {
+        $value.Go(1, 500)
+        $value.Now | Should -Be 1
+        [Motion]::Active | Should -Be 0
+    }
+    It 'apagadas, el valor llega enseguida' {
+        [Motion]::Off = $true
+        $value.Play(0, 0.5, 500)
+        $value.Now | Should -Be 0.5
+    }
+    It 'vienen encendidas y se guardan con los ajustes' { (Get-Content (Join-Path $source 'Motor.ps1') -Raw) | Should -Match 'Animaciones = \$true' }
+    It 'están las capas del ícono' {
+        foreach ($name in 'Fondo', 'Letra', 'Estrella') { Join-Path $source "Icono\$name.png" | Should -Exist }
+    }
+}

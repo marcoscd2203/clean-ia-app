@@ -1,4 +1,4 @@
-﻿# Motor de Clean IA App: decide qué se puede limpiar, lo limpia y aprende de las decisiones.
+﻿# Motor de NitroSweep: decide qué se puede limpiar, lo limpia y aprende de las decisiones.
 # No usa la interfaz: lo cargan la ventana, la bandeja y los análisis en segundo plano.
 # Necesita los tipos de Ayudantes.cs (FileTools, DriveRecycleBin, DriveUsage).
 
@@ -135,6 +135,7 @@ function Get-Settings {
         VersionOmitida = $null
         UltimoAvisoDisco = $null
         ResumenSemanal = $false
+        Animaciones = $true
         UltimoResumenSemanal = $null
         AnalisisVisto = $null
         OptimizarSolo = $false
@@ -1087,7 +1088,7 @@ function Get-Report([string]$version, $progress) {
     $settings = Get-Settings
     $lines = New-Object Collections.Generic.List[string]
     $add = { param($text) $lines.Add([string]$text) }
-    & $add "Informe de Clean IA App $version"
+    & $add "Informe de NitroSweep $version"
     & $add "Fecha: $((Get-Date).ToString('d/M/yyyy HH:mm'))"
     & $add ''
     & $add 'UNIDADES'
@@ -1134,8 +1135,26 @@ function Get-Report([string]$version, $progress) {
 
 # ---------------------------------------------------------------- Menú del Explorador
 
-# «Analizar con Clean IA App» al hacer clic derecho en una carpeta o una unidad. Solo para tu cuenta.
+# «Analizar con NitroSweep» al hacer clic derecho en una carpeta o una unidad. Solo para tu cuenta.
+$explorerLabel = 'Analizar con NitroSweep'
 $explorerVerbs = @('Software\Classes\Directory\shell\LimpiadorIA', 'Software\Classes\Drive\shell\LimpiadorIA')
+
+# Quien lo encendió con el nombre anterior de la app ve el nuevo. Solo si apunta a esta misma copia.
+function Update-ExplorerLabel([string]$exe) {
+    if (-not $exe) { return }
+    foreach ($path in $explorerVerbs) {
+        try {
+            $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($path, $true)
+            if (-not $key) { continue }
+            try {
+                $command = $key.OpenSubKey('command')
+                if (-not $command) { continue }
+                try { $mine = ([string]$command.GetValue('')).StartsWith("`"$exe`"", [StringComparison]::OrdinalIgnoreCase) } finally { $command.Dispose() }
+                if ($mine -and $key.GetValue('') -ne $explorerLabel) { $key.SetValue('', $explorerLabel) }
+            } finally { $key.Dispose() }
+        } catch { }
+    }
+}
 
 function Test-ExplorerMenu {
     $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey("$($explorerVerbs[0])\command")
@@ -1148,7 +1167,7 @@ function Set-ExplorerMenu([bool]$on, [string]$exe) {
         if (-not $on) { [Microsoft.Win32.Registry]::CurrentUser.DeleteSubKeyTree($path, $false); continue }
         $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($path)
         try {
-            $key.SetValue('', 'Analizar con Clean IA App')
+            $key.SetValue('', $explorerLabel)
             $key.SetValue('Icon', "`"$exe`",0")
             $command = $key.CreateSubKey('command')
             try { $command.SetValue('', "`"$exe`" --analizar `"%V`"") } finally { $command.Dispose() }
@@ -1162,8 +1181,8 @@ function Set-ExplorerMenu([bool]$on, [string]$exe) {
 # Veredicto: 'Sí' se puede borrar, 'Cuidado' depende de vos, 'No' mejor no tocarlo a mano.
 # Las que terminan en $true son lugares amplios: lo que hay adentro se reconoce mejor por sí mismo.
 $pathRules = @(
-    @('\\LimpiadorIA\.Cuarentena(\\|$)', 'La cuarentena de Clean IA App: lo que quitaste y todavía se puede devolver.', 'No', 'Manejala desde la página Cuarentena: ahí devolvés o borrás cada cosa.'),
-    @('\\Clean IA App - Movido(\\|$)', 'Carpetas que llevé a este disco. En su lugar original quedó un acceso que apunta acá.', 'No', 'Si borrás esto, los programas que la usaban pierden sus archivos. Traela de vuelta desde Disco › «Ver y traer de vuelta».'),
+    @('\\LimpiadorIA\.Cuarentena(\\|$)', 'La cuarentena de NitroSweep: lo que quitaste y todavía se puede devolver.', 'No', 'Manejala desde la página Cuarentena: ahí devolvés o borrás cada cosa.'),
+    @('\\(NitroSweep|Clean IA App) - Movido(\\|$)', 'Carpetas que llevé a este disco. En su lugar original quedó un acceso que apunta acá.', 'No', 'Si borrás esto, los programas que la usaban pierden sus archivos. Traela de vuelta desde Disco › «Ver y traer de vuelta».'),
     @('^[A-Z]:\\Windows\.old(\\|$)', 'La versión anterior de Windows, que quedó después de una actualización grande.', 'Sí', 'Borrala con «Espacio que guarda Windows», en esta misma página: a mano no se deja.'),
     @('^[A-Z]:\\Windows\\WinSxS(\\|$)', 'Los componentes de Windows y sus versiones anteriores.', 'No', 'Nunca a mano. «Limpiar Windows» en Limpieza achica lo que sobra de forma segura.'),
     @('^[A-Z]:\\Windows\\Installer(\\|$)', 'Los instaladores que Windows guarda para reparar o desinstalar programas.', 'No', 'Si los borrás, después hay programas que no se pueden desinstalar ni actualizar.'),
@@ -2549,7 +2568,8 @@ function Invoke-CompactVirtualDisks($disks) {
 # Una carpeta pesada pasa a otra unidad y en su lugar queda un enlace (junction): los programas la siguen encontrando
 # donde estaba. Se copia entera, se comprueba, y recién ahí se quita el original. «Traer de vuelta» lo deshace.
 $movesFile = Join-Path $dataFolder 'mudanzas.json'
-$moveFolderName = 'Clean IA App - Movido'
+# Las carpetas que se llevaron con el nombre anterior («Clean IA App - Movido») siguen donde están.
+$moveFolderName = 'NitroSweep - Movido'
 
 # Read-Json devuelve la lista adentro de otra: hay que abrirla, o con dos o más carpetas se leen como una sola.
 function Get-MovedFolders { @(Read-Json $movesFile @() | ForEach-Object { $_ } | Where-Object { $_ }) }
@@ -2570,7 +2590,7 @@ function Test-MovableFolder([string]$path) {
     if ($full -in $fixed) { return $false }
     # La propia app, la cuarentena y lo ya movido, tampoco.
     if ($full.StartsWith($dataFolder.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) { return $false }
-    if ($full -match '\\(LimpiadorIA\.Cuarentena|Clean IA App - Movido)(\\|$)') { return $false }
+    if ($full -match '\\(LimpiadorIA\.Cuarentena|(NitroSweep|Clean IA App) - Movido)(\\|$)') { return $false }
     return $true
 }
 
@@ -2718,6 +2738,7 @@ $machineSettings = 'AsistentePermiso','UltimaAutoLimpieza','UltimoAvisoSugerenci
 function Export-AppSettings([string]$path) {
     $settings = Get-Settings
     foreach ($name in $machineSettings) { $settings.Remove($name) }
+    # «Programa» conserva el nombre viejo: así los ajustes se importan igual en cualquier versión.
     $package = [ordered]@{ Programa = 'Clean IA App'; Formato = 1; Fecha = (Get-Date).ToString('o'); Ajustes = $settings; Aprendizaje = (Get-Learning) }
     Write-Json $path $package
 }
@@ -2726,7 +2747,7 @@ function Import-AppSettings([string]$path) {
     $package = $null
     try { $package = ConvertTo-Hashtable (ConvertFrom-Json ([IO.File]::ReadAllText($path))) } catch { }
     if (-not $package -or $package.Programa -ne 'Clean IA App' -or $package.Ajustes -isnot [hashtable]) {
-        throw 'Ese archivo no es una exportación de Clean IA App.'
+        throw 'Ese archivo no es una exportación de NitroSweep.'
     }
     $settings = Get-Settings
     $known = @($settings.Keys)
@@ -2815,17 +2836,17 @@ function New-ReleaseBody([string]$version, [string[]]$changes, [string]$repo = '
         $changes | ForEach-Object { "- $_" }
         '<!-- fin de novedades -->'
         ''
-        "<p align=`"center`"><img src=`"$image/inicio.png`" width=`"720`" alt=`"Clean IA App`"></p>"
+        "<p align=`"center`"><img src=`"$image/inicio.png`" width=`"720`" alt=`"NitroSweep PC Optimizer`"></p>"
         ''
         '## Descargar'
         ''
         '| | Archivo | Para quién |'
         '|---|---|---|'
-        "| ⭐ | [**Setup-Clean-IA-App-$version.exe**]($base/Setup-Clean-IA-App-$version.exe) | **Recomendado.** Se instala para tu usuario, sin pedir permisos de administrador. |"
-        "| 🏢 | [Setup-Clean-IA-App.msi]($base/Setup-Clean-IA-App.msi) | Para todos los usuarios de la PC o para instalar en varias PCs. |"
-        "| 📦 | [CleanIAApp.exe]($base/CleanIAApp.exe) | Portátil: se abre sin instalar, desde cualquier carpeta o un pendrive. |"
+        "| ⭐ | [**Setup-NitroSweep-$version.exe**]($base/Setup-NitroSweep-$version.exe) | **Recomendado.** Se instala para tu usuario, sin pedir permisos de administrador. |"
+        "| 🏢 | [Setup-NitroSweep.msi]($base/Setup-NitroSweep.msi) | Para todos los usuarios de la PC o para instalar en varias PCs. |"
+        "| 📦 | [NitroSweep.exe]($base/NitroSweep.exe) | Portátil: se abre sin instalar, desde cualquier carpeta o un pendrive. |"
         ''
-        '> Si ya tenés Clean IA App, no bajes nada: se actualiza sola en unos minutos, cuando no la estás usando.'
+        '> Antes se llamaba Clean IA App. Si ya la tenés, no bajes nada: se actualiza sola en unos minutos, cuando no la estás usando. Los archivos con el nombre anterior son los mismos, y están para esa actualización.'
         ''
         '## Requisitos'
         ''

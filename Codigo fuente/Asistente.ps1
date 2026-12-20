@@ -1,4 +1,4 @@
-﻿# Asistente de Clean IA App: contesta preguntas sobre esta PC con Gemini, de Google, a través del servidor de la app (carpeta «servidor»).
+﻿# Asistente de NitroSweep: contesta preguntas sobre esta PC con Gemini, de Google, a través del servidor de la app (carpeta «servidor»).
 # No cambia nada: a lo sumo propone abrir algo de una lista fija. Se carga después de Optimizar.ps1.
 
 # Lo único que puede proponer. Cada cosa abre una página o un análisis, que muestra todo y pregunta antes de tocar algo.

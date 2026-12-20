@@ -236,6 +236,7 @@ Describe '¿Qué es esto?' {
         (Get-PathExplanation 'D:\proyectos\web\node_modules').Que | Should -BeLike '*JavaScript*'
         (Get-PathExplanation 'F:\IA\ComfyUI\models\loras').Que | Should -BeLike '*ComfyUI*'
         (Get-PathExplanation 'D:\Clean IA App - Movido\Steam').Veredicto | Should -Be 'No'
+        (Get-PathExplanation 'D:\NitroSweep - Movido\Steam').Veredicto | Should -Be 'No'
         (Get-PathExplanation 'C:\Users\x\Documents\Mis cosas') | Should -BeNullOrEmpty
     }
     It 'reconoce archivos por su extensión y proyectos por sus archivos' {

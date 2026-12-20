@@ -564,7 +564,7 @@ function Get-InstalledApps($progress) {
             $isMsi = [int]$values.WindowsInstaller -eq 1 -and $name -match '^\{[0-9A-Fa-f-]{36}\}$'
             if (-not $values.UninstallString -and -not $isMsi) { continue }
             # Esta app no se desinstala a sí misma.
-            if ($name -eq $innoAppKey -or $title -like 'Clean IA App*') { continue }
+            if ($name -eq $innoAppKey -or $title -match '^(Clean IA App|NitroSweep)\b') { continue }
             $token = ConvertTo-AppToken (Get-CleanAppName $title)
             $folder = Resolve-AppFolder $values $shortcuts $token
             $installed = $null

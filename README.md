@@ -1,11 +1,12 @@
 <p align="center">
-  <img src="documentos/imagenes/icono.png" width="112" alt="Ícono de Clean IA App">
+  <img src="documentos/imagenes/icono.png" width="112" alt="Ícono de NitroSweep">
 </p>
 
-<h1 align="center">Clean IA App</h1>
+<h1 align="center">NitroSweep PC Optimizer</h1>
 
 <p align="center">
-  <b>Mantiene limpio el disco de tu PC con Windows, sola y sin miedo a borrar algo importante.</b><br>
+  <b>Limpiador y optimizador de PC gratis para Windows 10 y 11, con modo juego.</b><br>
+  Limpia y acelera la PC sola, sin miedo a borrar algo importante.<br>
   Pensada para quienes usan IA local: ComfyUI, Stable Diffusion, Ollama, LM Studio, Hugging Face, Python.
 </p>
 
@@ -27,7 +28,7 @@
   <img src="documentos/imagenes/inicio.png" width="860" alt="Pantalla de inicio: espacio libre, lo que está listo para limpiar, sugerencias y actividad reciente">
 </p>
 
-*Antes se llamaba «Limpiador de IA». Las capturas usan datos de ejemplo.*
+*Antes se llamaba «Clean IA App» y «Limpiador de IA». Las capturas usan datos de ejemplo y todavía muestran el nombre anterior.*
 
 ---
 
@@ -92,7 +93,7 @@ No trae trucos sin efecto como «liberar RAM» o limpiar el registro.
 
 Preguntale en palabras qué conviene limpiar o por qué anda lenta la PC, o pedile que limpie, que optimice, que ordene el arranque o que la prepare para jugar. Contesta Gemini, de Google, por internet. No hace falta ninguna clave ni cuenta: la primera vez te cuenta qué manda y te pide permiso. Google pide ser mayor de 18 años.
 
-Con cada pregunta se manda lo que escribís, lo último de la charla y un resumen de la PC que incluye nombres de programas y de juegos, pero no rutas, nombres de archivos ni tu usuario. **Qué ve** lo muestra entero. Va al servidor de Clean IA App (un Worker de Cloudflare, con el código en [`servidor`](servidor/src/index.js)), que se lo pasa a Gemini. El servidor no guarda lo que preguntás: solo cuenta las preguntas del día, con un código que cambia en lugar de tu dirección de internet. Google puede usar lo que recibe para mejorar sus productos y lo pueden leer personas. Hay un límite de preguntas por día, y no está disponible en Europa, Suiza ni Reino Unido.
+Con cada pregunta se manda lo que escribís, lo último de la charla y un resumen de la PC que incluye nombres de programas y de juegos, pero no rutas, nombres de archivos ni tu usuario. **Qué ve** lo muestra entero. Va al servidor de NitroSweep (un Worker de Cloudflare, con el código en [`servidor`](servidor/src/index.js)), que se lo pasa a Gemini. El servidor no guarda lo que preguntás: solo cuenta las preguntas del día, con un código que cambia en lugar de tu dirección de internet. Google puede usar lo que recibe para mejorar sus productos y lo pueden leer personas. Hay un límite de preguntas por día, y no está disponible en Europa, Suiza ni Reino Unido.
 
 Cuando hace falta hacer algo, arma un **plan** con lo que la app ya sabe hacer: lo revisás, destildás lo que no quieras y confirmás una sola vez. Nunca hace nada por su cuenta, y al plan no entran el antivirus, las actualizaciones, los ajustes de seguridad ni desinstalar programas. El botón **Gemini** está también en Limpieza, Sugerencias, Aplicaciones, Arranque, Optimizar, Juegos y Disco.
 
@@ -133,7 +134,7 @@ Busca versiones nuevas cada 5 minutos. Cuando hay una, la baja, comprueba la **f
 
 ## Instalación
 
-1. Entrá a **[la última versión](../../releases/latest)** y bajá `Setup-Clean-IA-App-x.y.z.exe`.
+1. Entrá a **[la última versión](../../releases/latest)** y bajá `Setup-NitroSweep-x.y.z.exe`.
 2. Abrilo. Si Windows muestra «Windows protegió tu PC», tocá **Más información** y después **Ejecutar de todas formas** (pasa porque el instalador no tiene un certificado comercial; la app comprueba su propia firma al actualizarse).
 3. Seguí los pasos. Se instala para tu usuario y **no pide permisos de administrador**; si querés, podés elegir instalarla para todos.
 4. Al terminar se abre sola, con una pantalla de carga en el centro.
@@ -142,9 +143,9 @@ Busca versiones nuevas cada 5 minutos. Cuando hay una, la baja, comprueba la **f
 
 | Archivo | Para quién |
 |---|---|
-| `Setup-Clean-IA-App-x.y.z.exe` | **Recomendado.** Para tu usuario, sin permisos de administrador. Si la app está abierta, la cierra antes de actualizar. |
-| `Setup-Clean-IA-App.msi` | Para todos los usuarios de la PC o para instalar en varias PCs. |
-| `CleanIAApp.exe` | Portátil: se abre sin instalar, desde cualquier carpeta o un pendrive. |
+| `Setup-NitroSweep-x.y.z.exe` | **Recomendado.** Para tu usuario, sin permisos de administrador. Si la app está abierta, la cierra antes de actualizar. |
+| `Setup-NitroSweep.msi` | Para todos los usuarios de la PC o para instalar en varias PCs. |
+| `NitroSweep.exe` | Portátil: se abre sin instalar, desde cualquier carpeta o un pendrive. |
 
 Los dos instaladores actualizan cualquier versión anterior. Para desinstalarla, andá a **Configuración › Aplicaciones**; te pregunta si querés borrar también tus datos (ajustes, historial y cuarentena).
 

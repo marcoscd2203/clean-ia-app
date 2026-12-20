@@ -19,11 +19,11 @@ try {
     $assemblyInfo = Join-Path $stage 'AssemblyInfo.cs'
     @"
 using System.Reflection;
-[assembly: AssemblyTitle("Clean IA App")]
-[assembly: AssemblyProduct("Clean IA App")]
-[assembly: AssemblyCompany("Clean IA App")]
+[assembly: AssemblyTitle("NitroSweep PC Optimizer")]
+[assembly: AssemblyProduct("NitroSweep PC Optimizer")]
+[assembly: AssemblyCompany("NitroSweep")]
 [assembly: AssemblyDescription("Limpiador de disco y optimizador para Windows")]
-[assembly: AssemblyCopyright("© 2026 Clean IA App")]
+[assembly: AssemblyCopyright("© 2026 NitroSweep")]
 [assembly: AssemblyVersion("$version.0")]
 [assembly: AssemblyFileVersion("$version.0")]
 [assembly: AssemblyInformationalVersion("$version")]
@@ -36,6 +36,7 @@ using System.Reflection;
             /win32icon:Limpiador-IA.ico "/win32manifest:$manifest" `
             /resource:Limpiador-IA.ps1,Limpiador.ps1 /resource:Motor.ps1,Motor.ps1 `
             /resource:Aplicaciones.ps1,Aplicaciones.ps1 /resource:Optimizar.ps1,Optimizar.ps1 /resource:Asistente.ps1,Asistente.ps1 /resource:Novedades.txt,Novedades.txt /resource:Limpiador-IA.ico,Limpiador.ico `
+            /resource:Icono\Fondo.png,Icono.Fondo.png /resource:Icono\Letra.png,Icono.Letra.png /resource:Icono\Estrella.png,Icono.Estrella.png `
             "/out:$output" Launcher.cs Ayudantes.cs $assemblyInfo
         if ($LASTEXITCODE) { throw "Error al compilar ($LASTEXITCODE)." }
     } finally {

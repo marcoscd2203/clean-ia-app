@@ -56,6 +56,7 @@ try {
         $stream = [IO.File]::OpenRead((Join-Path $work $name))
         try { $files[$name] = [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-', '').ToLowerInvariant() } finally { $stream.Dispose(); $sha.Dispose() }
     }
+    # «Programa» conserva el nombre viejo: las versiones instaladas lo comprueban antes de aceptar la actualización.
     $manifest = [ordered]@{ Programa = 'Clean IA App'; Version = $Version; Fecha = (Get-Date).ToUniversalTime().ToString('o'); Archivos = $files }
     $bytes = (New-Object Text.UTF8Encoding($false)).GetBytes((ConvertTo-Json $manifest -Depth 4))
     $rsa = New-Object Security.Cryptography.RSACryptoServiceProvider

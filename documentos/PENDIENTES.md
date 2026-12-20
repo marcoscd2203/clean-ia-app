@@ -1,15 +1,22 @@
-# Pendientes de Clean IA App
+# Pendientes de NitroSweep PC Optimizer (antes Clean IA App)
 
-Actualizado el **20/12/2026**. Versión publicada: **2.12.0**. El contexto general está
+Actualizado el **20/12/2026**. Versión publicada: **2.12.1**. El contexto general está
 en [`TRASPASO.md`](TRASPASO.md).
 
 ## 1. Publicación
 
-La **2.12.1** está lista en la rama `claude/optimizar`, sin commit ni publicar. El usuario no encontraba los procesos para quitar: ahora se ven en la página Optimizar, y «Quitar procesos» abre la lista directo.
+La **2.13.0** cambia el nombre a **NitroSweep PC Optimizer** (elegido por el usuario el 20/12). Está en la rama `claude/optimizar`, sin commit ni publicar. Qué cambia y qué no: TRASPASO, «2.13.0: nombre nuevo».
+
+- [ ] Publicarla cuando el usuario lo pida. El Worker solo cambia el nombre en sus instrucciones: pegarlo en Cloudflare antes o después, no rompe nada.
+- [ ] Ver el ícono, las animaciones y el menú Inicio en la PC del usuario después de actualizarse: Windows puede mostrar el ícono viejo hasta renovar su caché.
+- [ ] Rehacer las capturas del README con datos de ejemplo: muestran el nombre anterior y la 2.8.2.
+- [ ] Revisar los registros de marcas. Solo se buscó en la web, en GitHub y en los dominios: `nitrosweep.com` y `.app` figuraban sin registrar el 20/12.
+- [ ] Para que se encuentre en Google: descripción y etiquetas en GitHub, página propia y sitios de descargas.
+
+La **2.12.1** (20/12, PR 28) está publicada y firmada, con Defender sin detecciones en los tres archivos. El usuario no encontraba los procesos para quitar: ahora se ven en la página Optimizar, y «Quitar procesos» abre la lista directo.
 Además, siempre avisa con una notificación de Windows cuando se actualiza.
 
-- [ ] Publicarla cuando el usuario lo pida.
-- [ ] Ver la notificación de verdad en la primera actualización **desde** la 2.12.1 o hacia ella: en las pruebas el globo está simulado.
+- [ ] Ver la notificación de Windows en una actualización de verdad: en las pruebas el globo está simulado.
 
 La **2.12.0** (20/12, PR 27) está publicada y firmada, con Defender sin detecciones en los tres archivos. Arregla un error que el usuario vio en otra PC: una ruta de más de 260 letras en las
 descargas de Windows Update cortaba todo el análisis. Suma la vista fácil de Optimizar, elegir qué deshacer y «Quitar procesos».
@@ -208,6 +215,19 @@ Prioridad: 🔴 primero, 🟡 conviene, ⚪ cuando haya tiempo.
 3. **2.7.0:** liberar espacio y confianza (5.2 y 5.3, lo 🔴 y 🟡).
 4. **2.8.0:** prevenir y aplicaciones (5.4 y 5.5).
 5. El resto, según el uso.
+
+### 5.0 Ideas nuevas (20/12, sin decidir)
+
+- [ ] 🔴 **Antes y después:** medir FPS y tirones de un juego, y cuánto tarda en arrancar Windows, para mostrar si lo que hizo la app sirvió.
+- [ ] 🔴 **«¿Por qué anda lenta?»:** anota los picos de procesador, memoria y disco, y dice qué programa los causó y a qué hora.
+- [ ] 🔴 **Un perfil por juego:** qué cerrar, qué plan de energía usar y qué dejar abierto.
+- [ ] 🟡 **Qué demora el arranque:** los segundos que suma cada programa, según lo que anota Windows.
+- [ ] 🟡 **Internet:** latencia, pérdida y DNS más rápido, y qué programa está usando la conexión.
+- [ ] 🟡 **Temperaturas:** avisar si el procesador o la placa bajan de velocidad por calor.
+- [ ] 🟡 **Controlador de video viejo:** avisar y abrir la página oficial, sin instalar nada.
+- [ ] 🟡 **Cuelgues y pantallas azules:** resumen en palabras de lo que anotó Windows.
+- [ ] 🟡 **Volver todo como estaba:** un botón que deshace ajustes, procesos quitados y arranque.
+- [ ] ⚪ **Batería de notebooks:** desgaste y qué programa la gasta más.
 
 ### 5.1 Actualizaciones y seguridad
 

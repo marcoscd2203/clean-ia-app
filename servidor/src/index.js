@@ -1,4 +1,4 @@
-// Servidor del Asistente de Clean IA App (Cloudflare Worker).
+// Servidor del Asistente de NitroSweep (Cloudflare Worker).
 // Guarda la clave de Gemini, que nunca llega a la app, y limita el uso. No guarda ni anota lo que pregunta la gente.
 
 const GEMINI = 'https://generativelanguage.googleapis.com/v1beta/interactions';
@@ -57,7 +57,7 @@ const ELEGIR_2 = ['Cómo elegir "accion": plan si piden que hagas algo de lo que
 function instrucciones(contexto, version) {
   const [hacer, elegir, acciones] = version === 2 ? [HACER_2, ELEGIR_2, ACCIONES_2] : [HACER_1, ELEGIR_1, ACCIONES];
   return [
-    'Sos el asistente de Clean IA App, un programa para limpiar y optimizar Windows. Contestás preguntas sobre esta PC.',
+    'Sos el asistente de NitroSweep, un programa para limpiar y optimizar Windows. Contestás preguntas sobre esta PC.',
     '',
     'Cómo contestar en "respuesta":',
     '- Contestá solo lo que se preguntó, en 2 a 4 oraciones cortas. No agregues otros temas ni preguntes al final.',

@@ -70,7 +70,12 @@ jobs:
         run: |
           $tag = '${{ github.ref_name }}'
           $version = $tag.TrimStart('v')
-          $files = @('CleanIAApp.exe', 'Setup-Clean-IA-App.msi', "Setup-Clean-IA-App-$version.exe")
+          # Los nombres viejos los buscan las versiones instaladas para actualizarse; los nuevos son para quien la baja.
+          Copy-Item CleanIAApp.exe NitroSweep.exe
+          Copy-Item Setup-Clean-IA-App.msi Setup-NitroSweep.msi
+          Copy-Item "Setup-Clean-IA-App-$version.exe" "Setup-NitroSweep-$version.exe"
+          $files = @('NitroSweep.exe', 'Setup-NitroSweep.msi', "Setup-NitroSweep-$version.exe",
+                     'CleanIAApp.exe', 'Setup-Clean-IA-App.msi', "Setup-Clean-IA-App-$version.exe")
           # Las novedades salen del mismo archivo que muestra la app.
           . '.\Codigo fuente\Motor.ps1'
           $news = Get-ReleaseNotes ([IO.File]::ReadAllText((Resolve-Path '.\Codigo fuente\Novedades.txt'))) $version
@@ -78,6 +83,6 @@ jobs:
           [IO.File]::WriteAllText($notes, (New-ReleaseBody $version @($news.Cambios) '${{ github.repository }}'))
           cmd /c "gh release view $tag >nul 2>&1"
           # En borrador: las apps no lo ven hasta que el autor lo firma y lo publica desde su PC (Firmar-Release.ps1).
-          if ($LASTEXITCODE) { gh release create $tag @files --draft --title "Clean IA App $version" --notes-file $notes }
+          if ($LASTEXITCODE) { gh release create $tag @files --draft --title "NitroSweep PC Optimizer $version" --notes-file $notes }
           else { gh release upload $tag @files --clobber }
           if ($LASTEXITCODE) { throw 'No se pudo publicar el Release.' }
