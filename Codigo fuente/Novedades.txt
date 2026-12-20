@@ -1,4 +1,6 @@
 ﻿# Novedades de cada versión. La app las muestra después de actualizarse y salen en el Release de GitHub.
+## 2.10.1
+- Arreglé las actualizaciones: a veces, si ya me estaba cerrando, creía que no me había cerrado a tiempo y dejaba la versión nueva para tres días después.
 ## 2.10.0
 - Página nueva, Asistente: preguntame en palabras qué conviene limpiar, por qué anda lenta la PC o qué sacar del arranque. Contesta Gemini, de Google.
 - No hace falta ninguna clave ni cuenta, solo internet. Hay un límite de preguntas por día.
