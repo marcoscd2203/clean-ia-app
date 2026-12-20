@@ -18,7 +18,7 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 | Qué | Dónde |
 |---|---|
 | Código al día | `D:\Clean App\.claude\worktrees\project-status-check-0de100` (rama `claude/project-status-check-0de100`: igual a `main`, con la 2.8.2) |
-| En curso | `D:\Clean App\.claude\worktrees\optimizar` (rama `claude/optimizar`, sale de `main`): igual a `main` con la 2.12.0, más estos documentos |
+| En curso | `D:\Clean App\.claude\worktrees\optimizar` (rama `claude/optimizar`, sale de `main`): igual a `main` con la 2.12.1, más estos documentos |
 | Carpeta principal | `D:\Clean App`: rama `main`. Antes de trabajar ahí, traer lo último de GitHub |
 | GitHub | `https://github.com/marcoscd2203/clean-ia-app` (**público**), rama principal `main` |
 | Nombres viejos del repo | `shana2203/limpiador-ia` y `marcoscd2203/limpiador-ia` (redirigen) |
@@ -393,7 +393,7 @@ usuarios. No hay forma de frenarlo después.
 
 | Fecha | Qué |
 |---|---|
-| 20/12/2026 | **2.12.1 (sin publicar):** los procesos se ven en Optimizar y aviso de Windows al actualizarse |
+| 20/12/2026 | **2.12.1 (PR 28, publicada):** los procesos se ven en Optimizar y aviso de Windows al actualizarse |
 | 20/12/2026 | **2.12.0 (PR 27, publicada):** «Quitar procesos», vista fácil de Optimizar, elegir qué deshacer, y una ruta demasiado larga ya no corta el análisis |
 | 20/12/2026 | **2.11.0 (PR 26, publicada):** Gemini arma planes con las funciones de la app, sabe más de la PC y tiene un botón en cada página |
 | 19/12/2026 | **2.10.1 (PR 24, publicada):** el actualizador espera a que la app se cierre de verdad |
