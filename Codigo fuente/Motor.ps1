@@ -147,13 +147,17 @@ function Get-Settings {
         JuegosSi = @()
         JuegosNo = @()
         CerrarAlJugar = @()
+        PerfilesJuego = @{}
+        ArranqueApagado = @()
+        MirarPicos = $true
+        UltimoAvisoCalor = $null
         UltimoAvisoOptimizar = $null
         AsistenteAcepto = $false
         AsistentePermiso = 0
     }
     $saved = Read-Json $settingsFile @{}
     foreach ($key in @($saved.Keys)) { $defaults[$key] = $saved[$key] }
-    if ($defaults.Niveles -isnot [hashtable]) { $defaults.Niveles = @{} }
+    foreach ($key in 'Niveles', 'PerfilesJuego') { if ($defaults[$key] -isnot [hashtable]) { $defaults[$key] = @{} } }
     $defaults.Exclusiones = @($defaults.Exclusiones | Where-Object { $_ })
     $defaults.CarpetasVigiladas = @($defaults.CarpetasVigiladas | Where-Object { $_ })
     if ($defaults.VistaAplicaciones -notin 'Lista', 'Cuadricula', 'Iconos') { $defaults.VistaAplicaciones = 'Lista' }

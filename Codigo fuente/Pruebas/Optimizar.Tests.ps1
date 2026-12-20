@@ -4,7 +4,7 @@
 BeforeAll {
     $source = Split-Path -Parent $PSScriptRoot
     if (-not ('FileTools' -as [type])) {
-        Add-Type -Path (Join-Path $source 'Ayudantes.cs') -ReferencedAssemblies System.Windows.Forms, System.Drawing
+        Add-Type -Path (Join-Path $source 'Ayudantes.cs'), (Join-Path $source 'Diagnostico.cs') -ReferencedAssemblies System.Windows.Forms, System.Drawing
     }
     . (Join-Path $source 'Motor.ps1')
     . (Join-Path $source 'Aplicaciones.ps1')
@@ -349,7 +349,7 @@ Describe 'Seguridad y actualizaciones' {
     # Defender revisa los tres archivos juntos, como los arma Launcher.cs: por separado puede no decir nada.
     It 'el motor completo carga sin que el antivirus lo bloquee' {
         $source = Split-Path $PSScriptRoot
-        $text = @('Motor.ps1', 'Aplicaciones.ps1', 'Optimizar.ps1', 'Asistente.ps1' | ForEach-Object { [IO.File]::ReadAllText("$source\$_") }) -join "`r`n"
+        $text = @('Motor.ps1', 'Aplicaciones.ps1', 'Optimizar.ps1', 'Asistente.ps1', 'Diagnostico.ps1' | ForEach-Object { [IO.File]::ReadAllText("$source\$_") }) -join "`r`n"
         $shell = [PowerShell]::Create()
         try { { $shell.AddScript($text).Invoke() } | Should -Not -Throw } finally { $shell.Dispose() }
     }

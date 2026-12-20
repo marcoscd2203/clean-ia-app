@@ -1,0 +1,416 @@
+﻿# Diagnóstico: mide y explica. Se carga después de Asistente.ps1; las mediciones de bajo nivel están en Diagnostico.cs.
+# Nada de esto cambia Windows, salvo Restore-Everything, que deshace lo que hizo la app. Lo que se mide queda en esta PC.
+# Si algo no se puede saber sin instalar un controlador o sin permisos, se dice: no se inventa un número.
+
+$spikeFile = Join-Path $dataFolder 'picos.json'
+$bootFile = Join-Path $dataFolder 'arranques.json'
+$fpsFile = Join-Path $dataFolder 'fps.json'
+$fpsFolder = Join-Path $dataFolder 'fps'
+
+function Get-FileTitle([string]$path, [string]$name) {
+    $title = ''
+    if ($path) { try { $title = ([string][Diagnostics.FileVersionInfo]::GetVersionInfo($path).FileDescription).Trim() } catch { } }
+    if ($title) { $title } else { $name }
+}
+
+# ---------------------------------------------------------------- ¿Por qué anda lenta?
+
+# Junta los picos seguidos del mismo programa en uno solo. $spikes: lo que anotó SlowWatch.
+function Add-Spikes($spikes) {
+    $list = New-Object Collections.Generic.List[object]
+    $limit = (Get-Date).AddDays(-14)
+    foreach ($entry in @((Read-Json $spikeFile @{}).Picos | Where-Object { $_ })) { if ([DateTime]::Parse($entry.Hasta) -ge $limit) { $list.Add($entry) } }
+    foreach ($spike in @($spikes | Where-Object { $_ })) {
+        # Un juego o un programa que estás usando a propósito puede llenar el procesador: no es un problema.
+        if ($spike.Front -and $spike.Kind -eq 'Procesador') { continue }
+        $last = $null
+        for ($i = $list.Count - 1; $i -ge [Math]::Max(0, $list.Count - 6); $i--) { if ($list[$i].Que -eq $spike.Kind -and $list[$i].Proceso -eq $spike.Name) { $last = $list[$i]; break } }
+        if ($last -and ($spike.When - [DateTime]::Parse($last.Hasta)).TotalMinutes -le 3) {
+            $last.Hasta = $spike.When.ToString('o'); $last.Valor = [Math]::Max([int]$last.Valor, $spike.Value)
+        } else {
+            $list.Add(@{ Desde = $spike.When.AddSeconds(-10).ToString('o'); Hasta = $spike.When.ToString('o'); Que = $spike.Kind; Proceso = $spike.Name
+                         Nombre = $(if ($spike.Name) { Get-FileTitle $spike.Path $spike.Name } else { 'Tareas de Windows' }); Valor = $spike.Value })
+        }
+    }
+    while ($list.Count -gt 400) { $list.RemoveAt(0) }
+    Write-Json $spikeFile @{ Picos = $list.ToArray() }
+}
+
+function Get-Spikes([int]$days = 7) {
+    $limit = (Get-Date).AddDays(-$days)
+    @((Read-Json $spikeFile @{}).Picos | Where-Object { $_ -and [DateTime]::Parse($_.Hasta) -ge $limit } | ForEach-Object {
+        $from = [DateTime]::Parse($_.Desde); $to = [DateTime]::Parse($_.Hasta)
+        [pscustomobject]@{ Desde = $from; Segundos = [int][Math]::Max(10, ($to - $from).TotalSeconds); Que = [string]$_.Que; Proceso = [string]$_.Proceso; Nombre = [string]$_.Nombre; Valor = [int]$_.Valor }
+    }) | Sort-Object Desde -Descending
+}
+
+function Format-Seconds([double]$seconds) { if ($seconds -lt 60) { "$([int]$seconds) s" } elseif ($seconds -lt 3600) { "$([int][Math]::Round($seconds / 60)) min" } else { '{0:0.#} h' -f ($seconds / 3600) } }
+
+# El que más tiempo la tuvo al límite, y por qué.
+function Get-SpikeSummary($spikes) {
+    $spikes = @($spikes | Where-Object { $_ })
+    if (-not $spikes.Count) { return }
+    $top = @($spikes | Group-Object Que, Nombre | ForEach-Object { [pscustomobject]@{ Que = $_.Group[0].Que; Nombre = $_.Group[0].Nombre; Veces = $_.Count; Segundos = ($_.Group | Measure-Object Segundos -Sum).Sum } } | Sort-Object Segundos -Descending)[0]
+    $top
+}
+
+# ---------------------------------------------------------------- Arranque
+
+# Corre al iniciar Windows, con prioridad baja: espera a que la PC quede tranquila y anota cuánto tardó y quién trabajó mientras tanto.
+function Measure-Startup([int]$limit = 240) {
+    $shell = @([Diagnostics.Process]::GetProcessesByName('explorer') | Where-Object { $_.SessionId -eq [Diagnostics.Process]::GetCurrentProcess().SessionId } | Sort-Object StartTime)[0]
+    if (-not $shell) { return }
+    $start = $shell.StartTime
+    $records = @((Read-Json $bootFile @{}).Arranques | Where-Object { $_ })
+    if (((Get-Date) - $start).TotalSeconds -gt $limit -or @($records | Where-Object { [Math]::Abs(([DateTime]::Parse($_.Fecha) - $start).TotalSeconds) -lt 5 }).Count) { return }
+    $meter = New-Object LoadMeter; [void][SlowWatch]::DiskBusy(); $calm = 0; $ready = $null
+    while (((Get-Date) - $start).TotalSeconds -lt $limit) {
+        Start-Sleep -Seconds 2
+        if ($meter.Cpu() -lt 25 -and [SlowWatch]::DiskBusy() -lt 50) { $calm++; if ($calm -eq 1) { $ready = ((Get-Date) - $start).TotalSeconds - 2 } } else { $calm = 0; $ready = $null }
+        if ($calm -ge 5) { break }
+    }
+    $seconds = if ($null -ne $ready) { [int]$ready } else { $limit }
+    $programs = @([ProgramUse]::All().Values | Where-Object { $_.Id -ne $PID -and $_.Started -ge $start.AddSeconds(-5) } | Group-Object Name | ForEach-Object {
+        $first = @($_.Group | Sort-Object Started)[0]; $path = [GameBooster]::PathOf($first.Id)
+        if ($path -and -not $path.StartsWith($windowsPrefix, [StringComparison]::OrdinalIgnoreCase)) {
+            @{ Proceso = $_.Name; Nombre = Get-FileTitle $path $_.Name; Cpu = [Math]::Round(($_.Group | Measure-Object Seconds -Sum).Sum, 1); Leido = [long]($_.Group | Measure-Object Read -Sum).Sum; A = [int]($first.Started - $start).TotalSeconds }
+        }
+    } | Sort-Object { $_.Cpu } -Descending | Select-Object -First 15)
+    Write-Json $bootFile @{ Arranques = @(@($records) + @{ Fecha = $start.ToString('o'); Segundos = $seconds; Programas = $programs } | Select-Object -Last 30) }
+}
+
+# Último arranque medido y, con seis o más, cómo cambió: los tres primeros contra los tres últimos, por la mediana.
+function Get-StartupReport {
+    $records = @((Read-Json $bootFile @{}).Arranques | Where-Object { $_ })
+    if (-not $records.Count) { return }
+    $middle = { param($list) @($list | ForEach-Object { [int]$_.Segundos } | Sort-Object)[1] }
+    $last = $records[-1]
+    [pscustomobject]@{
+        Fecha = [DateTime]::Parse($last.Fecha); Segundos = [int]$last.Segundos; Cantidad = $records.Count
+        Programas = @($last.Programas | Where-Object { $_ } | ForEach-Object { [pscustomobject]@{ Nombre = [string]$_.Nombre; Proceso = [string]$_.Proceso; Cpu = [double]$_.Cpu; Leido = [long]$_.Leido; A = [int]$_.A } })
+        Antes = $(if ($records.Count -ge 6) { & $middle @($records | Select-Object -First 3) }); Ahora = $(if ($records.Count -ge 6) { & $middle @($records | Select-Object -Last 3) })
+    }
+}
+
+# ---------------------------------------------------------------- Internet
+
+function Get-DnsAdvice($results) {
+    $own = @($results | Where-Object { $_.Propio -and $_.Ms -ge 0 } | Sort-Object Ms)[0]; $best = @($results | Where-Object { -not $_.Propio -and $_.Ms -ge 0 } | Sort-Object Ms)[0]
+    if (-not $own -and $best) { return "Tu DNS no contestó y $($best.Nombre) sí: cambialo en la configuración de red de Windows o del módem." }
+    # Menos de 20 ms no se nota al navegar.
+    if ($own -and $best -and $own.Ms - $best.Ms -ge 20) { return "$($best.Nombre) ($($best.Servidor)) responde $([int]($own.Ms - $best.Ms)) ms antes que el tuyo: las páginas empezarían a abrir un poco antes." }
+}
+
+# Cortes de los últimos días. No cuenta cuando la PC se apagó, se durmió o recién prendía.
+function Get-NetworkCuts([int]$days = 7) {
+    $since = (Get-Date).AddDays(-$days)
+    $events = @(try { Get-WinEvent -FilterHashtable @{ LogName = 'Microsoft-Windows-NetworkProfile/Operational'; Id = 10000, 10001; StartTime = $since } -ErrorAction Stop } catch { })
+    $power = @(try { Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Microsoft-Windows-Kernel-Power'; Id = 42, 107, 109, 506, 507; StartTime = $since } -ErrorAction Stop | ForEach-Object { $_.TimeCreated } } catch { }) +
+        @(try { Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Microsoft-Windows-Kernel-General'; Id = 12, 13; StartTime = $since } -ErrorAction Stop | ForEach-Object { $_.TimeCreated } } catch { })
+    Select-NetworkCuts @($events | ForEach-Object { [pscustomobject]@{ Hora = $_.TimeCreated; Vuelve = $_.Id -eq 10000; Red = [string]$_.Properties[0].Value } }) $power
+}
+function Select-NetworkCuts($events, $power) {
+    $events = @($events | Sort-Object Hora)
+    for ($i = 0; $i -lt $events.Count; $i++) {
+        $cut = $events[$i]; if ($cut.Vuelve) { continue }
+        $back = @($events | Where-Object { $_.Vuelve -and $_.Red -eq $cut.Red -and $_.Hora -gt $cut.Hora })[0]
+        if (-not $back -or ($back.Hora - $cut.Hora).TotalMinutes -gt 30) { continue }
+        if (@($power | Where-Object { $_ -ge $cut.Hora.AddMinutes(-2) -and $_ -le $back.Hora.AddMinutes(1) }).Count) { continue }
+        [pscustomobject]@{ Hora = $cut.Hora; Segundos = [int]($back.Hora - $cut.Hora).TotalSeconds; Red = $cut.Red }
+    }
+}
+
+# Lo que Windows contó por programa en las últimas 24 horas: lo mismo que muestra en Configuración › Uso de datos.
+function Get-NetworkUse([int]$hours = 24) {
+    [void][Windows.Networking.Connectivity.NetworkInformation, Windows.Networking.Connectivity, ContentType = WindowsRuntime]
+    Add-Type -AssemblyName System.Runtime.WindowsRuntime
+    $profile_ = [Windows.Networking.Connectivity.NetworkInformation]::GetInternetConnectionProfile()
+    if (-not $profile_) { return }
+    $wait = @([WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0]
+    $work = $profile_.GetAttributedNetworkUsageAsync([DateTimeOffset]::Now.AddHours(-$hours), [DateTimeOffset]::Now, (New-Object Windows.Networking.Connectivity.NetworkUsageStates))
+    $task = $wait.MakeGenericMethod([Collections.Generic.IReadOnlyList[Windows.Networking.Connectivity.AttributedNetworkUsage]]).Invoke($null, @($work))
+    if (-not $task.Wait(15000)) { return }
+    Join-NetworkUse @($task.Result | ForEach-Object { @{ Id = [string]$_.AttributionId; Nombre = [string]$_.AttributionName; Baja = [long]$_.BytesReceived; Sube = [long]$_.BytesSent } })
+}
+function Join-NetworkUse($entries) {
+    $groups = @{}
+    foreach ($entry in $entries) {
+        $file = if ($entry.Id -match '\\([^\\]+)\.exe$') { $Matches[1] } else { '' }
+        $name = if ($entry.Nombre) { $entry.Nombre } elseif ($file) { $file } elseif (-not $entry.Id -or $entry.Id -match '^(?i)system') { 'Windows' } else { ($entry.Id -split '[_!]')[0] }
+        if (-not $groups[$name]) { $groups[$name] = [pscustomobject]@{ Nombre = $name; Baja = 0L; Sube = 0L; Total = 0L } }
+        $groups[$name].Baja += $entry.Baja; $groups[$name].Sube += $entry.Sube; $groups[$name].Total += $entry.Baja + $entry.Sube
+    }
+    @($groups.Values | Where-Object { $_.Total -ge 1MB } | Sort-Object Total -Descending | Select-Object -First 12)
+}
+
+function Get-InternetReport($progress) {
+    $adapter = @([Net.NetworkInformation.NetworkInterface]::GetAllNetworkInterfaces() | Where-Object { $_.OperationalStatus -eq 'Up' -and $_.NetworkInterfaceType -ne 'Loopback' -and @($_.GetIPProperties().GatewayAddresses | Where-Object { $_.Address.AddressFamily -eq 'InterNetwork' -and "$($_.Address)" -ne '0.0.0.0' }).Count })[0]
+    if (-not $adapter) { return [pscustomobject]@{ Conectado = $false } }
+    $ip = $adapter.GetIPProperties(); $gateway = [string]@($ip.GatewayAddresses | Where-Object { $_.Address.AddressFamily -eq 'InterNetwork' })[0].Address
+    if ($progress) { $progress.Texto = 'Midiendo la conexión con el módem…' }
+    $near = [NetProbe]::Ping($gateway, 15, 60)
+    if ($progress) { $progress.Texto = 'Midiendo la conexión con internet…' }
+    $far = [NetProbe]::Ping('1.1.1.1', 30, 100)
+    if ($progress) { $progress.Texto = 'Comparando servidores DNS…' }
+    $own = @($ip.DnsAddresses | Where-Object { $_.AddressFamily -eq 'InterNetwork' } | ForEach-Object { "$_" } | Select-Object -First 2)
+    $servers = @($own | ForEach-Object { [pscustomobject]@{ Nombre = 'El tuyo'; Servidor = $_; Propio = $true; Ms = -1.0 } }) + @(@('Cloudflare', '1.1.1.1'), @('Google', '8.8.8.8'), @('Quad9', '9.9.9.9') | Where-Object { $_[1] -notin $own } | ForEach-Object { [pscustomobject]@{ Nombre = $_[0]; Servidor = $_[1]; Propio = $false; Ms = -1.0 } })
+    foreach ($server in $servers) {
+        $times = @('www.wikipedia.org', 'www.microsoft.com', 'www.google.com', 'github.com', 'store.steampowered.com' | ForEach-Object { [NetProbe]::Dns($server.Servidor, $_) } | Where-Object { $_ -ge 0 } | Sort-Object)
+        if ($times.Count -ge 3) { $server.Ms = [double]$times[[int][Math]::Floor($times.Count / 2)] }
+    }
+    if ($progress) { $progress.Texto = 'Mirando qué programas usan la conexión…' }
+    [pscustomobject]@{ Conectado = $true; Wifi = "$($adapter.NetworkInterfaceType)" -like 'Wireless*'; Modem = $near; Afuera = $far; Dns = $servers; Consejo = Get-DnsAdvice $servers
+                       Cortes = @(Get-NetworkCuts); Uso = @(try { Get-NetworkUse } catch { }); Fecha = Get-Date }
+}
+
+# Dónde está el problema, en una frase.
+function Get-InternetVerdict($report) {
+    if (-not $report.Conectado) { return @{ Estado = 'Mal'; Texto = 'No hay conexión a internet' } }
+    $near = $report.Modem; $far = $report.Afuera
+    if ($far.Lost -eq $far.Sent) { return @{ Estado = 'Mal'; Texto = 'Internet no contesta' } }
+    $loss = 100 * $far.Lost / $far.Sent; $place = if ($report.Wifi) { 'el wifi' } else { 'el cable o el módem' }
+    # Algunos módems no contestan nunca: ahí no se los puede culpar.
+    if ($near.Lost -lt $near.Sent -and ($near.Average -gt 20 -or 100 * $near.Lost / $near.Sent -ge 5)) { return @{ Estado = 'Mirar'; Texto = "El problema está en ${place}: tarda $([int]$near.Average) ms en llegar al módem" } }
+    if ($loss -ge 3) { return @{ Estado = 'Mirar'; Texto = "Se pierde el $([int]$loss) % de los datos: avisale a tu proveedor" } }
+    if ($far.Average -gt 100 -or $far.Jitter -gt 30) { return @{ Estado = 'Mirar'; Texto = "Responde lento: $([int]$far.Average) ms, con saltos de $([int]$far.Jitter) ms" } }
+    @{ Estado = 'Bien'; Texto = "Responde en $([int]$far.Average) ms, sin perder datos" + $(if (@($report.Cortes).Count) { ", con $(@($report.Cortes).Count) $(if (@($report.Cortes).Count -eq 1) { 'corte' } else { 'cortes' }) en 7 días" }) }
+}
+
+# ---------------------------------------------------------------- Placa de video
+
+function Get-VideoCards($cards = $null) {
+    if ($null -eq $cards) { $cards = @(try { Get-CimInstance Win32_VideoController -ErrorAction Stop } catch { }) }
+    foreach ($card in $cards) {
+        $maker = if ($card.PNPDeviceID -match '(?i)VEN_10DE') { 'NVIDIA' } elseif ($card.PNPDeviceID -match '(?i)VEN_1002') { 'AMD' } elseif ($card.PNPDeviceID -match '(?i)VEN_8086') { 'Intel' } else { '' }
+        # Pantallas virtuales y escritorios remotos no cuentan.
+        if (-not $maker) { continue }
+        $basic = "$($card.Name)" -match '(?i)basic|básic|VGA'
+        $age = if ($card.DriverDate) { [int]((Get-Date) - [DateTime]$card.DriverDate).TotalDays } else { 0 }
+        [pscustomobject]@{ Nombre = [string]$card.Name; Marca = $maker; Version = [string]$card.DriverVersion; Dias = $age; Basico = $basic; Viejo = $basic -or $age -gt 365
+                           Pagina = @{ NVIDIA = 'https://www.nvidia.com/es-la/drivers/'; AMD = 'https://www.amd.com/es/support'; Intel = 'https://www.intel.la/content/www/xl/es/download-center/home.html' }[$maker] }
+    }
+}
+
+# ---------------------------------------------------------------- Pantallas azules y cuelgues
+
+# Código de la pantalla azul, en palabras simples. Los que no están en la lista se muestran con su número.
+$stopCodes = @{
+    0x0A = 'Un controlador usó mal la memoria.'; 0xD1 = 'Un controlador usó mal la memoria, muchas veces el de red o el de video.'; 0x1A = 'Hubo un error con la memoria RAM: conviene probarla.'
+    0x50 = 'Algo leyó memoria que no existe: puede ser la RAM o un controlador.'; 0x1E = 'Falló un controlador.'; 0x3B = 'Falló un controlador o el propio Windows.'; 0x7E = 'Falló un controlador al trabajar.'
+    0x7F = 'Error grave del procesador o la memoria: revisá el overclock y la temperatura.'; 0x124 = 'El equipo avisó una falla física: procesador, voltaje, temperatura u overclock.'; 0x9F = 'Un aparato no supo dormirse o despertarse.'
+    0x116 = 'La placa de video dejó de responder.'; 0x117 = 'La placa de video tardó demasiado en responder.'; 0x119 = 'Falló el controlador de la placa de video.'; 0x133 = 'Un controlador tardó demasiado, seguido el del disco.'
+    0x139 = 'Windows encontró datos dañados en la memoria.'; 0xEF = 'Se cerró una parte vital de Windows.'; 0xF4 = 'Se cerró una parte vital de Windows, a veces por el disco.'; 0x7B = 'Windows no pudo leer el disco de arranque.'
+    0xC2 = 'Un controlador manejó mal la memoria.'; 0x101 = 'Un núcleo del procesador dejó de responder: revisá el overclock.'; 0x154 = 'Falló la memoria guardada en el disco: revisá la salud del disco.'; 0xC000021A = 'Falló una parte vital de Windows.'
+}
+function Get-StopReason([long]$code) { if ($stopCodes.ContainsKey([int]($code -band 0xFFFF)) -and $code -lt 0x10000) { $stopCodes[[int]$code] } elseif ($code -eq 0xC000021AL) { 'Falló una parte vital de Windows.' } else { 'Es un código poco común: buscalo en internet con ese número.' } }
+
+function Get-CrashEvents([int]$days = 30) {
+    $since = (Get-Date).AddDays(-$days)
+    $read = { param($log, $source, $id) @(try { Get-WinEvent -FilterHashtable @{ LogName = $log; ProviderName = $source; Id = $id; StartTime = $since } -MaxEvents 300 -ErrorAction Stop } catch { }) | ForEach-Object { [pscustomobject]@{ Origen = $source; Hora = $_.TimeCreated; Datos = @($_.Properties | ForEach-Object { [string]$_.Value }) } } }
+    @(& $read 'System' 'Microsoft-Windows-WER-SystemErrorReporting' 1001) + @(& $read 'System' 'Microsoft-Windows-Kernel-Power' 41) + @(& $read 'System' 'Display' 4101) +
+        @(& $read 'Application' 'Application Error' 1000) + @(& $read 'Application' 'Application Hang' 1002)
+}
+
+# Cada apagón deja varios anuncios: se junta lo que pasó en los mismos 5 minutos.
+function Get-CrashReport($events = $null) {
+    if ($null -eq $events) { $events = @(Get-CrashEvents) }
+    $result = New-Object Collections.Generic.List[object]
+    foreach ($entry in @($events | Where-Object { $_.Origen -eq 'Microsoft-Windows-WER-SystemErrorReporting' })) {
+        $code = if ("$($entry.Datos -join ' ')" -match '0x([0-9a-fA-F]{8})') { [Convert]::ToInt64($Matches[1], 16) } else { 0L }
+        $result.Add([pscustomobject]@{ Tipo = 'Pantalla azul'; Hora = $entry.Hora; Nombre = ('Código 0x{0:X}' -f $code); Veces = 1; Texto = Get-StopReason $code })
+    }
+    foreach ($entry in @($events | Where-Object { $_.Origen -eq 'Microsoft-Windows-Kernel-Power' })) {
+        if (@($result | Where-Object { $_.Tipo -eq 'Pantalla azul' -and [Math]::Abs(($_.Hora - $entry.Hora).TotalMinutes) -le 5 }).Count) { continue }
+        $code = 0L; [void][long]::TryParse([string]@($entry.Datos)[0], [ref]$code)
+        if ($code) { $result.Add([pscustomobject]@{ Tipo = 'Pantalla azul'; Hora = $entry.Hora; Nombre = ('Código 0x{0:X}' -f $code); Veces = 1; Texto = Get-StopReason $code }) }
+        else { $result.Add([pscustomobject]@{ Tipo = 'Se apagó de golpe'; Hora = $entry.Hora; Nombre = 'La PC'; Veces = 1; Texto = 'Se cortó sin apagarse bien: un corte de luz, el botón de apagado, la fuente o un cuelgue total.' }) }
+    }
+    $video = @($events | Where-Object { $_.Origen -eq 'Display' } | Sort-Object Hora)
+    if ($video.Count) { $result.Add([pscustomobject]@{ Tipo = 'Video'; Hora = $video[-1].Hora; Nombre = 'Placa de video'; Veces = $video.Count; Texto = 'El controlador de video se colgó y Windows lo reinició.' }) }
+    foreach ($group in @($events | Where-Object { $_.Origen -in 'Application Error', 'Application Hang' } | Group-Object { "$($_.Origen)|$(@($_.Datos)[0])" })) {
+        $hang = $group.Group[0].Origen -eq 'Application Hang'; $module = if ($hang) { '' } else { [string]@($group.Group[0].Datos)[3] }
+        $text = if ($hang) { 'Dejó de responder y Windows lo cerró.' } elseif ($module -match '(?i)^(nvwgf|nvoglv|nvd3d|atidx|amdxx|atio|igd)') { 'Se cerró por un error en el controlador de video.' } else { 'Se cerró solo por un error suyo.' }
+        $result.Add([pscustomobject]@{ Tipo = $(if ($hang) { 'No respondió' } else { 'Se cerró' }); Hora = @($group.Group | Sort-Object Hora)[-1].Hora; Nombre = [IO.Path]::GetFileNameWithoutExtension([string]@($group.Group[0].Datos)[0]); Veces = $group.Count; Texto = $text })
+    }
+    $order = 'Pantalla azul', 'Se apagó de golpe', 'Video', 'Se cerró', 'No respondió'
+    @($result | Sort-Object { [array]::IndexOf($order, $_.Tipo) }, @{ Expression = 'Veces'; Descending = $true }, @{ Expression = 'Hora'; Descending = $true })
+}
+
+# ---------------------------------------------------------------- Batería
+
+function Get-BatteryReport([string]$text = '') {
+    if (-not $text) {
+        if (-not @(try { Get-CimInstance Win32_Battery -ErrorAction Stop } catch { }).Count) { return }
+        $file = Join-Path $dataFolder 'bateria.xml'
+        try {
+            [void](& (Join-Path $env:SystemRoot 'System32\powercfg.exe') /batteryreport /XML /OUTPUT $file 2>&1)
+            $text = [IO.File]::ReadAllText($file)
+        } catch { return } finally { try { [IO.File]::Delete($file) } catch { } }
+    }
+    $battery = @(([xml]$text).BatteryReport.Batteries.Battery | Where-Object { $_ })[0]
+    if (-not $battery) { return }
+    $design = [long]$battery.DesignCapacity; $full = [long]$battery.FullChargeCapacity
+    if ($design -le 0 -or $full -le 0) { return }
+    # Una batería nueva puede guardar un poco más de lo que dice la etiqueta.
+    [pscustomobject]@{ Salud = [int][Math]::Min(100, [Math]::Round(100 * $full / $design)); Diseno = $design; Carga = $full; Ciclos = [int]$battery.CycleCount }
+}
+
+# ---------------------------------------------------------------- FPS: con y sin modo juego, en la misma partida
+
+# Corre como administrador (ver Invoke-ElevatedRemoval): graba solo la hora de cada imagen que dibujan los programas. No depende de nada más.
+function Save-FrameTrace($item, [string]$owner) {
+    $folder = [string]$item.Ruta
+    if ($folder -notmatch '^[A-Za-z]:\\[^"<>|*?]+\\fps\\[0-9a-f]{32}$' -or -not [IO.Directory]::Exists($folder)) { throw 'Carpeta no permitida.' }
+    if ([IO.File]::GetAttributes($folder) -band [IO.FileAttributes]::ReparsePoint) { throw 'Carpeta no permitida.' }
+    $tool = Join-Path $env:SystemRoot 'System32\logman.exe'; $name = 'NitroSweepFps'
+    $wait = { param($signal, $seconds) $clock = [Diagnostics.Stopwatch]::StartNew(); while ($clock.Elapsed.TotalSeconds -lt $seconds) { if ([IO.File]::Exists("$folder\cancelar")) { return $false }; if ([IO.File]::Exists("$folder\$signal")) { return $true }; Start-Sleep -Milliseconds 500 }; $false }
+    # Listo para cuando empiece el juego, sin volver a pedir permiso. A los 30 minutos se cansa.
+    if (-not (& $wait 'empezar' 1800)) { return }
+    [void](& $tool stop $name -ets 2>&1)
+    [void](& $tool start $name -p '{ca11c036-0102-4a2d-a6ad-f03cfed5d3c9}' 0x2 5 -o "$folder\traza.etl" -bs 128 -nb 16 64 -max 400 -ets 2>&1)
+    if ($LASTEXITCODE) { throw "Windows no dejó medir ($LASTEXITCODE)." }
+    try {
+        foreach ($provider in '{783aca0a-790e-4d7f-8451-aa850511c6b9} 0x2', '{802ec45a-1e99-4b83-9920-87c98277ba9d} 0x8000000') { $id, $keys = $provider -split ' '; [void](& $tool update $name -p $id $keys 5 -ets 2>&1) }
+        [IO.File]::WriteAllText("$folder\grabando", '')
+        [void](& $wait 'terminar' 300)
+    } finally { [void](& $tool stop $name -ets 2>&1) }
+}
+
+# Corre callado mientras la persona abre el juego. Cuatro tramos alternados (sin, con, sin, con): así un cambio de escena no favorece a ninguno.
+function Measure-GameFps([string]$folder, [int]$part = 25, [int]$warm = 40, [int]$patience = 1500) {
+    $stop = { param($text) try { [IO.File]::WriteAllText("$folder\cancelar", '') } catch { }; [pscustomobject]@{ Ok = $false; Motivo = $text } }
+    $reason = { $text = ''; try { $text = [IO.File]::ReadAllText("$folder\cancelar") } catch { }; if (-not $text) { $text = 'Cancelaste la medición.' }; [pscustomobject]@{ Ok = $false; Motivo = $text } }
+    $clock = [Diagnostics.Stopwatch]::StartNew(); $known = @(Get-KnownGames); $seen = 0; $game = $null
+    while (-not $game) {
+        if ([IO.File]::Exists("$folder\cancelar")) { return & $reason }
+        if ($clock.Elapsed.TotalSeconds -gt $patience) { return & $stop 'No abriste ningún juego, así que no medí nada.' }
+        Start-Sleep -Seconds 3
+        $front = [GameBooster]::Foreground()
+        if ($front.Path -and $front.Id -ne $PID -and (Test-IsGame $front.Path $front.FullScreen (Get-Settings) $known)) { if ($seen -eq $front.Id) { $game = $front } else { $seen = $front.Id } } else { $seen = 0 }
+    }
+    # El menú y la carga no cuentan.
+    Start-Sleep -Seconds $warm
+    [IO.File]::WriteAllText("$folder\empezar", '')
+    for ($i = 0; $i -lt 40 -and -not [IO.File]::Exists("$folder\grabando"); $i++) { Start-Sleep -Milliseconds 500 }
+    if ([IO.File]::Exists("$folder\cancelar")) { return & $reason }
+    if (-not [IO.File]::Exists("$folder\grabando")) { return & $stop 'Windows no dejó medir: falta el permiso.' }
+    $parts = @()
+    try {
+        foreach ($on in $false, $true, $false, $true) {
+            if ($on) { [void](Start-GameMode $game.Id $game.Path $true) } else { [void](Stop-GameMode) }
+            Start-Sleep -Seconds 3
+            $from = [DateTime]::UtcNow; $away = 0
+            for ($i = 0; $i -lt $part; $i++) { Start-Sleep -Seconds 1; if ([GameBooster]::Foreground().Id -ne $game.Id) { $away++ } }
+            if ([GameBooster]::PathOf($game.Id) -ne $game.Path) { return & $stop 'Cerraste el juego antes de terminar.' }
+            if ($away -gt $part / 4) { return & $stop 'Saliste del juego mientras medía. Probá de nuevo sin cambiar de ventana.' }
+            $parts += @{ Con = $on; Desde = $from; Hasta = [DateTime]::UtcNow }
+        }
+    } finally { [IO.File]::WriteAllText("$folder\terminar", ''); if (-not (Get-Settings).ModoJuego) { [void](Stop-GameMode) } }
+    # La traza se cierra del lado del administrador: se espera a poder abrirla.
+    $frames = $null; for ($i = 0; $i -lt 30 -and $null -eq $frames; $i++) { Start-Sleep -Seconds 1; try { $file = [IO.File]::Open("$folder\traza.etl", 'Open', 'Read', 'None'); $file.Dispose(); $frames = [FrameTrace]::Read("$folder\traza.etl", $game.Id) } catch { } }
+    if (-not $frames -or $frames.Count -lt 200) { return & $stop 'Ese juego no me dejó contar las imágenes.' }
+    Save-FpsResult (Get-GameName $game.Path) $frames $parts
+}
+
+function Save-FpsResult([string]$name, [DateTime[]]$frames, $parts) {
+    $measure = { param($on) $mine = @($parts | Where-Object { $_.Con -eq $on }); [FrameTrace]::Measure($frames, [DateTime[]]@($mine | ForEach-Object { $_.Desde }), [DateTime[]]@($mine | ForEach-Object { $_.Hasta })) }
+    $off = & $measure $false; $on = & $measure $true
+    if ($off.Frames -lt 60 -or $on.Frames -lt 60) { return [pscustomobject]@{ Ok = $false; Motivo = 'Salieron muy pocas imágenes para comparar.' } }
+    $entry = @{ Fecha = (Get-Date).ToString('o'); Nombre = $name; Sin = [Math]::Round($off.Average, 1); Con = [Math]::Round($on.Average, 1); SinBajo = [Math]::Round($off.Low, 1); ConBajo = [Math]::Round($on.Low, 1) }
+    Write-Json $fpsFile @{ Pruebas = @(@((Read-Json $fpsFile @{}).Pruebas | Where-Object { $_ }) + $entry | Select-Object -Last 30) }
+    [pscustomobject]@{ Ok = $true; Prueba = $entry }
+}
+function Get-FpsTests { @((Read-Json $fpsFile @{}).Pruebas | Where-Object { $_ } | Sort-Object { $_.Fecha } -Descending) }
+
+# Menos de 3 % de diferencia entra en lo que varía una partida de un momento a otro: no se vende como mejora.
+function Format-FpsResult($test) {
+    $gain = 100 * ($test.Con - $test.Sin) / [Math]::Max(1, $test.Sin); $low = 100 * ($test.ConBajo - $test.SinBajo) / [Math]::Max(1, $test.SinBajo)
+    $text = "$($test.Nombre): $([int]$test.Sin) FPS sin modo juego y $([int]$test.Con) con él. En los peores momentos, $([int]$test.SinBajo) y $([int]$test.ConBajo)."
+    $text + $(if ($gain -ge 3 -or $low -ge 5) { ' El modo juego ayuda.' } elseif ($gain -le -3 -or $low -le -5) { ' Con el modo juego anduvo peor: repetí la prueba y, si se confirma, apagalo.' } else { ' No cambia nada que se note: en este juego, los demás programas no molestaban.' })
+}
+
+# ---------------------------------------------------------------- Volver todo como estaba
+
+function Get-RestoreList {
+    $settings = Get-Settings
+    foreach ($change in @(Get-TweakChanges)) { if (@($change.Valores | Where-Object { Test-TweakKept $_ }).Count) { [pscustomobject]@{ Tipo = 'Ajuste de Windows'; Id = $change.Id; Nombre = $change.Nombre; Fecha = $change.Fecha } } }
+    foreach ($program in @(Get-OffPrograms)) { [pscustomobject]@{ Tipo = 'Proceso quitado'; Id = $program.Id; Nombre = $program.Nombre; Fecha = $program.Fecha } }
+    foreach ($item in @($settings.ArranqueApagado | Where-Object { $_ })) { [pscustomobject]@{ Tipo = 'Arranque apagado'; Id = "$($item.Tipo)|$($item.Ruta)|$($item.Valor)"; Nombre = $item.Nombre; Fecha = $item.Fecha } }
+    foreach ($entry in @('OptimizarSolo', 'Optimizar solo'), @('DormirFondo', 'Dormir lo que no uso'), @('ModoJuego', 'Modo juego')) { if ($settings[$entry[0]]) { [pscustomobject]@{ Tipo = 'Trabajo automático'; Id = $entry[0]; Nombre = $entry[1]; Fecha = $null } } }
+}
+
+function Restore-Everything($progress) {
+    # Primero lo automático: si no, volvería a cambiar lo mismo.
+    $settings = Get-Settings; $auto = @('OptimizarSolo', 'DormirFondo', 'ModoJuego' | Where-Object { $settings[$_] })
+    foreach ($name in $auto) { $settings[$name] = $false; [pscustomobject]@{ Nombre = $name; Ok = $true; Motivo = '' } }
+    if ($auto.Count) { Save-Settings $settings }
+    [void](Stop-GameMode)
+    $tweaks = @(Get-TweakChanges | ForEach-Object { $_.Id })
+    if ($tweaks.Count) { Undo-Tweaks $tweaks $progress; Add-TweakRejection $tweaks }
+    $off = @(Get-OffPrograms | ForEach-Object { $_.Id })
+    if ($off.Count) { Enable-Programs $off $progress }
+    $items = @((Get-Settings).ArranqueApagado | Where-Object { $_ })
+    if ($items.Count) {
+        if ($progress) { $progress.Texto = 'Volviendo a encender el arranque…' }
+        $errors = @{}; $shared = @($items | Where-Object { $_.Admin })
+        $change = { param($item, $index) @{ Indice = $index; Tipo = $item.Tipo; Ruta = $item.Ruta; Valor = $item.Valor; Encender = $true } }
+        foreach ($item in @($items | Where-Object { -not $_.Admin })) { try { Set-StartupItem (& $change $item 0) '' } catch { $errors[$item.Nombre] = $_.Exception.Message } }
+        if ($shared.Count) {
+            $list = @(for ($i = 0; $i -lt $shared.Count; $i++) { & $change $shared[$i] $i }); $answers = @()
+            try { $answers = @(Invoke-ElevatedRemoval $list 'Set-StartupItem') } catch { }
+            for ($i = 0; $i -lt $shared.Count; $i++) { $answer = @($answers | Where-Object { [int]$_.Indice -eq $i })[0]; if (-not $answer) { $errors[$shared[$i].Nombre] = 'no diste permiso' } elseif ($answer.Error) { $errors[$shared[$i].Nombre] = [string]$answer.Error } }
+        }
+        foreach ($item in $items) { [pscustomobject]@{ Nombre = $item.Nombre; Ok = -not $errors[$item.Nombre]; Motivo = [string]$errors[$item.Nombre] } }
+        $settings = Get-Settings; $settings.ArranqueApagado = @($items | Where-Object { $errors[$_.Nombre] }); Save-Settings $settings
+        Write-CleanupLog 'Arranque encendido' "$($items.Count - $errors.Count) programas, al volver todo como estaba" 0 ''
+    }
+}
+
+# ---------------------------------------------------------------- Todo junto
+
+# Solo lo que se mira sin salir a internet. $internet: el último resultado, si la persona lo pidió.
+function Get-Diagnosis($internet = $null) {
+    $row = { param($id, $name, $state, $result, $detail, $button, $data) [pscustomobject]@{ Id = $id; Nombre = $name; Estado = $state; Resultado = $result; Detalle = $detail; Boton = $button; Datos = $data } }
+    $spikes = @(Get-Spikes); $top = Get-SpikeSummary $spikes
+    if ($top) {
+        $what = @{ Procesador = 'el procesador'; Disco = 'el disco'; Memoria = 'la memoria'; Calor = 'la temperatura' }[$top.Que]
+        & $row 'lenta' '¿Por qué anda lenta?' $(if ($top.Segundos -ge 120) { 'Mirar' } else { 'Bien' }) "$($top.Nombre) llevó $what al límite" "En los últimos 7 días, $($top.Nombre) tuvo $what al límite $(Format-Seconds $top.Segundos) en total, en $($top.Veces) $(if ($top.Veces -eq 1) { 'momento' } else { 'momentos' }). Solo cuento mientras estoy abierto." 'Ver cada momento' $spikes
+    } else { & $row 'lenta' '¿Por qué anda lenta?' 'Bien' 'Sin momentos lentos en 7 días' 'Miro cada 10 segundos si el procesador, el disco o la memoria llegan al límite, y anoto qué programa fue. Solo cuento mientras estoy abierto.' '' $spikes }
+
+    $boot = Get-StartupReport
+    if ($boot) {
+        $heavy = @($boot.Programas | Where-Object { $_.Cpu -ge 1 })[0]
+        $detail = "La última vez, Windows quedó tranquilo $($boot.Segundos) segundos después de mostrar el escritorio.$(if ($heavy) { " El que más trabajó fue $($heavy.Nombre), con $('{0:0.#}' -f $heavy.Cpu) s de procesador." })"
+        $detail += $(if ($null -ne $boot.Antes) { " Los primeros arranques que medí tardaban $($boot.Antes) s y los últimos, $($boot.Ahora) s." } else { ' Con seis arranques medidos te muestro si mejoró.' })
+        & $row 'arranque' 'Arranque' $(if ($boot.Segundos -gt 60) { 'Mirar' } else { 'Bien' }) "Tranquila en $($boot.Segundos) s" $detail 'Ver qué demora' $boot
+    } else { & $row 'arranque' 'Arranque' 'Info' 'Todavía sin medir' 'Lo mido cuando prendés la PC, si arranco con Windows (piloto automático). Después te digo cuánto tarda y qué programa la demora.' '' $null }
+
+    $tests = @(Get-FpsTests)
+    if ($tests.Count) { & $row 'fps' 'FPS antes y después' 'Info' "$($tests[0].Nombre): $([int]$tests[0].Sin) → $([int]$tests[0].Con) FPS" (Format-FpsResult $tests[0]) 'Medir un juego' $tests }
+    else { & $row 'fps' 'FPS antes y después' 'Info' 'Todavía sin medir' 'Compara los FPS de un juego con y sin modo juego, en la misma partida, para que veas si sirve.' 'Medir un juego' $tests }
+
+    if ($internet) {
+        $verdict = Get-InternetVerdict $internet
+        & $row 'internet' 'Internet' $verdict.Estado $verdict.Texto $(if ($internet.Conectado) { "Al módem: $([int]$internet.Modem.Average) ms. Afuera: $([int]$internet.Afuera.Average) ms. $($internet.Consejo)" } else { 'Revisá el cable o el wifi, y reiniciá el módem.' }) 'Probar de nuevo' $internet
+    } else { & $row 'internet' 'Internet' 'Info' 'Tocá para probar' 'Mido la respuesta del módem y de internet, comparo servidores DNS y te muestro los cortes y qué programas usaron la conexión.' 'Probar la conexión' $null }
+
+    $cards = @([HeatProbe]::Cards()); $limit = [HeatProbe]::CpuLimit(); $hot = @($cards | Sort-Object Celsius -Descending)[0]; $past = @($spikes | Where-Object { $_.Que -eq 'Calor' })
+    $state = if (($hot -and $hot.Celsius -ge 88) -or $past.Count) { 'Mirar' } else { 'Bien' }
+    $result = if ($hot) { "Placa de video a $([int]$hot.Celsius) °C" } elseif ($limit -lt 90) { "Procesador frenado al $limit %" } else { 'Sin frenos por calor' }
+    $detail = $(if ($limit -lt 90) { "Ahora Windows deja el procesador al $limit % de su velocidad: puede ser calor, batería o el plan de energía. " } else { 'Windows no está frenando el procesador. ' }) +
+        $(if ($past.Count) { "La placa de video pasó los 88 °C $($past.Count) $(if ($past.Count -eq 1) { 'vez' } else { 'veces' }) en 7 días: limpiá los ventiladores y dejale aire. " }) + 'Los grados del procesador solo se leen instalando un controlador, y no lo hago.'
+    & $row 'calor' 'Temperatura' $state $result $detail '' $null
+
+    $video = @(Get-VideoCards); $old = @($video | Where-Object { $_.Viejo })[0]; $first = @($video)[0]
+    if ($old) { & $row 'video' 'Controlador de video' 'Mirar' $(if ($old.Basico) { 'Falta el controlador de la placa' } else { "Tiene $([int]($old.Dias / 30)) meses" }) "$($old.Nombre), versión $($old.Version). Bajá el nuevo de la página oficial de $($old.Marca): suele mejorar juegos y arreglar cuelgues." 'Abrir la página oficial' $old }
+    elseif ($first) { & $row 'video' 'Controlador de video' 'Bien' "Al día: tiene $([Math]::Max(0, $first.Dias)) días" "$($first.Nombre), versión $($first.Version)." '' $first }
+
+    $crashes = @(Get-CrashReport); $blue = @($crashes | Where-Object { $_.Tipo -eq 'Pantalla azul' }).Count; $cut = @($crashes | Where-Object { $_.Tipo -eq 'Se apagó de golpe' }).Count; $apps = @($crashes | Where-Object { $_.Tipo -in 'Se cerró', 'No respondió' })
+    $repeat = @($apps | Where-Object { $_.Veces -ge 3 })[0]; $screen = @($crashes | Where-Object { $_.Tipo -eq 'Video' })[0]
+    $result = if ($blue) { "$blue $(if ($blue -eq 1) { 'pantalla azul' } else { 'pantallas azules' })" } elseif ($cut) { "Se apagó de golpe $cut $(if ($cut -eq 1) { 'vez' } else { 'veces' })" } elseif ($screen) { 'Se colgó la placa de video' } elseif ($repeat) { "$($repeat.Nombre) se cerró $($repeat.Veces) veces" } elseif ($apps.Count) { 'Solo fallas sueltas' } else { 'Sin fallas en 30 días' }
+    $worst = @($crashes)[0]
+    & $row 'cuelgues' 'Cuelgues y pantallas azules' $(if ($blue) { 'Mal' } elseif ($cut -or $screen -or $repeat) { 'Mirar' } else { 'Bien' }) $result $(if ($worst) { "Lo más importante de los últimos 30 días: $($worst.Nombre). $($worst.Texto)" } else { 'Windows no anotó pantallas azules, apagones ni programas que se cerraran solos.' }) $(if ($crashes.Count) { 'Ver el detalle' } else { '' }) $crashes
+
+    $battery = Get-BatteryReport
+    if ($battery) { & $row 'bateria' 'Batería' $(if ($battery.Salud -lt 70) { 'Mirar' } else { 'Bien' }) "Guarda el $($battery.Salud) % de cuando era nueva" "$(if ($battery.Ciclos) { "Tuvo $($battery.Ciclos) cargas completas. " })$(if ($battery.Salud -lt 70) { 'Ya dura bastante menos: pensá en cambiarla. ' })Lo que más la gasta es el brillo y los programas que trabajan de fondo." 'Ver qué la gasta' $battery }
+}

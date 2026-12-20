@@ -38,6 +38,7 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 | `Aplicaciones.ps1` | Aplicaciones instaladas, cuánto se usan, recomendaciones, desinstalación, búsqueda de restos, deshacer y programas de arranque. Se carga después de `Motor.ps1` |
 | `Optimizar.ps1` | Ajustes de Windows: catálogo, aplicar y deshacer, optimizar discos y uso de memoria. Se carga después de `Aplicaciones.ps1` |
 | `Asistente.ps1` | Asistente con Gemini: conexión con el servidor, resumen de la PC, acciones que puede proponer. Se carga después de `Optimizar.ps1` |
+| `Diagnostico.ps1` y `Diagnostico.cs` | Página Diagnóstico: momentos lentos, arranque, FPS, internet, temperatura, cuelgues, batería y volver todo como estaba |
 | `..\servidor` | Worker de Cloudflare que guarda la clave de Gemini, las instrucciones y los límites de uso |
 | `Novedades.txt` | Lo que cambió en cada versión: lo muestra la app y sale en el Release |
 | `Limpiador-IA.ps1` | Ventana, bandeja, navegación y acciones. Los trabajos largos corren en otro runspace con `Start-Work` |
@@ -405,11 +406,23 @@ usuarios. No hay forma de frenarlo después.
   No siguen el ajuste de Windows a propósito: el optimizador lo apaga, y en la PC del usuario está apagado.
 - **Inicio:** cuatro accesos directos a Optimizar, Juegos, Aplicaciones y Asistente. Los colores de los dos temas van a tono con el ícono.
 
+### 2.14.0: Diagnóstico
+
+- `Diagnostico.ps1` (se carga después de `Asistente.ps1`) y `Diagnostico.cs`. `Get-Diagnosis` arma un renglón por tema; la página solo mira, no cambia nada.
+- **Momentos lentos:** `SlowWatch` mira cada 10 segundos procesador, disco y memoria, y solo al llegar al límite busca qué programa fue. Se guarda en `picos.json` (dos semanas). El procesador que usa el programa de adelante no cuenta: es lo que estás haciendo.
+- **Arranque:** `Measure-Startup` corre solo cuando Windows abre la app al iniciar, hasta que la PC queda tranquila (`arranques.json`). Recién con seis arranques compara los primeros con los últimos. El registro de rendimiento de Windows no se usa: en la PC del usuario no está.
+- **FPS:** `Save-FrameTrace` es la única parte con permisos. Graba con `logman` en una carpeta propia y se corta con los archivos `terminar` o `cancelar`. `Measure-GameFps` alterna cuatro tramos sin y con modo juego, y no cierra programas. Menos de 3 % de diferencia se informa como «no cambia nada».
+- **Internet:** pings y consultas DNS propias, cortes del registro NetworkProfile (descarta apagados y suspensiones) y uso por programa de las últimas 24 horas. No cambia el DNS.
+- **Temperatura:** la de la placa de video. La del procesador no se puede leer sin un controlador: se informa si Windows lo está limitando.
+- **Volver todo:** `Get-RestoreList` y `Restore-Everything` deshacen ajustes, procesos quitados, modo juego, dormir y lo apagado del arranque. El arranque se anota desde la 2.14.0 (`ArranqueApagado`): lo apagado antes no figura.
+- **Perfil por juego:** `PerfilesJuego`, por carpeta del juego.
+
 ## 6. Historia
 
 | Fecha | Qué |
 |---|---|
-| 20/12/2026 | **2.13.0 (sin publicar):** nombre nuevo (NitroSweep PC Optimizer), ícono nuevo, animaciones y accesos directos en Inicio |
+| 20/12/2026 | **2.14.0 (sin publicar):** página Diagnóstico, perfil por juego y «Volver todo como estaba» |
+| 20/12/2026 | **2.13.0 (publicada, PR 29):** nombre nuevo (NitroSweep PC Optimizer), ícono nuevo, animaciones y accesos directos en Inicio |
 | 20/12/2026 | **2.12.1 (PR 28, publicada):** los procesos se ven en Optimizar y aviso de Windows al actualizarse |
 | 20/12/2026 | **2.12.0 (PR 27, publicada):** «Quitar procesos», vista fácil de Optimizar, elegir qué deshacer, y una ruta demasiado larga ya no corta el análisis |
 | 20/12/2026 | **2.11.0 (PR 26, publicada):** Gemini arma planes con las funciones de la app, sabe más de la PC y tiene un botón en cada página |

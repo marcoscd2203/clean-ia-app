@@ -1,13 +1,20 @@
 # Pendientes de NitroSweep PC Optimizer (antes Clean IA App)
 
-Actualizado el **20/12/2026**. Versión publicada: **2.12.1**. El contexto general está
+Actualizado el **20/12/2026**. Versión publicada: **2.13.0**. El contexto general está
 en [`TRASPASO.md`](TRASPASO.md).
 
 ## 1. Publicación
 
-La **2.13.0** cambia el nombre a **NitroSweep PC Optimizer** (elegido por el usuario el 20/12). Está en la rama `claude/optimizar`, sin commit ni publicar. Qué cambia y qué no: TRASPASO, «2.13.0: nombre nuevo».
+La **2.14.0** suma la página Diagnóstico, el perfil por juego y «Volver todo como estaba». Está en la rama `claude/optimizar`, sin commit ni publicar. Cómo está hecha: TRASPASO, «2.14.0: Diagnóstico».
 
-- [ ] Publicarla cuando el usuario lo pida. El Worker solo cambia el nombre en sus instrucciones: pegarlo en Cloudflare antes o después, no rompe nada.
+- [ ] Publicarla cuando el usuario lo pida.
+- [ ] Medir los FPS de un juego de verdad: necesita que el usuario acepte el permiso de Windows. Lo demás de esa función está probado con datos armados.
+- [ ] Ver la medición del arranque después de reiniciar la PC con la 2.14.0 instalada.
+- [ ] Ver la batería en una notebook: se probó con un informe de ejemplo.
+
+La **2.13.0** cambia el nombre a **NitroSweep PC Optimizer** (elegido por el usuario el 20/12). Está publicada y firmada (20/12, PR 29), con Defender sin detecciones en los tres archivos. La PC del usuario se actualizó sola desde la 2.12.1. Qué cambia y qué no: TRASPASO, «2.13.0: nombre nuevo».
+
+- [ ] Opcional: pegar en Cloudflare el Worker con el nombre nuevo en sus instrucciones. Si no se pega, no se rompe nada.
 - [ ] Ver el ícono, las animaciones y el menú Inicio en la PC del usuario después de actualizarse: Windows puede mostrar el ícono viejo hasta renovar su caché.
 - [ ] Rehacer las capturas del README con datos de ejemplo: muestran el nombre anterior y la 2.8.2.
 - [ ] Revisar los registros de marcas. Solo se buscó en la web, en GitHub y en los dominios: `nitrosweep.com` y `.app` figuraban sin registrar el 20/12.
@@ -216,18 +223,18 @@ Prioridad: 🔴 primero, 🟡 conviene, ⚪ cuando haya tiempo.
 4. **2.8.0:** prevenir y aplicaciones (5.4 y 5.5).
 5. El resto, según el uso.
 
-### 5.0 Ideas nuevas (20/12, sin decidir)
+### 5.0 Ideas nuevas (20/12, hechas en la 2.14.0)
 
-- [ ] 🔴 **Antes y después:** medir FPS y tirones de un juego, y cuánto tarda en arrancar Windows, para mostrar si lo que hizo la app sirvió.
-- [ ] 🔴 **«¿Por qué anda lenta?»:** anota los picos de procesador, memoria y disco, y dice qué programa los causó y a qué hora.
-- [ ] 🔴 **Un perfil por juego:** qué cerrar, qué plan de energía usar y qué dejar abierto.
-- [ ] 🟡 **Qué demora el arranque:** los segundos que suma cada programa, según lo que anota Windows.
-- [ ] 🟡 **Internet:** latencia, pérdida y DNS más rápido, y qué programa está usando la conexión.
-- [ ] 🟡 **Temperaturas:** avisar si el procesador o la placa bajan de velocidad por calor.
-- [ ] 🟡 **Controlador de video viejo:** avisar y abrir la página oficial, sin instalar nada.
-- [ ] 🟡 **Cuelgues y pantallas azules:** resumen en palabras de lo que anotó Windows.
-- [ ] 🟡 **Volver todo como estaba:** un botón que deshace ajustes, procesos quitados y arranque.
-- [ ] ⚪ **Batería de notebooks:** desgaste y qué programa la gasta más.
+- [x] 🔴 **Antes y después:** medir FPS y tirones de un juego, y cuánto tarda en arrancar Windows, para mostrar si lo que hizo la app sirvió.
+- [x] 🔴 **«¿Por qué anda lenta?»:** anota los picos de procesador, memoria y disco, y dice qué programa los causó y a qué hora.
+- [x] 🔴 **Un perfil por juego:** qué cerrar, qué plan de energía usar y qué dejar abierto.
+- [x] 🟡 **Qué demora el arranque:** los segundos que suma cada programa, según lo que anota Windows.
+- [x] 🟡 **Internet:** latencia, pérdida y DNS más rápido, y qué programa está usando la conexión.
+- [x] 🟡 **Temperaturas:** avisar si el procesador o la placa bajan de velocidad por calor.
+- [x] 🟡 **Controlador de video viejo:** avisar y abrir la página oficial, sin instalar nada.
+- [x] 🟡 **Cuelgues y pantallas azules:** resumen en palabras de lo que anotó Windows.
+- [x] 🟡 **Volver todo como estaba:** un botón que deshace ajustes, procesos quitados y arranque.
+- [x] ⚪ **Batería de notebooks:** desgaste. _Qué programa la gasta más, no: Windows lo anota solo con permisos._
 
 ### 5.1 Actualizaciones y seguridad
 
