@@ -1,4 +1,4 @@
-# Traspaso del proyecto Clean IA App (antes «Limpiador de IA»)
+# Traspaso del proyecto NitroSweep PC Optimizer (antes «Clean IA App» y «Limpiador de IA»)
 
 Estado al **19/12/2026**. Documento para seguir el trabajo desde otra cuenta u otra sesión de Claude sin perder
 nada. Leelo entero antes de tocar algo; después, [`PENDIENTES.md`](PENDIENTES.md) (bugs, pruebas sin hacer y plan)
@@ -389,10 +389,27 @@ usuarios. No hay forma de frenarlo después.
 - La memoria de los servicios del sistema se busca por número de proceso: sin ser administrador Windows no da la ruta.
 - `Send-UpdateNote` avisa cómo salió la actualización, con la ventana abierta o no. Espera si hay un juego o pantalla completa, y si la bandeja está apagada muestra el ícono 20 segundos, porque sin ícono no hay aviso.
 
+### 2.13.0: nombre nuevo
+
+- Lo que ve la persona dice «NitroSweep» o «NitroSweep PC Optimizer»: ventana, carga, bandeja, menú Inicio, instaladores, clic derecho y Release.
+- **No se renombra**, porque las versiones instaladas lo buscan así para actualizarse: `CleanIAApp.exe`, `Setup-Clean-IA-App*`, el campo `Programa` de la firma y de los ajustes exportados, la carpeta del MSI, los identificadores
+  internos, el Worker y **el repositorio**. La app solo acepta descargas cuya dirección empiece con `marcoscd2203/clean-ia-app`: renombrar el repo dejaría a las instaladas sin actualizaciones.
+- El Release lleva cada archivo dos veces: con el nombre nuevo (para quien la baja) y con el viejo (para actualizar).
+- `Update-ExplorerLabel` cambia el texto del clic derecho si ya estaba encendido. «Llevar a otro disco» usa `NitroSweep - Movido` y reconoce la carpeta anterior.
+
+### 2.13.0: ícono, animaciones e Inicio
+
+- **Ícono:** une la N con estela y estrella que pasó el usuario con el anillo del anterior. El original editable es `documentos/imagenes/icono.xcf` (GIMP 3). La app usa tres capas de `Codigo fuente/Icono` (Fondo, Letra y Estrella, de 384 px);
+  el anillo lo dibuja `AppMark` entre medio porque se llena en la carga. Por debajo de 40 px usa un dibujo más simple. Si cambian las capas: exportarlas, correr `Crear-Icono.ps1` y compilar.
+- **Animaciones** (`Motion`, `MotionValue` y `PageFade`, en `Ayudantes.cs`): un solo reloj de 15 ms que se detiene cuando nada se mueve. Lo que no se ve cambia de una vez. Se apagan en Ajustes (`Animaciones`), en las capturas y en escritorio remoto.
+  No siguen el ajuste de Windows a propósito: el optimizador lo apaga, y en la PC del usuario está apagado.
+- **Inicio:** cuatro accesos directos a Optimizar, Juegos, Aplicaciones y Asistente. Los colores de los dos temas van a tono con el ícono.
+
 ## 6. Historia
 
 | Fecha | Qué |
 |---|---|
+| 20/12/2026 | **2.13.0 (sin publicar):** nombre nuevo (NitroSweep PC Optimizer), ícono nuevo, animaciones y accesos directos en Inicio |
 | 20/12/2026 | **2.12.1 (PR 28, publicada):** los procesos se ven en Optimizar y aviso de Windows al actualizarse |
 | 20/12/2026 | **2.12.0 (PR 27, publicada):** «Quitar procesos», vista fácil de Optimizar, elegir qué deshacer, y una ruta demasiado larga ya no corta el análisis |
 | 20/12/2026 | **2.11.0 (PR 26, publicada):** Gemini arma planes con las funciones de la app, sabe más de la PC y tiene un botón en cada página |

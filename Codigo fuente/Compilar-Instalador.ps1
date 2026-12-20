@@ -81,8 +81,8 @@ CREATE TABLE ``LaunchCondition`` (``Condition`` CHAR(255) NOT NULL, ``Descriptio
 
     $upgradeCode = '{971DA232-086F-40CD-8B24-1E1AE6AFB1D8}'
     $properties = [ordered]@{
-        ProductName = 'Clean IA App'
-        Manufacturer = 'Clean IA App'
+        ProductName = 'NitroSweep PC Optimizer'
+        Manufacturer = 'NitroSweep'
         ProductVersion = $version
         ProductLanguage = '3082'
         # Cada compilación es un producto nuevo: la tabla Upgrade desinstala la versión anterior.
@@ -101,13 +101,14 @@ CREATE TABLE ``LaunchCondition`` (``Condition`` CHAR(255) NOT NULL, ``Descriptio
     $dirColumns = 'Directory','Directory_Parent','DefaultDir'
     Add-Row 'Directory' $dirColumns @('TARGETDIR',$null,'SourceDir')
     Add-Row 'Directory' $dirColumns @('ProgramFiles64Folder','TARGETDIR','.')
+    # La carpeta y el .exe conservan el nombre viejo: las versiones instaladas se vuelven a abrir desde ahí al actualizarse.
     Add-Row 'Directory' $dirColumns @('INSTALLFOLDER','ProgramFiles64Folder','CLEANIA|Clean IA App')
     Add-Row 'Directory' $dirColumns @('ProgramMenuFolder','TARGETDIR','.')
 
     Add-Row 'Component' @('Component','ComponentId','Directory_','Attributes','KeyPath') @(
         'AppComponent','{A1E2E01A-AEE8-405A-BB68-6267BEBC36EC}','INSTALLFOLDER',256,'MainExe')
     Add-Row 'Feature' @('Feature','Title','Display','Level','Directory_','Attributes') @(
-        'App','Clean IA App',2,1,'INSTALLFOLDER',0)
+        'App','NitroSweep',2,1,'INSTALLFOLDER',0)
     Add-Row 'FeatureComponents' @('Feature_','Component_') @('App','AppComponent')
     Add-Row 'File' @('File','Component_','FileName','FileSize','Version','Attributes','Sequence') @(
         'MainExe','AppComponent','CLEANIA.EXE|CleanIAApp.exe',[int]$app.Length,"$version.0",16384,1)
@@ -116,12 +117,12 @@ CREATE TABLE ``LaunchCondition`` (``Condition`` CHAR(255) NOT NULL, ``Descriptio
     Add-Row 'Upgrade' $upgradeColumns @($upgradeCode,$null,$version,512,'PREVIOUSVERSIONSINSTALLED')
     Add-Row 'Upgrade' $upgradeColumns @($upgradeCode,$version,$null,2,'NEWERVERSIONDETECTED')
     Add-Row 'LaunchCondition' @('Condition','Description') @(
-        'NOT NEWERVERSIONDETECTED','Ya hay instalada una versión más nueva de Clean IA App.')
+        'NOT NEWERVERSIONDETECTED','Ya hay instalada una versión más nueva de NitroSweep.')
     Add-Row 'Media' @('DiskId','LastSequence','Cabinet') @(1,1,'#payload.cab')
     Add-Row '_Streams' @('Name','Data') @('payload.cab',(Get-Item -LiteralPath $cab))
     Add-Row 'Icon' @('Name','Data') @('Limpiador.ico',(Get-Item -LiteralPath $icon))
     Add-Row 'Shortcut' @('Shortcut','Directory_','Name','Component_','Target','Description','Icon_','IconIndex','ShowCmd','WkDir') @(
-        'StartMenuLink','ProgramMenuFolder','CLEANIA|Clean IA App','AppComponent','[#MainExe]',
+        'StartMenuLink','ProgramMenuFolder','NITROSWP|NitroSweep PC Optimizer','AppComponent','[#MainExe]',
         'Revisa y limpia archivos del disco','Limpiador.ico',0,1,'INSTALLFOLDER')
 
     $execute = [ordered]@{
@@ -147,7 +148,7 @@ CREATE TABLE ``LaunchCondition`` (``Condition`` CHAR(255) NOT NULL, ``Descriptio
 
     $summary = $database.SummaryInformation(12)
     foreach ($entry in ([ordered]@{
-        2='Instalador de Clean IA App'; 3='Clean IA App'; 4='Clean IA App'; 7='x64;3082'
+        2='Instalador de NitroSweep PC Optimizer'; 3='NitroSweep PC Optimizer'; 4='NitroSweep'; 7='x64;3082'
         9=([guid]::NewGuid().ToString('B').ToUpperInvariant()); 14=500; 15=2
     }).GetEnumerator()) {
         Set-ComField $summary 'Property' $entry.Key $entry.Value

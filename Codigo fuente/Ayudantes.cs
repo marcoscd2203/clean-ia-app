@@ -1248,6 +1248,113 @@ internal static class Shapes
     }
 }
 
+// Animaciones cortas de los controles. Un solo reloj, que anda únicamente mientras algo se mueve.
+public static class Motion
+{
+    // Las apaga el usuario en Ajustes, y también las capturas. En un escritorio remoto van a los saltos: no se usan.
+    public static bool Off;
+    private static System.Windows.Forms.Timer clock;
+    private static readonly List<MotionValue> moving = new List<MotionValue>();
+    private static readonly System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
+
+    internal static double Now { get { return watch.Elapsed.TotalMilliseconds; } }
+    public static int Active { get { return moving.Count; } }
+
+    internal static bool CanMove(Control owner)
+    {
+        return !Off && !SystemInformation.TerminalServerSession && owner.IsHandleCreated && !owner.IsDisposed && owner.Visible;
+    }
+
+    internal static void Add(MotionValue value)
+    {
+        if (!moving.Contains(value)) moving.Add(value);
+        if (clock == null) { clock = new System.Windows.Forms.Timer { Interval = 15 }; clock.Tick += delegate { Step(); }; }
+        clock.Start();
+    }
+
+    private static void Step()
+    {
+        foreach (MotionValue value in moving.ToArray()) if (!value.Step()) moving.Remove(value);
+        if (moving.Count == 0) clock.Stop();
+    }
+
+    internal static Color Mix(Color a, Color b, float t)
+    {
+        return Color.FromArgb((int)(a.R + (b.R - a.R) * t), (int)(a.G + (b.G - a.G) * t), (int)(a.B + (b.B - a.B) * t));
+    }
+}
+
+// Un número que va de a poco hacia donde se le pide y vuelve a dibujar su control.
+public sealed class MotionValue
+{
+    private readonly Control owner;
+    private float from;
+    private double began;
+    private int time;
+    public float Now { get; private set; }
+    public float Target { get; private set; }
+    public Action Changed;
+
+    public MotionValue(Control owner) { this.owner = owner; }
+
+    public void Go(float target, int milliseconds)
+    {
+        if (target == Target && Now != Target && Motion.CanMove(owner)) return;
+        Target = target;
+        if (Now == target || !Motion.CanMove(owner)) { Set(target); return; }
+        from = Now; time = Math.Max(1, milliseconds); began = Motion.Now;
+        Motion.Add(this);
+    }
+
+    // Arranca de un valor y va hacia otro, por ejemplo una barra que se llena al aparecer.
+    public void Play(float start, float target, int milliseconds) { Now = Target = start; Go(target, milliseconds); }
+
+    private void Set(float value) { Now = Target = value; Tell(); }
+    private void Tell() { if (Changed != null) Changed(); else owner.Invalidate(); }
+
+    internal bool Step()
+    {
+        if (Now == Target) return false;
+        if (!Motion.CanMove(owner)) { if (owner.IsDisposed) Now = Target; else Set(Target); return false; }
+        double part = Math.Min(1, (Motion.Now - began) / time), eased = 1 - Math.Pow(1 - part, 3);
+        Now = part >= 1 ? Target : from + (Target - from) * (float)eased;
+        Tell();
+        return part < 1;
+    }
+}
+
+// Tapa la página que se abre con el color de fondo y se va aclarando: la página nueva aparece de a poco.
+public sealed class PageFade : Control
+{
+    private readonly MotionValue veil;
+
+    public PageFade()
+    {
+        SetStyle(ControlStyles.Selectable, false);
+        TabStop = false; Visible = false; AccessibleRole = AccessibleRole.None;
+        veil = new MotionValue(this);
+        veil.Changed = delegate { if (IsHandleCreated) SetLayeredWindowAttributes(Handle, 0, (byte)(veil.Now * 255), 2); if (veil.Now == 0) Visible = false; };
+    }
+
+    [DllImport("user32.dll")]
+    private static extern bool SetLayeredWindowAttributes(IntPtr window, int key, byte alpha, int flags);
+
+    // Ventana con transparencia que además deja pasar los clics.
+    protected override CreateParams CreateParams { get { CreateParams p = base.CreateParams; p.ExStyle |= 0x80000 | 0x20; return p; } }
+
+    public void Cover()
+    {
+        if (Motion.Off || Parent == null || SystemInformation.TerminalServerSession) return;
+        BackColor = Parent.BackColor;
+        Bounds = Parent.ClientRectangle;
+        Visible = true;
+        BringToFront();
+        SetLayeredWindowAttributes(Handle, 0, 235, 2);
+    }
+
+    public void Reveal() { if (Visible) veil.Play(0.92f, 0f, 190); }
+}
+
 // Tarjeta con esquinas redondeadas. BackColor es el color de la tarjeta; las esquinas toman el del contenedor.
 public class CardPanel : Panel
 {
@@ -1255,8 +1362,17 @@ public class CardPanel : Panel
     public int Radius { get; set; }
     public Color BorderColor { get { return borderColor; } set { borderColor = value; Invalidate(); } }
 
+    // Para las tarjetas que se tocan: el borde toma el color de la app al pasar el mouse.
+    public Color HoverBorder { get; set; }
+    private readonly MotionValue lift;
+    private void Watch(object sender, EventArgs e) { lift.Go(HoverBorder != Color.Empty && IsHandleCreated && ClientRectangle.Contains(PointToClient(MousePosition)) ? 1f : 0f, 140); }
+    protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); Watch(this, e); }
+    protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); Watch(this, e); }
+    protected override void OnControlAdded(ControlEventArgs e) { base.OnControlAdded(e); e.Control.MouseEnter += Watch; e.Control.MouseLeave += Watch; }
+
     public CardPanel()
     {
+        lift = new MotionValue(this);
         Radius = 12;
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
                  ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);
@@ -1271,7 +1387,7 @@ public class CardPanel : Panel
         var bounds = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
         using (var path = Shapes.Rounded(bounds, Radius))
         using (var fill = new SolidBrush(BackColor))
-        using (var pen = new Pen(borderColor))
+        using (var pen = new Pen(lift.Now > 0 ? Motion.Mix(borderColor, HoverBorder, lift.Now) : borderColor, 1f + 0.6f * lift.Now))
         {
             e.Graphics.FillPath(fill, path);
             e.Graphics.DrawPath(pen, path);
@@ -1281,7 +1397,8 @@ public class CardPanel : Panel
 
 public class ModernButton : Control, IButtonControl
 {
-    private bool hover, pressed, armed;
+    private bool armed;
+    private readonly MotionValue hover, press, chosen;
     private Color accentColor = Color.SeaGreen, onAccentColor = Color.White, surfaceColor = Color.White,
         hoverColor = Color.Gainsboro, borderColor = Color.Silver, mutedColor = Color.Gray;
     private bool accent, selected;
@@ -1296,7 +1413,7 @@ public class ModernButton : Control, IButtonControl
     public bool Compact { get { return compact; } set { if (compact == value) return; compact = value && glyph.Length > 0; Size = GetPreferredSize(Size.Empty); Invalidate(); } }
     public bool Accent { get { return accent; } set { accent = value; Invalidate(); } }
     // Para grupos de botones donde uno queda elegido.
-    public bool Selected { get { return selected; } set { selected = value; Invalidate(); } }
+    public bool Selected { get { return selected; } set { selected = value; chosen.Go(value ? 1f : 0f, 160); Invalidate(); } }
     public Color AccentColor { get { return accentColor; } set { accentColor = value; Invalidate(); } }
     public Color OnAccentColor { get { return onAccentColor; } set { onAccentColor = value; Invalidate(); } }
     public Color SurfaceColor { get { return surfaceColor; } set { surfaceColor = value; Invalidate(); } }
@@ -1306,6 +1423,7 @@ public class ModernButton : Control, IButtonControl
 
     public ModernButton()
     {
+        hover = new MotionValue(this); press = new MotionValue(this); chosen = new MotionValue(this);
         // Para los lectores de pantalla es un botón, y su nombre es el texto aunque se vea solo el ícono.
         AccessibleRole = AccessibleRole.PushButton;
         Radius = 8;
@@ -1344,10 +1462,10 @@ public class ModernButton : Control, IButtonControl
     protected override void OnTextChanged(EventArgs e) { base.OnTextChanged(e); if (AutoSize) Size = GetPreferredSize(Size.Empty); Invalidate(); }
     protected override void OnFontChanged(EventArgs e) { base.OnFontChanged(e); if (AutoSize) Size = GetPreferredSize(Size.Empty); }
     protected override void OnEnabledChanged(EventArgs e) { base.OnEnabledChanged(e); Invalidate(); }
-    protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); base.OnMouseEnter(e); }
-    protected override void OnMouseLeave(EventArgs e) { hover = pressed = false; Invalidate(); base.OnMouseLeave(e); }
-    protected override void OnMouseDown(MouseEventArgs e) { if (e.Button == MouseButtons.Left) { pressed = true; Focus(); Invalidate(); } base.OnMouseDown(e); }
-    protected override void OnMouseUp(MouseEventArgs e) { pressed = false; Invalidate(); base.OnMouseUp(e); }
+    protected override void OnMouseEnter(EventArgs e) { hover.Go(1f, 130); base.OnMouseEnter(e); }
+    protected override void OnMouseLeave(EventArgs e) { hover.Go(0f, 180); press.Go(0f, 140); base.OnMouseLeave(e); }
+    protected override void OnMouseDown(MouseEventArgs e) { if (e.Button == MouseButtons.Left) { press.Go(1f, 60); Focus(); Invalidate(); } base.OnMouseDown(e); }
+    protected override void OnMouseUp(MouseEventArgs e) { press.Go(0f, 160); base.OnMouseUp(e); }
     protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
     protected override void OnLostFocus(EventArgs e) { armed = false; Invalidate(); base.OnLostFocus(e); }
 
@@ -1387,16 +1505,17 @@ public class ModernButton : Control, IButtonControl
         }
         else if (accent)
         {
-            back = pressed ? Blend(accentColor, Color.Black, 0.18f) : hover ? Blend(accentColor, onAccentColor, 0.12f) : accentColor;
+            back = Blend(Blend(accentColor, onAccentColor, 0.12f * hover.Now), Color.Black, 0.18f * press.Now);
             fore = onAccentColor; border = back;
         }
         else
         {
-            back = pressed ? Blend(hoverColor, ForeColor, 0.08f) : hover ? hoverColor : surfaceColor;
-            fore = ForeColor; border = borderColor;
-            if (selected) { back = hoverColor; fore = border = accentColor; }
+            back = Blend(Blend(surfaceColor, hoverColor, Math.Max(hover.Now, chosen.Now)), ForeColor, 0.08f * press.Now);
+            fore = Blend(ForeColor, accentColor, chosen.Now); border = Blend(borderColor, accentColor, Math.Max(chosen.Now, 0.45f * hover.Now));
         }
-        var bounds = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
+        // Al apretarlo se hunde apenas.
+        float sink = press.Now * 1.2f;
+        var bounds = new RectangleF(0.5f + sink, 0.5f + sink, Width - 1.5f - sink * 2, Height - 1.5f - sink * 2);
         using (var path = Shapes.Rounded(bounds, Radius))
         using (var fill = new SolidBrush(back))
         using (var pen = new Pen(Focused && ShowFocusCues ? (accent ? fore : accentColor) : border, Focused && ShowFocusCues ? 1.6f : 1f))
@@ -1424,14 +1543,15 @@ public class ModernButton : Control, IButtonControl
 // Botón de la barra lateral: ícono, texto y marca de sección activa.
 public class NavButton : Control
 {
-    private bool hover, selected, armed;
+    private bool selected, armed;
+    private readonly MotionValue hover, chosen;
     private string glyph = "";
     private Color accentColor = Color.SeaGreen, hoverColor = Color.Gainsboro, selectedColor = Color.Honeydew, mutedColor = Color.Gray;
 
     public Font GlyphFont { get; set; }
     public string Glyph { get { return glyph; } set { glyph = value ?? ""; Invalidate(); } }
     public string Badge { get; set; }
-    public bool Selected { get { return selected; } set { selected = value; Invalidate(); } }
+    public bool Selected { get { return selected; } set { if (selected == value) return; selected = value; chosen.Go(value ? 1f : 0f, value ? 220 : 140); Invalidate(); } }
     public Color AccentColor { get { return accentColor; } set { accentColor = value; Invalidate(); } }
     public Color HoverColor { get { return hoverColor; } set { hoverColor = value; Invalidate(); } }
     public Color SelectedColor { get { return selectedColor; } set { selectedColor = value; Invalidate(); } }
@@ -1439,13 +1559,14 @@ public class NavButton : Control
 
     public NavButton()
     {
+        hover = new MotionValue(this); chosen = new MotionValue(this);
         Cursor = Cursors.Hand;
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
                  ControlStyles.ResizeRedraw | ControlStyles.UserPaint | ControlStyles.Selectable, true);
     }
 
-    protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); base.OnMouseEnter(e); }
-    protected override void OnMouseLeave(EventArgs e) { hover = false; Invalidate(); base.OnMouseLeave(e); }
+    protected override void OnMouseEnter(EventArgs e) { hover.Go(1f, 120); base.OnMouseEnter(e); }
+    protected override void OnMouseLeave(EventArgs e) { hover.Go(0f, 180); base.OnMouseLeave(e); }
     protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
     protected override void OnLostFocus(EventArgs e) { armed = false; Invalidate(); base.OnLostFocus(e); }
     protected override bool IsInputKey(Keys keyData) { return keyData == Keys.Enter || keyData == Keys.Space || base.IsInputKey(keyData); }
@@ -1462,24 +1583,26 @@ public class NavButton : Control
         e.Graphics.Clear(outside);
         e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
         var bounds = new RectangleF(4.5f, 1.5f, Width - 9f, Height - 3f);
-        if (selected || hover || (Focused && ShowFocusCues))
+        float over = Focused && ShowFocusCues ? 1f : hover.Now, mark = chosen.Now;
+        if (over > 0 || mark > 0)
         {
             using (var path = Shapes.Rounded(bounds, 8))
-            using (var fill = new SolidBrush(selected ? selectedColor : hoverColor))
+            using (var fill = new SolidBrush(Motion.Mix(Motion.Mix(outside, hoverColor, over), selectedColor, mark)))
                 e.Graphics.FillPath(fill, path);
         }
-        if (selected)
+        if (mark > 0.05f)
         {
-            using (var path = Shapes.Rounded(new RectangleF(5, Height / 2f - 9, 3.5f, 18), 1.75f))
+            using (var path = Shapes.Rounded(new RectangleF(5, Height / 2f - 9 * mark, 3.5f, 18 * mark), 1.75f))
             using (var fill = new SolidBrush(accentColor))
                 e.Graphics.FillPath(fill, path);
         }
         var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix;
-        int left = 20;
+        // El texto se corre apenas al pasar el mouse.
+        int left = 20 + (int)Math.Round(3 * Math.Max(over, mark));
         if (GlyphFont != null && glyph.Length > 0)
         {
             TextRenderer.DrawText(e.Graphics, glyph, GlyphFont, new Rectangle(left, 0, 26, Height),
-                selected ? accentColor : ForeColor, (flags & ~TextFormatFlags.EndEllipsis) | TextFormatFlags.NoClipping);
+                Motion.Mix(ForeColor, accentColor, mark), (flags & ~TextFormatFlags.EndEllipsis) | TextFormatFlags.NoClipping);
             left += 34;
         }
         int right = Width - 12;
@@ -1557,7 +1680,8 @@ public class GameHero : Panel
 public class GameMeter : Control
 {
     private int level; private string caption = "", number = "";
-    public int Level { get { return level; } set { level = Math.Max(0, Math.Min(100, value)); Invalidate(); } }
+    private readonly MotionValue shown;
+    public int Level { get { return level; } set { level = Math.Max(0, Math.Min(100, value)); shown.Go(level, 500); } }
     public string Caption { get { return caption; } set { caption = value; Invalidate(); } }
     public string Number { get { return number; } set { if (number == value) return; number = value; AccessibleName = caption + ": " + value; Invalidate(); } }
     public Color Tone { get; set; }
@@ -1566,6 +1690,7 @@ public class GameMeter : Control
 
     public GameMeter()
     {
+        shown = new MotionValue(this);
         Scaling = 1; Tone = GameHero.Cyan; AccessibleRole = AccessibleRole.Indicator;
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);
     }
@@ -1587,7 +1712,7 @@ public class GameMeter : Control
         const int parts = 16;
         float gap = 3 * k, width = (Width - 2 * pad - gap * (parts - 1)) / parts, top = Height - 20 * k;
         for (int i = 0; i < parts; i++)
-            using (var brush = new SolidBrush(i * 100 < level * parts ? Tone : Color.FromArgb(0x33, 0x29, 0x4D)))
+            using (var brush = new SolidBrush(i * 100 < shown.Now * parts ? Tone : Color.FromArgb(0x33, 0x29, 0x4D)))
                 g.FillRectangle(brush, pad + i * (width + gap), top, width, 8 * k);
     }
 }
@@ -1599,12 +1724,15 @@ public class ScoreRing : Control
     private Color trackColor = Color.Gainsboro;
     private Color inkColor = Color.Black;
 
-    public int Score { get { return score; } set { score = Math.Max(-1, Math.Min(100, value)); AccessibleName = score < 0 ? "Sin puntaje" : "Puntaje " + score + " de 100"; Invalidate(); } }
+    private readonly MotionValue shown;
+    protected override void OnVisibleChanged(EventArgs e) { base.OnVisibleChanged(e); if (Visible && score > 0) shown.Play(0, score, 750); }
+    public int Score { get { return score; } set { score = Math.Max(-1, Math.Min(100, value)); AccessibleName = score < 0 ? "Sin puntaje" : "Puntaje " + score + " de 100"; shown.Go(Math.Max(0, score), 750); Invalidate(); } }
     public Color TrackColor { get { return trackColor; } set { trackColor = value; Invalidate(); } }
     public Color InkColor { get { return inkColor; } set { inkColor = value; Invalidate(); } }
 
     public ScoreRing()
     {
+        shown = new MotionValue(this);
         AccessibleRole = AccessibleRole.Indicator;
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);
     }
@@ -1618,9 +1746,9 @@ public class ScoreRing : Control
         float thick = side * 0.1f;
         var box = new RectangleF((Width - side) / 2f + thick / 2 + 1, (Height - side) / 2f + thick / 2 + 1, side - thick - 2, side - thick - 2);
         using (var pen = new Pen(trackColor, thick)) g.DrawEllipse(pen, box);
-        if (score > 0)
-            using (var pen = new Pen(ForeColor, thick) { StartCap = LineCap.Round, EndCap = LineCap.Round }) g.DrawArc(pen, box, -90, 3.6f * score);
-        TextRenderer.DrawText(g, score < 0 ? "…" : score.ToString(), Font, ClientRectangle, inkColor,
+        if (score > 0 && shown.Now > 0.5f)
+            using (var pen = new Pen(ForeColor, thick) { StartCap = LineCap.Round, EndCap = LineCap.Round }) g.DrawArc(pen, box, -90, 3.6f * shown.Now);
+        TextRenderer.DrawText(g, score < 0 ? "…" : ((int)Math.Round(shown.Now)).ToString(), Font, ClientRectangle, inkColor,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
     }
 }
@@ -1630,11 +1758,14 @@ public class UsageBar : Control
     private double value;
     private Color trackColor = Color.Gainsboro;
 
-    public double Value { get { return value; } set { this.value = Math.Max(0, Math.Min(1, value)); Invalidate(); } }
+    private readonly MotionValue shown;
+    protected override void OnVisibleChanged(EventArgs e) { base.OnVisibleChanged(e); if (Visible) shown.Play(0, (float)value, 600); }
+    public double Value { get { return value; } set { this.value = Math.Max(0, Math.Min(1, value)); shown.Go((float)this.value, 600); } }
     public Color TrackColor { get { return trackColor; } set { trackColor = value; Invalidate(); } }
 
     public UsageBar()
     {
+        shown = new MotionValue(this);
         AccessibleRole = AccessibleRole.ProgressBar;
         Height = 10;
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
@@ -1650,7 +1781,7 @@ public class UsageBar : Control
         using (var path = Shapes.Rounded(new RectangleF(0, 0, Width - 1, Height - 1), radius))
         using (var fill = new SolidBrush(trackColor))
             e.Graphics.FillPath(fill, path);
-        float width = (float)((Width - 1) * value);
+        float width = (float)((Width - 1) * shown.Now);
         if (width >= 1)
         {
             using (var path = Shapes.Rounded(new RectangleF(0, 0, Math.Max(width, Height), Height - 1), radius))
@@ -1663,6 +1794,7 @@ public class UsageBar : Control
 public sealed class CleanupProgressBar : Control
 {
     private readonly System.Windows.Forms.Timer animation;
+    private readonly MotionValue shown;
     private int position;
     private int total;
     private Color trackColor = Color.Gainsboro;
@@ -1674,6 +1806,7 @@ public sealed class CleanupProgressBar : Control
     {
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
                  ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);
+        shown = new MotionValue(this);
         animation = new System.Windows.Forms.Timer();
         animation.Interval = 33;
         animation.Tick += (sender, args) =>
@@ -1687,6 +1820,7 @@ public sealed class CleanupProgressBar : Control
     {
         total = maximum;
         Value = position = 0;
+        shown.Play(0, 0, 1);
         if (total == 0)
             animation.Start();
         else
@@ -1698,7 +1832,7 @@ public sealed class CleanupProgressBar : Control
     {
         if (total == 0) return;
         Value = Math.Min(processed, total);
-        Invalidate();
+        shown.Go((float)Value / total, 220);
     }
 
     public void End()
@@ -1715,7 +1849,7 @@ public sealed class CleanupProgressBar : Control
         using (var path = Shapes.Rounded(new RectangleF(0, 0, Width - 1, Height - 1), radius))
         using (var fill = new SolidBrush(trackColor))
             args.Graphics.FillPath(fill, path);
-        int width = total == 0 ? Width / 4 : (int)((long)Width * Value / total);
+        int width = total == 0 ? Width / 4 : (int)(Width * shown.Now);
         int left = total == 0 ? position - width : 0;
         if (width <= 0) return;
         args.Graphics.SetClip(new Rectangle(0, 0, Width, Height));
@@ -3267,9 +3401,12 @@ public class ModernCheck : CheckBox
     public Color BorderColor { get; set; }
     public Color MutedColor { get; set; }
     private bool over;
+    private readonly MotionValue tick;
+    protected override void OnCheckedChanged(EventArgs e) { base.OnCheckedChanged(e); tick.Go(Checked ? 1f : 0f, 170); }
 
     public ModernCheck()
     {
+        tick = new MotionValue(this);
         AccentColor = Color.SeaGreen; BorderColor = Color.Gray; MutedColor = Color.Gray;
         Cursor = Cursors.Hand;
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true);
@@ -3295,12 +3432,18 @@ public class ModernCheck : CheckBox
         var box = new RectangleF(0.5f, (Height - side) / 2f, side - 1, side - 1);
         Color edge = !Enabled ? BorderColor : Checked || over || (Focused && ShowFocusCues) ? AccentColor : MutedColor;
         using (var path = Shapes.Rounded(box, side * 0.24f))
-        using (var fill = new SolidBrush(Checked && Enabled ? AccentColor : BackColor))
+        using (var fill = new SolidBrush(Enabled ? Motion.Mix(BackColor, AccentColor, tick.Now) : BackColor))
         using (var pen = new Pen(edge, 1.2f)) { g.FillPath(fill, path); g.DrawPath(pen, path); }
-        if (Checked)
+        if (tick.Now > 0.05f)
+        {
+            // La tilde crece desde el medio de la casilla.
+            GraphicsState flat = g.Save();
+            g.TranslateTransform(box.X + box.Width / 2, box.Y + box.Height / 2); g.ScaleTransform(tick.Now, tick.Now); g.TranslateTransform(-box.X - box.Width / 2, -box.Y - box.Height / 2);
             using (var pen = new Pen(BackColor.GetBrightness() < 0.5f ? Color.FromArgb(0x0B, 0x23, 0x1C) : Color.White, Math.Max(1.6f, side / 9f)))
                 g.DrawLines(pen, new[] { new PointF(box.X + side * 0.24f, box.Y + side * 0.50f),
                     new PointF(box.X + side * 0.42f, box.Y + side * 0.68f), new PointF(box.X + side * 0.75f, box.Y + side * 0.30f) });
+            g.Restore(flat);
+        }
         TextRenderer.DrawText(g, Text, Font, new Rectangle(side + 6, 0, Width - side - 6, Height), Enabled ? ForeColor : MutedColor,
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
     }
@@ -4029,7 +4172,8 @@ public class TreeMap : Control
     protected override void Dispose(bool disposing) { if (disposing) tip.Dispose(); base.Dispose(disposing); }
 }
 
-// El símbolo de la app: un disco que se llena y un destello. El .ico (Crear-Icono.ps1) y la pantalla de carga salen de acá.
+// El símbolo de la app: una N con una estela que termina en estrella, dentro de un anillo que se llena. El .ico (Crear-Icono.ps1) y la pantalla de carga salen de acá.
+// Las capas (carpeta Icono) están hechas en GIMP; el anillo se dibuja entre medio porque se mueve. Por debajo de 40 píxeles se usa un dibujo propio, más simple.
 public static class AppMark
 {
     private static Color Mix(Color a, Color b, float t)
@@ -4067,65 +4211,147 @@ public static class AppMark
         return path;
     }
 
-    // filled: cuánto del anillo está lleno (0 a 1). pulse: tamaño del destello (1 es el normal).
+    // La N, la estela y la estrella están dibujadas sobre una grilla de 1254 de lado, centrada en (Cx, Cy).
+    private const float Grid = 1254f, Cx = 627f, Cy = 640f, StarX = 1110f, StarY = 370f;
+
+    private static GraphicsPath Shape(Matrix place, Action<GraphicsPath> build)
+    {
+        var path = new GraphicsPath(FillMode.Winding);
+        build(path);
+        path.CloseFigure();
+        path.Transform(place);
+        return path;
+    }
+
+    private static void LeftLeg(GraphicsPath p)
+    {
+        p.AddBezier(287, 308, 291, 294, 301, 287, 316, 287);
+        p.AddLine(316, 287, 510, 287);
+        p.AddBezier(510, 287, 530, 287, 547, 292, 557, 306);
+        p.AddBezier(557, 306, 526, 290, 500, 308, 484, 345);
+        p.AddBezier(484, 345, 462, 396, 440, 452, 420, 512);
+        p.AddLine(420, 512, 272, 960);
+        p.AddLine(272, 960, 55, 1030);
+    }
+
+    private static void Fold(GraphicsPath p)
+    {
+        p.AddBezier(420, 512, 440, 452, 462, 396, 484, 345);
+        p.AddBezier(484, 345, 500, 308, 526, 290, 557, 306);
+        p.AddLine(557, 306, 712, 567);
+        p.AddLine(712, 567, 618, 850);
+    }
+
+    private static void RightLeg(GraphicsPath p)
+    {
+        p.AddBezier(810, 292, 815, 279, 825, 272, 839, 272);
+        p.AddLine(839, 272, 1034, 272);
+        p.AddBezier(1034, 272, 975, 400, 950, 660, 858, 972);
+        p.AddBezier(858, 972, 853, 989, 844, 997, 828, 997);
+        p.AddLine(828, 997, 585, 997);
+        p.AddBezier(585, 997, 650, 790, 720, 540, 810, 292);
+    }
+
+    private static void Trail(GraphicsPath p)
+    {
+        p.AddBezier(55, 1030, 190, 915, 400, 925, 640, 826);
+        p.AddBezier(640, 826, 860, 735, 1030, 600, 1088, 430);
+        p.AddLine(1088, 430, 1100, 446);
+        p.AddBezier(1100, 446, 1050, 660, 860, 835, 660, 930);
+        p.AddBezier(660, 930, 450, 1025, 260, 985, 55, 1030);
+    }
+
+    private static readonly Dictionary<string, Bitmap> layers = new Dictionary<string, Bitmap>();
+
+    // Con la app compilada las capas van adentro del .exe; Crear-Icono.ps1 dice en qué carpeta están.
+    public static string Folder;
+
+    private static Bitmap Layer(string name, int side)
+    {
+        lock (layers)
+        {
+            string key = name + side;
+            Bitmap ready;
+            if (layers.TryGetValue(key, out ready)) return ready;
+            string file = Folder == null ? null : Path.Combine(Folder, name + ".png");
+            using (Stream data = file != null ? File.OpenRead(file) : System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("Icono." + name + ".png"))
+            {
+                if (data == null) return null;
+                using (var full = new Bitmap(data))
+                {
+                    ready = new Bitmap(side, side, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+                    using (Graphics g = Graphics.FromImage(ready))
+                    using (var wrap = new System.Drawing.Imaging.ImageAttributes())
+                    {
+                        wrap.SetWrapMode(WrapMode.TileFlipXY);
+                        g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                        g.DrawImage(full, new Rectangle(0, 0, side, side), 0, 0, full.Width, full.Height, GraphicsUnit.Pixel, wrap);
+                    }
+                }
+            }
+            return layers[key] = ready;
+        }
+    }
+
+    // filled: cuánto del anillo está lleno (0 a 1). pulse: tamaño de la estrella (1 es el normal).
     public static void Draw(Graphics g, RectangleF box, float filled, float pulse)
     {
         GraphicsState saved = g.Save();
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.PixelOffsetMode = PixelOffsetMode.HighQuality;
         float size = box.Width;
-        bool small = size < 40;
-        using (GraphicsPath body = Squircle(box))
+        int side = (int)Math.Round(size * g.Transform.Elements[0]);
+        Bitmap back = size < 40 ? null : Layer("Fondo", side), letter = back == null ? null : Layer("Letra", side), star = back == null ? null : Layer("Estrella", side);
+        if (letter == null || star == null) DrawSimple(g, box, pulse);
+        else
         {
-            using (var fill = new LinearGradientBrush(RectangleF.Inflate(box, 1, 1), Color.FromArgb(31, 179, 143), Color.FromArgb(5, 74, 62), 60f))
-                g.FillPath(fill, body);
-            if (!small)
-            {
-                // Luz suave desde arriba a la izquierda y un filo claro.
-                g.SetClip(body);
-                using (var glow = new GraphicsPath())
-                {
-                    glow.AddEllipse(box.X - size * 0.35f, box.Y - size * 0.55f, size * 1.2f, size * 1.1f);
-                    using (var light = new PathGradientBrush(glow))
-                    {
-                        light.CenterColor = Color.FromArgb(70, 190, 255, 228);
-                        light.SurroundColors = new[] { Color.FromArgb(0, 190, 255, 228) };
-                        g.FillPath(light, glow);
-                    }
-                }
-                g.Restore(saved); saved = g.Save();
-                g.SmoothingMode = SmoothingMode.AntiAlias; g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-                float edge = Math.Max(1f, size / 128f);
-                using (GraphicsPath inner = Squircle(RectangleF.Inflate(box, -edge / 2, -edge / 2)))
-                using (var line = new LinearGradientBrush(RectangleF.Inflate(box, 1, 1), Color.FromArgb(95, 255, 255, 255), Color.FromArgb(0, 255, 255, 255), 90f))
-                using (var pen = new Pen(line, edge)) g.DrawPath(pen, inner);
-            }
+            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            g.DrawImage(back, box);
+            // Las capas tienen un margen del 2 % y la N va al 80 %. El anillo pasa justo por la estrella.
+            float k = size * 0.96f / Grid * 0.80f, cx = box.X + size / 2, cy = box.Y + size / 2;
+            float sx = (StarX - Cx) * k, sy = (StarY - Cy) * k;
+            DrawRing(g, cx, cy, (float)Math.Sqrt(sx * sx + sy * sy), size * 0.033f, (float)(Math.Atan2(sy, sx) * 180 / Math.PI), Math.Max(0f, Math.Min(1f, filled)));
+            g.DrawImage(letter, box);
+            // La estrella crece y se achica desde su centro.
+            g.TranslateTransform(cx + sx, cy + sy); g.ScaleTransform(pulse, pulse); g.TranslateTransform(-cx - sx, -cy - sy);
+            g.DrawImage(star, box);
         }
-
-        float cx = box.X + size / 2, cy = box.Y + size / 2;
-        float radius = size * (small ? 0.335f : 0.31f), width = size * (small ? 0.105f : 0.075f);
-        using (var track = new Pen(Color.FromArgb(small ? 70 : 52, 255, 255, 255), width))
-            g.DrawEllipse(track, cx - radius, cy - radius, radius * 2, radius * 2);
-        filled = Math.Max(0f, Math.Min(1f, filled));
-        if (filled > 0.002f)
-        {
-            Color from = Color.FromArgb(120, 240, 200), to = Color.White;
-            int steps = Math.Max(2, (int)(120 * filled));
-            float sweep = 360f * filled / steps;
-            for (int i = 0; i < steps; i++)
-                using (var pen = new Pen(Mix(from, to, (float)i / steps), width))
-                    g.DrawArc(pen, cx - radius, cy - radius, radius * 2, radius * 2, -90f + i * sweep, sweep + (i < steps - 1 ? 1.2f : 0f));
-            if (filled < 0.999f)
-            {
-                using (var start = new SolidBrush(from)) g.FillEllipse(start, cx - width / 2, cy - radius - width / 2, width, width);
-                double end = (-90 + 360 * filled) * Math.PI / 180;
-                float ex = cx + (float)Math.Cos(end) * radius, ey = cy + (float)Math.Sin(end) * radius;
-                using (var tip = new SolidBrush(to)) g.FillEllipse(tip, ex - width / 2, ey - width / 2, width, width);
-            }
-        }
-        using (GraphicsPath star = Spark(cx, cy, size * (small ? 0.225f : 0.185f) * pulse))
-        using (var white = new SolidBrush(Color.White)) g.FillPath(white, star);
         g.Restore(saved);
+    }
+
+    private static void DrawRing(Graphics g, float cx, float cy, float radius, float width, float first, float filled)
+    {
+        using (var track = new Pen(Color.FromArgb(34, 170, 255, 240), width))
+            g.DrawEllipse(track, cx - radius, cy - radius, radius * 2, radius * 2);
+        if (filled <= 0.002f) return;
+        Color from = Color.FromArgb(150, 255, 238), to = Color.FromArgb(38, 176, 162);
+        int steps = Math.Max(2, (int)(120 * filled));
+        float sweep = 360f * filled / steps;
+        for (int i = 0; i < steps; i++)
+            using (var pen = new Pen(Mix(from, to, (float)i / steps), width))
+                g.DrawArc(pen, cx - radius, cy - radius, radius * 2, radius * 2, first + i * sweep, sweep + (i < steps - 1 ? 1.2f : 0f));
+        double end = (first + 360 * filled) * Math.PI / 180;
+        float ex = cx + (float)Math.Cos(end) * radius, ey = cy + (float)Math.Sin(end) * radius;
+        using (var tip = new SolidBrush(to)) g.FillEllipse(tip, ex - width / 2, ey - width / 2, width, width);
+    }
+
+    private static void DrawSimple(Graphics g, RectangleF box, float pulse)
+    {
+        float size = box.Width;
+        using (GraphicsPath body = Squircle(box))
+        using (var fill = new LinearGradientBrush(RectangleF.Inflate(box, 1, 1), Color.FromArgb(18, 92, 88), Color.FromArgb(6, 8, 26), 60f)) g.FillPath(fill, body);
+        float k = size / Grid * 0.98f, left = box.X + size / 2 - Cx * k, top = box.Y + size / 2 - 632f * k;
+        using (var place = new Matrix(k, 0, 0, k, left, top))
+        using (GraphicsPath leg = Shape(place, LeftLeg), fold = Shape(place, Fold), right = Shape(place, RightLeg), trail = Shape(place, Trail))
+        using (GraphicsPath star = Spark(left + StarX * k, top + StarY * k, size * 0.135f * pulse))
+        using (var gap = new Pen(Color.FromArgb(8, 24, 38), size * 0.045f) { LineJoin = LineJoin.Round })
+        using (var teal = new SolidBrush(Color.FromArgb(0, 245, 218)))
+        using (var dim = new SolidBrush(Color.FromArgb(2, 158, 146)))
+        using (var white = new SolidBrush(Color.White))
+        {
+            g.FillPath(dim, fold); g.FillPath(teal, leg); g.FillPath(teal, right);
+            g.DrawPath(gap, trail); g.FillPath(white, trail); g.FillPath(white, star);
+        }
     }
 
     public static Bitmap Render(int size, float filled)
@@ -4243,9 +4469,9 @@ internal sealed class SplashForm : Form
         AutoScaleMode = AutoScaleMode.None;
         FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.Manual;
-        Text = "Clean IA App";
+        Text = "NitroSweep PC Optimizer";
         if (icon != null) Icon = icon;
-        BackColor = dark ? Color.FromArgb(33, 39, 38) : Color.White;
+        BackColor = dark ? Color.FromArgb(24, 32, 36) : Color.White;
         ClientSize = new Size((int)(320 * scale), (int)(292 * scale));
         Rectangle area = Screen.PrimaryScreen.Bounds;
         Location = new Point(area.X + (area.Width - Width) / 2, area.Y + (area.Height - Height) / 2);
@@ -4317,10 +4543,10 @@ internal sealed class SplashForm : Form
         Color ink = dark ? Color.FromArgb(232, 238, 236) : Color.FromArgb(27, 38, 35), muted = dark ? Color.FromArgb(163, 176, 172) : Color.FromArgb(94, 107, 103);
         const TextFormatFlags center = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
         int margin = (int)(22 * scale), width = ClientSize.Width - margin * 2;
-        TextRenderer.DrawText(g, "Clean IA App", name, new Rectangle(margin, (int)(166 * scale), width, (int)(30 * scale)), ink, BackColor, center);
-        TextRenderer.DrawText(g, "Versión " + version, small, new Rectangle(margin, (int)(195 * scale), width, (int)(20 * scale)), muted, BackColor, center);
+        TextRenderer.DrawText(g, "NitroSweep", name, new Rectangle(margin, (int)(166 * scale), width, (int)(30 * scale)), ink, BackColor, center);
+        TextRenderer.DrawText(g, "PC Optimizer · " + version, small, new Rectangle(margin, (int)(195 * scale), width, (int)(20 * scale)), muted, BackColor, center);
         TextRenderer.DrawText(g, text, small, new Rectangle(margin, (int)(236 * scale), width, (int)(22 * scale)), ink, BackColor, center);
-        using (var line = new Pen(dark ? Color.FromArgb(50, 58, 56) : Color.FromArgb(221, 228, 226)))
+        using (var line = new Pen(dark ? Color.FromArgb(44, 56, 61) : Color.FromArgb(221, 228, 226)))
             if (Environment.OSVersion.Version.Build < 22000) g.DrawRectangle(line, 0, 0, ClientSize.Width - 1, ClientSize.Height - 1);
     }
 

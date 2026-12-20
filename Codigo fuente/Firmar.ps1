@@ -21,7 +21,7 @@ if (-not $signtool) { throw 'No encontré signtool.exe (viene con el Windows SDK
 
 foreach ($file in $Archivos) {
     $full = (Resolve-Path -LiteralPath $file).Path
-    $arguments = @('sign', '/fd', 'SHA256', '/td', 'SHA256', '/tr', 'http://timestamp.digicert.com', '/f', $pfx, '/d', 'Clean IA App')
+    $arguments = @('sign', '/fd', 'SHA256', '/td', 'SHA256', '/tr', 'http://timestamp.digicert.com', '/f', $pfx, '/d', 'NitroSweep PC Optimizer')
     if ($env:CLEAN_FIRMA_CLAVE) { $arguments += @('/p', $env:CLEAN_FIRMA_CLAVE) }
     & $signtool @arguments $full
     if ($LASTEXITCODE) { throw "signtool no pudo firmar $full ($LASTEXITCODE)." }

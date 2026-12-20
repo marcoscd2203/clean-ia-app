@@ -4,6 +4,7 @@ param([string]$Salida = (Join-Path $PSScriptRoot 'Limpiador-IA.ico'))
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 if (-not ('AppMark' -as [type])) { Add-Type -Path (Join-Path $PSScriptRoot 'Ayudantes.cs') -ReferencedAssemblies System.Windows.Forms, System.Drawing }
+[AppMark]::Folder = Join-Path $PSScriptRoot 'Icono'
 
 $images = @(foreach ($size in 16, 20, 24, 32, 40, 48, 64, 96, 128, 256) {
     $bitmap = [AppMark]::Render($size, 0.78)

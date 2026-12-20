@@ -1,4 +1,4 @@
-﻿# Clean IA App 2 — interfaz.
+﻿# NitroSweep 2 — interfaz.
 # En el .exe, el launcher define $motorScript (Motor.ps1 + Aplicaciones.ps1 + Optimizar.ps1 + Asistente.ps1), $newsText, $launcherArgs, $launcherIcon y $launcherPath.
 # Para desarrollo se puede ejecutar directo:
 #   powershell -File Limpiador-IA.ps1 [--bandeja | --auto | --captura <carpeta> | --informe <archivo> | --analizar <carpeta>]
@@ -67,6 +67,9 @@ $App = @{
 }
 
 if ($openFolder -and [IO.Directory]::Exists($openFolder)) { $App.PendingScan = $openFolder }
+
+# Con su propia casilla en Ajustes: no depende de los efectos de Windows, que el optimizador puede haber apagado.
+[Motion]::Off = [bool]$captureDir -or -not (Get-Settings).Animaciones
 
 if (-not $captureDir) {
     $App.Instance = New-SharedMutex 'Local\LimpiadorIA.Instancia'
@@ -162,13 +165,13 @@ function C([string]$hex) { [Drawing.ColorTranslator]::FromHtml($hex) }
 $Palettes = @{
     Light = @{
         Background = C '#F3F5F4'; Sidebar = C '#EAEFED'; Surface = C '#FFFFFF'; Border = C '#DDE4E2'
-        Ink = C '#1B2623'; Muted = C '#5E6B67'; Accent = C '#0F7B65'; OnAccent = C '#FFFFFF'
-        Hover = C '#E2E9E6'; Selected = C '#DCEBE5'; Track = C '#E3E9E7'; Warn = C '#B25E09'; Danger = C '#C42B1C'
+        Ink = C '#1B2623'; Muted = C '#5E6B67'; Accent = C '#0A776D'; OnAccent = C '#FFFFFF'
+        Hover = C '#E2E9E8'; Selected = C '#D8ECE9'; Track = C '#E3E9E7'; Warn = C '#B25E09'; Danger = C '#C42B1C'
     }
     Dark = @{
-        Background = C '#161A19'; Sidebar = C '#1C2120'; Surface = C '#212726'; Border = C '#323A38'
-        Ink = C '#E8EEEC'; Muted = C '#A3B0AC'; Accent = C '#4FD1A5'; OnAccent = C '#0B231C'
-        Hover = C '#2A3331'; Selected = C '#23362F'; Track = C '#2E3735'; Warn = C '#F0A04B'; Danger = C '#FF8A80'
+        Background = C '#11171A'; Sidebar = C '#161E22'; Surface = C '#1B2428'; Border = C '#2C383D'
+        Ink = C '#E8EEEF'; Muted = C '#A1B0B4'; Accent = C '#2FDCC4'; OnAccent = C '#04231F'
+        Hover = C '#253136'; Selected = C '#143A3B'; Track = C '#2A363B'; Warn = C '#F0A04B'; Danger = C '#FF8A80'
     }
 }
 
@@ -428,6 +431,7 @@ function Set-Colors($control) {
     if ($control -is [CardPanel]) {
         $control.BackColor = $p.Surface
         $control.BorderColor = if ($role -eq 'accent') { $p.Accent } else { $p.Border }
+        $control.HoverBorder = if ($role -eq 'tocable') { $p.Accent } else { [Drawing.Color]::Empty }
         if ($role -eq 'field') { $control.BackColor = $p.Background }
     } elseif ($control -is [NavButton]) {
         $control.BackColor = $p.Sidebar; $control.ForeColor = $p.Ink; $control.AccentColor = $p.Accent
@@ -528,7 +532,7 @@ function Set-Theme([bool]$dark) {
 
 function Show-Dialog([string]$title, [string]$text, [string]$okText = 'Aceptar', [string]$cancelText = '', [bool]$danger = $false, $extra = $null, [double]$width = 468) {
     $dialog = New-Object Windows.Forms.Form
-    $dialog.Text = 'Clean IA App'
+    $dialog.Text = 'NitroSweep'
     $dialog.AutoScaleMode = 'None'
     $dialog.FormBorderStyle = 'FixedDialog'
     $dialog.MaximizeBox = $false; $dialog.MinimizeBox = $false; $dialog.ShowInTaskbar = $false
@@ -742,7 +746,7 @@ function Get-IconImage($icon, [int]$size) {
 # ---------------------------------------------------------------- Ventana
 
 $form = New-Object Windows.Forms.Form
-$form.Text = 'Clean IA App'
+$form.Text = 'NitroSweep PC Optimizer'
 $form.AutoScaleMode = 'None'
 $form.Font = $Fonts.Body
 $form.StartPosition = 'CenterScreen'
@@ -776,9 +780,9 @@ $brandIcon.SizeMode = 'Zoom'
 $brandIcon.Size = New-Object Drawing.Size((S 30), (S 30))
 $brandIcon.Location = New-Object Drawing.Point((S 12), (S 4))
 if ($launcherIcon) { $brandIcon.Image = Get-IconImage $launcherIcon (S 32) }
-$brandName = New-Label 'Clean IA App' $Fonts.Brand
+$brandName = New-Label 'NitroSweep' $Fonts.Brand
 $brandName.Location = New-Object Drawing.Point((S 50), (S 2))
-$brandVersion = New-Label "Versión $appVersion" $Fonts.Small 'muted'
+$brandVersion = New-Label "PC Optimizer · $appVersion" $Fonts.Small 'muted'
 $brandVersion.Location = New-Object Drawing.Point((S 51), (S 30))
 $brand.Controls.AddRange(@($brandIcon, $brandName, $brandVersion))
 
@@ -847,6 +851,10 @@ $updateButtons.Controls.AddRange(@($updateNews, $updateLater, $updateNow))
 Set-Banner $updateBanner $G.Download $UI.UpdateTitle $UI.UpdateText $updateButtons
 $UI.UpdateBox.Controls.Add($updateBanner)
 Add-Stack $main @($status, $UI.UpdateBox, $host_)
+
+# Tapa lo que hay y se va aclarando al cambiar de página.
+$UI.Fade = New-Object PageFade
+$host_.Controls.Add($UI.Fade)
 
 $UI.Pages = @{}
 function New-Page([string]$name) {
@@ -944,6 +952,7 @@ foreach ($def in $statDefs) {
     $card.Dock = 'Fill'
     $card.Margin = if ($column -eq 3) { Pad 0 } else { Pad 0 0 12 0 }
     $card.Name = $def[0]
+    $card.Tag = 'tocable'
     $caption = New-Label $def[1] $Fonts.Small 'muted'
     $caption.Location = New-Object Drawing.Point((S 16), (S 14))
     $icon = New-Label $def[2] $Fonts.Icon 'accent'
@@ -966,6 +975,21 @@ foreach ($def in $statDefs) {
     $stats.Controls.Add($card, $column, 0)
     $UI.Stats[$def[1]] = @{ Value = $value; Detail = $detail }
     $column++
+}
+
+# Lo que más se usa, a un toque.
+$quick = New-Object Windows.Forms.TableLayoutPanel
+$quick.Dock = 'Top'; $quick.Height = S 42
+$quick.ColumnCount = 4; $quick.RowCount = 1
+foreach ($i in 0..3) { [void]$quick.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle('Percent', 25))) }
+[void]$quick.RowStyles.Add((New-Object Windows.Forms.RowStyle('Percent', 100)))
+$quickDefs = @(@('Acelerar la PC', $G.Bolt, 'Optimizar'), @('Preparar para jugar', $G.Game, 'Juegos'), @('Quitar programas', $G.Apps, 'Aplicaciones'), @('Preguntar a Gemini', $G.Chat, 'Asistente'))
+foreach ($i in 0..3) {
+    $go = New-Button $quickDefs[$i][0] $quickDefs[$i][1] $false $false
+    $go.AutoSize = $false; $go.Dock = 'Fill'; $go.Name = $quickDefs[$i][2]
+    $go.Margin = if ($i -eq 3) { Pad 0 } else { Pad 0 0 12 0 }
+    $go.Add_Click({ Show-Page $this.Name })
+    $quick.Controls.Add($go, $i, 0)
 }
 
 # Unidades y actividad reciente.
@@ -999,13 +1023,13 @@ $bottom.Controls.Add($activityCard, 1, 0)
 $UI.AutoBannerGap = New-Box 'Top' 14
 # Si la ventana es baja, la página se desplaza en lugar de aplastar o cortar lo de abajo.
 $page.AutoScroll = $true
-Add-Stack $page @($UI.HomeHeader.Panel, $UI.AutoBanner, $UI.AutoBannerGap, $UI.TuneBanner, $UI.TuneGap, $hero, (New-Box 'Top' 14), $stats,
+Add-Stack $page @($UI.HomeHeader.Panel, $UI.AutoBanner, $UI.AutoBannerGap, $UI.TuneBanner, $UI.TuneGap, $hero, (New-Box 'Top' 12), $quick, (New-Box 'Top' 12), $stats,
                   (New-Box 'Top' 14), (New-Box 'Bottom' 12), $bottom)
 # Unidades y Actividad tienen al menos este alto: si no entran, aparece la barra de desplazamiento.
 $page.Add_Layout({
     $used = 0
     foreach ($control in $this.Controls) { if ($control.Visible -and $control.Dock -in 'Top', 'Bottom') { $used += $control.Height } }
-    $wanted = $used + (S 230) + $this.Padding.Vertical
+    $wanted = $used + (S 170) + $this.Padding.Vertical
     if ($this.AutoScrollMinSize.Height -ne $wanted) { $this.AutoScrollMinSize = New-Object Drawing.Size(0, $wanted) }
 })
 
@@ -1674,7 +1698,7 @@ function New-NumberRow($card, [double]$y, [string]$before, [string]$after, [stri
 }
 
 # Modo autónomo.
-$autoCard = New-SettingsCard 'Modo autónomo' 'Qué hago solo, sin preguntarte.' 538
+$autoCard = New-SettingsCard 'Modo autónomo' 'Qué hago solo, sin preguntarte.' 570
 $UI.ChkAuto = New-Check 'Limpiar solo lo que está en nivel Automático, sin preguntar' 22 80
 $UI.ChkAuto.Add_CheckedChanged({ if (-not $App.Filling) { Update-Setting 'AutoLimpieza' $this.Checked; Update-Home } })
 $UI.ChkTray = New-Check 'Quedarme en la bandeja y arrancar con Windows' 22 112
@@ -1696,14 +1720,16 @@ $adminNote = New-Label 'Windows te pregunta una vez al abrirme, y no de nuevo po
 $adminNote.Location = New-Object Drawing.Point((S 42), (S 420))
 $UI.ChkWeekly = New-Check 'Mandarme un resumen cada semana: lo que liberé, cómo viene el disco y qué creció' 22 464
 $UI.ChkWeekly.Add_CheckedChanged({ if (-not $App.Filling) { Update-Setting 'ResumenSemanal' $this.Checked } })
-$UI.ChkExplorer = New-Check 'Agregar «Analizar con Clean IA App» al clic derecho de las carpetas' 22 496
+$UI.ChkExplorer = New-Check 'Agregar «Analizar con NitroSweep» al clic derecho de las carpetas' 22 496
 $UI.ChkExplorer.Add_CheckedChanged({
     if ($App.Filling) { return }
-    if (-not $launcherPath) { Set-Status 'Esto funciona solo desde CleanIAApp.exe.' 'warn'; return }
-    try { Set-ExplorerMenu $this.Checked $launcherPath; Set-Status $(if ($this.Checked) { 'Listo: hacé clic derecho en una carpeta y elegí «Analizar con Clean IA App». En Windows 11 está en «Mostrar más opciones».' } else { 'Listo: lo quité del clic derecho.' }) 'accent' }
+    if (-not $launcherPath) { Set-Status 'Esto funciona solo desde el programa compilado.' 'warn'; return }
+    try { Set-ExplorerMenu $this.Checked $launcherPath; Set-Status $(if ($this.Checked) { 'Listo: hacé clic derecho en una carpeta y elegí «Analizar con NitroSweep». En Windows 11 está en «Mostrar más opciones».' } else { 'Listo: lo quité del clic derecho.' }) 'accent' }
     catch { Show-Error $_.Exception.Message }
 })
-$autoCard.Controls.AddRange(@($UI.ChkQuiet, $UI.ChkHotkey, $UI.ChkAdmin, $adminNote, $UI.ChkWeekly, $UI.ChkExplorer))
+$UI.ChkMotion = New-Check 'Animaciones de la interfaz' 22 528
+$UI.ChkMotion.Add_CheckedChanged({ if (-not $App.Filling) { Update-Setting 'Animaciones' $this.Checked; [Motion]::Off = -not $this.Checked } })
+$autoCard.Controls.AddRange(@($UI.ChkQuiet, $UI.ChkHotkey, $UI.ChkAdmin, $adminNote, $UI.ChkWeekly, $UI.ChkExplorer, $UI.ChkMotion))
 
 # Niveles por categoría.
 $levelCard = New-SettingsCard 'Qué hacer con cada categoría' 'Automático: lo hago solo.  Sugerido: te lo muestro y decidís vos.  Nunca: no lo toco.' (84 + 38 * @($Categories.Keys | Where-Object { -not $Categories[$_].APedido }).Count)
@@ -1791,7 +1817,7 @@ $folderCard.Add_Resize({
 })
 
 # Datos.
-$dataCard = New-SettingsCard 'Datos y registro' "Clean IA App $appVersion · los datos se guardan en $dataFolder" 186
+$dataCard = New-SettingsCard 'Datos y registro' "NitroSweep $appVersion · los datos se guardan en $dataFolder" 186
 $dataFlow = New-Flow 'None'
 $dataFlow.Location = New-Object Drawing.Point((S 14), (S 80))
 $openLog = New-Button 'Abrir registro' $G.Document $false $false
@@ -1814,15 +1840,15 @@ $monthly.Add_Click({ Show-Page 'Historial' })
 $export = New-Button 'Exportar ajustes' $G.Save $false $false
 $export.Add_Click({
     $dialog = New-Object Windows.Forms.SaveFileDialog
-    $dialog.Filter = 'Ajustes de Clean IA App (*.json)|*.json'
-    $dialog.FileName = 'Clean IA App - ajustes.json'
+    $dialog.Filter = 'Ajustes de NitroSweep (*.json)|*.json'
+    $dialog.FileName = 'NitroSweep - ajustes.json'
     if ($dialog.ShowDialog($form) -ne 'OK') { return }
     try { Export-AppSettings $dialog.FileName; Set-Status 'Guardé tus ajustes y lo aprendido.' 'accent' } catch { Show-Error $_.Exception.Message }
 })
 $import = New-Button 'Importar ajustes' $G.Folder $false $false
 $import.Add_Click({
     $dialog = New-Object Windows.Forms.OpenFileDialog
-    $dialog.Filter = 'Ajustes de Clean IA App (*.json)|*.json'
+    $dialog.Filter = 'Ajustes de NitroSweep (*.json)|*.json'
     if ($dialog.ShowDialog($form) -ne 'OK') { return }
     if (-not (Show-Dialog 'Importar ajustes' 'Reemplazo tus ajustes y lo aprendido por los del archivo. Las rutas que no existan en esta computadora se ignoran.' 'Importar' 'Cancelar')) { return }
     try {
@@ -1872,7 +1898,7 @@ $updateFlow = New-Flow 'None'
 $updateFlow.Location = New-Object Drawing.Point((S 14), (S 152))
 $checkNow = New-Button 'Buscar ahora' $G.Refresh $false $false
 $checkNow.Add_Click({
-    if (-not $launcherPath) { Set-Status 'Las actualizaciones funcionan solo desde CleanIAApp.exe.' 'warn'; return }
+    if (-not $launcherPath) { Set-Status 'Las actualizaciones funcionan solo desde el programa compilado.' 'warn'; return }
     Start-UpdateCheck $true
 })
 $repoLink = New-Object Windows.Forms.LinkLabel
@@ -1997,11 +2023,12 @@ $UI.JobTimer.Add_Tick({ Complete-Work })
 
 function Show-Page([string]$name) {
     if (-not $UI.Pages.Contains($name)) { return }
+    $changed = $App.Page -ne $name
     $App.Page = $name
     # Se cambia con el dibujo frenado: la página aparece entera y no por partes.
     $hold = $form.Visible -and -not $captureDir
-    if ($hold) { [WindowAppearance]::HoldPainting($host_.Handle) }
-    try { Switch-Page $name } finally { if ($hold) { [WindowAppearance]::ReleasePainting($host_.Handle) } }
+    if ($hold) { [WindowAppearance]::HoldPainting($host_.Handle); if ($changed) { $UI.Fade.Cover() } }
+    try { Switch-Page $name } finally { if ($hold) { [WindowAppearance]::ReleasePainting($host_.Handle); $UI.Fade.Reveal() } }
 }
 
 function Switch-Page([string]$name) {
@@ -4383,7 +4410,7 @@ function Update-AssistantControls {
 function Show-AssistantTerms {
     if ($App.Assist.Job) { return }
     $text = "Con cada pregunta mando lo que escribas, lo último de la charla y el resumen de tu PC que está en «Qué ve»: discos, memoria, ajustes, y nombres de programas y de juegos. Nada de archivos, rutas ni tu usuario.`n`nPuede prepararte un plan para limpiar, optimizar o jugar. No cambia nada hasta que lo revises y lo confirmes.`n`n" +
-        "Va al servidor de Clean IA App, que se lo pasa a Gemini, de Google. El servidor no guarda lo que preguntás: solo cuenta cuántas hacés por día, con un código que cambia todos los días en lugar de tu dirección de internet.`n`n" +
+        "Va al servidor de NitroSweep, que se lo pasa a Gemini, de Google. El servidor no guarda lo que preguntás: solo cuenta cuántas hacés por día, con un código que cambia todos los días en lugar de tu dirección de internet.`n`n" +
         "Google puede usarlo para mejorar sus productos y lo pueden leer personas: no escribas datos personales. También pide ser mayor de 18 años."
     if (-not (Show-Dialog 'Antes de usar el asistente' $text 'Acepto, soy mayor de 18' 'Cancelar' $false $null 600)) { return }
     Update-Setting 'AsistenteAcepto' $true; Update-Setting 'AsistentePermiso' $assistantTerms
@@ -5015,6 +5042,8 @@ function Sync-SettingsPage {
     $UI.ChkHotkey.Checked = [bool]$settings.AtajoGlobal
     $UI.ChkAdmin.Checked = [bool]$settings.Administrador
     $UI.ChkWeekly.Checked = [bool]$settings.ResumenSemanal
+    $UI.ChkMotion.Checked = [bool]$settings.Animaciones
+    Update-ExplorerLabel $launcherPath
     $UI.ChkExplorer.Checked = Test-ExplorerMenu
     $model = Get-ModelStatus
     $UI.AiInstall.Visible = -not $model.Instalada
@@ -5047,11 +5076,11 @@ function Sync-SettingsPage {
 # ---------------------------------------------------------------- Bandeja y autonomía
 
 $UI.Tray = New-Object Windows.Forms.NotifyIcon
-$UI.Tray.Text = 'Clean IA App'
+$UI.Tray.Text = 'NitroSweep'
 $UI.Tray.Icon = if ($launcherIcon) { New-Object Drawing.Icon($launcherIcon, [Windows.Forms.SystemInformation]::SmallIconSize) } else { [Drawing.SystemIcons]::Application }
 $trayMenu = New-Object Windows.Forms.ContextMenuStrip
 $trayMenu.Font = $Fonts.Body
-$trayOpen = $trayMenu.Items.Add('Abrir Clean IA App')
+$trayOpen = $trayMenu.Items.Add('Abrir NitroSweep')
 $trayOpen.Font = $Fonts.Strong
 $trayOpen.Add_Click({ Show-Main })
 $trayClean = $trayMenu.Items.Add('Limpiar ahora')
@@ -5266,7 +5295,7 @@ function Save-WindowState {
 function Request-Exit {
     if ($App.Job) {
         $App.ExitAfterJob = $true
-        if ($UI.Tray.Visible) { Show-Balloon 'Clean IA App' 'Termino lo que estoy haciendo y me cierro.' }
+        if ($UI.Tray.Visible) { Show-Balloon 'NitroSweep' 'Termino lo que estoy haciendo y me cierro.' }
         Set-Status 'Termino lo que estoy haciendo y me cierro.' 'warn'
         return
     }
@@ -5365,7 +5394,7 @@ function Invoke-UpdateTick {
 
 # Instala la versión publicada antes de esta, por si la nueva trajo un problema.
 function Start-Rollback {
-    if (-not $launcherPath) { Set-Status 'Volver a otra versión funciona solo desde CleanIAApp.exe.' 'warn'; return }
+    if (-not $launcherPath) { Set-Status 'Volver a otra versión funciona solo desde el programa compilado.' 'warn'; return }
     if ($App.Update -or $App.Job) { Set-Status 'Esperá a que termine lo que estoy haciendo.' 'warn'; return }
     $text = "Bajo la versión anterior a la $appVersion, compruebo que la haya firmado el autor, me cierro, la instalo y vuelvo.`n`nTus ajustes y la cuarentena quedan igual. No vuelvo a instalar sola la ${appVersion}: solo una versión más nueva que ella."
     if (-not (Show-Dialog 'Volver a la versión anterior' $text 'Volver' 'Cancelar' $false $null 520)) { return }

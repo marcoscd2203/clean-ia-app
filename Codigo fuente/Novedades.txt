@@ -1,4 +1,10 @@
 ﻿# Novedades de cada versión. La app las muestra después de actualizarse y salen en el Release de GitHub.
+## 2.13.0
+- Cambié de nombre: ahora me llamo NitroSweep PC Optimizer. Soy la misma app, con tus ajustes, tu historial y tu cuarentena como estaban.
+- Ícono nuevo y colores a tono, también en la pantalla de carga.
+- La interfaz ahora se mueve: las páginas aparecen de a poco, las barras y el puntaje se llenan, y los botones responden al mouse. Se apaga en Ajustes › Animaciones de la interfaz.
+- En Inicio hay cuatro accesos directos: acelerar la PC, preparar para jugar, quitar programas y preguntarle a Gemini.
+- El acceso directo del menú Inicio y el clic derecho de las carpetas pasan solos al nombre nuevo.
 ## 2.12.1
 - Los procesos que se abren solos ahora se ven en la misma página de Optimizar: tocás uno y lo quitás o lo volvés a activar.
 - «Quitar procesos» abre la lista directo, para marcar varios juntos, y muestra cuánta memoria usa también cada servicio.

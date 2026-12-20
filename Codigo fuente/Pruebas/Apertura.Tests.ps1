@@ -26,6 +26,7 @@ Describe 'Pantalla de carga' {
         { [Splash]::Report(1, 'x'); [Splash]::Watch($null); [Splash]::Close() } | Should -Not -Throw
     }
     It 'el anillo se llena con el avance' {
+        [AppMark]::Folder = Join-Path $source 'Icono'
         $count = { param($part) $b = [AppMark]::Render(64, $part); $n = 0; foreach ($x in 0..63) { foreach ($y in 0..63) { if ($b.GetPixel($x, $y).G -gt 225) { $n++ } } }; $b.Dispose(); $n }
         $empty = & $count 0; $half = & $count 0.5; $full = & $count 1
         $half | Should -BeGreaterThan $empty
@@ -42,7 +43,10 @@ Describe 'Ícono' {
             $icon = New-Object Drawing.Icon((Join-Path $source 'Limpiador-IA.ico'), $size, $size)
             $icon.Width | Should -Be $size
             $picture = $icon.ToBitmap()
-            $picture.GetPixel([int]($size / 2), [int]($size / 2)).R | Should -BeGreaterThan 200
+            # Tiene la N celeste y la estela blanca.
+            $white = 0; $teal = 0
+            foreach ($x in 0..($size - 1)) { foreach ($y in 0..($size - 1)) { $dot = $picture.GetPixel($x, $y); if ($dot.R -gt 200) { $white++ } elseif ($dot.G -gt 190 -and $dot.R -lt 60) { $teal++ } } }
+            $white | Should -BeGreaterThan 5; $teal | Should -BeGreaterThan 15
             $picture.GetPixel(0, 0).A | Should -BeLessThan 60
             $picture.Dispose(); $icon.Dispose()
         }

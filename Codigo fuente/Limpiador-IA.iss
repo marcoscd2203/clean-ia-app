@@ -1,11 +1,13 @@
-﻿; Instalador de Clean IA App para Inno Setup 6.5 o posterior.
+﻿; Instalador de NitroSweep PC Optimizer para Inno Setup 6.5 o posterior.
 ; Se compila con Compilar-Setup.ps1, que pasa la versión de version.txt.
 
 #ifndef AppVersion
   #error Compilá con Compilar-Setup.ps1 o pasá /DAppVersion=x.y.z a ISCC.
 #endif
 
-#define AppName "Clean IA App"
+#define AppName "NitroSweep PC Optimizer"
+; El .exe y el instalador conservan el nombre viejo: las versiones instaladas los buscan así para actualizarse.
+#define OldName "Clean IA App"
 #define AppExe "CleanIAApp.exe"
 #define OldExe "Limpiador-IA.exe"
 #define MsiUpgradeCode "{971DA232-086F-40CD-8B24-1E1AE6AFB1D8}"
@@ -15,7 +17,7 @@ AppId={{5C0B7E2A-6B1D-4F0E-9A3C-8E2D4B7F1A60}
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
-AppPublisher={#AppName}
+AppPublisher=NitroSweep
 VersionInfoVersion={#AppVersion}.0
 VersionInfoProductName={#AppName}
 VersionInfoDescription=Instalador de {#AppName}
@@ -24,7 +26,7 @@ VersionInfoDescription=Instalador de {#AppName}
 ; sin pedir administrador. El diálogo permite instalarla para todos.
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=commandline dialog
-DefaultDirName={autopf}\{#AppName}
+DefaultDirName={autopf}\NitroSweep
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
 UsedUserAreasWarning=no
@@ -53,7 +55,7 @@ Name: "es"; MessagesFile: "compiler:Languages\Spanish.isl"
 [CustomMessages]
 es.DesktopIcon=Crear un acceso directo en el escritorio
 es.Launch=Abrir {#AppName}
-es.MsiFound=Ya tenés instalada la versión de {#AppName} (antes «Limpiador de IA») que usa el instalador MSI.%n%nPara no tener dos copias conviene desinstalarla primero. Tus ajustes y la cuarentena se conservan.%n%n¿La desinstalo ahora?
+es.MsiFound=Ya tenés instalada la versión de {#AppName} (antes «Clean IA App») que usa el instalador MSI.%n%nPara no tener dos copias conviene desinstalarla primero. Tus ajustes y la cuarentena se conservan.%n%n¿La desinstalo ahora?
 es.MsiFailed=No se pudo desinstalar la versión MSI (código %1). Podés quitarla desde Configuración > Aplicaciones y volver a abrir este instalador.
 es.RemoveData=¿Borrar también tus datos de {#AppName}?%n%nIncluye los ajustes, el historial y la cuarentena: lo que esté ahí se pierde para siempre.%n%nLo que hayas mandado a la cuarentena desde otras unidades no se borra: queda en la carpeta oculta LimpiadorIA.Cuarentena de cada una.%n%nSi elegís No, quedan en %1.
 
@@ -68,6 +70,9 @@ Source: "..\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
 Type: files; Name: "{app}\{#OldExe}"
 Type: files; Name: "{autoprograms}\Limpiador de IA.lnk"
 Type: files; Name: "{autodesktop}\Limpiador de IA.lnk"
+; Los accesos directos con el nombre anterior.
+Type: files; Name: "{autoprograms}\{#OldName}.lnk"
+Type: files; Name: "{autodesktop}\{#OldName}.lnk"
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; Comment: "Limpia cachés y libera espacio"
