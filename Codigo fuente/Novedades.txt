@@ -1,4 +1,10 @@
 ﻿# Novedades de cada versión. La app las muestra después de actualizarse y salen en el Release de GitHub.
+## 2.10.0
+- Página nueva, Asistente: preguntame en palabras qué conviene limpiar, por qué anda lenta la PC o qué sacar del arranque. Contesta Gemini, de Google.
+- No hace falta ninguna clave ni cuenta, solo internet. Hay un límite de preguntas por día.
+- Es opcional: la primera vez te cuento qué mando, a quién y para qué lo puede usar Google, y empiezo solo si aceptás. En «Qué ve» está el resumen exacto, sin rutas, nombres de archivos ni tu usuario.
+- El asistente no borra ni cambia nada. Si algo de la app ayuda, te deja el botón y decidís vos.
+- Controlo lo que contesta: si da una cifra que no está en tus datos, se lo vuelvo a preguntar, y si un disco puede fallar, el aviso lo pongo yo.
 ## 2.9.0
 - Página nueva, Optimizar: analizo tu PC, le pongo un puntaje y te propongo qué mejorar entre unos 50 ajustes de Windows 10 y 11. Decime si la usás para juegos, internet u oficina, o para todo a la vez.
 - Optimizar solo: si lo activás, una vez por día y con la compu sin usar, aplico lo que no quita funciones. La IA local aprende de lo que aceptás y de lo que deshacés.

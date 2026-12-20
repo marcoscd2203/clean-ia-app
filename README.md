@@ -84,6 +84,14 @@ En **Seguridad** elegís vos cómo se actualiza Windows (todo, solo seguridad, a
 
 No trae trucos sin efecto como «liberar RAM» o limpiar el registro.
 
+### 💬 Asistente (opcional)
+
+Preguntale en palabras qué conviene limpiar, por qué anda lenta la PC o qué sacar del arranque. Contesta Gemini, de Google, por internet. No hace falta ninguna clave ni cuenta: la primera vez te cuenta qué manda y te pide permiso. Google pide ser mayor de 18 años.
+
+Con cada pregunta se manda lo que escribís, lo último de la charla y un resumen de la PC que incluye nombres de programas, pero no rutas, nombres de archivos ni tu usuario. **Qué ve** lo muestra entero. Va al servidor de Clean IA App (un Worker de Cloudflare, con el código en [`servidor`](servidor/src/index.js)), que se lo pasa a Gemini. El servidor no guarda lo que preguntás: solo cuenta las preguntas del día, con un código que cambia en lugar de tu dirección de internet. Google puede usar lo que recibe para mejorar sus productos y lo pueden leer personas. Hay un límite de preguntas por día, y no está disponible en Europa, Suiza ni Reino Unido.
+
+No borra ni cambia nada: a lo sumo te ofrece un botón para abrir la página que sirve. La app controla las cifras que da y agrega ella misma el aviso si un disco puede fallar; igual, como todo modelo de lenguaje, puede equivocarse.
+
 ### 🎮 Modo juego
 
 Detecta cualquier juego (Steam, Epic, Xbox, GOG o suelto) y, mientras está abierto, los demás programas le ceden procesador y memoria. No toca el proceso del juego, y cierra solo los programas que vos elijas. «Preparar Windows» hace en un paso los ajustes que ayudan a los juegos. Discord, OBS, la música y los programas de la placa, el sonido y los periféricos siguen igual. Al salir, todo vuelve a como estaba.
@@ -143,11 +151,11 @@ Los dos instaladores actualizan cualquier versión anterior. Para desinstalarla,
 | **Espacio** | Unos 6 MB en el disco |
 | **Equipo** | Cualquier PC que mueva Windows 10. No necesita placa de video |
 | **Permisos** | Los de tu usuario. Solo pide permiso de administrador para lo de Windows (por ejemplo, componentes viejos o algunos ajustes de Optimizar), y siempre te pregunta antes |
-| **Internet** | Solo para buscar actualizaciones. Lo opcional que la usa: actualizar programas con winget |
+| **Internet** | Solo para buscar actualizaciones. Lo opcional que la usa: actualizar programas con winget y el Asistente |
 
 ## Privacidad y seguridad
 
-- Todo pasa en tu PC: no manda datos a ningún lado. El uso de las aplicaciones sale de lo que ya anota Windows.
+- Todo pasa en tu PC: no manda datos a ningún lado, salvo lo que le preguntes al Asistente si lo aceptás. El uso de las aplicaciones sale de lo que ya anota Windows.
 - Solo limpia el perfil del usuario que la abre. Lo que no es caché va a la cuarentena, nunca directo a la basura.
 - Cada acción queda anotada en `%LOCALAPPDATA%\LimpiadorIA\registro-limpieza.log`, y se ve desde **Historial › Registro**.
 - Solo instala actualizaciones firmadas por el autor.

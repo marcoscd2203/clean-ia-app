@@ -1,0 +1,245 @@
+﻿# Asistente de Clean IA App: contesta preguntas sobre esta PC con Gemini, de Google, a través del servidor de la app (carpeta «servidor»).
+# No cambia nada: a lo sumo propone abrir algo de una lista fija. Se carga después de Optimizar.ps1.
+
+# Lo único que puede proponer. Cada cosa abre una página o un análisis, que muestra todo y pregunta antes de tocar algo.
+$assistantActions = [ordered]@{
+    'limpieza'     = @{ Boton = 'Abrir Limpieza';         Para = 'borrar cachés y temporales, que los programas vuelven a crear' }
+    'sugerencias'  = @{ Boton = 'Abrir Sugerencias';      Para = 'revisar archivos grandes, repetidos, modelos e instaladores que no se usan' }
+    'aplicaciones' = @{ Boton = 'Abrir Aplicaciones';     Para = 'desinstalar programas que no se usan' }
+    'arranque'     = @{ Boton = 'Abrir Arranque';         Para = 'elegir qué programas se abren solos con Windows' }
+    'analizar-pc'  = @{ Boton = 'Analizar mi PC';         Para = 'ver el plan de mejoras de velocidad de esta PC y elegir cuáles aplicar' }
+    'optimizar'    = @{ Boton = 'Abrir Optimizar';        Para = 'ver los ajustes de Windows uno por uno, o deshacerlos' }
+    'procesos'     = @{ Boton = 'Qué trabaja de fondo';   Para = 'ver qué programas trabajan de fondo y cuáles dormir' }
+    'memoria'      = @{ Boton = 'Qué usa la memoria';     Para = 'ver cuánta memoria usa cada programa' }
+    'juegos'       = @{ Boton = 'Abrir Juegos';           Para = 'activar el modo juego o preparar Windows para jugar' }
+    'disco'        = @{ Boton = 'Abrir Disco';            Para = 'ver qué carpetas ocupan más espacio o llevarlas a otro disco' }
+    'salud'        = @{ Boton = 'Salud de los discos';    Para = 'ver si un disco está fallando' }
+    'cuarentena'   = @{ Boton = 'Abrir Cuarentena';       Para = 'recuperar algo que se quitó' }
+    'historial'    = @{ Boton = 'Abrir Historial';        Para = 'ver cuánto se liberó y cómo viene el espacio' }
+}
+
+# ---------------------------------------------------------------- Servidor
+
+# Un Worker de Cloudflare. Tiene la clave de Gemini, las instrucciones y los límites: acá no hay ninguna clave.
+$assistantServer = 'https://clean-ia-app.davidconde36.workers.dev'
+# Lo mismo que acepta el servidor (MAXIMO, en index.js), con un poco de aire.
+$assistantMaxContext = 7900; $assistantMaxInput = 11900
+
+function Limit-Text([string]$text, [int]$most) { if ($text.Length -le $most) { $text } else { $text.Substring(0, $most - 1) + '…' } }
+
+function New-ServerRequest([string]$context, [string]$said, [int]$timeout = 90000) {
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+    $request = [Net.HttpWebRequest][Net.WebRequest]::Create("$assistantServer/v1/preguntar")
+    # No sigue redirecciones a otro lado.
+    $request.AllowAutoRedirect = $false; $request.Timeout = $timeout; $request.ReadWriteTimeout = $timeout
+    $bytes = [Text.Encoding]::UTF8.GetBytes((ConvertTo-Json @{ contexto = (Limit-Text $context $assistantMaxContext); entrada = (Limit-Text $said $assistantMaxInput) } -Compress))
+    $request.Method = 'POST'; $request.ContentType = 'application/json'; $request.ContentLength = $bytes.Length
+    try { $stream = $request.GetRequestStream() } catch { throw (Get-ServerError $_.Exception) }
+    try { $stream.Write($bytes, 0, $bytes.Length) } finally { $stream.Dispose() }
+    return $request
+}
+
+# El código del servidor, o el de Google si falló en medio de la respuesta, contado para que se entienda.
+function Get-ServerReason([int]$status, [string]$code) {
+    switch ($code) {
+        'limite_minuto' { return 'Hiciste muchas preguntas seguidas. Esperá un minuto y probá de nuevo.' }
+        'limite_dia' { return 'Llegaste al límite de preguntas de hoy. Mañana podés seguir.' }
+        'limite_total' { return 'El asistente llegó a su límite de hoy entre todos los que lo usan. Probá mañana.' }
+        'limite_google' { return 'Gemini llegó a su límite de uso. Esperá un rato y probá de nuevo.' }
+        'pais' { return 'El asistente no está disponible en tu país: Google no lo permite con esta versión.' }
+    }
+    if ($code -in 'sin_clave', 'clave_rechazada') { return 'El asistente no está disponible por ahora. El resto de la app anda igual.' }
+    if ($code -in 'safety', 'recitation', 'language', 'prohibited_content', 'spii', 'blocklist', 'content_blocked') { return 'Gemini no quiso contestar eso. Preguntalo de otra forma.' }
+    if ($status -eq 429 -or $code -match 'rate_limit|quota|too_many|RESOURCE_EXHAUSTED') { return 'Gemini llegó a su límite de uso. Esperá un rato y probá de nuevo.' }
+    if ($status -in 404, 405 -or $code -eq 'pedido') { return 'Esta versión de la app ya no se entiende con el asistente. Buscá actualizaciones en Ajustes.' }
+    if ($status -ge 500 -or $code -match 'service_unavailable|api_error|UNAVAILABLE|gateway_timeout|deadline') { return 'El asistente está saturado. Probá de nuevo en un momento.' }
+    return "El asistente contestó con un error$(if ($status) { " ($status)" } elseif ($code) { " ($code)" }). Probá de nuevo."
+}
+
+function Get-ServerError($failure) {
+    $web = $failure; while ($web -and $web -isnot [Net.WebException]) { $web = $web.InnerException }
+    if (-not $web) { if ($failure -is [IO.IOException] -or $failure.InnerException -is [IO.IOException]) { return 'Se cortó la conexión con el asistente. Probá de nuevo.' }; return $failure.Message }
+    if ($web.Response) {
+        $code = ''
+        try { $reader = New-Object IO.StreamReader($web.Response.GetResponseStream(), [Text.Encoding]::UTF8); try { $code = [string](ConvertFrom-Json $reader.ReadToEnd()).error.code } finally { $reader.Dispose() } } catch { }
+        return Get-ServerReason ([int]$web.Response.StatusCode) $code
+    }
+    if ($web.Status -eq 'Timeout') { return 'El asistente tardó demasiado. Probá de nuevo.' }
+    return 'No pude llegar al asistente. Fijate que haya internet.'
+}
+
+# Lee la respuesta a medida que llega. $each recibe cada aviso; si se corta antes del último, es un error.
+function Read-ServerEvents($request, $progress, [scriptblock]$each) {
+    $progress.Pedido = $request
+    try {
+        if ($progress.Cancelar) { return }
+        $response = $request.GetResponse()
+        try {
+            $reader = New-Object IO.StreamReader($response.GetResponseStream(), [Text.Encoding]::UTF8); $finished = $false
+            while ($null -ne ($line = $reader.ReadLine())) {
+                if ($progress.Cancelar) { return }
+                if (-not $line.StartsWith('data:')) { continue }
+                $text = $line.Substring(5).Trim()
+                if (-not $text -or $text -eq '[DONE]') { continue }
+                $part = ConvertFrom-Json $text
+                if ($part.error) { throw (Get-ServerReason 0 ([string]$part.error.code)) }
+                if ($part.event_type -eq 'interaction.completed') { $finished = $true }
+                & $each $part
+            }
+            if (-not $finished -and -not $progress.Cancelar) { throw 'Se cortó la conexión con el asistente. Probá de nuevo.' }
+        } finally { $response.Dispose() }
+    } catch {
+        if ($progress.Cancelar) { return }
+        throw (Get-ServerError $_.Exception)
+    } finally { $progress.Pedido = $null }
+}
+
+# ---------------------------------------------------------------- Qué sabe de esta PC
+
+# Lo que se le cuenta al modelo: frases completas y cuentas ya hechas, porque los modelos a veces suman mal o mezclan números juntos.
+# Va tal cual. Sin rutas ni nombres de archivos. $data es lo que la ventana ya analizó.
+function Get-AssistantContext($data, $facts, $load, $memory) {
+    $lines = New-Object Collections.Generic.List[string]
+    $sum = { param($items) [long](($items | Measure-Object Bytes -Sum).Sum) }
+    if ($facts) {
+        $lines.Add("PC: $($facts.Windows), $(Format-Size $facts.Ram) de memoria ($(Format-Size $facts.RamLibre) libres), procesador de $($facts.Nucleos) hilos al $($facts.Procesador) %, Windows en $(if ($facts.Disco) { $facts.Disco } else { 'un disco' }).")
+        $lines.Add("Encendida hace $($facts.Encendida) días sin reiniciar.")
+        if ($load -and $load.Nombre -eq 'liviana') { $lines.Add("Carga: liviana. No hay un motivo claro para que ande lenta$(if (@($load.Motivos).Count) { "; lo único para revisar es que $(@($load.Motivos) -join ', ')" }).") }
+        elseif ($load) { $lines.Add("Carga: $($load.Nombre)$(if (@($load.Motivos).Count) { ", porque $(@($load.Motivos) -join ', ')" }).") }
+    }
+    $failing = @(Get-FailingDrives $data)
+    foreach ($drive in @($data.Unidades)) { $lines.Add("Disco $(([string]$drive.Letra).TrimEnd(':')): $(Format-Size $drive.Libre) libres de $(Format-Size $drive.Bytes) ($([int](100 * $drive.Libre / [Math]::Max(1L, $drive.Bytes))) % libre)$(if ($drive.Dias) { "; a este ritmo se llena en $($drive.Dias) días" })$(if (([string]$drive.Letra).TrimEnd(':', '\') -in $failing) { '; está fallando, NO sirve para guardar nada' }).") }
+    foreach ($disk in @($data.Salud | Where-Object { $_ })) { $lines.Add("Salud del disco $((@($disk.Letras) -join ' ') -replace ':', '') ($($disk.Tipo)): $($disk.Estado)$(if (@($disk.Notas).Count) { " ($(@($disk.Notas) -join '; '))" }).")
+        if ($disk.Estado -in 'Atención', 'Mal') { $name = (@($disk.Letras) -join ' ') -replace ':', ''; $lines.Add("AVISO, solo si preguntan por los discos: el $name puede fallar. Hay que copiar lo importante que está en $name a otro disco, y no guardar nada nuevo en $name.") }
+    }
+    if ($data.Analizado) {
+        $caches = @($data.Caches | Where-Object { $_.Bytes -ge 10MB } | Sort-Object Bytes -Descending)
+        $lines.Add("Limpieza: $(Format-Size (& $sum $caches)) en cachés y temporales$(if ($caches.Count) { '. Los que más ocupan: ' + (@($caches | Select-Object -First 6 | ForEach-Object { "$($_.Nombre) $(Format-Size $_.Bytes)" }) -join ', ') }).")
+        $groups = @($data.Sugerencias | Where-Object { $_ } | Group-Object Categoria | ForEach-Object { [pscustomobject]@{ Nombre = $(if ($Categories[$_.Name]) { $Categories[$_.Name].Nombre } else { $_.Name }); Cuantos = $_.Count; Bytes = & $sum $_.Group } } | Sort-Object Bytes -Descending)
+        $lines.Add("Sugerencias: $(if ($groups.Count) { @($groups | ForEach-Object { "$($_.Nombre): $(Format-Size $_.Bytes) en $($_.Cuantos) elementos" }) -join '; ' } else { 'ninguna' }).")
+        $apps = @($data.Aplicaciones | Where-Object { $_ } | Sort-Object Bytes -Descending)
+        $lines.Add("Programas que no se usan: $(if ($apps.Count) { "$($apps.Count)$(if (& $sum $apps) { " que ocupan $(Format-Size (& $sum $apps)) en total" }): " })$(if ($apps.Count) { @($apps | Select-Object -First 6 | ForEach-Object { "$($_.Nombre)$(if ($_.Bytes -gt 0) { " $(Format-Size $_.Bytes)" })" }) -join ', ' } else { 'ninguno' })$(if ($apps.Count -gt 6) { " y $($apps.Count - 6) más" }).")
+        $start = @($data.Arranque | Where-Object { $_ })
+        $spare = @($start | Where-Object { $_.Sobra } | ForEach-Object { $_.Nombre })
+        $lines.Add("Arranque: $($start.Count) programas se abren solos$(if ($start.Count) { ': ' + (@($start | Select-Object -First 15 | ForEach-Object { $_.Nombre }) -join ', ') })$(if ($spare.Count) { ". Conviene apagar: $($spare -join ', ')" }).")
+    } else { $lines.Add('Limpieza, sugerencias, programas y arranque: todavía se están analizando.') }
+    $tweaks = @($data.Mejoras | Where-Object { $_ })
+    if ($tweaks.Count) { $lines.Add("Mejoras recomendadas en Optimizar: $($tweaks -join ', ').") } elseif ($data.ConMejoras) { $lines.Add('Optimizar: no hay ajustes pendientes que convenga cambiar.') }
+    if ($memory) { $lines.Add("Lo que más memoria usa ahora: $(@($memory.Programas | Select-Object -First 6 | ForEach-Object { "$($_.Nombre) $(Format-Size $_.Bytes)" }) -join ', ').") }
+    if ($data.Seguridad) { $lines.Add("Defender: $($data.Seguridad.defender). Actualizaciones de Windows: $($data.Seguridad.actualizaciones).") }
+    $lines.Add("Cuarentena: $([int]$data.Cuarentena.Cuantos) elementos, $(Format-Size ([long]$data.Cuarentena.Bytes)).")
+    $lines.Add("En esta app: modo juego $(if ($data.ModoJuego) { 'activado' } else { 'apagado' }), dormir lo que no se usa $(if ($data.Dormir) { 'activado' } else { 'apagado' }), optimizar solo $(if ($data.OptimizarSolo) { 'activado' } else { 'apagado' }).")
+    $text = $lines -join "`n"
+    # Por las dudas: si un nombre trae una ruta o la cuenta de Windows, no va.
+    # Puede tener espacios: se corta recién donde termina el dato.
+    $text = [regex]::Replace($text, '(?m)(\b[A-Za-z]:|\\)\\[^,;()\n]*?(?=\.\s+\p{Lu}|[,;()\n]|\.?$)', '(ruta)')
+    if ($env:USERNAME -and $env:USERNAME.Length -ge 3) { $text = [regex]::Replace($text, "(?i)\b$([regex]::Escape($env:USERNAME))\b", '(usuario)') }
+    if ($env:COMPUTERNAME) { $text = [regex]::Replace($text, "(?i)\b$([regex]::Escape($env:COMPUTERNAME))\b", '(equipo)') }
+    return [regex]::Replace($text, '[\w.+-]+@[\w-]+\.[\w.-]+\w', '(correo)')
+}
+
+# Los datos se miran de nuevo en cada pregunta: lo que dice el asistente tiene que ser de ahora.
+function Get-FreshContext($data) {
+    $facts = $null; $load = $null; $memory = $null
+    try { $facts = Get-SystemFacts @($data.Arranque); $load = Get-SystemLoad $facts } catch { }
+    try { $memory = Get-MemoryUse 6 } catch { }
+    Get-AssistantContext $data $facts $load $memory
+}
+
+# ---------------------------------------------------------------- Preguntar
+
+# El texto de la respuesta mientras el JSON todavía está llegando.
+function Get-PartialAnswer([string]$json) {
+    $found = [regex]::Match($json, '"respuesta"\s*:\s*"((?:[^"\\]|\\u[0-9a-fA-F]{4}|\\[^u])*)')
+    if (-not $found.Success) { return '' }
+    [regex]::Replace($found.Groups[1].Value, '\\(?:u([0-9a-fA-F]{4})|(.))', {
+        param($m)
+        if ($m.Groups[1].Success) { return [string][char][Convert]::ToInt32($m.Groups[1].Value, 16) }
+        switch -CaseSensitive ($m.Groups[2].Value) { 'n' { "`n" } 'r' { '' } 't' { ' ' } 'b' { '' } 'f' { '' } default { $_ } }
+    })
+}
+
+# Qué contestó y qué propone. Lo que no está en la lista de acciones no vale.
+function ConvertFrom-AssistantAnswer([string]$text) {
+    $text = [regex]::Replace($text, '(?s)<think>.*?(</think>|$)', '').Trim()
+    $action = ''
+    $json = [regex]::Replace($text, '^```(?:json)?\s*|\s*```$', '')
+    if ($json.StartsWith('{')) {
+        $answer = Get-PartialAnswer $json
+        $found = [regex]::Match($json, '"accion"\s*:\s*"([a-z-]+)"')
+        if ($found.Success -and $assistantActions.Contains($found.Groups[1].Value)) { $action = $found.Groups[1].Value }
+    } else { $answer = $text }
+    [pscustomobject]@{ Texto = Format-Answer $answer; Accion = $action }
+}
+
+# Sin las marcas de Markdown que algunos modelos ponen igual.
+function Format-Answer([string]$text) {
+    $text = $text -replace "`r", '' -replace '\*\*|__|`', ''
+    $text = [regex]::Replace($text, '(?m)^\s*#{1,6}\s+', '')
+    $text = [regex]::Replace($text, '(?m)^\s*[-*]\s+', '•  ')
+    return [regex]::Replace($text, "\n{3,}", "`n`n").Trim()
+}
+
+# La charla viaja entera en cada pedido, porque no se le pide a Google que la guarde. Va solo lo último.
+# $history: lo anterior, con Quien ('vos' o 'asistente') y Texto.
+function Get-AssistantInput([string]$question, $history) {
+    $turns = @($history | Where-Object { $_ -and $_.Texto -and -not $_.Fallo } | Select-Object -Last 6 | ForEach-Object { "$(if ($_.Quien -eq 'asistente') { 'Asistente' } else { 'Persona' }): $(Limit-Text $_.Texto 1200)" })
+    if (-not $turns.Count) { return $question }
+    return "Lo anterior de la charla:`n$($turns -join "`n")`n`nPregunta de ahora: $question"
+}
+
+# Letras de los discos que Windows da por malos.
+function Get-FailingDrives($data) { @($data.Salud | Where-Object { $_ -and $_.Estado -in 'Atención', 'Mal' } | ForEach-Object { $_.Letras } | Where-Object { $_ } | ForEach-Object { ([string]$_).TrimEnd(':', '\') }) }
+
+# Lo escribe la app, no el modelo: probando con un modelo chico, 1 de 2 veces sugirió guardar las fotos en el disco que fallaba.
+function Get-DiskWarning($data, [string]$question, [string]$answer) {
+    $bad = @(Get-FailingDrives $data)
+    if (-not $bad.Count) { return '' }
+    $mentions = $answer -cmatch "\b($($bad -join '|'))\b" -or "$question $answer" -match 'disco|guard|copi|respald|backup|fotos|mover|pasar'
+    if (-not $mentions) { return '' }
+    if ($bad.Count -eq 1) { return "Ojo: Windows dice que el disco $($bad[0]) puede fallar. Copiá lo importante a otro disco y no guardes nada nuevo ahí." }
+    return "Ojo: Windows dice que los discos $($bad -join ' y ') pueden fallar. Copiá lo importante a otro y no guardes nada nuevo ahí."
+}
+
+# Cantidades con unidad que no salen de los datos (se acepta redondear). Los modelos a veces inventan o juntan cifras.
+function Get-InventedFigures([string]$answer, [string]$known) {
+    $pattern = '(\d+(?:[.,]\d+)?)\s*(GB|MB|KB|TB|gigas?|megas?|%|días?|grados?|°)'
+    $read = { param($text) foreach ($m in [regex]::Matches($text, $pattern, 'IgnoreCase')) {
+        $unit = $m.Groups[2].Value.ToLowerInvariant(); $scale = 1.0
+        if ($unit -match '^(gb|giga)') { $unit = 'b'; $scale = 1024.0 } elseif ($unit -eq 'tb') { $unit = 'b'; $scale = 1048576.0 } elseif ($unit -match '^(mb|mega)') { $unit = 'b' } elseif ($unit -eq 'kb') { $unit = 'b'; $scale = 1 / 1024.0 } elseif ($unit -match '^d') { $unit = 'd' } elseif ($unit -match '^g|°') { $unit = 'g' }
+        [pscustomobject]@{ Texto = $m.Value; Valor = $scale * [double]::Parse($m.Groups[1].Value.Replace(',', '.'), [Globalization.CultureInfo]::InvariantCulture); Unidad = $unit } } }
+    $real = @(& $read $known)
+    @(& $read $answer | Where-Object { $one = $_; -not @($real | Where-Object { $_.Unidad -eq $one.Unidad -and [Math]::Abs($_.Valor - $one.Valor) -le 0.05 * $_.Valor + $(if ($one.Unidad -eq 'b') { 0.5 } else { 0 }) }).Count } | ForEach-Object { $_.Texto })
+}
+
+function Invoke-Assistant([string]$question, $history, $data, $progress) {
+    $question = $question.Trim()
+    if (-not $question) { throw 'Escribí una pregunta.' }
+    $progress.Texto = 'Mirando cómo está tu PC…'
+    $context = Get-FreshContext $data
+    if ($progress.Cancelar) { return [pscustomobject]@{ Texto = ''; Accion = ''; Cancelado = $true; Cortada = $false } }
+    $progress.Texto = 'Pensando…'
+    $said = Get-AssistantInput $question $history
+    $doubt = $false
+    # Si da una cifra que no está en los datos, se le pide una vez más; si insiste, se avisa.
+    foreach ($try in 1, 2) {
+        $raw = New-Object Text.StringBuilder; $state = @{ Final = ''; Pintado = [Diagnostics.Stopwatch]::StartNew() }
+        Read-ServerEvents (New-ServerRequest $context $said) $progress {
+            param($part)
+            if ($part.event_type -eq 'step.delta' -and $part.delta.type -eq 'text') { [void]$raw.Append([string]$part.delta.text) }
+            if ($part.event_type -eq 'interaction.completed') { $state.Final = [string]$part.interaction.status }
+            if ($state.Pintado.ElapsedMilliseconds -ge 80) { $progress.Parcial = Format-Answer (Get-PartialAnswer $raw.ToString()); $state.Pintado.Restart() }
+        }
+        $answer = ConvertFrom-AssistantAnswer $raw.ToString()
+        if ($progress.Cancelar) { break }
+        $wrong = @(Get-InventedFigures $answer.Texto "$context $question $(@($history | ForEach-Object { if ($_.Quien -eq 'vos') { $_.Texto } }) -join ' ')")
+        $doubt = [bool]$wrong.Count
+        if (-not $doubt) { break }
+        if ($try -eq 1) { $said = "$said`n`nTu respuesta anterior fue: $(Limit-Text $answer.Texto 1500)`nEstas cifras no están en los DATOS: $($wrong -join ', '). Contestá de nuevo la misma pregunta usando solo cifras copiadas de los DATOS, sin mencionar esta corrección." }
+    }
+    $warning = Get-DiskWarning $data $question $answer.Texto
+    if ($warning -and $answer.Texto -and -not $progress.Cancelar) { $answer.Texto += "`n`n$warning" }
+    if ($doubt -and $answer.Texto) { $answer.Texto += "`n`nNo pude confirmar alguna de estas cifras: mirala en su página." }
+    if (-not $answer.Texto -and -not $progress.Cancelar) { throw 'Gemini no contestó nada. Probá de nuevo.' }
+    [pscustomobject]@{ Texto = $answer.Texto; Accion = $(if ($progress.Cancelar) { '' } else { $answer.Accion }); Cancelado = [bool]$progress.Cancelar; Cortada = $state.Final -eq 'incomplete' }
+}

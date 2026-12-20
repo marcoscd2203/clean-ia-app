@@ -1,12 +1,20 @@
 # Pendientes de Clean IA App
 
-Actualizado el **19/12/2026**. Versión publicada: **2.8.2**. Preparada, sin publicar: **2.9.0**. El contexto general está
+Actualizado el **19/12/2026**. Versión publicada: **2.9.0**. Preparada, sin publicar: **2.10.0**. El contexto general está
 en [`TRASPASO.md`](TRASPASO.md).
 
 ## 1. Publicación
 
-La **2.9.0** (19/12) sale con el PR 22: Optimizar (análisis con puntaje, automático, dormir programas, seguridad y actualizaciones), Juegos, y arreglo de la lista de carpetas llevadas
+La **2.9.0** (19/12) está publicada (PR 22, 424/424 pruebas en GitHub) y firmada. Se instaló sola en la PC del usuario a las 20:45, apenas no hubo nada en pantalla completa; ejecutable igual al firmado y Defender sin detecciones. Trae Optimizar (análisis con puntaje, automático, dormir programas, seguridad y actualizaciones), Juegos, y arreglo de la lista de carpetas llevadas
 a otro disco (con dos o más se leían como una sola, y «Traer de vuelta» no las encontraba bien).
+
+La **2.10.0** (19/12) suma la página Asistente con Gemini. Se había hecho con Ollama y después con la clave de cada persona;
+el usuario pidió un Worker de Cloudflare que tenga la clave, así nadie tiene que poner una. El Worker `clean-ia-app` ya está publicado.
+
+- [x] Clave puesta en el Worker por el usuario y probado con Gemini real (19/12): 11 preguntas con datos de ejemplo, todas bien, entre 2 y 6 segundos. El límite por minuto corta como debe.
+- [ ] Usarlo en la ventana de verdad con los datos reales de la PC, después de instalar la 2.10.0.
+- [ ] **Condiciones de Google:** piden 18 años y hablan de uso profesional «no de consumo». En Europa, Suiza y Reino Unido solo dejan ofrecerlo con facturación activada: el Worker lo corta hasta poner `CLAVE_PAGA=si`.
+- [ ] Mirar el uso después de publicar: si 400 preguntas por día quedan cortas, subir `TOTAL_AL_DIA` en el Worker, siempre que la cuota de Gemini alcance.
 
 La 2.5.1 (17/12) agrega la actualización automática cada 5 minutos y ya está instalada en la PC del usuario.
 La 2.5.2 (17/12) no cambia el programa: es para ver al actualizador nuevo trabajar de verdad.
