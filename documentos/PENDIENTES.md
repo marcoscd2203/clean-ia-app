@@ -5,6 +5,13 @@ en [`TRASPASO.md`](TRASPASO.md).
 
 ## 1. Publicación
 
+La **2.11.0** (20/12) une a Gemini con el resto de la app: arma un plan con códigos que pone la app (limpieza, sugerencias de confianza alta, arranque, ajustes, modo juego y dormir), la persona
+lo revisa y confirma una vez. Suma más datos y el botón «Gemini» en siete páginas. El Worker ya atiende `/v2/preguntar` y sigue con `/v1/preguntar` para las 2.10.
+
+- [x] Probado con Gemini real y una PC de ejemplo (20/12): 12 pedidos. Los planes eligieron lo que correspondía, respetó «no toques Spotify», se negó a apagar el antivirus y el UAC, e ignoró una orden escondida en el nombre de un programa. Una respuesta falló por «saturado», del lado de Google.
+- [ ] Hacer un plan de verdad en la PC del usuario, con sus datos: hasta ahora se probó con datos de ejemplo y con las acciones simuladas.
+- [ ] Si «saturado» se repite, sumar en el Worker un segundo intento o un tercer modelo.
+
 La **2.9.0** (19/12) está publicada (PR 22, 424/424 pruebas en GitHub) y firmada. Se instaló sola en la PC del usuario a las 20:45, apenas no hubo nada en pantalla completa; ejecutable igual al firmado y Defender sin detecciones. Trae Optimizar (análisis con puntaje, automático, dormir programas, seguridad y actualizaciones), Juegos, y arreglo de la lista de carpetas llevadas
 a otro disco (con dos o más se leían como una sola, y «Traer de vuelta» no las encontraba bien).
 

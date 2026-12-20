@@ -147,6 +147,7 @@ function Get-Settings {
         CerrarAlJugar = @()
         UltimoAvisoOptimizar = $null
         AsistenteAcepto = $false
+        AsistentePermiso = 0
     }
     $saved = Read-Json $settingsFile @{}
     foreach ($key in @($saved.Keys)) { $defaults[$key] = $saved[$key] }
@@ -2705,7 +2706,7 @@ function Test-BehindLink([string]$path) {
 # ---------------------------------------------------------------- Exportar e importar ajustes
 
 # Lo que depende de esta computadora o de esta sesión no se exporta.
-$machineSettings = 'UltimaAutoLimpieza','UltimoAvisoSugerencias','UltimaBusquedaActualizacion','ActualizacionFallida',
+$machineSettings = 'AsistentePermiso','UltimaAutoLimpieza','UltimoAvisoSugerencias','UltimaBusquedaActualizacion','ActualizacionFallida',
     'InstalacionesIA','UltimoResumenMensual','Ventana','Administrador','VersionOmitida','UltimoAvisoDisco','UltimoResumenSemanal'
 
 function Export-AppSettings([string]$path) {

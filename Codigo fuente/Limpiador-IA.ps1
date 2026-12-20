@@ -348,6 +348,15 @@ function Set-Banner($card, [string]$glyph, $title, $text, $flow) {
         $body.Controls.Add($labels[$i], 0, ($i + 1))
     }
     [void]$body.RowStyles.Add((New-Object Windows.Forms.RowStyle('Percent', 50)))
+    # Con poco ancho el texto ocupa más renglones: el cartel crece lo que haga falta.
+    $body.Tag = $card.Height
+    $body.Add_Layout({
+        if (-not $this.Parent -or $this.Width -lt 50) { return }
+        $need = $this.Parent.Padding.Vertical
+        foreach ($label in $this.Controls) { $need += $label.GetPreferredSize((New-Object Drawing.Size($this.Width, 0))).Height + $label.Margin.Vertical }
+        $need = [Math]::Max([int]$this.Tag, $need)
+        if ($this.Parent.Height -ne $need) { $this.Parent.Height = $need }
+    })
     Add-Stack $card @($side, $icon, $body)
 }
 
@@ -400,6 +409,14 @@ function New-PageHeader([string]$title, [string]$subtitle) {
         Set-Compact $flow ($this.Width - [Windows.Forms.TextRenderer]::MeasureText($this.Name, $Fonts.Title).Width - (S 12))
     })
     return @{ Panel = $header; Actions = $actions; Subtitle = $sub; Title = $titleLabel }
+}
+
+# Abre el asistente con la pregunta de esa página.
+function New-AskButton([string]$name) {
+    $button = New-Button 'Gemini' $G.Chat $false $false
+    $button.Name = $name; $button.AccessibleName = 'Preguntale a Gemini'
+    $button.Add_Click({ Start-PageQuestion $this.Name })
+    return $button
 }
 
 # ---------------------------------------------------------------- Colores
@@ -1004,7 +1021,7 @@ $UI.CleanRun.Add_Click({ Invoke-CleanSelected })
 $UI.CleanDetail = New-Button 'Detalle' $G.Document $false $false
 $UI.CleanDetail.Add_Click({ Show-CleanDetail })
 $UI.CleanDetail.Visible = $false
-$header.Actions.Controls.AddRange(@($UI.CleanDetail, $UI.CleanAnalyze, $UI.CleanRun))
+$header.Actions.Controls.AddRange(@((New-AskButton 'Limpieza'), $UI.CleanDetail, $UI.CleanAnalyze, $UI.CleanRun))
 $card = New-Card 6
 $card.Dock = 'Fill'
 $UI.CacheList = New-List @(@('Origen', 260), @('Tamaño', 110, $true), @('Archivos', 100, $true), @('Estado', 230)) 0 $true
@@ -1026,7 +1043,7 @@ $UI.SuggestMove = New-Button 'Mover a la cuarentena' $G.Shield $true
 $UI.SuggestMove.Add_Click({ Invoke-QuarantineSelected })
 $UI.SuggestWhy = New-Button '¿Por qué?' $G.Info $false $false
 $UI.SuggestWhy.Add_Click({ Show-SuggestionDetail })
-$header.Actions.Controls.AddRange(@($UI.SuggestAnalyze, $UI.SuggestWhy, $UI.SuggestDismiss, $UI.SuggestMove))
+$header.Actions.Controls.AddRange(@((New-AskButton 'Sugerencias'), $UI.SuggestAnalyze, $UI.SuggestWhy, $UI.SuggestDismiss, $UI.SuggestMove))
 
 $UI.PromoBanner = New-Card 16 'accent'
 $UI.PromoBanner.Dock = 'Top'; $UI.PromoBanner.Height = S 88; $UI.PromoBanner.Visible = $false
@@ -1090,7 +1107,7 @@ $UI.AppUpgrade = New-Button 'Actualizar' $G.Download
 $UI.AppUpgrade.Add_Click({ Start-AppUpgrades })
 $UI.Tips.SetToolTip($UI.AppUpgrade, 'Busca versiones nuevas de tus aplicaciones con winget y las instala')
 $UI.AppUpgrade.AccessibleName = 'Actualizar aplicaciones con winget'
-$header.Actions.Controls.AddRange(@($UI.AppUpgrade, $UI.AppAnalyze, $UI.AppIgnore, $UI.AppForce, $UI.AppRemove))
+$header.Actions.Controls.AddRange(@((New-AskButton 'Aplicaciones'), $UI.AppUpgrade, $UI.AppAnalyze, $UI.AppIgnore, $UI.AppForce, $UI.AppRemove))
 $card = New-Card 6
 $card.Dock = 'Fill'
 $bar = New-Box 'Top' 46
@@ -1181,7 +1198,7 @@ $UI.StartupSwitch.Add_Click({ Switch-SelectedStartup })
 $UI.StartupSpare = New-Button 'Apagar los que sobran' $G.Power $false
 $UI.StartupSpare.Add_Click({ Disable-SpareStartup })
 $UI.StartupSpare.Visible = $false
-$header.Actions.Controls.AddRange(@($UI.StartupSpare, $UI.StartupAnalyze, $UI.StartupSwitch))
+$header.Actions.Controls.AddRange(@((New-AskButton 'Arranque'), $UI.StartupSpare, $UI.StartupAnalyze, $UI.StartupSwitch))
 $card = New-Card 6
 $card.Dock = 'Fill'
 $UI.StartupList = New-List @(@('Programa', 280), @('Estado', 92), @('Último uso', 100, $true), @('Para quién', 142), @('Qué pienso', 290)) 0 $false 'AppList'
@@ -1226,7 +1243,7 @@ $UI.TweakUndo.Add_Click({ Undo-SelectedTweaks })
 $UI.TweakUndo.Visible = $false
 $UI.TweakApply = New-Button 'Aplicar' $G.Check
 $UI.TweakApply.Add_Click({ Invoke-SelectedTweaks })
-$header.Actions.Controls.AddRange(@($UI.TweakFilter, $UI.TweakTools, $UI.TweakSecurity, $UI.TweakUndo, $UI.TweakApply))
+$header.Actions.Controls.AddRange(@((New-AskButton 'Optimizar'), $UI.TweakFilter, $UI.TweakTools, $UI.TweakSecurity, $UI.TweakUndo, $UI.TweakApply))
 $card = New-Card 6
 $card.Dock = 'Fill'
 $UI.TweakList = New-List @(@('Ajuste', 270), @('Ahora', 118), @('Para qué', 128), @('Qué cambia', 420)) 0 $true
@@ -1332,7 +1349,7 @@ $UI.GameAdd = New-Button 'Agregar un juego' $G.Add $false $false
 $UI.GameAdd.Add_Click({ Add-Game })
 $UI.GameClose = New-Button 'Cerrar al jugar…' $G.Power $false $false
 $UI.GameClose.Add_Click({ Show-GameClose })
-$gameActions.Controls.AddRange(@($UI.GameClose, $UI.GameAdd))
+$gameActions.Controls.AddRange(@((New-AskButton 'Juegos'), $UI.GameClose, $UI.GameAdd))
 $UI.GameNote = New-Label 'Los marcados activan el modo juego.' $Fonts.Body 'muted' $false
 $UI.GameNote.Dock = 'Fill'; $UI.GameNote.TextAlign = 'MiddleLeft'; $UI.GameNote.AutoEllipsis = $true
 Add-Stack $gameBar @($gameActions, $UI.GameNote)
@@ -1348,7 +1365,7 @@ Add-Stack $page @($UI.GameHero, (New-Box 'Top' 12), $meters, (New-Box 'Top' 8), 
 # ---------------------------------------------------------------- Asistente
 
 $page = New-Page 'Asistente'
-$header = New-PageHeader 'Asistente' 'Preguntame por tu PC. Contesta Gemini, de Google.'
+$header = New-PageHeader 'Asistente' 'Preguntame por tu PC o pedime que la limpie y la optimice. Contesta Gemini, de Google.'
 $UI.AskData = New-Button 'Qué ve' $G.Info $false $false
 $UI.AskData.Add_Click({ Show-AssistantData })
 $UI.AskNew = New-Button 'Charla nueva' $G.Add $false $false
@@ -1403,7 +1420,7 @@ Add-Stack $page @($header.Panel, $UI.AskSetup, $UI.AskSetupGap, (New-Box 'Bottom
 $page = New-Page 'Disco'
 $header = New-PageHeader 'Disco' 'Elegí una unidad o una carpeta para ver qué ocupa espacio. Doble clic para entrar en una carpeta.'
 $UI.DiskSummary = $header.Subtitle
-$UI.DiskDrive = New-Combo 216
+$UI.DiskDrive = New-Combo 150
 $UI.DiskDrive.Margin = Pad 0 1 0 0
 $UI.DiskUp = New-Button 'Subir' $G.Up
 $UI.DiskUp.Add_Click({
@@ -1425,7 +1442,7 @@ $UI.DiskHealth.Add_Click({ Show-DiskHealth })
 $UI.Tips.SetToolTip($UI.DiskHealth, 'Salud de los discos, según Windows')
 $UI.DiskView = New-Button 'Mapa' $G.ViewGrid $false $false
 $UI.DiskView.Add_Click({ $view = if ($App.DiskMap) { 'Lista' } else { 'Mapa' }; Set-DiskView $view; Update-Setting 'VistaDisco' $view })
-$header.Actions.Controls.AddRange(@($UI.DiskDrive, $UI.DiskHealth, $UI.DiskView, $UI.DiskUp, $UI.DiskPick, $UI.DiskScan))
+$header.Actions.Controls.AddRange(@((New-AskButton 'Disco'), $UI.DiskDrive, $UI.DiskHealth, $UI.DiskView, $UI.DiskUp, $UI.DiskPick, $UI.DiskScan))
 $UI.DiskDrive.Add_SelectedIndexChanged({ Update-RecycleCard })
 
 $recycle = New-Card 16
@@ -4140,7 +4157,8 @@ function Complete-Assistant {
 
 function Open-AssistantPage {
     if ($captureDir) { Update-AssistantControls; Show-Chat; return }
-    if (-not $App.Assist.Job) { Set-AssistantState $(if ((Get-Settings).AsistenteAcepto -eq $true) { 'Listo' } else { 'SinPermiso' }) }
+    if (-not $App.Assist.Job) { Set-AssistantState $(if ([int](Get-Settings).AsistentePermiso -ge $assistantTerms) { 'Listo' } else { 'SinPermiso' }) }
+    if ($App.Assist.Estado -eq 'SinPermiso' -and (Get-Settings).AsistenteAcepto) { $UI.AskSetupTitle.Text = 'Cambió lo que mando'; $UI.AskSetupText.Text = 'Ahora preparo planes, y por eso Gemini ve también tus juegos y más detalles. Miralo y, si estás de acuerdo, seguí.' }
     Show-Chat
     if ($UI.AskText.CanFocus) { [void]$UI.AskText.Focus() }
 }
@@ -4166,11 +4184,11 @@ function Update-AssistantControls {
 # Cuenta qué se manda y a quién. Sin el sí, el asistente no manda nada.
 function Show-AssistantTerms {
     if ($App.Assist.Job) { return }
-    $text = "Con cada pregunta mando lo que escribas, lo último de la charla y el resumen de tu PC que está en «Qué ve»: discos, memoria y nombres de programas. Nada de archivos, rutas ni tu usuario.`n`n" +
+    $text = "Con cada pregunta mando lo que escribas, lo último de la charla y el resumen de tu PC que está en «Qué ve»: discos, memoria, ajustes, y nombres de programas y de juegos. Nada de archivos, rutas ni tu usuario.`n`nPuede prepararte un plan para limpiar, optimizar o jugar. No cambia nada hasta que lo revises y lo confirmes.`n`n" +
         "Va al servidor de Clean IA App, que se lo pasa a Gemini, de Google. El servidor no guarda lo que preguntás: solo cuenta cuántas hacés por día, con un código que cambia todos los días en lugar de tu dirección de internet.`n`n" +
         "Google puede usarlo para mejorar sus productos y lo pueden leer personas: no escribas datos personales. También pide ser mayor de 18 años."
     if (-not (Show-Dialog 'Antes de usar el asistente' $text 'Acepto, soy mayor de 18' 'Cancelar' $false $null 600)) { return }
-    Update-Setting 'AsistenteAcepto' $true
+    Update-Setting 'AsistenteAcepto' $true; Update-Setting 'AsistentePermiso' $assistantTerms
     Set-AssistantState 'Listo'; Set-Status 'Listo: ya podés preguntar.' 'accent'
     if ($UI.AskText.CanFocus) { [void]$UI.AskText.Focus() }
 }
@@ -4180,17 +4198,19 @@ function Get-AssistantData {
     $settings = Get-Settings
     $quarantine = @(Get-Quarantine)
     $tweaks = if ($App.Tweaks) { $App.Tweaks } else { $App.FirstTune.Ajustes }
+    $tune = if ($App.Tune) { $App.Tune } else { $App.FirstTune }
     @{
         Analizado = [bool]$App.Loaded
         Unidades = @(foreach ($drive in [IO.DriveInfo]::GetDrives()) { if ($drive.DriveType -eq 'Fixed' -and $drive.IsReady) {
             $days = $null; try { $forecast = Get-Forecast $drive.Name; if ($forecast.DiasHastaLleno -and $forecast.DiasHastaLleno -le 365) { $days = [int]$forecast.DiasHastaLleno } } catch { }
             @{ Letra = $drive.Name.TrimEnd('\'); Libre = $drive.AvailableFreeSpace; Bytes = $drive.TotalSize; Dias = $days } } })
         Salud = @($App.Health.Discos)
-        Caches = @($App.CacheRows | ForEach-Object { @{ Nombre = [string]$_.Nombre; Bytes = [long]$_.Bytes } } | ForEach-Object { [pscustomobject]$_ })
-        Sugerencias = @($App.Suggestions | ForEach-Object { [pscustomobject]@{ Categoria = [string]$_.Categoria; Bytes = [long]$_.Bytes } })
+        Caches = @($App.CacheRows | ForEach-Object { [pscustomobject]@{ Nombre = [string]$_.Nombre; Bytes = [long]$_.Bytes; Abierta = [bool]$_.Abierta; Admin = [bool]$_.Entrada.Admin } })
+        Sugerencias = @($App.Suggestions | ForEach-Object { [pscustomobject]@{ Categoria = [string]$_.Categoria; Bytes = [long]$_.Bytes; Confianza = [string]$_.Confianza } })
         Aplicaciones = @($App.Apps | Where-Object { $_.Recomendada -and -not $_.Ignorada } | ForEach-Object { [pscustomobject]@{ Nombre = [string]$_.Nombre; Bytes = [long]$_.Bytes } })
-        Arranque = @($App.Startup | Where-Object { $_.Encendido } | ForEach-Object { [pscustomobject]@{ Nombre = [string]$_.Nombre; Sobra = [bool]($_.Sobra -and -not $_.Cuidado); Encendido = $true } })
-        Mejoras = @($tweaks | Where-Object { $_.Estado -eq 'Recomendado' } | ForEach-Object { [string]$_.Nombre }); ConMejoras = [bool]$tweaks
+        Arranque = @($App.Startup | Where-Object { $_.Encendido } | ForEach-Object { [pscustomobject]@{ Nombre = [string]$_.Nombre; Sobra = [bool]($_.Sobra -and -not $_.Cuidado); Encendido = $true; Id = [string]$_.Id; Cuidado = [bool]$_.Cuidado } })
+        Ajustes = $(if ($tweaks) { @($tweaks | ForEach-Object { [pscustomobject]@{ Id = [string]$_.Id; Nombre = [string]$_.Nombre; Que = [string]$_.Que; Estado = [string]$_.Estado; Grupo = [string]$_.Grupo } }) }); Puntaje = $tune.Puntaje
+        Juegos = @(if ($App.Loaded) { try { Get-GameList $App.Apps | Sort-Object { if ($_.Ultima) { $_.Ultima } else { [DateTime]::MinValue } } -Descending | ForEach-Object { [pscustomobject]@{ Nombre = [string]$_.Nombre; Ultima = $(if ($_.Ultima) { Format-Age $_.Ultima } else { '' }) } } } catch { } })
         Seguridad = $App.Security.Modos
         Cuarentena = @{ Cuantos = $quarantine.Count; Bytes = [long](($quarantine | Measure-Object Bytes -Sum).Sum) }
         ModoJuego = [bool]$settings.ModoJuego; Dormir = [bool]$settings.DormirFondo; OptimizarSolo = [bool]$settings.OptimizarSolo
@@ -4221,7 +4241,7 @@ function Send-Question([string]$question) {
         }
         $text = $answer.Texto
         if ($answer.Cancelado) { $text = if ($text) { "$text…" } else { 'Detenido.' } } elseif ($answer.Cortada) { $text += '… (la respuesta era muy larga y se cortó)' }
-        $chat.Add([pscustomobject]@{ Quien = 'asistente'; Texto = $text; Accion = $answer.Accion; Fallo = $answer.Cancelado -and -not $answer.Texto })
+        $chat.Add([pscustomobject]@{ Quien = 'asistente'; Texto = $text; Accion = $answer.Accion; Elementos = @($answer.Elementos); Fallo = $answer.Cancelado -and -not $answer.Texto })
         Show-Chat
         if ($App.Page -eq 'Asistente' -and $form.Visible) { $UI.AskText.Enabled = $true; [void]$UI.AskText.Focus() }
     })
@@ -4241,7 +4261,7 @@ function Show-Chat {
     $UI.Chat.Clear()
     if (-not $App.Assist.Charla.Count) {
         Add-ChatText "¿Qué querés saber de tu PC?`n" $Fonts.Section $App.P.Ink
-        Add-ChatText "`nMiro el espacio, la memoria, los discos, el arranque y las mejoras pendientes, y te contesto con eso. Puedo equivocarme: los datos exactos están en cada página.`n`nNo borro ni cambio nada. Si algo de la app te sirve, te dejo el botón y decidís vos. La charla no se guarda en esta PC." $Fonts.Body $App.P.Muted
+        Add-ChatText "`nMiro el espacio, la memoria, los discos, el arranque y las mejoras pendientes, y te contesto con eso. Puedo equivocarme: los datos exactos están en cada página.`n`nPedime que limpie, que optimice o que prepare la PC para jugar: te armo el plan y no cambio nada hasta que lo confirmes. La charla no se guarda en esta PC." $Fonts.Body $App.P.Muted
     }
     foreach ($turn in $App.Assist.Charla) {
         if ($UI.Chat.TextLength) { Add-ChatText "`n`n" $Fonts.Small $App.P.Muted }
@@ -4266,7 +4286,12 @@ function Show-PendingAnswer([string]$text) {
     } finally { $UI.Chat.ReadOnly = $true; [WindowAppearance]::ReleasePainting($UI.Chat.Handle) }
 }
 
-$assistantQuestions = '¿Qué conviene limpiar?', '¿Por qué anda lenta?', '¿Qué saco del arranque?'
+$assistantQuestions = '¿Qué limpio?', '¿Por qué anda lenta?', '¿Qué saco del arranque?', 'Preparala para jugar'
+$assistantPageQuestions = @{
+    Limpieza = '¿Qué me conviene limpiar? Prepará el plan.'; Sugerencias = '¿Qué me conviene sacar para liberar espacio? Prepará el plan.'
+    Aplicaciones = '¿Qué programas me conviene desinstalar?'; Arranque = 'Sacá del arranque lo que me conviene.'
+    Optimizar = 'Optimizá mi PC para que ande más rápido.'; Juegos = 'Prepará mi PC para jugar.'; Disco = '¿Cómo están mis discos y cómo libero espacio?'
+}
 
 function Update-AssistantOffers([bool]$on) {
     $chat = $App.Assist.Charla
@@ -4288,14 +4313,117 @@ function Update-AssistantOffers([bool]$on) {
 # Abre lo que el asistente propuso. Nada de esto borra ni cambia algo sin mostrarlo y preguntar antes.
 function Invoke-AssistantAction([string]$id) {
     if (-not $assistantActions.Contains($id)) { return }
-    if ($App.Job -and $id -in 'analizar-pc', 'procesos', 'memoria') { Set-Status 'Esperá a que termine lo que estoy haciendo.' 'warn'; return }
+    if ($App.Job -and $id -in 'plan', 'analizar-pc', 'procesos', 'memoria') { Set-Status 'Esperá a que termine lo que estoy haciendo.' 'warn'; return }
     switch ($id) {
+        'plan' { $last = $App.Assist.Charla.ToArray() | Select-Object -Last 1; if ($last.Accion -eq 'plan') { Start-AssistantPlan $last.Elementos } }
         'analizar-pc' { Show-Page 'Optimizar'; Start-SystemAnalysis }
         'procesos' { Show-ProcessReport }
         'memoria' { Show-MemoryUse }
         'salud' { Show-Page 'Disco'; Show-DiskHealth }
         default { Show-Page ($id.Substring(0, 1).ToUpper() + $id.Substring(1)) }
     }
+}
+
+# ---- El plan: Gemini elige de la lista, la app lo muestra y la persona confirma
+
+# Cada página tiene su pregunta: el botón «Gemini» la hace sola.
+function Start-PageQuestion([string]$name) {
+    Show-Page 'Asistente'
+    if ($App.Assist.Job) { return }
+    if ($App.Assist.Estado -ne 'Listo') { $UI.AskText.Text = $assistantPageQuestions[$name]; return }
+    Send-Question $assistantPageQuestions[$name]
+}
+
+# Los ajustes se miran de nuevo: entre la respuesta y el clic pudo cambiar algo.
+function Start-AssistantPlan($elements) {
+    if (-not $App.Loaded) { Set-Status 'Esperá a que termine de analizar la PC.' 'warn'; return }
+    $App.PlanAsked = @($elements)
+    [void](Start-Work 'Armando el plan…' '@{ Ajustes = @(Get-Tweaks) }' $null {
+        param($r)
+        $App.Tweaks = @(@($r)[-1].Ajustes); Fill-TweakList
+        Show-AssistantPlan (Get-AssistantPlan $App.PlanAsked)
+    })
+}
+
+# De lo elegido a cosas de verdad. Todo sale de las listas de la app, con los mismos cuidados que en cada página.
+function Get-AssistantPlan($elements) {
+    $keys = @{}; foreach ($kind in 'Cache', 'Sugerencia', 'Arranque', 'Ajuste', 'Modo') { $keys[$kind] = @($elements | Where-Object { $_.Tipo -eq $kind } | ForEach-Object { $_.Clave }) }
+    $new = { param($kind, $id, $group, $name, $note, $bytes, $admin, $item) [pscustomobject]@{ Tipo = $kind; Id = $id; Grupo = $group; Nombre = [string]$name; Nota = [string]$note; Bytes = [long]$bytes; Admin = [bool]$admin; Elemento = $item } }
+    foreach ($row in @($App.CacheRows | Where-Object { $_.Nombre -in $keys.Cache -and $_.Bytes -gt 0 -and -not $_.Entrada.Admin })) {
+        & $new 'Cache' "cache|$($row.Nombre)" 'Limpieza' $row.Nombre $(if ($row.Abierta) { 'Está abierta: si no la cerrás antes, la salto.' } else { 'Se vuelve a crear sola.' }) $row.Bytes $false $row
+    }
+    foreach ($item in @($App.Suggestions | Where-Object { $_.Categoria -in $keys.Sugerencia -and $_.Confianza -eq 'Alta' })) {
+        & $new 'Sugerencia' "sugerencia|$($item.Id)" $(if ($item.Accion -eq 'Unificar') { 'Unificar' } else { 'A la cuarentena' }) $item.Nombre "$($item.Motivo)." $item.Bytes $false $item
+    }
+    foreach ($entry in @($App.Startup | Where-Object { $_.Id -in $keys.Arranque -and $_.Encendido -and -not $_.Cuidado })) {
+        & $new 'Arranque' "arranque|$($entry.Id)" 'Arranque' "Que $($entry.Nombre) no se abra solo" $(if ($entry.Motivo) { $entry.Motivo } else { 'Sigue instalado: lo abrís cuando lo necesites.' }) 0 $entry.Admin $entry
+    }
+    foreach ($tweak in @($App.Tweaks | Where-Object { $_.Id -in $keys.Ajuste -and $_.Estado -ne 'Bien' -and $_.Grupo -ne 'Seguridad' })) { & $new 'Ajuste' $tweak.Id $tweak.Grupo $tweak.Nombre $tweak.Costo 0 $tweak.Admin $tweak }
+    $settings = Get-Settings
+    if ('dormir' -in $keys.Modo -and -not $settings.DormirFondo) { & $new 'Modo' 'dormir' 'Segundo plano' 'Dormir lo que no uso' 'Lo que no usás trabaja al mínimo, sin cerrarse. Se despierta al abrirlo.' 0 $false $null }
+    if ('juego' -in $keys.Modo -and -not $settings.ModoJuego) { & $new 'Modo' 'juego' 'Juegos' 'Activar el modo juego' "Al abrir un juego, lo demás trabaja al mínimo.$(if (-not $settings.Bandeja) { ' Activa también el piloto automático, que limpia lo seguro.' })" 0 $false $null }
+}
+
+function Show-AssistantPlan($plan) {
+    $plan = @($plan | Where-Object { $_ })
+    if (-not $plan.Count) { [void](Show-Dialog 'Plan de Gemini' 'Ya está todo hecho: no queda nada de lo que propuso para cambiar.' 'Entendido'); return }
+    $list = New-DialogList @(@('Qué', 270), @('Parte', 130), @('Tamaño', 85, $true), @('Qué pasa', 380)) 0 ([Math]::Min(7, $plan.Count) + 2) 900
+    $list.CheckBoxes = $true; $list.DetailColumn = 3; $list.SmallImageList.ImageSize = New-Object Drawing.Size(1, (S 42))
+    foreach ($item in $plan) {
+        $row = New-Object Windows.Forms.ListViewItem($item.Nombre)
+        [void](Add-Cell $row $item.Grupo); [void](Add-Cell $row $(if ($item.Bytes) { Format-Size $item.Bytes } else { '—' }) $item.Bytes); [void](Add-Cell $row $item.Nota)
+        $row.ToolTipText = "$($item.Nombre): $($item.Nota)"; $row.Tag = $item; $row.Checked = $true
+        [void]$list.Items.Add($row)
+    }
+    $App.PlanMarked = $plan
+    $list.Add_ItemChecked({ $App.PlanMarked = @($this.CheckedItems | ForEach-Object { $_.Tag }) })
+    $kinds = @($plan | ForEach-Object { $_.Tipo } | Select-Object -Unique)
+    $text = 'Lo eligió Gemini con los datos de tu PC. Destildá lo que no quieras: solo hago lo marcado.'
+    if ('Cache' -in $kinds) { $text += ' La limpieza no se puede deshacer, pero los programas vuelven a crear eso solos.' }
+    if ('Sugerencia' -in $kinds) { $text += " Lo que va a la cuarentena lo podés restaurar durante $([int](Get-Settings).DiasCuarentena) días." }
+    if (@($kinds | Where-Object { $_ -in 'Ajuste', 'Arranque', 'Modo' }).Count) { $text += ' Los cambios de Windows y del arranque se pueden deshacer.' }
+    if (@($plan | Where-Object Admin).Count) { $text += ' Windows te puede pedir permiso.' }
+    if (-not (Show-Dialog 'Plan de Gemini' $text 'Hacer lo marcado' 'Cancelar' $false $list 950)) { return }
+    Invoke-AssistantPlan $plan @($App.PlanMarked)
+}
+
+function Invoke-AssistantPlan($plan, $chosen) {
+    if (-not @($chosen).Count) { Set-Status 'No marcaste nada, así que no cambié nada.'; return }
+    $pick = { param($kind) @($chosen | Where-Object { $_.Tipo -eq $kind } | ForEach-Object { $_.Elemento }) }
+    # La IA local aprende de lo que se ofreció, también de lo que la persona destildó.
+    $tune = @($plan | Where-Object { $_.Tipo -in 'Ajuste', 'Arranque' })
+    $App.PlanModes = @($chosen | Where-Object { $_.Tipo -eq 'Modo' } | ForEach-Object { $_.Id })
+    $work = '$out = @{ Limpieza = @(); Cambios = @() }; if (@($entrada.Filas).Count) { $out.Limpieza = @(Invoke-CacheClean $entrada.Filas $progress ''Manual'') }; $out.Movidos = @(& {' + "`r`n$quarantineWork`r`n" +
+        '}); if (@($entrada.Ids).Count) { $out.Cambios = @(Invoke-SystemPlan $entrada.Plan $entrada.Ids $entrada.Nivel $progress) }; $out.Ajustes = @(Get-Tweaks); $out'
+    $data = @{ Filas = @(& $pick 'Cache'); Items = @(& $pick 'Sugerencia'); Learn = $true; Plan = $tune; Ids = @($chosen | Where-Object { $_.Tipo -in 'Ajuste', 'Arranque' } | ForEach-Object { $_.Id }); Nivel = $(if ($App.Tune) { $App.Tune.Carga.Nivel } else { 0 }) }
+    [void](Start-Work 'Haciendo el plan…' $work $data { param($r) Complete-AssistantPlan (@($r)[-1]) })
+}
+
+function Complete-AssistantPlan($answer) {
+    $App.Tweaks = @($answer.Ajustes)
+    if ('dormir' -in $App.PlanModes) { Set-Sleep $true }
+    if ('juego' -in $App.PlanModes) { Enable-GameMode }
+    $clean = @($answer.Limpieza); $moved = @($answer.Movidos); $changes = @($answer.Cambios)
+    $parts = @()
+    if ($clean.Count) { $App.LastClean = $clean; Set-Shown $UI.CleanDetail $true; $parts += "Liberé $(Format-Size ([long](($clean | Measure-Object Bytes -Sum).Sum)))." }
+    $okMoved = @($moved | Where-Object Ok); $okChanges = @($changes | Where-Object Ok).Count + @($App.PlanModes).Count
+    $kept = @($okMoved | Where-Object { -not $_.Unificado }); $joined = @($okMoved | Where-Object { $_.Unificado })
+    if ($kept.Count) { $parts += "Moví $($kept.Count) a la cuarentena ($(Format-Size ([long](($kept | Measure-Object Bytes -Sum).Sum))))." }
+    if ($joined.Count) { $parts += "Unifiqué $($joined.Count) repetidos." }
+    if ($okChanges) { $parts += "Hice $okChanges $(if ($okChanges -eq 1) { 'cambio' } else { 'cambios' }) en Windows y la app." }
+    $skipped = @($clean | Where-Object Omitida | ForEach-Object Nombre | Select-Object -Unique)
+    if ($skipped.Count) { $parts += "Salté $($skipped -join ', '): estaba en uso." }
+    $failed = @(@($moved | Where-Object { -not $_.Ok } | ForEach-Object { "$($_.Nombre) ($($_.Error))" }) + @($changes | Where-Object { -not $_.Ok } | ForEach-Object { "$($_.Nombre) ($($_.Motivo))" }))
+    if ($failed.Count) { $parts += "No pude con $($failed -join ', ')." }
+    $restart = @($changes | Where-Object Ok | ForEach-Object { $_.Reinicio })
+    if ('equipo' -in $restart) { $parts += 'Reiniciá la compu para terminar.' } elseif ('sesion' -in $restart) { $parts += 'Cerrá la sesión y volvé a entrar para terminar.' }
+    if (-not $parts.Count) { $parts += 'No hizo falta cambiar nada.' }
+    $text = $parts -join ' '
+    # Queda en la charla: así Gemini sabe qué se hizo si se le sigue preguntando.
+    if (-not $App.Assist.Job) { $App.Assist.Charla.Add([pscustomobject]@{ Quien = 'asistente'; Texto = "Plan hecho. $text"; Accion = ''; Elementos = @(); Fallo = $false; Hecho = $true }); Show-Chat; Update-AssistantControls }
+    Fill-TweakList; Start-TuneRefresh
+    $App.AfterRefreshStatus = $text
+    Start-Refresh
 }
 
 function Show-AssistantData {
@@ -4515,14 +4643,19 @@ function Start-GameBoost([int]$id, [string]$path) {
     Start-QuietWork 'juego' "Start-GameMode $id $(ConvertTo-Literal $path)" { param($r) $App.Game = @($r | Where-Object { $_ })[-1]; Update-GamePage }
 }
 
+function Enable-GameMode {
+    Update-Setting 'ModoJuego' $true
+    if (-not (Get-Settings).Bandeja) { Set-Autonomy $true }
+    $UI.GameTimer.Start()
+    Update-GamePage
+}
+
 function Set-GameAuto([bool]$on) {
     if ($on) {
         $text = "Cuando abras un juego, sea de Steam, Epic, Xbox o cualquier otro:`n`n•  Los demás programas, incluidos los ayudantes de Windows, trabajan al mínimo y ceden el procesador y la memoria: el juego pasa siempre primero.`n•  Cierro los programas que elijas en «Cerrar al jugar», si elegís alguno.`n•  Windows pasa a Alto rendimiento, si estaba en un plan más lento y la compu está enchufada.`n•  Yo no limpio, no analizo ni te aviso nada.`n`nNo toco el juego, así que no molesta a los antitrampas. Discord, OBS, Spotify y los programas de tu placa, sonido y periféricos siguen igual. Al cerrar el juego, todo vuelve a como estaba."
         if (-not (Get-Settings).Bandeja) { $text += "`n`nPara enterarme, me quedo en la bandeja: también se activa el piloto automático." }
         if (-not (Show-Dialog 'Modo juego' $text 'Activar' 'Cancelar' $false $null 580)) { return }
-        Update-Setting 'ModoJuego' $true
-        if (-not (Get-Settings).Bandeja) { Set-Autonomy $true }
-        $UI.GameTimer.Start()
+        Enable-GameMode
         Set-Status 'Modo juego activado: abrí un juego y me encargo.' 'accent'
     } else {
         Update-Setting 'ModoJuego' $false
@@ -5332,6 +5465,13 @@ if ($captureDir) {
         Show-Reinstall @([pscustomobject]@{ Programa = 'Programa de ejemplo'; Nombre = 'Programa de ejemplo'; Id = 'Ejemplo.Programa'; Version = '3.0.24'; Exacta = $true }, [pscustomobject]@{ Programa = 'Programa de ejemplo'; Nombre = 'Programa de ejemplo (Nightly)'; Id = 'Ejemplo.Programa.Nightly'; Version = '4.0.0'; Exacta = $false })
         $App.Shot.Nombre = "dialogo-$tone-asistente"; Show-AssistantDataDialog "PC: Windows 11 25H2, 16 GB de memoria (9 GB libres).`nDisco C:: 120 GB libres de 466 GB.`nLimpieza: 4,2 GB en cachés y temporales."
         $App.Shot.Nombre = "dialogo-$tone-asistente-aviso"; Show-AssistantTerms
+        $App.Shot.Nombre = "dialogo-$tone-asistente-plan"
+        Show-AssistantPlan @(
+            [pscustomobject]@{ Tipo = 'Cache'; Grupo = 'Limpieza'; Nombre = 'Navegador de ejemplo'; Nota = 'Está abierta: si no la cerrás antes, la salto.'; Bytes = 2147483648L; Admin = $false }
+            [pscustomobject]@{ Tipo = 'Sugerencia'; Grupo = 'A la cuarentena'; Nombre = 'Instalador viejo de ejemplo.exe'; Nota = 'Ya está instalado.'; Bytes = 734003200L; Admin = $false }
+            [pscustomobject]@{ Tipo = 'Arranque'; Grupo = 'Arranque'; Nombre = 'Que Programa de ejemplo no se abra solo'; Nota = 'Sigue instalado: lo abrís cuando lo necesites.'; Bytes = 0L; Admin = $false }
+            [pscustomobject]@{ Tipo = 'Ajuste'; Grupo = 'Juegos'; Nombre = 'Grabación de juegos de fondo'; Nota = 'No vas a poder grabar lo que ya pasó con la Barra de juegos.'; Bytes = 0L; Admin = $true }
+            [pscustomobject]@{ Tipo = 'Modo'; Grupo = 'Juegos'; Nombre = 'Activar el modo juego'; Nota = 'Al abrir un juego, lo demás trabaja al mínimo. Activa también el piloto automático, que limpia lo seguro.'; Bytes = 0L; Admin = $false })
         # Los de Optimizar, con datos de ejemplo.
         $App.Shot.Nombre = "dialogo-$tone-memoria"
         Show-MemoryDialog ([pscustomobject]@{ Total = 17179869184L; Libre = 9663676416L; Programas = @([pscustomobject]@{ Proceso = 'ejemplo'; Nombre = 'Programa de ejemplo'; Procesos = 14; Bytes = 1932735283L }, [pscustomobject]@{ Proceso = 'svchost'; Nombre = 'Servicios de Windows'; Procesos = 68; Bytes = 384827392L }) })
