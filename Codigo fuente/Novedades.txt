@@ -1,4 +1,14 @@
 ﻿# Novedades de cada versión. La app las muestra después de actualizarse y salen en el Release de GitHub.
+## 2.14.0
+- Página nueva, Diagnóstico: te digo qué le pasa a tu PC y qué podés hacer, en un renglón por tema.
+- «¿Por qué anda lenta?»: anoto cuándo el procesador, el disco o la memoria llegan al límite y qué programa fue.
+- Mido cuánto tarda el arranque y qué programa lo demora, y te muestro si mejoró con el tiempo.
+- FPS antes y después: comparo un juego con y sin modo juego, en la misma partida.
+- Pruebo tu internet: respuesta, cortes, servidores DNS y qué programas usaron la conexión.
+- Aviso si la placa de video se calienta o su controlador quedó viejo, y explico las pantallas azules y los cuelgues en palabras simples.
+- En notebooks, cuánto se gastó la batería.
+- Perfil por juego: qué programas cerrar y cuáles no tocar mientras jugás.
+- Un botón para volver todo como estaba antes de usarme.
 ## 2.13.0
 - Cambié de nombre: ahora me llamo NitroSweep PC Optimizer. Soy la misma app, con tus ajustes, tu historial y tu cuarentena como estaban.
 - Ícono nuevo y colores a tono, también en la pantalla de carga.

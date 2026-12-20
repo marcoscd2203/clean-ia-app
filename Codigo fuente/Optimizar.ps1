@@ -1132,8 +1132,23 @@ function Measure-Background([int[]]$ids, [int]$milliseconds = 2000) {
     return [Math]::Round(100 * $spent / $watch.Elapsed.TotalSeconds / [Environment]::ProcessorCount, 1)
 }
 
+# Lo que la persona eligió para un juego en particular. Se suma a «Cerrar al jugar», que vale para todos.
+function Get-GameProfile([string]$path) {
+    $saved = (Get-Settings).PerfilesJuego[(Get-GameFolder $path).ToLowerInvariant()]
+    @{ Cerrar = @($saved.Cerrar | Where-Object { $_ }); Dejar = @($saved.Dejar | Where-Object { $_ }); Plan = -not $saved -or $false -ne $saved.Plan; Propio = [bool]$saved }
+}
+
+function Save-GameProfile([string]$path, [string[]]$close, [string[]]$leave, [bool]$plan) {
+    $settings = Get-Settings; $key = (Get-GameFolder $path).ToLowerInvariant()
+    # Igual que los demás juegos: no hace falta guardar nada.
+    if (-not $close -and -not $leave -and $plan) { $settings.PerfilesJuego.Remove($key) } else { $settings.PerfilesJuego[$key] = @{ Cerrar = @($close | Where-Object { $_ }); Dejar = @($leave | Where-Object { $_ }); Plan = $plan } }
+    Save-Settings $settings
+}
+
 # También sirve para repasar durante la partida: suma lo que se abrió después y no repite lo ya hecho.
-function Start-GameMode([int]$id, [string]$path) {
+# $bare: sin cerrar programas, para medir (ver Measure-GameFps).
+function Start-GameMode([int]$id, [string]$path, [bool]$bare = $false) {
+    $own = Get-GameProfile $path
     $state = Read-Json $gameFile $null
     if ($state -and [int]$state.Id -ne $id) { [void](Stop-GameMode); $state = $null }
     if (-not $state) {
@@ -1141,7 +1156,7 @@ function Start-GameMode([int]$id, [string]$path) {
         $state = @{ Id = $id; Ruta = $path; Nombre = Get-GameName $path; Desde = (Get-Date).ToString('o'); Plan = $active; PlanPuesto = ''; Procesos = @() }
         # El plan propio o el de máximo rendimiento se respeta. A batería no se toca.
         $high = '8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c'
-        if ($active -in '381b4222-f694-41f0-9685-ff5bb260df2e', 'a1841308-3541-4fab-bc81-f71556f20b4a' -and (Get-PcProfile).Planes[$high] -and -not (Test-OnBattery)) { $state.PlanPuesto = $high }
+        if ($own.Plan -and $active -in '381b4222-f694-41f0-9685-ff5bb260df2e', 'a1841308-3541-4fab-bc81-f71556f20b4a' -and (Get-PcProfile).Planes[$high] -and -not (Test-OnBattery)) { $state.PlanPuesto = $high }
         # Se anota antes de cambiar: si la app se corta, al abrirla de nuevo lo deja como estaba.
         Write-Json $gameFile $state
         if ($state.PlanPuesto) { try { Set-TweakValue @{ Tipo = 'Plan'; Dato = $high } '' } catch { $state.PlanPuesto = '' } }
@@ -1155,11 +1170,11 @@ function Start-GameMode([int]$id, [string]$path) {
     $first = $null -eq $state.Antes
     if ($first) { $state.Antes = 0; $state.Despues = 0; $state.Cerrados = @() }
     foreach ($entry in @($state.Procesos | Where-Object { $_ })) { $list.Add($entry); $done["$($entry.Id)|$($entry.Inicio)"] = $true }
-    $close = @(if ($first) { (Get-Settings).CerrarAlJugar })
+    $close = @(if ($first -and -not $bare) { @((Get-Settings).CerrarAlJugar) + $own.Cerrar | Where-Object { $_ -and $_ -notin $own.Dejar } })
     $found = New-Object Collections.Generic.List[object]
     foreach ($process in [Diagnostics.Process]::GetProcesses()) {
         try {
-            if ($process.SessionId -ne $session -or $process.Id -in $id, $PID) { continue }
+            if ($process.SessionId -ne $session -or $process.Id -in $id, $PID -or $process.ProcessName -in $own.Dejar) { continue }
             if (-not (Test-CanQuiet $process.ProcessName ([GameBooster]::PathOf($process.Id)) $folder)) { continue }
             # Como tocar la X: si hay algo sin guardar, el programa pregunta y queda abierto.
             if ($process.ProcessName -in $close -and $process.CloseMainWindow()) { $state.Cerrados = @(@($state.Cerrados) + $process.ProcessName | Select-Object -Unique) }

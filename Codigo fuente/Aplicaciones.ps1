@@ -1233,9 +1233,10 @@ $results = foreach ($item in (ConvertFrom-Json ([Text.Encoding]::UTF8.GetString(
 [IO.File]::WriteAllText(__RESULT__, (ConvertTo-Json @{ Lista = @($results) } -Depth 4), (New-Object Text.UTF8Encoding($false)))
 '@
 
-# $action: Remove-LeftoverItem, Restore-LeftoverItem, Set-StartupItem, Set-TweakValue, Optimize-Drive o Set-Launcher.
-function Invoke-ElevatedRemoval($items, [string]$action = 'Remove-LeftoverItem') {
-    $folder = Join-Path $dataFolder 'desinstalar'
+# $action: Remove-LeftoverItem, Restore-LeftoverItem, Set-StartupItem, Set-TweakValue, Optimize-Drive, Set-Launcher o Save-FrameTrace.
+# $place: carpeta de trabajo. Lo que queda esperando mucho rato usa la suya, para no cruzarse con otro pedido.
+function Invoke-ElevatedRemoval($items, [string]$action = 'Remove-LeftoverItem', [string]$place = 'desinstalar') {
+    $folder = Join-Path $dataFolder $place
     [void][IO.Directory]::CreateDirectory($folder)
     $list = Join-Path $folder 'lista.json'; $result = Join-Path $folder 'resultado.json'; $scriptFile = Join-Path $folder 'quitar.ps1'
     if ([IO.File]::Exists($result)) { [IO.File]::Delete($result) }
@@ -1627,6 +1628,14 @@ function Update-WingetApps($apps, $progress) {
     }
 }
 
+# Lo que la app apagó del arranque, para poder volver todo como estaba (ver Diagnostico.ps1).
+function Register-StartupOff($item, [bool]$on) {
+    $settings = Get-Settings; $key = "$($item.Tipo)|$($item.Ruta)|$($item.Valor)"
+    $settings.ArranqueApagado = @($settings.ArranqueApagado | Where-Object { $_ -and "$($_.Tipo)|$($_.Ruta)|$($_.Valor)" -ne $key })
+    if (-not $on) { $settings.ArranqueApagado += @{ Tipo = [string]$item.Tipo; Ruta = [string]$item.Ruta; Valor = [string]$item.Valor; Nombre = [string]$item.Nombre; Admin = [bool]$item.Admin; Fecha = (Get-Date).ToString('o') } }
+    Save-Settings $settings
+}
+
 # Apaga varios juntos: lo de todos los usuarios va en un solo pedido de permiso.
 # Devuelve cuáles se apagaron y cuáles no, con el motivo.
 function Disable-StartupItems($items) {
@@ -1635,7 +1644,7 @@ function Disable-StartupItems($items) {
     foreach ($item in $own) {
         try {
             Set-StartupItem @{ Indice = 0; Tipo = $item.Tipo; Ruta = $item.Ruta; Valor = $item.Valor; Encender = $false } ''
-            Write-CleanupLog 'Arranque apagado' $item.Nombre 0 $item.Comando
+            Write-CleanupLog 'Arranque apagado' $item.Nombre 0 $item.Comando; Register-StartupOff $item $false
             $done.Add([pscustomobject]@{ Nombre = $item.Nombre; Ok = $true; Error = $null })
         } catch { $done.Add([pscustomobject]@{ Nombre = $item.Nombre; Ok = $false; Error = $_.Exception.Message }) }
     }
@@ -1647,7 +1656,7 @@ function Disable-StartupItems($items) {
         for ($i = 0; $i -lt $shared.Count; $i++) {
             $answer = @($answers | Where-Object { [int]$_.Indice -eq $i })[0]
             if ($answer -and -not $answer.Error) {
-                Write-CleanupLog 'Arranque apagado' $shared[$i].Nombre 0 $shared[$i].Comando
+                Write-CleanupLog 'Arranque apagado' $shared[$i].Nombre 0 $shared[$i].Comando; Register-StartupOff $shared[$i] $false
                 $done.Add([pscustomobject]@{ Nombre = $shared[$i].Nombre; Ok = $true; Error = $null })
             } else {
                 $done.Add([pscustomobject]@{ Nombre = $shared[$i].Nombre; Ok = $false; Error = $(if ($answer) { [string]$answer.Error } else { 'no diste permiso' }) })
@@ -1667,4 +1676,5 @@ function Switch-StartupItem($item, [bool]$on) {
     # Si lo prendés vos, deja de vigilarse (ver Optimizar.ps1, que se carga después).
     if ($on -and (Test-Path Function:\Remove-OffPiece)) { Remove-OffPiece $item }
     Write-CleanupLog $(if ($on) { 'Arranque encendido' } else { 'Arranque apagado' }) $item.Nombre 0 $item.Comando
+    Register-StartupOff $item $on
 }

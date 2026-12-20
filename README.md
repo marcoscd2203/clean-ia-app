@@ -89,6 +89,18 @@ En **Seguridad** elegís vos cómo se actualiza Windows (todo, solo seguridad, a
 
 No trae trucos sin efecto como «liberar RAM» o limpiar el registro.
 
+### 🩺 Diagnóstico
+
+Te dice qué le pasa a tu PC, en un renglón por tema, y qué podés hacer:
+
+- **¿Por qué anda lenta?** Cuándo llegaron al límite el procesador, el disco o la memoria, y qué programa fue.
+- **Arranque:** cuánto tarda la PC en quedar tranquila y quién la demora.
+- **FPS antes y después:** compara un juego con y sin modo juego en la misma partida, y te dice si no cambia nada.
+- **Internet:** respuesta, cortes, DNS y qué programas usaron la conexión.
+- **Temperatura, controlador de video, cuelgues y batería**, en palabras simples.
+
+**Volver todo como estaba** deshace de una vez los cambios que hizo la app en Windows.
+
 ### 💬 Asistente (opcional)
 
 Preguntale en palabras qué conviene limpiar o por qué anda lenta la PC, o pedile que limpie, que optimice, que ordene el arranque o que la prepare para jugar. Contesta Gemini, de Google, por internet. No hace falta ninguna clave ni cuenta: la primera vez te cuenta qué manda y te pide permiso. Google pide ser mayor de 18 años.
