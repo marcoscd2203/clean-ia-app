@@ -18,7 +18,7 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 | Qué | Dónde |
 |---|---|
 | Código al día | `D:\Clean App\.claude\worktrees\project-status-check-0de100` (rama `claude/project-status-check-0de100`: igual a `main`, con la 2.8.2) |
-| En curso | `D:\Clean App\.claude\worktrees\optimizar` (rama `claude/optimizar`, sale de `main`): igual a `main` con la 2.10.1, más estos documentos |
+| En curso | `D:\Clean App\.claude\worktrees\optimizar` (rama `claude/optimizar`, sale de `main`): trabajo de la 2.11.0 |
 | Carpeta principal | `D:\Clean App`: rama `main`. Antes de trabajar ahí, traer lo último de GitHub |
 | GitHub | `https://github.com/marcoscd2203/clean-ia-app` (**público**), rama principal `main` |
 | Nombres viejos del repo | `shana2203/limpiador-ia` y `marcoscd2203/limpiador-ia` (redirigen) |
@@ -356,10 +356,22 @@ usuarios. No hay forma de frenarlo después.
 - La espera la hace la versión instalada, no la nueva: el arreglo se nota recién en la actualización que sigue a la 2.10.1.
 - GitHub da 60 consultas por hora sin cuenta a cada conexión. Si se agotan, la app espera 15 minutos y vuelve a probar: pasó con la 2.10.1. Al probar, usar `gh` (con cuenta) y no `Invoke-RestMethod` a su API.
 
+### 2.11.0: planes de Gemini
+
+- **El modelo no manda órdenes, elige códigos.** `Get-AssistantContext` pone un código entre corchetes a cada cosa que se puede hacer (`c` caché, `s` sugerencias, `r` arranque, `m` ajuste, `j1` modo
+  juego, `d1` dormir) y los anota en `$data.Codigos`. Gemini devuelve `accion: plan` y `elementos`; la app descarta lo que no esté en su lista, vuelve a mirar los datos en
+  `Get-AssistantPlan`, muestra el diálogo con casillas y recién con el sí usa las funciones de siempre.
+- **Sin código, a propósito:** limpieza que pide administrador, sugerencias que no son de confianza alta, arranque marcado «Cuidado», ajustes del grupo Seguridad, Defender, actualizaciones y desinstalar. No sumarlos.
+- **Servidor con dos versiones:** `/v1/preguntar` para las 2.10 (instrucciones y formato sin tocar) y `/v2/preguntar` desde la 2.11. Comparten límites. Publicar primero el Worker y después la app.
+- **Permiso:** `$assistantTerms` es el número de las condiciones aceptadas (`AsistentePermiso`). Si cambia lo que se manda, subirlo: la app vuelve a pedir permiso antes de mandar nada.
+- **PowerShell 5.1:** `@($lista)` falla con «Los tipos de argumentos no coinciden» si `$lista` es un `List[object]` con objetos adentro: usar `.ToArray()`.
+- `Set-Banner` hace crecer el cartel si el texto ocupa más renglones en la ventana chica.
+
 ## 6. Historia
 
 | Fecha | Qué |
 |---|---|
+| 20/12/2026 | **2.11.0:** Gemini arma planes con las funciones de la app, sabe más de la PC y tiene un botón en cada página |
 | 19/12/2026 | **2.10.1 (PR 24, publicada):** el actualizador espera a que la app se cierre de verdad |
 | 19/12/2026 | **2.10.0 (PR 23, publicada):** asistente con Gemini por un Worker propio |
 | 19/12/2026 | **2.9.0 (PR 22, publicada):** Optimizar (análisis, automático, dormir programas, seguridad), Juegos y arreglo de la lista de carpetas llevadas a otro disco |

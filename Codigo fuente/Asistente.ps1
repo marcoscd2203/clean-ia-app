@@ -3,6 +3,7 @@
 
 # Lo único que puede proponer. Cada cosa abre una página o un análisis, que muestra todo y pregunta antes de tocar algo.
 $assistantActions = [ordered]@{
+    'plan'         = @{ Boton = 'Ver el plan';            Para = 'preparar en un solo paso lo que la persona pidió: limpiar, optimizar, sacar programas del arranque, preparar la PC para jugar o dormir lo que no se usa' }
     'limpieza'     = @{ Boton = 'Abrir Limpieza';         Para = 'borrar cachés y temporales, que los programas vuelven a crear' }
     'sugerencias'  = @{ Boton = 'Abrir Sugerencias';      Para = 'revisar archivos grandes, repetidos, modelos e instaladores que no se usan' }
     'aplicaciones' = @{ Boton = 'Abrir Aplicaciones';     Para = 'desinstalar programas que no se usan' }
@@ -23,13 +24,15 @@ $assistantActions = [ordered]@{
 # Un Worker de Cloudflare. Tiene la clave de Gemini, las instrucciones y los límites: acá no hay ninguna clave.
 $assistantServer = 'https://clean-ia-app.davidconde36.workers.dev'
 # Lo mismo que acepta el servidor (MAXIMO, en index.js), con un poco de aire.
-$assistantMaxContext = 7900; $assistantMaxInput = 11900
+# Versión de lo que se le cuenta a la persona antes de empezar. Si cambia qué se manda, se sube y se vuelve a pedir permiso.
+$assistantTerms = 2
+$assistantMaxContext = 11900; $assistantMaxInput = 11900
 
 function Limit-Text([string]$text, [int]$most) { if ($text.Length -le $most) { $text } else { $text.Substring(0, $most - 1) + '…' } }
 
 function New-ServerRequest([string]$context, [string]$said, [int]$timeout = 90000) {
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-    $request = [Net.HttpWebRequest][Net.WebRequest]::Create("$assistantServer/v1/preguntar")
+    $request = [Net.HttpWebRequest][Net.WebRequest]::Create("$assistantServer/v2/preguntar")
     # No sigue redirecciones a otro lado.
     $request.AllowAutoRedirect = $false; $request.Timeout = $timeout; $request.ReadWriteTimeout = $timeout
     $bytes = [Text.Encoding]::UTF8.GetBytes((ConvertTo-Json @{ contexto = (Limit-Text $context $assistantMaxContext); entrada = (Limit-Text $said $assistantMaxInput) } -Compress))
@@ -98,8 +101,19 @@ function Read-ServerEvents($request, $progress, [scriptblock]$each) {
 
 # Lo que se le cuenta al modelo: frases completas y cuentas ya hechas, porque los modelos a veces suman mal o mezclan números juntos.
 # Va tal cual. Sin rutas ni nombres de archivos. $data es lo que la ventana ya analizó.
-function Get-AssistantContext($data, $facts, $load, $memory) {
+# $data.Codigos, si viene, se llena con lo que se puede poner en un plan: cada cosa lleva un código entre corchetes y Gemini elige
+# códigos, nunca nombres. Lo que no tiene código (Windows, la seguridad, desinstalar) no se puede pedir.
+function Get-AssistantContext($data, $facts, $load, $memory, $background) {
     $lines = New-Object Collections.Generic.List[string]
+    $codes = $data.Codigos
+    $mark = { param([string]$letter, [string]$kind, [string]$key)
+        if ($null -eq $codes) { return '' }
+        $known = @($codes.Keys | Where-Object { $codes[$_].Tipo -eq $kind -and $codes[$_].Clave -eq $key })
+        if ($known.Count) { return " [$($known[0])]" }
+        $id = "$letter$(1 + @($codes.Keys | Where-Object { $_ -clike "$letter*" }).Count)"
+        $codes[$id] = @{ Tipo = $kind; Clave = $key }
+        return " [$id]"
+    }
     $sum = { param($items) [long](($items | Measure-Object Bytes -Sum).Sum) }
     if ($facts) {
         $lines.Add("PC: $($facts.Windows), $(Format-Size $facts.Ram) de memoria ($(Format-Size $facts.RamLibre) libres), procesador de $($facts.Nucleos) hilos al $($facts.Procesador) %, Windows en $(if ($facts.Disco) { $facts.Disco } else { 'un disco' }).")
@@ -114,21 +128,32 @@ function Get-AssistantContext($data, $facts, $load, $memory) {
     }
     if ($data.Analizado) {
         $caches = @($data.Caches | Where-Object { $_.Bytes -ge 10MB } | Sort-Object Bytes -Descending)
-        $lines.Add("Limpieza: $(Format-Size (& $sum $caches)) en cachés y temporales$(if ($caches.Count) { '. Los que más ocupan: ' + (@($caches | Select-Object -First 6 | ForEach-Object { "$($_.Nombre) $(Format-Size $_.Bytes)" }) -join ', ') }).")
-        $groups = @($data.Sugerencias | Where-Object { $_ } | Group-Object Categoria | ForEach-Object { [pscustomobject]@{ Nombre = $(if ($Categories[$_.Name]) { $Categories[$_.Name].Nombre } else { $_.Name }); Cuantos = $_.Count; Bytes = & $sum $_.Group } } | Sort-Object Bytes -Descending)
-        $lines.Add("Sugerencias: $(if ($groups.Count) { @($groups | ForEach-Object { "$($_.Nombre): $(Format-Size $_.Bytes) en $($_.Cuantos) elementos" }) -join '; ' } else { 'ninguna' }).")
+        $lines.Add("Limpieza: $(Format-Size (& $sum $caches)) en cachés y temporales$(if ($caches.Count) { '. Los que más ocupan: ' + (@($caches | Select-Object -First 12 | ForEach-Object { "$($_.Nombre) $(Format-Size $_.Bytes)$(if ($_.Abierta) { ' (abierta ahora)' })$(if (-not $_.Admin) { & $mark 'c' 'Cache' $_.Nombre })" }) -join ', ') }).")
+        $groups = @($data.Sugerencias | Where-Object { $_ } | Group-Object Categoria | ForEach-Object { [pscustomobject]@{ Nombre = $(if ($Categories[$_.Name]) { $Categories[$_.Name].Nombre } else { $_.Name }); Cuantos = $_.Count; Bytes = & $sum $_.Group; Clave = $_.Name; Seguros = @($_.Group | Where-Object { $_.Confianza -eq 'Alta' }).Count } } | Sort-Object Bytes -Descending)
+        $lines.Add("Sugerencias: $(if ($groups.Count) { @($groups | ForEach-Object { "$($_.Nombre): $(Format-Size $_.Bytes) en $($_.Cuantos) elementos$(if ($_.Seguros) { ", $($_.Seguros) de confianza alta$(& $mark 's' 'Sugerencia' $_.Clave)" })" }) -join '; ' } else { 'ninguna' }).")
         $apps = @($data.Aplicaciones | Where-Object { $_ } | Sort-Object Bytes -Descending)
         $lines.Add("Programas que no se usan: $(if ($apps.Count) { "$($apps.Count)$(if (& $sum $apps) { " que ocupan $(Format-Size (& $sum $apps)) en total" }): " })$(if ($apps.Count) { @($apps | Select-Object -First 6 | ForEach-Object { "$($_.Nombre)$(if ($_.Bytes -gt 0) { " $(Format-Size $_.Bytes)" })" }) -join ', ' } else { 'ninguno' })$(if ($apps.Count -gt 6) { " y $($apps.Count - 6) más" }).")
         $start = @($data.Arranque | Where-Object { $_ })
         $spare = @($start | Where-Object { $_.Sobra } | ForEach-Object { $_.Nombre })
-        $lines.Add("Arranque: $($start.Count) programas se abren solos$(if ($start.Count) { ': ' + (@($start | Select-Object -First 15 | ForEach-Object { $_.Nombre }) -join ', ') })$(if ($spare.Count) { ". Conviene apagar: $($spare -join ', ')" }).")
+        $lines.Add("Arranque: $($start.Count) programas se abren solos$(if ($start.Count) { ': ' + (@($start | Select-Object -First 20 | ForEach-Object { "$($_.Nombre)$(if ($_.Id -and -not $_.Cuidado) { & $mark 'r' 'Arranque' $_.Id })" }) -join ', ') })$(if ($spare.Count) { ". Conviene apagar: $($spare -join ', ')" }).")
     } else { $lines.Add('Limpieza, sugerencias, programas y arranque: todavía se están analizando.') }
-    $tweaks = @($data.Mejoras | Where-Object { $_ })
-    if ($tweaks.Count) { $lines.Add("Mejoras recomendadas en Optimizar: $($tweaks -join ', ').") } elseif ($data.ConMejoras) { $lines.Add('Optimizar: no hay ajustes pendientes que convenga cambiar.') }
+    if ($data.Puntaje) { $lines.Add("Puntaje en Optimizar: $($data.Puntaje) de 100. Baja por lo que pesa en la PC y por lo que falta ajustar.") }
+    if ($data.Ajustes) {
+        $advised = @($data.Ajustes | Where-Object { $_.Estado -eq 'Recomendado' })
+        if ($advised.Count) { $lines.Add("Mejoras que convienen en Optimizar: $(@($advised | ForEach-Object { "$($_.Nombre)$(if ($_.Grupo -ne 'Seguridad') { & $mark 'm' 'Ajuste' $_.Id }) ($(([string]$_.Que).TrimEnd('.')))" }) -join '; ').") }
+        else { $lines.Add('Optimizar: no hay ajustes pendientes que convenga cambiar.') }
+        $forGames = @($data.Ajustes | Where-Object { $_.Id -in $gameTweaks -and $_.Estado -ne 'Bien' })
+        $lines.Add("Preparar Windows para jugar: $(if ($forGames.Count) { 'falta ' + (@($forGames | ForEach-Object { "$($_.Nombre)$(& $mark 'm' 'Ajuste' $_.Id)" }) -join ', ') } else { 'ya está hecho' }).")
+    }
+    $games = @($data.Juegos | Where-Object { $_ })
+    if ($games.Count) { $lines.Add("Juegos: $($games.Count): $(@($games | Select-Object -First 12 | ForEach-Object { "$($_.Nombre)$(if ($_.Ultima) { " (última vez $($_.Ultima))" })" }) -join ', ').") }
+    elseif ($data.Analizado) { $lines.Add('Juegos: todavía no encontré ninguno.') }
     if ($memory) { $lines.Add("Lo que más memoria usa ahora: $(@($memory.Programas | Select-Object -First 6 | ForEach-Object { "$($_.Nombre) $(Format-Size $_.Bytes)" }) -join ', ').") }
+    $idle = @($background | Where-Object { $_ })
+    if ($idle.Count) { $lines.Add("Abiertos de fondo que conviene dormir: $(@($idle | Select-Object -First 8 | ForEach-Object { "$($_.Nombre) $(Format-Size $_.Bytes)" }) -join ', ').") }
     if ($data.Seguridad) { $lines.Add("Defender: $($data.Seguridad.defender). Actualizaciones de Windows: $($data.Seguridad.actualizaciones).") }
     $lines.Add("Cuarentena: $([int]$data.Cuarentena.Cuantos) elementos, $(Format-Size ([long]$data.Cuarentena.Bytes)).")
-    $lines.Add("En esta app: modo juego $(if ($data.ModoJuego) { 'activado' } else { 'apagado' }), dormir lo que no se usa $(if ($data.Dormir) { 'activado' } else { 'apagado' }), optimizar solo $(if ($data.OptimizarSolo) { 'activado' } else { 'apagado' }).")
+    $lines.Add("En esta app: modo juego $(if ($data.ModoJuego) { 'activado' } else { "apagado$(& $mark 'j' 'Modo' 'juego')" }), dormir lo que no se usa $(if ($data.Dormir) { 'activado' } else { "apagado$(& $mark 'd' 'Modo' 'dormir')" }), optimizar solo $(if ($data.OptimizarSolo) { 'activado' } else { 'apagado' }).")
     $text = $lines -join "`n"
     # Por las dudas: si un nombre trae una ruta o la cuenta de Windows, no va.
     # Puede tener espacios: se corta recién donde termina el dato.
@@ -140,10 +165,12 @@ function Get-AssistantContext($data, $facts, $load, $memory) {
 
 # Los datos se miran de nuevo en cada pregunta: lo que dice el asistente tiene que ser de ahora.
 function Get-FreshContext($data) {
-    $facts = $null; $load = $null; $memory = $null
+    $facts = $null; $load = $null; $memory = $null; $background = @()
     try { $facts = Get-SystemFacts @($data.Arranque); $load = Get-SystemLoad $facts } catch { }
     try { $memory = Get-MemoryUse 6 } catch { }
-    Get-AssistantContext $data $facts $load $memory
+    if (-not $data.Ajustes) { try { $data.Ajustes = @(Get-Tweaks) } catch { } }
+    try { $background = @(Get-ProcessReport 1 | Where-Object { $_.Estado -eq 'Sin usar' -and $_.Decision.Dormir }) } catch { }
+    Get-AssistantContext $data $facts $load $memory $background
 }
 
 # ---------------------------------------------------------------- Preguntar
@@ -162,20 +189,23 @@ function Get-PartialAnswer([string]$json) {
 # Qué contestó y qué propone. Lo que no está en la lista de acciones no vale.
 function ConvertFrom-AssistantAnswer([string]$text) {
     $text = [regex]::Replace($text, '(?s)<think>.*?(</think>|$)', '').Trim()
-    $action = ''
+    $action = ''; $chosen = @()
     $json = [regex]::Replace($text, '^```(?:json)?\s*|\s*```$', '')
     if ($json.StartsWith('{')) {
         $answer = Get-PartialAnswer $json
         $found = [regex]::Match($json, '"accion"\s*:\s*"([a-z-]+)"')
         if ($found.Success -and $assistantActions.Contains($found.Groups[1].Value)) { $action = $found.Groups[1].Value }
+        $list = [regex]::Match($json, '"elementos"\s*:\s*\[([^\]]*)\]')
+        if ($action -eq 'plan' -and $list.Success) { $chosen = @([regex]::Matches($list.Groups[1].Value, '"([a-z]\d{1,2})"') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique) }
     } else { $answer = $text }
-    [pscustomobject]@{ Texto = Format-Answer $answer; Accion = $action }
+    [pscustomobject]@{ Texto = Format-Answer $answer; Accion = $action; Codigos = $chosen }
 }
 
-# Sin las marcas de Markdown que algunos modelos ponen igual.
+# Sin las marcas de Markdown ni los códigos del plan, que algunos modelos ponen igual.
 function Format-Answer([string]$text) {
     $text = $text -replace "`r", '' -replace '\*\*|__|`', ''
     $text = [regex]::Replace($text, '(?m)^\s*#{1,6}\s+', '')
+    $text = [regex]::Replace($text, ' ?[\[(][a-z]\d{1,2}(?:(?:, ?| y )[a-z]\d{1,2})*[\])]', '')
     $text = [regex]::Replace($text, '(?m)^\s*[-*]\s+', '•  ')
     return [regex]::Replace($text, "\n{3,}", "`n`n").Trim()
 }
@@ -216,8 +246,9 @@ function Invoke-Assistant([string]$question, $history, $data, $progress) {
     $question = $question.Trim()
     if (-not $question) { throw 'Escribí una pregunta.' }
     $progress.Texto = 'Mirando cómo está tu PC…'
+    $data.Codigos = @{}
     $context = Get-FreshContext $data
-    if ($progress.Cancelar) { return [pscustomobject]@{ Texto = ''; Accion = ''; Cancelado = $true; Cortada = $false } }
+    if ($progress.Cancelar) { return [pscustomobject]@{ Texto = ''; Accion = ''; Elementos = @(); Cancelado = $true; Cortada = $false } }
     $progress.Texto = 'Pensando…'
     $said = Get-AssistantInput $question $history
     $doubt = $false
@@ -232,7 +263,7 @@ function Invoke-Assistant([string]$question, $history, $data, $progress) {
         }
         $answer = ConvertFrom-AssistantAnswer $raw.ToString()
         if ($progress.Cancelar) { break }
-        $wrong = @(Get-InventedFigures $answer.Texto "$context $question $(@($history | ForEach-Object { if ($_.Quien -eq 'vos') { $_.Texto } }) -join ' ')")
+        $wrong = @(Get-InventedFigures $answer.Texto "$context $question $(@($history | ForEach-Object { if ($_.Quien -eq 'vos' -or $_.Hecho) { $_.Texto } }) -join ' ')")
         $doubt = [bool]$wrong.Count
         if (-not $doubt) { break }
         if ($try -eq 1) { $said = "$said`n`nTu respuesta anterior fue: $(Limit-Text $answer.Texto 1500)`nEstas cifras no están en los DATOS: $($wrong -join ', '). Contestá de nuevo la misma pregunta usando solo cifras copiadas de los DATOS, sin mencionar esta corrección." }
@@ -241,5 +272,8 @@ function Invoke-Assistant([string]$question, $history, $data, $progress) {
     if ($warning -and $answer.Texto -and -not $progress.Cancelar) { $answer.Texto += "`n`n$warning" }
     if ($doubt -and $answer.Texto) { $answer.Texto += "`n`nNo pude confirmar alguna de estas cifras: mirala en su página." }
     if (-not $answer.Texto -and -not $progress.Cancelar) { throw 'Gemini no contestó nada. Probá de nuevo.' }
-    [pscustomobject]@{ Texto = $answer.Texto; Accion = $(if ($progress.Cancelar) { '' } else { $answer.Accion }); Cancelado = [bool]$progress.Cancelar; Cortada = $state.Final -eq 'incomplete' }
+    # Solo lo que de verdad estaba en la lista. Un plan sin nada adentro no se ofrece.
+    $items = @($answer.Codigos | Where-Object { $data.Codigos.ContainsKey($_) } | ForEach-Object { [pscustomobject]$data.Codigos[$_] })
+    $action = if ($progress.Cancelar -or ($answer.Accion -eq 'plan' -and -not $items.Count)) { '' } else { $answer.Accion }
+    [pscustomobject]@{ Texto = $answer.Texto; Accion = $action; Elementos = $items; Cancelado = [bool]$progress.Cancelar; Cortada = $state.Final -eq 'incomplete' }
 }

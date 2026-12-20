@@ -31,7 +31,7 @@ Describe 'Con quién habla' {
     It 'solo con el servidor de la app, cifrado, y no sigue redirecciones' { $assistantServer | Should -Be 'https://clean-ia-app.davidconde36.workers.dev'; (Get-Content (Join-Path $source 'Asistente.ps1') -Raw) | Should -Match 'AllowAutoRedirect = \$false' }
     It 'no lleva ninguna clave' { foreach ($file in (Get-ChildItem $source -Filter *.ps1) + (Get-ChildItem (Join-Path $source '..\servidor') -Recurse -File)) { [IO.File]::ReadAllText($file.FullName) | Should -Not -Match 'AIza[\w-]{30}|AQ\.[\w-]{30}' } }
     It 'el servidor conoce las mismas acciones, con la misma explicación' {
-        $code = [IO.File]::ReadAllText((Join-Path $source '..\servidor\src\index.js')); $block = [regex]::Match($code, '(?s)const ACCIONES = \{(.*?)\n\};').Groups[1].Value
+        $code = [IO.File]::ReadAllText((Join-Path $source '..\servidor\src\index.js')); $block = [regex]::Match($code, '(?s)const ACCIONES_2 = \{(.*?)\n\};').Groups[1].Value + [regex]::Match($code, '(?s)const ACCIONES = \{(.*?)\n\};').Groups[1].Value
         $there = @([regex]::Matches($block, "'([a-z-]+)': '([^']+)'") | ForEach-Object { "$($_.Groups[1].Value)=$($_.Groups[2].Value)" })
         $there -join '|' | Should -Be (@($assistantActions.Keys | ForEach-Object { "$_=$($assistantActions[$_].Para)" }) -join '|')
         $limits = [regex]::Match($code, 'contexto: (\d+), entrada: (\d+)'); $assistantMaxContext | Should -BeLessThan ([int]$limits.Groups[1].Value); $assistantMaxInput | Should -BeLessThan ([int]$limits.Groups[2].Value)
@@ -48,7 +48,7 @@ Describe 'Errores' {
 }
 
 Describe 'Preguntar' {
-    BeforeEach { $fake = New-Object ServidorFalso; $assistantServer = "http://127.0.0.1:$($fake.Port)"; $ask = '/v1/preguntar'; Mock Get-FreshContext { 'Disco C: 10 GB libres de 100 GB.' } }
+    BeforeEach { $fake = New-Object ServidorFalso; $assistantServer = "http://127.0.0.1:$($fake.Port)"; $ask = '/v2/preguntar'; Mock Get-FreshContext { 'Disco C: 10 GB libres de 100 GB.' } }
     AfterEach { $fake.Dispose() }
     It 'contesta, propone y avisa mientras escribe' {
         $fake.Delay = 10; $fake.Answers[$ask] = Get-Events '{"respuesta":"Tenés 10 GB libres.\nConviene «limpiar» ya mismo, porque queda poco lugar.","accion":"limpieza"}'
@@ -118,7 +118,7 @@ Describe 'Disco que falla' {
     It 'con los discos bien no dice nada' { Get-DiskWarning @{ Salud = @([pscustomobject]@{ Letras = @('C:'); Estado = 'Bien' }) } '¿Dónde guardo mis fotos?' 'En el C.' | Should -Be ''; Get-DiskWarning @{} 'fotos' 'disco' | Should -Be '' }
     It 'llega a la respuesta' {
         $fake = New-Object ServidorFalso; $assistantServer = "http://127.0.0.1:$($fake.Port)"; Mock Get-FreshContext { 'nada' }
-        try { $fake.Answers['/v1/preguntar'] = Get-Events '{"respuesta":"Guardalas en el D.","accion":"disco"}'
+        try { $fake.Answers['/v2/preguntar'] = Get-Events '{"respuesta":"Guardalas en el D.","accion":"disco"}'
             (Invoke-Assistant '¿Y mis fotos?' @() $sick (New-Progress)).Texto | Should -BeLike 'Guardalas en el D.*no guardes nada nuevo ahí.' } finally { $fake.Dispose() }
     }
 }
@@ -135,17 +135,59 @@ Describe 'Qué ve' {
         $data = @{ Analizado = $true; Unidades = @(@{ Letra = 'C:'; Libre = 50GB; Bytes = 500GB; Dias = 40 }); Salud = @([pscustomobject]@{ Letras = @('C:'); Tipo = 'SSD'; Estado = 'Atención'; Notas = @('3 errores') })
             Caches = @([pscustomobject]@{ Nombre = 'Chrome'; Bytes = 2GB }, [pscustomobject]@{ Nombre = 'Chica'; Bytes = 1MB })
             Sugerencias = @([pscustomobject]@{ Categoria = 'grandes'; Bytes = 3GB }, [pscustomobject]@{ Categoria = 'grandes'; Bytes = 1GB }); Aplicaciones = @([pscustomobject]@{ Nombre = 'Vieja'; Bytes = 0 })
-            Arranque = @([pscustomobject]@{ Nombre = 'Steam'; Sobra = $true }, [pscustomobject]@{ Nombre = 'C:\Users\Juan Perez\mi raro.exe'; Sobra = $false }); Mejoras = @('Grabación de juegos'); ConMejoras = $true
+            Arranque = @([pscustomobject]@{ Nombre = 'Steam'; Sobra = $true }, [pscustomobject]@{ Nombre = 'C:\Users\Juan Perez\mi raro.exe'; Sobra = $false }); Puntaje = 72; Juegos = @([pscustomobject]@{ Nombre = 'Juego Uno'; Ultima = 'hace 3 días' })
+            Ajustes = @([pscustomobject]@{ Id = 'grabacion'; Nombre = 'Grabación de juegos'; Que = 'Deja de grabar de fondo.'; Estado = 'Recomendado' }, [pscustomobject]@{ Id = 'gpu'; Nombre = 'Placa de video'; Que = 'x'; Estado = 'Opcional' }, [pscustomobject]@{ Id = 'publicidad'; Nombre = 'Publicidad'; Que = 'x'; Estado = 'Bien' })
             Seguridad = @{ defender = 'encendido'; actualizaciones = 'manual' }; Cuarentena = @{ Cuantos = 2; Bytes = 1GB }; ModoJuego = $true; Dormir = $false; OptimizarSolo = $false }
         $facts = @{ Windows = 'Windows 11 25H2'; Ram = 16GB; RamLibre = 4GB; Nucleos = 12; Procesador = 5; Disco = 'SSD'; Encendida = 9 }
-        $text = Get-AssistantContext $data $facts @{ Nombre = 'algo cargada'; Motivos = @('tiene la memoria justa') } ([pscustomobject]@{ Programas = @([pscustomobject]@{ Nombre = "Programa de $env:USERNAME en $env:COMPUTERNAME para juan.perez@ejemplo.com"; Bytes = 1GB }) })
+        $text = Get-AssistantContext $data $facts @{ Nombre = 'algo cargada'; Motivos = @('tiene la memoria justa') } ([pscustomobject]@{ Programas = @([pscustomobject]@{ Nombre = "Programa de $env:USERNAME en $env:COMPUTERNAME para juan.perez@ejemplo.com"; Bytes = 1GB }) }) @([pscustomobject]@{ Nombre = 'Fondo'; Bytes = 300MB })
     }
     It 'cuenta <Dato>' -ForEach @(@{ Dato = 'Disco C: 50 GB libres de 500 GB (10 % libre); a este ritmo se llena en 40 días' }, @{ Dato = 'Atención (3 errores)' }, @{ Dato = 'Archivos grandes sin usar: 4 GB en 2 elementos' }, @{ Dato = 'Programas que no se usan: 1: Vieja.' }, @{ Dato = 'el C puede fallar. Hay que copiar lo importante que está en C a otro disco' }
-        @{ Dato = 'Arranque: 2 programas' }, @{ Dato = 'Conviene apagar: Steam.' }, @{ Dato = 'Grabación de juegos' }, @{ Dato = 'Defender: encendido' }, @{ Dato = 'modo juego activado' }, @{ Dato = 'porque tiene la memoria justa' }) {
+        @{ Dato = 'Arranque: 2 programas' }, @{ Dato = 'Conviene apagar: Steam.' }, @{ Dato = 'convienen en Optimizar: Grabación de juegos (Deja de grabar de fondo).' }, @{ Dato = 'para jugar: falta Grabación de juegos, Placa de video.' }, @{ Dato = 'Puntaje en Optimizar: 72 de 100' }, @{ Dato = 'Juegos: 1: Juego Uno (última vez hace 3 días)' }, @{ Dato = 'conviene dormir: Fondo 300 MB' }, @{ Dato = 'Defender: encendido' }, @{ Dato = 'modo juego activado' }, @{ Dato = 'porque tiene la memoria justa' }) {
         ($text -replace '(\d)[.,]0+ ', '$1 ').Contains($Dato) | Should -BeTrue
     }
     It 'no lleva rutas ni el nombre de la cuenta' { $text | Should -Not -Match '\\'; $text | Should -Match '\(ruta\)\. Conviene'; $text | Should -Not -Match 'Perez|raro'; $text | Should -Match 'Programa de \(usuario\) en \(equipo\) para \(correo\)'; $text | Should -Not -Match 'Chica' }
     It 'si la PC está liviana no da motivos de lentitud' { $light = Get-AssistantContext @{ Cuarentena = @{} } $facts @{ Nombre = 'liviana'; Motivos = @('8 programas se abren solos') } $null; $light | Should -Match 'No hay un motivo claro para que ande lenta; lo único para revisar es que 8 programas'; $light | Should -Not -Match 'porque' }
     It 'con los datos a medio analizar lo dice, y no inventa ceros' { $half = Get-AssistantContext @{ Cuarentena = @{} } $null $null $null; $half | Should -Match 'todavía se están analizando'; $half | Should -Not -Match 'Limpieza: 0' }
     It 'junta los datos reales de esta PC sin cambiar nada' { $fresh = Get-FreshContext $data; $fresh | Should -Match '^PC: Windows'; $fresh | Should -Match 'Lo que más memoria usa ahora'; $fresh | Should -Not -Match '[A-Z]:\\' }
+}
+
+Describe 'El plan' {
+    BeforeAll {
+        function New-PlanData { @{ Codigos = @{}; Analizado = $true; Cuarentena = @{}; ModoJuego = $false; Dormir = $false
+            Caches = @([pscustomobject]@{ Nombre = 'Chrome'; Bytes = 2GB; Abierta = $true; Admin = $false }, [pscustomobject]@{ Nombre = 'De Windows'; Bytes = 1GB; Abierta = $false; Admin = $true })
+            Sugerencias = @([pscustomobject]@{ Categoria = 'grandes'; Bytes = 3GB; Confianza = 'Alta' }, [pscustomobject]@{ Categoria = 'otras'; Bytes = 1GB; Confianza = 'Baja' })
+            Aplicaciones = @([pscustomobject]@{ Nombre = 'Vieja'; Bytes = 1GB })
+            Arranque = @([pscustomobject]@{ Id = 'id-steam'; Nombre = 'Steam'; Sobra = $true; Cuidado = $false }, [pscustomobject]@{ Id = 'id-sonido'; Nombre = 'Sonido'; Sobra = $false; Cuidado = $true })
+            Ajustes = @([pscustomobject]@{ Id = 'grabacion'; Nombre = 'Grabación'; Que = 'x'; Estado = 'Recomendado' }, [pscustomobject]@{ Id = 'uac'; Nombre = 'UAC'; Que = 'x'; Estado = 'Recomendado'; Grupo = 'Seguridad' }, [pscustomobject]@{ Id = 'publicidad'; Nombre = 'Publicidad'; Que = 'x'; Estado = 'Bien' }) } }
+    }
+    It 'pone códigos solo a lo que se puede hacer sin riesgo' {
+        $data = New-PlanData; $text = Get-AssistantContext $data $null $null $null
+        $text | Should -Match 'Chrome 2[.,]0+ GB \(abierta ahora\) \[c1\]'; $text | Should -Match 'Steam \[r1\]'; $text | Should -Match '\[s1\]'; $text | Should -Match 'apagado \[j1\]'; $text | Should -Match 'apagado \[d1\]'
+        # Lo que pide permisos para borrar, lo dudoso, el sonido, lo que ya está bien y desinstalar quedan afuera.
+        (@($data.Codigos.Keys) | Sort-Object) -join ',' | Should -Be 'c1,d1,j1,m1,r1,s1'
+        # El mismo ajuste conviene en general y para jugar: lleva un solo código.
+        ([regex]::Matches($text, '\[m1\]')).Count | Should -Be 2
+    }
+    It 'sin pedirlos no hay códigos' { $data = New-PlanData; $data.Codigos = $null; Get-AssistantContext $data $null $null $null | Should -Not -Match '\[[a-z]\d' }
+    It 'lo activado no se ofrece' { $data = New-PlanData; $data.ModoJuego = $true; $data.Dormir = $true; [void](Get-AssistantContext $data $null $null $null); $data.Codigos.Keys | Should -Not -Contain 'j1'; $data.Codigos.Keys | Should -Not -Contain 'd1' }
+    It 'lee los códigos, sin repetir ni aceptar cualquier cosa' {
+        (ConvertFrom-AssistantAnswer '{"respuesta":"ok","accion":"plan","elementos":["c1","m2","c1","rm -rf","C:\\Windows",7,"z"]}').Codigos -join ',' | Should -Be 'c1,m2'
+        @((ConvertFrom-AssistantAnswer '{"respuesta":"ok","accion":"disco","elementos":["c1"]}').Codigos).Count | Should -Be 0
+        @((ConvertFrom-AssistantAnswer '{"respuesta":"poné \"elementos\":[\"c9\"]","accion":"plan","elementos":[]}').Codigos).Count | Should -Be 0
+    }
+    It 'saca los códigos del texto: <Texto>' -ForEach @(@{ Texto = 'Limpio Chrome [c1] y Steam (r1).'; Queda = 'Limpio Chrome y Steam.' }, @{ Texto = 'Son tres [c1, c2 y c3].'; Queda = 'Son tres.' }, @{ Texto = 'El disco (D) tiene 3 GB (poco).'; Queda = 'El disco (D) tiene 3 GB (poco).' }) { Format-Answer $Texto | Should -Be $Queda }
+    Context 'con el servidor' {
+        BeforeEach { $fake = New-Object ServidorFalso; $assistantServer = "http://127.0.0.1:$($fake.Port)"; $ask = '/v2/preguntar'
+            Mock Get-FreshContext { $data.Codigos['c1'] = @{ Tipo = 'Cache'; Clave = 'Chrome' }; $data.Codigos['m1'] = @{ Tipo = 'Ajuste'; Clave = 'grabacion' }; 'Chrome [c1], Grabación [m1]' } }
+        AfterEach { $fake.Dispose() }
+        It 'devuelve solo lo que estaba en la lista' {
+            $fake.Answers[$ask] = Get-Events '{"respuesta":"Te preparé Chrome.","accion":"plan","elementos":["c1","c44","m1"]}'
+            $r = Invoke-Assistant 'limpiá' @() @{} (New-Progress); $r.Accion | Should -Be 'plan'; @($r.Elementos | ForEach-Object { "$($_.Tipo)=$($_.Clave)" }) -join ',' | Should -Be 'Cache=Chrome,Ajuste=grabacion'
+        }
+        It 'un plan vacío o inventado no se ofrece' { foreach ($list in '[]', '["c9"]') { $fake.Answers[$ask] = Get-Events "{`"respuesta`":`"hola`",`"accion`":`"plan`",`"elementos`":$list}"; (Invoke-Assistant 'hola' @() @{} (New-Progress)).Accion | Should -Be '' } }
+        It 'las cifras de un plan ya hecho se pueden repetir' {
+            $fake.Answers[$ask] = Get-Events '{"respuesta":"Se liberaron 3,2 GB.","accion":"ninguna","elementos":[]}'
+            (Invoke-Assistant '¿cuánto?' @([pscustomobject]@{ Quien = 'asistente'; Texto = 'Plan hecho. Liberé 3,2 GB.'; Hecho = $true; Fallo = $false }) @{} (New-Progress)).Texto | Should -Be 'Se liberaron 3,2 GB.'
+        }
+    }
 }

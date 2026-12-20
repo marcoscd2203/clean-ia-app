@@ -1,4 +1,9 @@
 ﻿# Novedades de cada versión. La app las muestra después de actualizarse y salen en el Release de GitHub.
+## 2.11.0
+- El asistente ahora ayuda a hacer: pedile que limpie, que optimice, que ordene el arranque o que prepare la PC para jugar, y Gemini te arma un plan. Lo revisás, destildás lo que no quieras y lo hago de una vez.
+- Sabe más de tu PC: el puntaje y el detalle de las mejoras, tus juegos, qué falta para jugar y qué trabaja de fondo.
+- Botón «Gemini» en Limpieza, Sugerencias, Aplicaciones, Arranque, Optimizar, Juegos y Disco.
+- Sigue sin cambiar nada por su cuenta, y no puede tocar el antivirus ni las actualizaciones. Como ve más cosas, te vuelvo a pedir permiso.
 ## 2.10.1
 - Arreglé las actualizaciones: a veces, si ya me estaba cerrando, creía que no me había cerrado a tiempo y dejaba la versión nueva para tres días después.
 ## 2.10.0

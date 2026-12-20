@@ -86,11 +86,13 @@ No trae trucos sin efecto como «liberar RAM» o limpiar el registro.
 
 ### 💬 Asistente (opcional)
 
-Preguntale en palabras qué conviene limpiar, por qué anda lenta la PC o qué sacar del arranque. Contesta Gemini, de Google, por internet. No hace falta ninguna clave ni cuenta: la primera vez te cuenta qué manda y te pide permiso. Google pide ser mayor de 18 años.
+Preguntale en palabras qué conviene limpiar o por qué anda lenta la PC, o pedile que limpie, que optimice, que ordene el arranque o que la prepare para jugar. Contesta Gemini, de Google, por internet. No hace falta ninguna clave ni cuenta: la primera vez te cuenta qué manda y te pide permiso. Google pide ser mayor de 18 años.
 
-Con cada pregunta se manda lo que escribís, lo último de la charla y un resumen de la PC que incluye nombres de programas, pero no rutas, nombres de archivos ni tu usuario. **Qué ve** lo muestra entero. Va al servidor de Clean IA App (un Worker de Cloudflare, con el código en [`servidor`](servidor/src/index.js)), que se lo pasa a Gemini. El servidor no guarda lo que preguntás: solo cuenta las preguntas del día, con un código que cambia en lugar de tu dirección de internet. Google puede usar lo que recibe para mejorar sus productos y lo pueden leer personas. Hay un límite de preguntas por día, y no está disponible en Europa, Suiza ni Reino Unido.
+Con cada pregunta se manda lo que escribís, lo último de la charla y un resumen de la PC que incluye nombres de programas y de juegos, pero no rutas, nombres de archivos ni tu usuario. **Qué ve** lo muestra entero. Va al servidor de Clean IA App (un Worker de Cloudflare, con el código en [`servidor`](servidor/src/index.js)), que se lo pasa a Gemini. El servidor no guarda lo que preguntás: solo cuenta las preguntas del día, con un código que cambia en lugar de tu dirección de internet. Google puede usar lo que recibe para mejorar sus productos y lo pueden leer personas. Hay un límite de preguntas por día, y no está disponible en Europa, Suiza ni Reino Unido.
 
-No borra ni cambia nada: a lo sumo te ofrece un botón para abrir la página que sirve. La app controla las cifras que da y agrega ella misma el aviso si un disco puede fallar; igual, como todo modelo de lenguaje, puede equivocarse.
+Cuando hace falta hacer algo, arma un **plan** con lo que la app ya sabe hacer: lo revisás, destildás lo que no quieras y confirmás una sola vez. Nunca hace nada por su cuenta, y al plan no entran el antivirus, las actualizaciones, los ajustes de seguridad ni desinstalar programas. El botón **Gemini** está también en Limpieza, Sugerencias, Aplicaciones, Arranque, Optimizar, Juegos y Disco.
+
+La app controla las cifras que da y agrega ella misma el aviso si un disco puede fallar; igual, como todo modelo de lenguaje, puede equivocarse.
 
 ### 🎮 Modo juego
 
