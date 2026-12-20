@@ -1,14 +1,20 @@
 # Pendientes de Clean IA App
 
-Actualizado el **20/12/2026**. Versión publicada: **2.11.0**. El contexto general está
+Actualizado el **20/12/2026**. Versión publicada: **2.12.0**. El contexto general está
 en [`TRASPASO.md`](TRASPASO.md).
 
 ## 1. Publicación
 
-La **2.12.0** está en la rama `claude/optimizar`, sin publicar (incluye lo que iba a ser la 2.11.1). Arregla un error que el usuario vio en otra PC: una ruta de más de 260 letras en las
+La **2.12.1** está lista en la rama `claude/optimizar`, sin commit ni publicar. El usuario no encontraba los procesos para quitar: ahora se ven en la página Optimizar, y «Quitar procesos» abre la lista directo.
+Además, siempre avisa con una notificación de Windows cuando se actualiza.
+
+- [ ] Publicarla cuando el usuario lo pida.
+- [ ] Ver la notificación de verdad en la primera actualización **desde** la 2.12.1 o hacia ella: en las pruebas el globo está simulado.
+
+La **2.12.0** (20/12, PR 27) está publicada y firmada, con Defender sin detecciones en los tres archivos. Arregla un error que el usuario vio en otra PC: una ruta de más de 260 letras en las
 descargas de Windows Update cortaba todo el análisis. Suma la vista fácil de Optimizar, elegir qué deshacer y «Quitar procesos».
 
-- [ ] Publicarla, cuando el usuario lo pida, y confirmar en esa otra PC que el análisis termina.
+- [ ] Confirmar en esa otra PC que el análisis termina.
 - [ ] Probar «Quitar procesos» con un programa real, reiniciar, ver que no vuelve y volver a activarlo. Solo se probó con servicios y tareas simulados; la lista real se miró sin cambiar nada.
 
 La **2.11.0** (20/12, PR 26) está publicada y firmada, con Defender sin detecciones en los tres archivos. Une a Gemini con el resto de la app: arma un plan con códigos que pone la app (limpieza, sugerencias de confianza alta, arranque, ajustes, modo juego y dormir), la persona

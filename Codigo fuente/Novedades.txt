@@ -1,4 +1,8 @@
 ﻿# Novedades de cada versión. La app las muestra después de actualizarse y salen en el Release de GitHub.
+## 2.12.1
+- Los procesos que se abren solos ahora se ven en la misma página de Optimizar: tocás uno y lo quitás o lo volvés a activar.
+- «Quitar procesos» abre la lista directo, para marcar varios juntos, y muestra cuánta memoria usa también cada servicio.
+- Cuando me actualizo te aviso siempre con una notificación de Windows, con lo más importante que cambió. Si estás jugando, espero a que termines.
 ## 2.12.0
 - Arreglé el error «La ruta de acceso especificada o el nombre de archivo son demasiado largos», que en algunas PC cortaba el análisis al abrir. Ahora salteo esa carpeta y sigo.
 - «Quitar procesos», en Optimizar: elegís los programas y servicios que no usás, los cierro y no se vuelven a abrir solos hasta que vos quieras.

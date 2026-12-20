@@ -286,6 +286,19 @@ Describe 'Write-Json' {
     }
 }
 
+Describe 'Get-UpdateNote' {
+    It 'dice la versión y lo primero que cambió, sin pasarse de lo que muestra Windows' {
+        $note = Get-UpdateNote "## 2.0.0`n- Primer cambio.`n- Segundo.`n## 1.0.0`n- Viejo." '2.0.0' $false
+        $note.Titulo | Should -Be 'Me actualicé a la versión 2.0.0'
+        $note.Texto | Should -Be 'Primer cambio. Tocá para ver qué cambió.'
+        $long = Get-UpdateNote "## 2.0.0`n- $('palabra ' * 60)" '2.0.0' $false
+        $long.Texto.Length | Should -BeLessThan 256
+        $long.Titulo.Length | Should -BeLessThan 64
+        (Get-UpdateNote '' '2.0.0' $false).Texto | Should -Be 'Tocá para ver qué cambió.'
+        (Get-UpdateNote '' '1.0.0' $true).Titulo | Should -Be 'Volví a la versión 1.0.0'
+    }
+}
+
 Describe 'Get-UpdaterScript' {
     It 'genera un script válido aunque las rutas tengan comillas' {
         $update = @{ Version = '9.9.9'; Tipo = 'Inno'; Todos = $true; Archivo = "C:\Users\O'Neil\Setup.exe" }

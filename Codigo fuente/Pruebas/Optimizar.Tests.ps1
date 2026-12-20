@@ -772,6 +772,11 @@ Describe 'Quitar procesos que no se usan' {
         @($rows[0].Piezas).Count | Should -Be 3
         $rows[0].Como | Should -Be 'Servicio, Tarea, Arranque'
     }
+    It 'cuenta la memoria de un servicio por su número de proceso' {
+        $piece = New-Piece 'Servicio' 'ToolSvc' 'C:\Prueba\Tool\svc.exe'
+        $piece | Add-Member Proceso $PID
+        @(Get-RemovablePrograms @() @($piece))[0].Bytes | Should -BeGreaterThan 1MB
+    }
     It 'apaga todo con un solo permiso y después lo deja como estaba' {
         $rows = @(Get-RemovablePrograms @() $pieces)
         @(Disable-Programs $rows $null)[0].Ok | Should -BeTrue
