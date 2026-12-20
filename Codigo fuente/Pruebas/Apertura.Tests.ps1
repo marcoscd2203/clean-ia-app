@@ -32,6 +32,25 @@ Describe 'Pantalla de carga' {
         $half | Should -BeGreaterThan $empty
         $full | Should -BeGreaterThan $half
     }
+    It 'la entrada anima el logo y termina igual que sin animación' {
+        [AppMark]::Folder = Join-Path $source 'Icono'
+        $hash = { param($m) $b = [Splash]::Preview('1.2.3', $true, 0.3, 'x', $m); $ms = New-Object IO.MemoryStream; $b.Save($ms, [Drawing.Imaging.ImageFormat]::Png); $b.Dispose(); [Convert]::ToBase64String([Security.Cryptography.SHA256]::Create().ComputeHash($ms.ToArray())) }
+        $frames = @(0.1, 0.5, 0.9, 1.2 | ForEach-Object { & $hash $_ })
+        @($frames | Select-Object -Unique).Count | Should -Be 4
+        # Al terminar, el logo queda igual al quieto: no salta.
+        $mark = { param($m) $b = New-Object Drawing.Bitmap 160, 160; $g = [Drawing.Graphics]::FromImage($b); $g.Clear([Drawing.Color]::Black); $box = New-Object Drawing.RectangleF 20, 20, 120, 120; if ($m -lt 0) { [AppMark]::Draw($g, $box, 0.3, 1) } else { [AppMark]::DrawIntro($g, $box, 0.3, 1, $m, [Drawing.Color]::Black) }; $g.Dispose(); $b }
+        $still = & $mark (-1); $end = & $mark ([AppMark]::IntroLength - 0.02); $off = 0
+        foreach ($x in 0..159) { foreach ($y in 0..159) { $p = $still.GetPixel($x, $y); $q = $end.GetPixel($x, $y); if ([Math]::Abs($p.R - $q.R) + [Math]::Abs($p.G - $q.G) + [Math]::Abs($p.B - $q.B) -gt 60) { $off++ } } }
+        $off | Should -BeLessThan 260
+    }
+    It 'sin animaciones se abre directo y se cierra enseguida' {
+        [Splash]::Calm = $true
+        try {
+            [Splash]::Open('1.2.3', $true, $null); $watch = [Diagnostics.Stopwatch]::StartNew(); [Splash]::Close()
+            while ([Windows.Forms.Application]::OpenForms.Count -and $watch.ElapsedMilliseconds -lt 3000) { Start-Sleep -Milliseconds 20 }
+            $watch.ElapsedMilliseconds | Should -BeLessThan 1500
+        } finally { [Splash]::Calm = $false }
+    }
 }
 
 Describe 'Ícono' {

@@ -109,25 +109,34 @@ internal static class Launcher
         {
             Application.EnableVisualStyles();
             Version v = Assembly.GetExecutingAssembly().GetName().Version;
+            Splash.Calm = Chosen("Animaciones") == false;
             Splash.Open(v.Major + "." + v.Minor + "." + v.Build, IsDark(), ReadIcon());
         }
         catch (Exception) { } // Es un adorno: si falla, la app abre igual.
     }
 
-    // El tema elegido en la app o, si no eligió, el de Windows.
-    private static bool IsDark()
+    // Un ajuste de sí o no de la app; null si no lo eligió o no se puede leer.
+    private static bool? Chosen(string setting)
     {
         try
         {
             string file = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LimpiadorIA\\ajustes.json");
             if (File.Exists(file))
             {
-                var chosen = System.Text.RegularExpressions.Regex.Match(File.ReadAllText(file), "\"TemaOscuro\"\\s*:\\s*(true|false)");
+                var chosen = System.Text.RegularExpressions.Regex.Match(File.ReadAllText(file), "\"" + setting + "\"\\s*:\\s*(true|false)");
                 if (chosen.Success) return chosen.Groups[1].Value == "true";
             }
         }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
+        return null;
+    }
+
+    // El tema elegido en la app o, si no eligió, el de Windows.
+    private static bool IsDark()
+    {
+        bool? chosen = Chosen("TemaOscuro");
+        if (chosen.HasValue) return chosen.Value;
         object light = Microsoft.Win32.Registry.GetValue("HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", "AppsUseLightTheme", 1);
         return light is int && (int)light == 0;
     }
