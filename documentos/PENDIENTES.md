@@ -1,6 +1,6 @@
 # Pendientes de Clean IA App
 
-Actualizado el **19/12/2026**. Versión publicada: **2.10.0**. Preparada, sin publicar: **2.10.1**. El contexto general está
+Actualizado el **20/12/2026**. Versión publicada: **2.10.1**. El contexto general está
 en [`TRASPASO.md`](TRASPASO.md).
 
 ## 1. Publicación
@@ -8,15 +8,16 @@ en [`TRASPASO.md`](TRASPASO.md).
 La **2.9.0** (19/12) está publicada (PR 22, 424/424 pruebas en GitHub) y firmada. Se instaló sola en la PC del usuario a las 20:45, apenas no hubo nada en pantalla completa; ejecutable igual al firmado y Defender sin detecciones. Trae Optimizar (análisis con puntaje, automático, dormir programas, seguridad y actualizaciones), Juegos, y arreglo de la lista de carpetas llevadas
 a otro disco (con dos o más se leían como una sola, y «Traer de vuelta» no las encontraba bien).
 
-- [ ] **Publicar la 2.10.1:** arregla el actualizador. La 2.9.0 instalada tomó la 2.10.0 a las 23:20:33, pero anotó «La app no se cerró a tiempo», siguió en la 2.9.0 y recién reintenta
-  esa versión a los 3 días. Con una versión nueva prueba enseguida. La 2.10.0 tiene la misma falla.
-- [ ] Ver en el registro que la PC del usuario quede en la última versión: todavía está en la 2.9.0. La falla es de azar y está en la app instalada, así que puede repetirse una vez más.
+La **2.10.1** (19/12, PR 24) está publicada y firmada, con Defender sin detecciones. Arregla el actualizador: la 2.9.0 había fallado al instalar la 2.10.0 con «La app no se cerró a tiempo».
+Se instaló sola en la PC del usuario el 20/12 a las 00:12, con el ejecutable igual al firmado.
+
+- [ ] Ver que la próxima versión se instale sola: será la primera vez que trabaje la espera nueva.
 
 La **2.10.0** (19/12, PR 23) está publicada y firmada, con Defender sin detecciones en los tres archivos. Suma la página Asistente con Gemini. Se había hecho con Ollama y después con la clave de cada persona;
 el usuario pidió un Worker de Cloudflare que tenga la clave, así nadie tiene que poner una. El Worker `clean-ia-app` ya está publicado.
 
 - [x] Clave puesta en el Worker por el usuario y probado con Gemini real (19/12): 11 preguntas con datos de ejemplo, todas bien, entre 2 y 6 segundos. El límite por minuto corta como debe.
-- [ ] Usarlo en la ventana de verdad con los datos reales de la PC, después de instalar la 2.10.0 o la 2.10.1.
+- [ ] Usarlo en la ventana de verdad con los datos reales de la PC, ahora que la 2.10.1 está instalada.
 - [ ] **Condiciones de Google:** piden 18 años y hablan de uso profesional «no de consumo». En Europa, Suiza y Reino Unido solo dejan ofrecerlo con facturación activada: el Worker lo corta hasta poner `CLAVE_PAGA=si`.
 - [ ] Mirar el uso después de publicar: si 400 preguntas por día quedan cortas, subir `TOTAL_AL_DIA` en el Worker, siempre que la cuota de Gemini alcance.
 
