@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><title>Pruebas del servidor</title>
+<!-- Desde la carpeta «servidor»: python -m http.server 8123 --bind 127.0.0.1, y abrir http://127.0.0.1:8123/pruebas/pruebas.html -->
+<pre id="salida">corriendo…</pre>
+<script type="module">
+  const salida = document.getElementById('salida');
+  try { const { probar } = await import('./pruebas.js'); const r = await probar(); salida.textContent = r.join('\n') + `\nFIN: ${r.filter((x) => x.startsWith('FALLA')).length} fallas de ${r.length}`; }
+  catch (e) { salida.textContent = 'FALLA ' + e.stack; }
+</script>
+</html>

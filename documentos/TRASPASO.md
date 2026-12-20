@@ -37,6 +37,8 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 | `Motor.ps1` | Lógica sin interfaz: catálogo de cachés, seguridad de rutas, sugerencias, aprendizaje, cuarentena, historial, limpieza automática, actualizaciones |
 | `Aplicaciones.ps1` | Aplicaciones instaladas, cuánto se usan, recomendaciones, desinstalación, búsqueda de restos, deshacer y programas de arranque. Se carga después de `Motor.ps1` |
 | `Optimizar.ps1` | Ajustes de Windows: catálogo, aplicar y deshacer, optimizar discos y uso de memoria. Se carga después de `Aplicaciones.ps1` |
+| `Asistente.ps1` | Asistente con Gemini: conexión con el servidor, resumen de la PC, acciones que puede proponer. Se carga después de `Optimizar.ps1` |
+| `..\servidor` | Worker de Cloudflare que guarda la clave de Gemini, las instrucciones y los límites de uso |
 | `Novedades.txt` | Lo que cambió en cada versión: lo muestra la app y sale en el Release |
 | `Limpiador-IA.ps1` | Ventana, bandeja, navegación y acciones. Los trabajos largos corren en otro runspace con `Start-Work` |
 | `Ayudantes.cs` | Controles propios, medición y borrado de archivos (`FileTools`, `DriveUsage`), Papelera, atajo global, bajo consumo (`Frugal`) |
@@ -323,6 +325,29 @@ usuarios. No hay forma de frenarlo después.
 - **Probar la ventana entera:** el 19/12 se manejó con un guion, en un escritorio aparte, con el registro, los permisos, el inicio con Windows y el
   portapapeles simulados (se agregan funciones falsas al final de `$motorScript`). El portapapeles no es de cada escritorio: simularlo siempre.
 - **Listas en JSON:** `Read-Json` devuelve una lista suelta adentro de otra. Guardar un objeto con la lista adentro, o abrirla al leer.
+
+### 2.10.0: asistente con Gemini
+
+- **Primero se hizo con Ollama y el usuario pidió cambiarlo por Gemini y sacar Ollama** (19/12). No volver a sumarlo salvo que lo pida. La limpieza de modelos de Ollama
+  (Sugerencias, carpetas de IA) es otra cosa y sigue.
+- **API:** Interactions (`POST /v1beta/interactions`, `Api-Revision: 2026-05-20`), la que recomienda Google ahora. Siempre con `store=false`: si no, guarda la charla en la
+  cuenta. Por eso lo anterior viaja como texto en `input`. Los modelos actuales ignoran `temperature`; se regula con `thinking_level`.
+- **Servidor** (pedido por el usuario el 19/12, para que nadie tenga que poner una clave): Worker `clean-ia-app`, en `https://clean-ia-app.davidconde36.workers.dev`, en la cuenta de
+  Cloudflare que el usuario eligió. Esa cuenta tiene otros dos Workers ajenos a este proyecto: no tocarlos. Comparten el tope diario gratis (100.000 pedidos).
+- **La clave** está solo en el Worker, como secreto `GEMINI_API_KEY`. La pega el usuario en el panel de Cloudflare. Nunca en la app, el repo ni el chat. Meterla en el programa la dejaría a la vista de cualquiera.
+- **Límites:** 8 preguntas por minuto y 40 por día por persona, y 400 por día en total. Se cambian con variables del Worker (`POR_PERSONA_AL_MINUTO`, `POR_PERSONA_AL_DIA`, `TOTAL_AL_DIA`), sin sacar otra versión.
+  Los cuenta la base D1 `clean-ia-app-uso` (conexión `USO`). `CLAVE_PAGA=si` habilita Europa, Suiza y Reino Unido: solo con facturación activada en Google.
+- **Cambiar el servidor:** editar `servidor\src\index.js`, pasar `servidor\pruebas\pruebas.html` y pegarlo en «Edit code» del Worker. No hay Node ni wrangler en la PC; `wrangler.jsonc` queda como referencia.
+  Las instrucciones y los modelos están ahí. Si cambia la lista de acciones, cambiarla también en `Asistente.ps1` (una prueba lo controla). Las versiones ya instaladas siguen usando `/v1/preguntar`: no romperlo.
+  `Show-AssistantTerms` cuenta qué se manda y las condiciones de Google, y sin ese sí no se manda nada: no sacar ese texto.
+- **No hace nada por su cuenta:** solo puede proponer lo de `$assistantActions`, que abre páginas o análisis con su propia confirmación. El formato de la respuesta
+  (`respuesta` y `accion`) se fuerza con un esquema JSON, y lo que no está en la lista se descarta. No sumar acciones que borren o toquen la seguridad.
+- **Qué recibe:** `Get-AssistantContext`: frases completas y cuentas hechas, sin rutas, usuario, nombre del equipo ni correos. Sí van nombres de programas, y se avisa.
+- **Lo importante no se le confía al modelo:** `Get-InventedFigures` compara las cifras con los datos y repregunta una vez; `Get-DiskWarning` escribe el aviso del disco
+  que falla. Salieron de probar con un modelo local, que una vez sugirió guardar las fotos en el disco dañado.
+- **Corre aparte** (`Start-Assistant`, no `Start-Work`): la app se puede usar mientras piensa. «Detener» aborta el pedido guardado en `$progress.Pedido`.
+- **Pruebas:** `Pruebas\ServidorFalso.cs` es un servidor de mentira en un puerto libre. Sirve también para manejar la ventana entera.
+- **`--captura` deja la charla vacía:** Windows no dibuja un `RichTextBox` con `DrawToBitmap`. Para verla, `PrintWindow` con la opción 2.
 
 ## 6. Historia
 

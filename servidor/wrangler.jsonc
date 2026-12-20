@@ -1,0 +1,18 @@
+{
+  // Servidor del Asistente. La clave de Gemini NO va acá: se pone con «wrangler secret put GEMINI_API_KEY».
+  "name": "clean-ia-app",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  // Sin registros: ahí podría quedar lo que pregunta la gente.
+  "observability": { "enabled": false },
+  "vars": {
+    "POR_PERSONA_AL_MINUTO": "8",
+    "POR_PERSONA_AL_DIA": "40",
+    "TOTAL_AL_DIA": "400",
+    // «si» solo con facturación activada en Google: habilita Europa, Reino Unido y Suiza.
+    "CLAVE_PAGA": "no"
+  },
+  "d1_databases": [{ "binding": "USO", "database_name": "clean-ia-app-uso", "database_id": "aab223d7-3abd-4961-ac5d-5a58fdd5c5a9" }]
+}

@@ -1,5 +1,5 @@
 ﻿# Clean IA App 2 — interfaz.
-# En el .exe, el launcher define $motorScript (Motor.ps1 + Aplicaciones.ps1 + Optimizar.ps1), $newsText, $launcherArgs, $launcherIcon y $launcherPath.
+# En el .exe, el launcher define $motorScript (Motor.ps1 + Aplicaciones.ps1 + Optimizar.ps1 + Asistente.ps1), $newsText, $launcherArgs, $launcherIcon y $launcherPath.
 # Para desarrollo se puede ejecutar directo:
 #   powershell -File Limpiador-IA.ps1 [--bandeja | --auto | --captura <carpeta> | --informe <archivo> | --analizar <carpeta>]
 $ErrorActionPreference = 'Stop'
@@ -11,7 +11,7 @@ if (-not (Get-Variable motorScript -ErrorAction SilentlyContinue) -or -not $moto
     if (-not ('FileTools' -as [type])) {
         Add-Type -Path (Join-Path $sourceFolder 'Ayudantes.cs') -ReferencedAssemblies System.Windows.Forms, System.Drawing
     }
-    $motorScript = [IO.File]::ReadAllText((Join-Path $sourceFolder 'Motor.ps1')) + "`r`n" + [IO.File]::ReadAllText((Join-Path $sourceFolder 'Aplicaciones.ps1')) + "`r`n" + [IO.File]::ReadAllText((Join-Path $sourceFolder 'Optimizar.ps1'))
+    $motorScript = [IO.File]::ReadAllText((Join-Path $sourceFolder 'Motor.ps1')) + "`r`n" + [IO.File]::ReadAllText((Join-Path $sourceFolder 'Aplicaciones.ps1')) + "`r`n" + [IO.File]::ReadAllText((Join-Path $sourceFolder 'Optimizar.ps1')) + "`r`n" + [IO.File]::ReadAllText((Join-Path $sourceFolder 'Asistente.ps1'))
     $newsText = [IO.File]::ReadAllText((Join-Path $sourceFolder 'Novedades.txt'))
     $launcherArgs = $args
     $launcherPath = $null
@@ -201,7 +201,7 @@ $G = @{
     Remove = Glyph 0xE738; Bolt = Glyph 0xE945; Info = Glyph 0xE946; Warning = Glyph 0xE7BA; Recycle = Glyph 0xE74D
     Robot = Glyph 0xE99A; Document = Glyph 0xE8A5; Move = Glyph 0xE8DE; Chart = Glyph 0xE9D2; Save = Glyph 0xE74E
     ViewList = Glyph 0xE8FD; ViewGrid = Glyph 0xE80A; ViewIcons = Glyph 0xF0E2; Store = Glyph 0xE719
-    Apps = Glyph 0xE71D; Power = Glyph 0xE7E8; Photo = Glyph 0xE91B; Compare = Glyph 0xE89A; History = Glyph 0xE81C; Gauge = Glyph 0xEC4A; Download = Glyph 0xE896; Game = Glyph 0xE7FC
+    Apps = Glyph 0xE71D; Power = Glyph 0xE7E8; Photo = Glyph 0xE91B; Compare = Glyph 0xE89A; History = Glyph 0xE81C; Gauge = Glyph 0xEC4A; Download = Glyph 0xE896; Game = Glyph 0xE7FC; Chat = Glyph 0xE8BD; Send = Glyph 0xE724
 }
 
 function Get-SystemDark {
@@ -461,6 +461,9 @@ function Set-Colors($control) {
         $control.Invalidate()
         # Su caja de texto toma los colores sola.
         if ($control -is [ModernNumber]) { return }
+    } elseif ($control -is [Windows.Forms.RichTextBox]) {
+        $control.BackColor = $p.Surface; $control.ForeColor = $p.Ink
+        [WindowAppearance]::SetControlTheme($control.Handle, $App.Dark)
     } elseif ($control -is [Windows.Forms.CheckBox]) {
         $control.BackColor = $parentBack; $control.ForeColor = $p.Ink
     } elseif ($control -is [Windows.Forms.ComboBox] -or $control -is [Windows.Forms.NumericUpDown] -or
@@ -498,6 +501,7 @@ function Set-Theme([bool]$dark) {
     $UI.ThemeButton.Glyph = if ($dark) { $G.Sun } else { $G.Moon }
     $UI.ThemeButton.Text = if ($dark) { 'Tema claro' } else { 'Tema oscuro' }
     $form.ResumeLayout()
+    Show-Chat
     if ($form.IsHandleCreated) { [WindowAppearance]::SetDarkTitleBar($form.Handle, $dark) }
     if ($App.Loaded) { Update-Views }
     $form.Invalidate($true)
@@ -763,7 +767,7 @@ $brand.Controls.AddRange(@($brandIcon, $brandName, $brandVersion))
 
 $UI.Nav = [ordered]@{}
 $navItems = @(
-    @('Inicio', $G.Home), @('Limpieza', $G.Clean), @('Sugerencias', $G.Idea),
+    @('Inicio', $G.Home), @('Asistente', $G.Chat), @('Limpieza', $G.Clean), @('Sugerencias', $G.Idea),
     @('Aplicaciones', $G.Apps), @('Arranque', $G.Power), @('Optimizar', $G.Gauge), @('Juegos', $G.Game), @('Disco', $G.Disk), @('Cuarentena', $G.Shield), @('Historial', $G.History), @('Ajustes', $G.Settings)
 )
 $navControls = @()
@@ -771,8 +775,8 @@ foreach ($entry in $navItems) {
     $nav = New-Object NavButton
     $nav.Text = $entry[0]; $nav.Glyph = $entry[1]; $nav.Name = $entry[0]
     $nav.Font = $Fonts.Body; $nav.GlyphFont = $Fonts.Icon
-    # Con 35 entran las once páginas en la ventana más chica.
-    $nav.Dock = 'Top'; $nav.Height = S 35
+    # Con 32 entran las doce páginas en la ventana más chica.
+    $nav.Dock = 'Top'; $nav.Height = S 32
     $nav.Add_Click({ Show-Page $this.Name })
     $UI.Nav[$entry[0]] = $nav
     $navControls += $nav
@@ -1340,6 +1344,59 @@ $UI.GameList.EmptyText = 'Todavía no encontré juegos. Los voy sumando cuando l
 $UI.GameList.Add_ItemChecked({ if (-not $App.Filling -and $_.Item.Tag) { Set-GameChoice $_.Item.Tag $_.Item.Checked } })
 $card.Controls.Add($UI.GameList)
 Add-Stack $page @($UI.GameHero, (New-Box 'Top' 12), $meters, (New-Box 'Top' 8), $gameBar, (New-Box 'Top' 6), (New-Box 'Bottom' 12), $card)
+
+# ---------------------------------------------------------------- Asistente
+
+$page = New-Page 'Asistente'
+$header = New-PageHeader 'Asistente' 'Preguntame por tu PC. Contesta Gemini, de Google.'
+$UI.AskData = New-Button 'Qué ve' $G.Info $false $false
+$UI.AskData.Add_Click({ Show-AssistantData })
+$UI.AskNew = New-Button 'Charla nueva' $G.Add $false $false
+$UI.AskNew.Add_Click({ Reset-Chat })
+$header.Actions.Controls.AddRange(@($UI.AskData, $UI.AskNew))
+
+# Antes de la primera pregunta: qué se manda y a quién.
+$UI.AskSetup = New-Card 18 'accent'
+$UI.AskSetup.Dock = 'Top'; $UI.AskSetup.Height = S 96
+$UI.AskSetupTitle = New-Label 'Antes de empezar' $Fonts.Section
+$UI.AskSetupText = New-Label 'Contesta Gemini, por internet. Mirá qué se manda y, si estás de acuerdo, empezá.' $Fonts.Body 'muted'
+$askFlow = New-Flow 'Right'
+$UI.AskAgree = New-Button 'Ver y aceptar' '' $true $false
+$UI.AskAgree.Add_Click({ Show-AssistantTerms })
+$askFlow.Controls.Add($UI.AskAgree)
+Set-Banner $UI.AskSetup $G.Chat $UI.AskSetupTitle $UI.AskSetupText $askFlow
+$UI.AskSetupGap = New-Box 'Top' 12
+$UI.AskSetup.Visible = $false; $UI.AskSetupGap.Visible = $false
+
+$askCard = New-Card 18
+$askCard.Dock = 'Fill'
+$UI.Chat = New-Object Windows.Forms.RichTextBox
+$UI.Chat.Dock = 'Fill'; $UI.Chat.ReadOnly = $true; $UI.Chat.BorderStyle = 'None'; $UI.Chat.DetectUrls = $false
+$UI.Chat.ScrollBars = 'Vertical'; $UI.Chat.Font = $Fonts.Body; $UI.Chat.AccessibleName = 'Charla con el asistente'
+$askCard.Controls.Add($UI.Chat)
+
+# Debajo de la charla: preguntas para empezar o lo que propone la última respuesta.
+$askOffers = New-Box 'Bottom' 50
+$UI.AskOffers = New-Flow 'Left'
+$UI.AskOffers.Padding = Pad 0 8 0 0
+$askOffers.Controls.Add($UI.AskOffers)
+
+$askBar = New-Box 'Bottom' 58
+$UI.AskText = New-Object Windows.Forms.TextBox
+$UI.AskText.Multiline = $true; $UI.AskText.MaxLength = 1000; $UI.AskText.Font = $Fonts.Body; $UI.AskText.AccessibleName = 'Tu pregunta'
+$UI.AskText.Add_KeyDown({ if ($_.KeyCode -eq 'Enter' -and -not $_.Shift) { $_.SuppressKeyPress = $true; if ($UI.AskSend.Enabled -and -not $App.Assist.Job) { Send-Question $UI.AskText.Text } } })
+$askField = New-Field $UI.AskText 12 9
+$askField.Dock = 'Fill'
+$askSide = New-Box 'Right' 0
+$UI.AskSend = New-Button 'Preguntar' $G.Send $true $false
+$UI.AskSend.Margin = Pad 0
+$UI.AskSend.Add_Click({ if ($App.Assist.Job) { Stop-Assistant } else { Send-Question $UI.AskText.Text } })
+$askSide.Width = $UI.AskSend.Width + (S 10)
+$askSide.Controls.Add($UI.AskSend)
+$UI.AskSend.Location = New-Object Drawing.Point((S 10), (S 12))
+Add-Stack $askBar @($askSide, $askField)
+$App.Assist = @{ Estado = $null; Charla = New-Object Collections.Generic.List[object]; Job = $null; Tipo = ''; Desde = 0 }
+Add-Stack $page @($header.Panel, $UI.AskSetup, $UI.AskSetupGap, (New-Box 'Bottom' 12), $askBar, $askOffers, $askCard)
 
 # ---------------------------------------------------------------- Disco
 
@@ -1929,6 +1986,7 @@ function Switch-Page([string]$name) {
     if ($name -eq 'Arranque') { Update-StartupIcons }
     if ($name -eq 'Optimizar') { Open-TweakPage }
     if ($name -eq 'Juegos') { Open-GamePage }
+    if ($name -eq 'Asistente') { Open-AssistantPage }
 }
 
 function Update-Views {
@@ -4036,6 +4094,227 @@ function Show-MemoryDialog($use) {
     if (Show-Dialog 'Qué usa la memoria' $text 'Ir a Arranque' 'Cerrar' $false $list 690) { Show-Page 'Arranque' }
 }
 
+# ---------------------------------------------------------------- Asistente
+
+$UI.AskTimer = New-Object Windows.Forms.Timer
+$UI.AskTimer.Interval = 100
+$UI.AskTimer.Add_Tick({ Complete-Assistant })
+
+# Trabaja aparte de lo demás: mientras piensa, la app se puede seguir usando.
+function Start-Assistant([string]$kind, [string]$text, [string]$work, $inputData, [scriptblock]$done) {
+    if ($App.Assist.Job) { return $false }
+    $App.Assist.Job = New-WorkJob $text $work $inputData $false
+    $App.Assist.Job.Done = $done; $App.Assist.Tipo = $kind
+    Update-AssistantControls
+    if ($kind -ne 'pregunta') { Set-Status $text }
+    $UI.AskTimer.Start()
+    return $true
+}
+
+function Stop-Assistant {
+    $job = $App.Assist.Job
+    if (-not $job) { return }
+    $job.Progress.Cancelar = $true
+    $request = $job.Progress.Pedido
+    if ($request) { try { $request.Abort() } catch { } }
+}
+
+function Complete-Assistant {
+    $job = $App.Assist.Job
+    if (-not $job) { $UI.AskTimer.Stop(); return }
+    $p = $job.Progress
+    if (-not $job.Handle.IsCompleted) {
+        if ($App.Assist.Tipo -eq 'pregunta') { $text = if ($p.Parcial) { [string]$p.Parcial } else { [string]$p.Texto }; if ($text -ne $App.Assist.Visto) { $App.Assist.Visto = $text; Show-PendingAnswer $text } }
+        return
+    }
+    $UI.AskTimer.Stop()
+    $result = @(); $failure = ''
+    try { $result = @($job.Shell.EndInvoke($job.Handle) | ForEach-Object { $_ }) } catch { $failure = if ($_.Exception.InnerException) { $_.Exception.InnerException.Message } else { $_.Exception.Message } }
+    $job.Shell.Dispose(); $job.Runspace.Dispose()
+    $kind = $App.Assist.Tipo
+    $App.Assist.Job = $null; $App.Assist.Tipo = ''
+    if ($kind -ne 'pregunta' -and -not $App.Job) { Set-Status '' }
+    try { & $job.Done $result $failure } catch { Show-Error $_.Exception.Message }
+    Update-AssistantControls
+}
+
+function Open-AssistantPage {
+    if ($captureDir) { Update-AssistantControls; Show-Chat; return }
+    if (-not $App.Assist.Job) { Set-AssistantState $(if ((Get-Settings).AsistenteAcepto -eq $true) { 'Listo' } else { 'SinPermiso' }) }
+    Show-Chat
+    if ($UI.AskText.CanFocus) { [void]$UI.AskText.Focus() }
+}
+
+# SinPermiso (todavía no aceptó que se mande algo) o Listo.
+function Set-AssistantState([string]$state) { $App.Assist.Estado = $state; Update-AssistantControls }
+
+# Qué se ve y qué se puede tocar, según lo que falte y lo que esté haciendo.
+function Update-AssistantControls {
+    $assist = $App.Assist
+    $busy = [bool]$assist.Job; $asking = $assist.Tipo -eq 'pregunta'; $ready = $assist.Estado -eq 'Listo'
+    $show = $assist.Estado -and -not $ready
+    if ($UI.AskSetup.Visible -ne [bool]$show -or $captureDir) { Set-Shown $UI.AskSetup ([bool]$show); Set-Shown $UI.AskSetupGap ([bool]$show) }
+    $UI.AskData.Enabled = -not $busy
+    $UI.AskNew.Enabled = -not $busy -and $assist.Charla.Count -gt 0
+    $UI.AskText.Enabled = $ready
+    $UI.AskSend.Enabled = $ready -and (-not $busy -or $asking)
+    $UI.AskSend.Text = if ($asking) { 'Detener' } else { 'Preguntar' }
+    $UI.AskSend.Glyph = if ($asking) { $G.Close } else { $G.Send }
+    Update-AssistantOffers ($ready -and -not $busy)
+}
+
+# Cuenta qué se manda y a quién. Sin el sí, el asistente no manda nada.
+function Show-AssistantTerms {
+    if ($App.Assist.Job) { return }
+    $text = "Con cada pregunta mando lo que escribas, lo último de la charla y el resumen de tu PC que está en «Qué ve»: discos, memoria y nombres de programas. Nada de archivos, rutas ni tu usuario.`n`n" +
+        "Va al servidor de Clean IA App, que se lo pasa a Gemini, de Google. El servidor no guarda lo que preguntás: solo cuenta cuántas hacés por día, con un código que cambia todos los días en lugar de tu dirección de internet.`n`n" +
+        "Google puede usarlo para mejorar sus productos y lo pueden leer personas: no escribas datos personales. También pide ser mayor de 18 años."
+    if (-not (Show-Dialog 'Antes de usar el asistente' $text 'Acepto, soy mayor de 18' 'Cancelar' $false $null 600)) { return }
+    Update-Setting 'AsistenteAcepto' $true
+    Set-AssistantState 'Listo'; Set-Status 'Listo: ya podés preguntar.' 'accent'
+    if ($UI.AskText.CanFocus) { [void]$UI.AskText.Focus() }
+}
+
+# Lo que la ventana ya sabe de la PC, para no analizar todo en cada pregunta.
+function Get-AssistantData {
+    $settings = Get-Settings
+    $quarantine = @(Get-Quarantine)
+    $tweaks = if ($App.Tweaks) { $App.Tweaks } else { $App.FirstTune.Ajustes }
+    @{
+        Analizado = [bool]$App.Loaded
+        Unidades = @(foreach ($drive in [IO.DriveInfo]::GetDrives()) { if ($drive.DriveType -eq 'Fixed' -and $drive.IsReady) {
+            $days = $null; try { $forecast = Get-Forecast $drive.Name; if ($forecast.DiasHastaLleno -and $forecast.DiasHastaLleno -le 365) { $days = [int]$forecast.DiasHastaLleno } } catch { }
+            @{ Letra = $drive.Name.TrimEnd('\'); Libre = $drive.AvailableFreeSpace; Bytes = $drive.TotalSize; Dias = $days } } })
+        Salud = @($App.Health.Discos)
+        Caches = @($App.CacheRows | ForEach-Object { @{ Nombre = [string]$_.Nombre; Bytes = [long]$_.Bytes } } | ForEach-Object { [pscustomobject]$_ })
+        Sugerencias = @($App.Suggestions | ForEach-Object { [pscustomobject]@{ Categoria = [string]$_.Categoria; Bytes = [long]$_.Bytes } })
+        Aplicaciones = @($App.Apps | Where-Object { $_.Recomendada -and -not $_.Ignorada } | ForEach-Object { [pscustomobject]@{ Nombre = [string]$_.Nombre; Bytes = [long]$_.Bytes } })
+        Arranque = @($App.Startup | Where-Object { $_.Encendido } | ForEach-Object { [pscustomobject]@{ Nombre = [string]$_.Nombre; Sobra = [bool]($_.Sobra -and -not $_.Cuidado); Encendido = $true } })
+        Mejoras = @($tweaks | Where-Object { $_.Estado -eq 'Recomendado' } | ForEach-Object { [string]$_.Nombre }); ConMejoras = [bool]$tweaks
+        Seguridad = $App.Security.Modos
+        Cuarentena = @{ Cuantos = $quarantine.Count; Bytes = [long](($quarantine | Measure-Object Bytes -Sum).Sum) }
+        ModoJuego = [bool]$settings.ModoJuego; Dormir = [bool]$settings.DormirFondo; OptimizarSolo = [bool]$settings.OptimizarSolo
+    }
+}
+
+function Send-Question([string]$question) {
+    $question = $question.Trim()
+    if (-not $question) { [void]$UI.AskText.Focus(); return }
+    if ($App.Assist.Job -or $App.Assist.Estado -ne 'Listo') { return }
+    $history = @($App.Assist.Charla.ToArray())
+    $App.Assist.Charla.Add([pscustomobject]@{ Quien = 'vos'; Texto = $question; Accion = ''; Fallo = $false })
+    $App.Assist.Visto = ''
+    $UI.AskText.Text = ''
+    Show-Chat
+    Show-PendingAnswer 'Mirando cómo está tu PC…'
+    $data = @{ Pregunta = $question; Antes = $history; Datos = Get-AssistantData }
+    [void](Start-Assistant 'pregunta' '' 'Invoke-Assistant $entrada.Pregunta $entrada.Antes $entrada.Datos $progress' $data {
+        param($r, $failure)
+        $chat = $App.Assist.Charla
+        $answer = @($r)[-1]
+        if ($failure) {
+            # La pregunta vuelve a la caja, para no escribirla de nuevo.
+            $UI.AskText.Text = $chat[$chat.Count - 1].Texto
+            $chat[$chat.Count - 1].Fallo = $true
+            $chat.Add([pscustomobject]@{ Quien = 'asistente'; Texto = $failure; Accion = ''; Fallo = $true })
+            Show-Chat; return
+        }
+        $text = $answer.Texto
+        if ($answer.Cancelado) { $text = if ($text) { "$text…" } else { 'Detenido.' } } elseif ($answer.Cortada) { $text += '… (la respuesta era muy larga y se cortó)' }
+        $chat.Add([pscustomobject]@{ Quien = 'asistente'; Texto = $text; Accion = $answer.Accion; Fallo = $answer.Cancelado -and -not $answer.Texto })
+        Show-Chat
+        if ($App.Page -eq 'Asistente' -and $form.Visible) { $UI.AskText.Enabled = $true; [void]$UI.AskText.Focus() }
+    })
+}
+
+function Reset-Chat { $App.Assist.Charla.Clear(); Show-Chat; Update-AssistantControls }
+
+function Add-ChatText([string]$text, $font, $color) {
+    $UI.Chat.SelectionStart = $UI.Chat.TextLength; $UI.Chat.SelectionLength = 0
+    $UI.Chat.SelectionFont = $font; $UI.Chat.SelectionColor = $color
+    $UI.Chat.AppendText($text)
+}
+
+# La charla vive solo mientras la app está abierta: no se guarda en el disco.
+function Show-Chat {
+    if (-not $App.Assist) { return }
+    $UI.Chat.Clear()
+    if (-not $App.Assist.Charla.Count) {
+        Add-ChatText "¿Qué querés saber de tu PC?`n" $Fonts.Section $App.P.Ink
+        Add-ChatText "`nMiro el espacio, la memoria, los discos, el arranque y las mejoras pendientes, y te contesto con eso. Puedo equivocarme: los datos exactos están en cada página.`n`nNo borro ni cambio nada. Si algo de la app te sirve, te dejo el botón y decidís vos. La charla no se guarda en esta PC." $Fonts.Body $App.P.Muted
+    }
+    foreach ($turn in $App.Assist.Charla) {
+        if ($UI.Chat.TextLength) { Add-ChatText "`n`n" $Fonts.Small $App.P.Muted }
+        Add-ChatText "$(if ($turn.Quien -eq 'vos') { 'Vos' } else { 'Asistente' })`n" $Fonts.Strong $(if ($turn.Quien -eq 'vos') { $App.P.Muted } else { $App.P.Accent })
+        Add-ChatText $turn.Texto $Fonts.Body $(if ($turn.Fallo -and $turn.Quien -ne 'vos') { $App.P.Warn } else { $App.P.Ink })
+    }
+    $App.Assist.Desde = $UI.Chat.TextLength
+    if ($App.Assist.Tipo -eq 'pregunta' -and $App.Assist.Visto) { Show-PendingAnswer $App.Assist.Visto }
+    elseif ($App.Assist.Charla.Count) { $UI.Chat.ScrollToCaret() } else { $UI.Chat.SelectionStart = 0; $UI.Chat.ScrollToCaret() }
+}
+
+# La respuesta mientras llega: solo se reescribe ese pedazo.
+function Show-PendingAnswer([string]$text) {
+    [WindowAppearance]::HoldPainting($UI.Chat.Handle)
+    try {
+        $UI.Chat.ReadOnly = $false
+        $UI.Chat.Select($App.Assist.Desde, $UI.Chat.TextLength - $App.Assist.Desde); $UI.Chat.SelectedText = ''
+        Add-ChatText "`n`n" $Fonts.Small $App.P.Muted
+        Add-ChatText "Asistente`n" $Fonts.Strong $App.P.Accent
+        Add-ChatText $text $Fonts.Body $(if ($App.Assist.Job.Progress.Parcial) { $App.P.Ink } else { $App.P.Muted })
+        $UI.Chat.ScrollToCaret()
+    } finally { $UI.Chat.ReadOnly = $true; [WindowAppearance]::ReleasePainting($UI.Chat.Handle) }
+}
+
+$assistantQuestions = '¿Qué conviene limpiar?', '¿Por qué anda lenta?', '¿Qué saco del arranque?'
+
+function Update-AssistantOffers([bool]$on) {
+    $chat = $App.Assist.Charla
+    $last = if ($chat.Count) { $chat[$chat.Count - 1] }
+    $wanted = @(if (-not $on) { } elseif (-not $last) { $assistantQuestions } elseif ($last.Accion -and $assistantActions.Contains($last.Accion)) { $last.Accion })
+    $key = $wanted -join '|'
+    if ($App.Assist.Ofertas -eq $key) { return }
+    $App.Assist.Ofertas = $key
+    foreach ($old in @($UI.AskOffers.Controls)) { $UI.AskOffers.Controls.Remove($old); $old.Dispose() }
+    foreach ($name in $wanted) {
+        $action = if ($last) { $assistantActions[$name] }
+        $button = New-Button $(if ($action) { $action.Boton } else { $name }) $(if ($action) { $G.Move } else { '' }) $false $false
+        $button.Margin = Pad 0 0 8 0; $button.Name = $name
+        if ($action) { $button.Add_Click({ Invoke-AssistantAction $this.Name }) } else { $button.Add_Click({ Send-Question $this.Name }) }
+        $UI.AskOffers.Controls.Add($button); Set-Colors $button
+    }
+}
+
+# Abre lo que el asistente propuso. Nada de esto borra ni cambia algo sin mostrarlo y preguntar antes.
+function Invoke-AssistantAction([string]$id) {
+    if (-not $assistantActions.Contains($id)) { return }
+    if ($App.Job -and $id -in 'analizar-pc', 'procesos', 'memoria') { Set-Status 'Esperá a que termine lo que estoy haciendo.' 'warn'; return }
+    switch ($id) {
+        'analizar-pc' { Show-Page 'Optimizar'; Start-SystemAnalysis }
+        'procesos' { Show-ProcessReport }
+        'memoria' { Show-MemoryUse }
+        'salud' { Show-Page 'Disco'; Show-DiskHealth }
+        default { Show-Page ($id.Substring(0, 1).ToUpper() + $id.Substring(1)) }
+    }
+}
+
+function Show-AssistantData {
+    [void](Start-Assistant 'datos' 'Juntando lo que ve el asistente…' 'Get-FreshContext $entrada' (Get-AssistantData) {
+        param($r, $failure)
+        if ($failure) { Show-Error $failure; return }
+        Show-AssistantDataDialog ([string]@($r)[-1])
+    })
+}
+
+function Show-AssistantDataDialog([string]$text) {
+    $box = New-Object Windows.Forms.TextBox
+    $box.Multiline = $true; $box.ReadOnly = $true; $box.ScrollBars = 'Vertical'; $box.Font = $Fonts.Body; $box.TabStop = $false
+    $box.Text = $text -replace "`r?`n", "`r`n`r`n"
+    $field = New-Field $box 12 10
+    $field.Size = New-Object Drawing.Size((S 652), (S 330))
+    [void](Show-Dialog 'Qué ve el asistente' 'Con cada pregunta mando este resumen, lo que escribiste y lo último de la charla al servidor de la app, que se lo pasa a Gemini. No lleva rutas, nombres de tus archivos ni tu usuario.' 'Entendido' '' $false $field 700)
+}
+
 # ---- Analizar mi PC
 
 function Start-SystemAnalysis {
@@ -4664,7 +4943,7 @@ function Exit-App {
     $App.Exiting = $true
     try { if ($form.Visible) { Save-WindowState } } catch { }
     [Splash]::Close()
-    $UI.GameTimer.Stop(); $UI.MeterTimer.Stop()
+    $UI.GameTimer.Stop(); $UI.MeterTimer.Stop(); $UI.AskTimer.Stop(); Stop-Assistant
     try { Stop-Sleeper } catch { }
     if ($App.Game -or $App.Quiet['juego']) { try { [void](Stop-GameMode) } catch { } }
     $UI.AutoTimer.Stop(); $UI.ShowTimer.Stop(); $UI.OpenTimer.Stop(); $UI.UpdateTimer.Stop(); $UI.TrimTimer.Stop()
@@ -4821,6 +5100,7 @@ function Test-UpdateNeedsAdmin($update) { return (($update.Todos -or $update.Tip
 # Me estás usando si hay un diálogo abierto, o si mi ventana está adelante y tocaste el teclado o el mouse hace menos de un minuto.
 function Test-AppInUse {
     if (@([Windows.Forms.Application]::OpenForms | Where-Object { $_.Modal }).Count) { return $true }
+    if ($App.Assist.Tipo -in 'pregunta', 'clave') { return $true }
     if ($form.WindowState -eq 'Minimized' -or -not [Windows.Forms.Form]::ActiveForm) { return $false }
     return [Presence]::IdleSeconds() -lt 60
 }
@@ -4971,6 +5251,14 @@ if ($captureDir) {
             Fill-DiskList; Fill-TweakList
             if ($UI.TweakList.Items.Count) { $UI.TweakList.Items[0].Selected = $true }
             foreach ($name in @($UI.Nav.Keys)) {
+                if ($name -eq 'Asistente') {
+                    $App.Assist.Charla.Clear()
+                    if ($shot.Nombre) { Set-AssistantState 'SinPermiso' }
+                    else {
+                        if ($theme) { foreach ($turn in @('vos', '¿Por qué anda lenta mi PC?', ''), @('asistente', "Tu PC está algo cargada: le queda 18 % de memoria libre y 12 programas se abren solos.`n`nLo que más se nota es sacar del arranque lo que no usás todos los días.", 'arranque')) { $App.Assist.Charla.Add([pscustomobject]@{ Quien = $turn[0]; Texto = $turn[1]; Accion = $turn[2]; Fallo = $false }) } }
+                        Set-AssistantState 'Listo'
+                    }
+                }
                 $App.Game = if ($theme -and $name -eq 'Juegos') { [pscustomobject]@{ Nombre = 'Juego de ejemplo'; Frenados = 23; Plan = $true; Antes = 14.2; Despues = 3.1; Cerrados = 0 } } else { $null }
                 Show-Page $name
                 Set-Status 'Vista previa de captura.'
@@ -5042,6 +5330,8 @@ if ($captureDir) {
         $App.Shot.Nombre = "dialogo-$tone-carpetas-ia"; Show-AIFolders
         $App.Shot.Nombre = "dialogo-$tone-reinstalar"
         Show-Reinstall @([pscustomobject]@{ Programa = 'Programa de ejemplo'; Nombre = 'Programa de ejemplo'; Id = 'Ejemplo.Programa'; Version = '3.0.24'; Exacta = $true }, [pscustomobject]@{ Programa = 'Programa de ejemplo'; Nombre = 'Programa de ejemplo (Nightly)'; Id = 'Ejemplo.Programa.Nightly'; Version = '4.0.0'; Exacta = $false })
+        $App.Shot.Nombre = "dialogo-$tone-asistente"; Show-AssistantDataDialog "PC: Windows 11 25H2, 16 GB de memoria (9 GB libres).`nDisco C:: 120 GB libres de 466 GB.`nLimpieza: 4,2 GB en cachés y temporales."
+        $App.Shot.Nombre = "dialogo-$tone-asistente-aviso"; Show-AssistantTerms
         # Los de Optimizar, con datos de ejemplo.
         $App.Shot.Nombre = "dialogo-$tone-memoria"
         Show-MemoryDialog ([pscustomobject]@{ Total = 17179869184L; Libre = 9663676416L; Programas = @([pscustomobject]@{ Proceso = 'ejemplo'; Nombre = 'Programa de ejemplo'; Procesos = 14; Bytes = 1932735283L }, [pscustomobject]@{ Proceso = 'svchost'; Nombre = 'Servicios de Windows'; Procesos = 68; Bytes = 384827392L }) })

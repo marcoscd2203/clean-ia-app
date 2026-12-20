@@ -146,6 +146,7 @@ function Get-Settings {
         JuegosNo = @()
         CerrarAlJugar = @()
         UltimoAvisoOptimizar = $null
+        AsistenteAcepto = $false
     }
     $saved = Read-Json $settingsFile @{}
     foreach ($key in @($saved.Keys)) { $defaults[$key] = $saved[$key] }
