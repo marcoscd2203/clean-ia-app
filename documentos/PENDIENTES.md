@@ -1,13 +1,20 @@
 # Pendientes de NitroSweep PC Optimizer (antes Clean IA App)
 
-Actualizado el **20/12/2026**. Versión publicada: **2.13.0**. El contexto general está
+Actualizado el **20/12/2026**. Versión publicada: **2.14.0**. El contexto general está
 en [`TRASPASO.md`](TRASPASO.md).
 
 ## 1. Publicación
 
-La **2.14.0** suma la página Diagnóstico, el perfil por juego y «Volver todo como estaba». Está en la rama `claude/optimizar`, sin commit ni publicar. Cómo está hecha: TRASPASO, «2.14.0: Diagnóstico».
+La **2.14.0** suma la página Diagnóstico, el perfil por juego y «Volver todo como estaba». Está publicada y firmada (20/12, PR 30), con Defender sin detecciones en los tres archivos. Cómo está hecha: TRASPASO, «2.14.0: Diagnóstico».
 
-- [ ] Publicarla cuando el usuario lo pida.
+La **2.15.0** (20/12, PR 31) suma una entrada animada en la pantalla de carga (un cometa recorre la estela y dibuja la N, la estrella se enciende y aparece el anillo). Dura 1,5 segundos, no demora la apertura y no se muestra con las animaciones apagadas.
+
+- [ ] Ver la entrada animada en la PC del usuario.
+
+**Página web** (20/12): https://marcoscd2203.github.io/clean-ia-app/ , carpeta `sitio/`, se publica sola con `.github/workflows/pagina.yml` al cambiar en main. El botón baja el instalador de la última versión. El repo tiene ahora descripción, temas y la página como sitio.
+
+- [ ] Que el usuario la dé de alta en Google Search Console con su cuenta, para que Google la indexe antes.
+- [ ] Capturas de Inicio, Limpieza y Aplicaciones con datos de ejemplo: las de `--captura` muestran datos reales y no se pueden usar.
 - [ ] Medir los FPS de un juego de verdad: necesita que el usuario acepte el permiso de Windows. Lo demás de esa función está probado con datos armados.
 - [ ] Ver la medición del arranque después de reiniciar la PC con la 2.14.0 instalada.
 - [ ] Ver la batería en una notebook: se probó con un informe de ejemplo.
@@ -18,7 +25,7 @@ La **2.13.0** cambia el nombre a **NitroSweep PC Optimizer** (elegido por el usu
 - [ ] Ver el ícono, las animaciones y el menú Inicio en la PC del usuario después de actualizarse: Windows puede mostrar el ícono viejo hasta renovar su caché.
 - [ ] Rehacer las capturas del README con datos de ejemplo: muestran el nombre anterior y la 2.8.2.
 - [ ] Revisar los registros de marcas. Solo se buscó en la web, en GitHub y en los dominios: `nitrosweep.com` y `.app` figuraban sin registrar el 20/12.
-- [ ] Para que se encuentre en Google: descripción y etiquetas en GitHub, página propia y sitios de descargas.
+- [ ] Para que se encuentre en Google: sitios de descargas. _Descripción, etiquetas y página propia: hechas el 20/12._
 
 La **2.12.1** (20/12, PR 28) está publicada y firmada, con Defender sin detecciones en los tres archivos. El usuario no encontraba los procesos para quitar: ahora se ven en la página Optimizar, y «Quitar procesos» abre la lista directo.
 Además, siempre avisa con una notificación de Windows cuando se actualiza.

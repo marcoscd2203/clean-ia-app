@@ -1,4 +1,6 @@
 ﻿# Novedades de cada versión. La app las muestra después de actualizarse y salen en el Release de GitHub.
+## 2.15.0
+- Entrada nueva al abrir: un cometa recorre la estela del logo, dibuja la N y enciende la estrella. No demora la apertura, y se apaga junto con las animaciones en Ajustes.
 ## 2.14.0
 - Página nueva, Diagnóstico: te digo qué le pasa a tu PC y qué podés hacer, en un renglón por tema.
 - «¿Por qué anda lenta?»: anoto cuándo el procesador, el disco o la memoria llegan al límite y qué programa fue.

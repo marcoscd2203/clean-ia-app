@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NitroSweep PC Optimizer · Optimizador y limpiador de PC gratis para Windows 10 y 11</title>
+<meta name="description" content="NitroSweep PC Optimizer es un optimizador y limpiador de PC gratis para Windows 10 y 11. Acelera la PC, libera espacio, tiene modo juego para más FPS y te dice por qué anda lenta. Sin publicidad y de código abierto.">
+<meta name="keywords" content="optimizador de PC gratis, limpiador de PC, acelerar PC, Windows 11, Windows 10, modo juego, más FPS, liberar espacio, PC lenta, NitroSweep">
+<link rel="canonical" href="https://marcoscd2203.github.io/clean-ia-app/">
+<meta name="theme-color" content="#0f1a1d">
+<link rel="icon" type="image/png" sizes="64x64" href="imagenes/icono-64.png">
+<link rel="apple-touch-icon" href="imagenes/icono-256.png">
+<meta property="og:type" content="website">
+<meta property="og:title" content="NitroSweep PC Optimizer: tu PC más rápida, gratis">
+<meta property="og:description" content="Optimizador y limpiador de PC gratis para Windows 10 y 11, con modo juego y diagnóstico de lo que la frena.">
+<meta property="og:url" content="https://marcoscd2203.github.io/clean-ia-app/">
+<meta property="og:image" content="https://marcoscd2203.github.io/clean-ia-app/imagenes/portada.png">
+<meta property="og:locale" content="es_AR">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "NitroSweep PC Optimizer",
+  "alternateName": ["NitroSweep", "Clean IA App"],
+  "applicationCategory": "UtilitiesApplication",
+  "operatingSystem": "Windows 10, Windows 11",
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+  "description": "Optimizador y limpiador de PC gratis para Windows 10 y 11, con modo juego, diagnóstico y limpieza segura con cuarentena.",
+  "url": "https://marcoscd2203.github.io/clean-ia-app/",
+  "downloadUrl": "https://github.com/marcoscd2203/clean-ia-app/releases/latest",
+  "image": "https://marcoscd2203.github.io/clean-ia-app/imagenes/icono-256.png",
+  "inLanguage": "es"
+}
+</script>
+<style>
+:root { --bg: #0c1517; --card: #13201f; --line: #21322f; --ink: #e8eeec; --muted: #a3b0ac; --accent: #2ee6c8; --accent2: #12a892; --hot: #ff4fa3; }
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.6 "Segoe UI", system-ui, -apple-system, sans-serif; }
+a { color: var(--accent); }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+header { position: sticky; top: 0; z-index: 5; background: rgba(12, 21, 23, .82); backdrop-filter: blur(12px); border-bottom: 1px solid var(--line); }
+header .wrap { display: flex; align-items: center; gap: 12px; height: 64px; }
+header img { width: 34px; height: 34px; }
+header b { font-size: 18px; }
+header nav { margin-left: auto; display: flex; gap: 22px; }
+header nav a { color: var(--muted); text-decoration: none; font-size: 15px; }
+header nav a:hover { color: var(--ink); }
+.hero { position: relative; overflow: hidden; padding: 84px 0 56px; text-align: center; }
+.hero::before { content: ""; position: absolute; inset: -40% -10% auto; height: 520px; background: radial-gradient(closest-side, rgba(46, 230, 200, .22), transparent); pointer-events: none; }
+.streak { position: absolute; height: 2px; width: 160px; border-radius: 2px; background: linear-gradient(90deg, transparent, rgba(46, 230, 200, .55)); transform: rotate(-34deg); animation: fly 4.5s linear infinite; opacity: 0; }
+@keyframes fly { 0% { opacity: 0; translate: -200px 140px; } 15% { opacity: 1; } 100% { opacity: 0; translate: 900px -470px; } }
+.hero .logo { width: 132px; height: 132px; filter: drop-shadow(0 12px 40px rgba(46, 230, 200, .35)); animation: rise .9s cubic-bezier(.2, 1.4, .4, 1) both; }
+@keyframes rise { from { opacity: 0; transform: scale(.7) translateY(20px); } }
+h1 { font-size: clamp(34px, 5.4vw, 58px); line-height: 1.1; margin: 22px 0 12px; letter-spacing: -.5px; }
+h1 span { background: linear-gradient(90deg, var(--accent), #8ff5ff); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.lead { font-size: clamp(18px, 2.2vw, 22px); color: var(--muted); max-width: 760px; margin: 0 auto 30px; }
+.btn { display: inline-flex; align-items: center; gap: 10px; padding: 15px 28px; border-radius: 12px; background: var(--accent); color: #062420; font-weight: 700; font-size: 18px; text-decoration: none; box-shadow: 0 10px 30px rgba(46, 230, 200, .28); transition: transform .15s, box-shadow .15s; }
+.btn:hover { transform: translateY(-2px); box-shadow: 0 14px 38px rgba(46, 230, 200, .4); }
+.btn.ghost { background: transparent; color: var(--ink); border: 1px solid var(--line); box-shadow: none; }
+.actions { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
+.small { color: var(--muted); font-size: 14px; margin-top: 14px; }
+.shot { margin: 48px auto 0; max-width: 1000px; border-radius: 14px; border: 1px solid var(--line); box-shadow: 0 30px 80px rgba(0, 0, 0, .5); overflow: hidden; }
+.shot img { display: block; width: 100%; height: auto; }
+.badges { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; margin-top: 26px; }
+.badges span { padding: 6px 14px; border: 1px solid var(--line); border-radius: 999px; font-size: 14px; color: var(--muted); }
+section { padding: 72px 0; }
+section h2 { font-size: clamp(28px, 3.6vw, 40px); margin: 0 0 10px; text-align: center; }
+section > .wrap > p.sub { text-align: center; color: var(--muted); max-width: 720px; margin: 0 auto 44px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 24px; }
+.card h3 { margin: 6px 0 8px; font-size: 20px; }
+.card p { margin: 0; color: var(--muted); font-size: 16px; }
+.card .ico { font-size: 28px; }
+.feature { display: grid; grid-template-columns: 1fr 1.3fr; gap: 40px; align-items: center; margin-top: 64px; }
+.feature.flip { grid-template-columns: 1.3fr 1fr; }
+.feature.flip .text { order: 2; }
+.feature h3 { font-size: 28px; margin: 0 0 12px; }
+.feature p, .feature li { color: var(--muted); }
+.feature img { width: 100%; border-radius: 12px; border: 1px solid var(--line); box-shadow: 0 20px 60px rgba(0, 0, 0, .45); }
+.gamer h3 { background: linear-gradient(90deg, var(--hot), #9b6bff); -webkit-background-clip: text; background-clip: text; color: transparent; }
+details { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 20px; margin: 0 auto 12px; max-width: 820px; }
+summary { cursor: pointer; font-weight: 600; }
+details p { color: var(--muted); margin: 10px 0 0; }
+.cta { text-align: center; background: linear-gradient(180deg, transparent, rgba(46, 230, 200, .07)); }
+footer { border-top: 1px solid var(--line); padding: 28px 0; color: var(--muted); font-size: 14px; text-align: center; }
+@media (max-width: 820px) { .feature, .feature.flip { grid-template-columns: 1fr; } .feature.flip .text { order: 0; } header nav { display: none; } }
+@media (prefers-reduced-motion: reduce) { .streak, .hero .logo { animation: none; } .streak { display: none; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <img src="imagenes/icono-64.png" alt="">
+    <b>NitroSweep</b>
+    <nav><a href="#funciones">Funciones</a><a href="#juegos">Juegos</a><a href="#seguridad">Seguridad</a><a href="#preguntas">Preguntas</a></nav>
+  </div>
+</header>
+
+<main>
+<div class="hero">
+  <i class="streak" style="left:5%;top:70%;animation-delay:0s"></i>
+  <i class="streak" style="left:20%;top:85%;animation-delay:1.4s"></i>
+  <i class="streak" style="left:45%;top:95%;animation-delay:2.6s"></i>
+  <i class="streak" style="left:-5%;top:55%;animation-delay:3.3s"></i>
+  <div class="wrap">
+    <img class="logo" src="imagenes/icono-256.png" alt="Logo de NitroSweep PC Optimizer">
+    <h1>Tu PC más rápida,<br><span>sin miedo a romper nada</span></h1>
+    <p class="lead">NitroSweep PC Optimizer es un optimizador y limpiador de PC <b>gratis</b> para Windows 10 y 11. Libera espacio, acelera Windows, le da más FPS a tus juegos y te dice por qué anda lenta.</p>
+    <div class="actions">
+      <a class="btn descarga" href="https://github.com/marcoscd2203/clean-ia-app/releases/latest">⬇ Descargar gratis</a>
+      <a class="btn ghost" href="#funciones">Ver qué hace</a>
+    </div>
+    <p class="small"><span class="version">Última versión</span> · Windows 10 y 11 (64 bits) · Sin publicidad · Código abierto</p>
+    <div class="shot"><img src="imagenes/inicio.png" width="1457" height="903" alt="NitroSweep PC Optimizer: la página Optimizar con el puntaje de la PC y los ajustes recomendados"></div>
+    <div class="badges"><span>Gratis</span><span>No hace falta ser administrador</span><span>Todo se puede deshacer</span><span>Se actualiza solo</span><span>En español</span></div>
+  </div>
+</div>
+
+<section id="funciones">
+  <div class="wrap">
+    <h2>Todo lo que tu PC necesita, en una app</h2>
+    <p class="sub">Analiza tu PC, te muestra lo que conviene hacer y lo hace con un clic. Lo que no es seguro, te lo pregunta antes.</p>
+    <div class="grid">
+      <div class="card"><div class="ico">🧹</div><h3>Limpieza segura</h3><p>Borra cachés de navegadores, de la placa de video, de Windows y de programas que se vuelven a generar solas. Lo dudoso va a una cuarentena de 14 días.</p></div>
+      <div class="card"><div class="ico">⚡</div><h3>Optimizar Windows</h3><p>Ajustes probados de Windows 10 y 11, con un botón «Optimizar ahora». Cada cambio se puede deshacer, y nunca baja tu seguridad.</p></div>
+      <div class="card"><div class="ico">🎮</div><h3>Modo juego</h3><p>Cuando abrís un juego, frena lo que trabaja de fondo y pone Windows en alto rendimiento. Al salir, todo vuelve a como estaba.</p></div>
+      <div class="card"><div class="ico">🩺</div><h3>Diagnóstico</h3><p>¿Por qué anda lenta? Qué demora el arranque, cómo anda tu internet, temperatura, pantallas azules, controlador de video y batería.</p></div>
+      <div class="card"><div class="ico">📦</div><h3>Aplicaciones y arranque</h3><p>Te muestra qué programas casi no usás, los desinstala sin dejar restos y apaga lo que se abre solo con Windows.</p></div>
+      <div class="card"><div class="ico">💬</div><h3>Asistente con IA</h3><p>Opcional: preguntale qué le pasa a tu PC y te arma un plan con las funciones de la app. Vos confirmás antes de que haga algo.</p></div>
+    </div>
+
+    <div class="feature">
+      <div class="text">
+        <h3>Optimizá con un clic</h3>
+        <p>Ves solo lo que le conviene a tu PC y un botón. Si querés más control, «Ver todos» muestra cada ajuste con lo que hace.</p>
+        <ul><li>Quitá procesos que no usás y que no vuelvan hasta que vos quieras.</li><li>Los programas de fondo se duermen sin cerrarse y se despiertan al abrirlos.</li><li>Con la PC sin usar, revisa y aplica solo lo que no tiene riesgo.</li></ul>
+      </div>
+      <img src="imagenes/optimizar.png" loading="lazy" alt="Página Optimizar de NitroSweep con los ajustes recomendados para la PC">
+    </div>
+
+    <div class="feature flip gamer" id="juegos">
+      <div class="text">
+        <h3>Más FPS en tus juegos</h3>
+        <p>Windows usa procesos que tu juego necesita. NitroSweep los frena mientras jugás, sin cerrarlos, y te muestra cuánto liberó.</p>
+        <ul><li>Reconoce juegos de Steam, Epic, GOG, Xbox y otros.</li><li>Un perfil por juego: qué cerrar y qué no tocar, por ejemplo tu programa para grabar.</li><li>Medí los FPS antes y después: si no cambia nada, te lo dice.</li></ul>
+      </div>
+      <img src="imagenes/juegos.png" loading="lazy" alt="Página Juegos de NitroSweep con el modo juego activo">
+    </div>
+
+    <div class="feature">
+      <div class="text">
+        <h3>Sabé por qué anda lenta</h3>
+        <p>La página Diagnóstico revisa tu PC y te dice, en palabras simples, qué pasa y qué podés hacer.</p>
+        <ul><li>Qué programa llevó el procesador, el disco o la memoria al límite, y cuándo.</li><li>Cortes de internet, respuesta y el DNS más rápido para vos.</li><li>Pantallas azules y cuelgues explicados, sin códigos raros.</li></ul>
+      </div>
+      <img src="imagenes/diagnostico.png" loading="lazy" alt="Página Diagnóstico de NitroSweep con el estado de cada parte de la PC">
+    </div>
+
+    <div class="feature flip">
+      <div class="text">
+        <h3>Más espacio, sin perder nada</h3>
+        <p>Limpia sola lo que se regenera y te sugiere lo que probablemente ya no usás: instaladores viejos, duplicados, fotos parecidas y restos de programas.</p>
+        <ul><li>Cada sugerencia dice por qué.</li><li>Nada se borra enseguida: se restaura con un clic.</li><li>Ideal si usás IA local: modelos repetidos y cachés de ComfyUI, Ollama o Python.</li></ul>
+      </div>
+      <img src="imagenes/limpieza.png" loading="lazy" alt="Página Limpieza de NitroSweep con las cachés agrupadas por tipo">
+    </div>
+  </div>
+</section>
+
+<section id="seguridad">
+  <div class="wrap">
+    <h2>Hecha para no romper nada</h2>
+    <p class="sub">Un optimizador que asusta no sirve. NitroSweep sigue reglas claras.</p>
+    <div class="grid">
+      <div class="card"><h3>Todo se deshace</h3><p>Cada ajuste se puede volver atrás, y «Volver todo como estaba» deshace de una vez lo que cambió la app.</p></div>
+      <div class="card"><h3>Sin trucos falsos</h3><p>No trae «liberar RAM» ni limpiar el registro: no sirven. Solo lo que tiene efecto real.</p></div>
+      <div class="card"><h3>Tu seguridad, intacta</h3><p>El análisis nunca propone apagar Defender ni las actualizaciones de seguridad.</p></div>
+      <div class="card"><h3>Tus datos, en tu PC</h3><p>El análisis se hace en tu computadora. El asistente con IA es opcional y te pide permiso antes de usarse.</p></div>
+      <div class="card"><h3>Versiones firmadas</h3><p>Se actualiza sola y solo acepta versiones firmadas por su autor, para que nadie pueda colarte otra.</p></div>
+      <div class="card"><h3>Código abierto</h3><p>El código está publicado en GitHub: cualquiera puede revisar qué hace.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="preguntas">
+  <div class="wrap">
+    <h2>Preguntas frecuentes</h2>
+    <p class="sub">&nbsp;</p>
+    <details><summary>¿Es gratis?</summary><p>Sí, completamente gratis y sin publicidad.</p></details>
+    <details><summary>¿Funciona en Windows 10 y en Windows 11?</summary><p>Sí, en las dos, de 64 bits.</p></details>
+    <details><summary>¿Necesito ser administrador?</summary><p>No. Solo te pide permiso para algunos ajustes de Windows, y te avisa antes.</p></details>
+    <details><summary>¿Puede borrar algo importante?</summary><p>Lo que limpia sola se vuelve a generar. Lo demás te lo pregunta y va a una cuarentena de 14 días, de donde se restaura con un clic.</p></details>
+    <details><summary>¿De verdad da más FPS?</summary><p>Depende de cuánto trabaja tu PC de fondo. Por eso trae una medición de FPS con y sin modo juego en la misma partida: si no cambia nada, te lo dice.</p></details>
+    <details><summary>¿Antes se llamaba distinto?</summary><p>Sí: Clean IA App y, antes, Limpiador de IA. Si la tenías instalada, se actualiza sola a NitroSweep.</p></details>
+    <details><summary>Windows dice que el programa no es conocido</summary><p>Es porque todavía no tiene un certificado pago de Microsoft. Tocá «Más información» y «Ejecutar de todas formas». El código se puede revisar en GitHub.</p></details>
+  </div>
+</section>
+
+<section class="cta">
+  <div class="wrap">
+    <h2>Probala ahora</h2>
+    <p class="sub">Se instala en un minuto y se actualiza sola.</p>
+    <div class="actions"><a class="btn descarga" href="https://github.com/marcoscd2203/clean-ia-app/releases/latest">⬇ Descargar NitroSweep gratis</a></div>
+    <p class="small"><a href="https://github.com/marcoscd2203/clean-ia-app">Ver el código en GitHub</a> · <a href="https://github.com/marcoscd2203/clean-ia-app/releases">Todas las versiones</a></p>
+  </div>
+</section>
+</main>
+
+<footer>NitroSweep PC Optimizer · Gratis para Windows 10 y 11 · Antes Clean IA App</footer>
+
+<script>
+// Lleva directo al instalador de la última versión. Si GitHub no contesta, queda la página de la versión.
+fetch('https://api.github.com/repos/marcoscd2203/clean-ia-app/releases/latest')
+  .then(function (r) { return r.ok ? r.json() : null; })
+  .then(function (release) {
+    if (!release) return;
+    var setup = (release.assets || []).filter(function (a) { return /^Setup-NitroSweep-[\d.]+\.exe$/.test(a.name); })[0];
+    if (setup) document.querySelectorAll('.descarga').forEach(function (a) { a.href = setup.browser_download_url; });
+    document.querySelectorAll('.version').forEach(function (s) { s.textContent = 'Versión ' + release.tag_name.replace(/^v/, ''); });
+  })
+  .catch(function () {});
+</script>
+</body>
+</html>

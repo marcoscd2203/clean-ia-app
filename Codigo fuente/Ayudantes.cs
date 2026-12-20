@@ -4319,6 +4319,149 @@ public static class AppMark
         g.Restore(saved);
     }
 
+    // Entrada animada para la pantalla de carga. t: segundos desde que empezó; desde IntroLength queda igual que Draw.
+    // Un cometa recorre la estela de abajo hacia la estrella y va dibujando la N a su paso. Al llegar, la estrella se
+    // enciende con un destello y una onda, y recién ahí aparece el anillo que muestra la carga.
+    public const float IntroLength = 1.5f;
+    private const float CometStart = 0.18f, CometEnd = 0.86f;
+
+    private static float Clamp(float v) { return Math.Max(0f, Math.Min(1f, v)); }
+    private static float EaseOut(float v) { v = Clamp(v); return 1 - (1 - v) * (1 - v) * (1 - v); }
+    private static float EaseInOut(float v) { v = Clamp(v); return v < 0.5f ? 4 * v * v * v : 1 - (float)Math.Pow(-2 * v + 2, 3) / 2; }
+    private static float Back(float v) { v = Clamp(v); const float c = 1.9f; return 1 + (c + 1) * (float)Math.Pow(v - 1, 3) + c * (float)Math.Pow(v - 1, 2); }
+
+    // La línea central de la estela, sobre la grilla: dos curvas y el último tramo hasta la estrella.
+    private static PointF TrailPoint(float u)
+    {
+        u = Clamp(u);
+        if (u < 0.5f) return Bezier(new PointF(55, 1030), new PointF(190, 915), new PointF(400, 925), new PointF(640, 826), u * 2);
+        if (u < 0.9f) return Bezier(new PointF(640, 826), new PointF(860, 735), new PointF(1030, 600), new PointF(1088, 430), (u - 0.5f) / 0.4f);
+        float w = (u - 0.9f) / 0.1f;
+        return new PointF(1088 + (StarX - 1088) * w, 430 + (StarY - 430) * w);
+    }
+
+    private static PointF Bezier(PointF a, PointF b, PointF c, PointF d, float t)
+    {
+        float s = 1 - t;
+        return new PointF(s * s * s * a.X + 3 * s * s * t * b.X + 3 * s * t * t * c.X + t * t * t * d.X, s * s * s * a.Y + 3 * s * s * t * b.Y + 3 * s * t * t * c.Y + t * t * t * d.Y);
+    }
+
+    private static void DrawFaded(Graphics g, Bitmap picture, RectangleF box, float alpha)
+    {
+        alpha = Clamp(alpha);
+        if (alpha <= 0.003f) return;
+        if (alpha >= 0.997f) { g.DrawImage(picture, box); return; }
+        using (var fade = new System.Drawing.Imaging.ImageAttributes())
+        {
+            fade.SetColorMatrix(new System.Drawing.Imaging.ColorMatrix { Matrix33 = alpha });
+            g.DrawImage(picture, new[] { box.Location, new PointF(box.Right, box.Top), new PointF(box.Left, box.Bottom) }, new RectangleF(0, 0, picture.Width, picture.Height), GraphicsUnit.Pixel, fade);
+        }
+    }
+
+    public static void DrawIntro(Graphics g, RectangleF box, float filled, float pulse, float t, Color backColor)
+    {
+        if (t >= IntroLength) { Draw(g, box, filled, pulse); return; }
+        float size = box.Width;
+        int side = (int)Math.Round(size * g.Transform.Elements[0]);
+        Bitmap back = size < 40 ? null : Layer("Fondo", side), letter = back == null ? null : Layer("Letra", side), star = back == null ? null : Layer("Estrella", side);
+        if (letter == null || star == null) { Draw(g, box, filled, pulse); return; }
+        GraphicsState saved = g.Save();
+        g.SmoothingMode = SmoothingMode.AntiAlias; g.PixelOffsetMode = PixelOffsetMode.HighQuality; g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+        float k = size * 0.96f / Grid * 0.80f, cx = box.X + size / 2, cy = box.Y + size / 2;
+        Func<PointF, PointF> place = p => new PointF(cx + (p.X - Cx) * k, cy + (p.Y - Cy) * k);
+        PointF starAt = place(new PointF(StarX, StarY));
+        float comet = EaseInOut((t - CometStart) / (CometEnd - CometStart)), lit = t - CometEnd;
+
+        // 1. Un halo que respira detrás y el fondo que aparece con un pequeño rebote.
+        float glow = Clamp(t / 0.35f) * (0.55f + (lit > 0 ? 0.45f * (float)Math.Exp(-lit * 5) : 0)) * (1 - EaseInOut((t - 1.05f) / (IntroLength - 1.05f)));
+        using (var halo = new GraphicsPath())
+        {
+            float r = size * (0.78f + 0.12f * EaseOut(t / 0.6f));
+            halo.AddEllipse(cx - r, cy - r, r * 2, r * 2);
+            using (var brush = new PathGradientBrush(halo) { CenterColor = Color.FromArgb((int)(90 * glow), 0, 245, 218), SurroundColors = new[] { Color.FromArgb(0, backColor) } })
+                g.FillPath(brush, halo);
+        }
+        float grow = 0.62f + 0.38f * Back(t / 0.45f);
+        g.TranslateTransform(cx, cy); g.ScaleTransform(grow, grow); g.TranslateTransform(-cx, -cy);
+        DrawFaded(g, back, box, t / 0.22f);
+
+        // 2. La N se va descubriendo en diagonal, detrás del cometa.
+        if (comet > 0)
+        {
+            float d = comet * 2.15f * size - 0.15f * size;
+            using (var reveal = new GraphicsPath())
+            {
+                float x1 = box.Left - size, x2 = box.Right + size, bottom = box.Bottom + 3 * size;
+                reveal.AddPolygon(new[] { new PointF(x1, x1 - box.Left + box.Bottom - d), new PointF(x2, x2 - box.Left + box.Bottom - d), new PointF(x2, bottom), new PointF(x1, bottom) });
+                Region before = g.Clip;
+                g.SetClip(reveal, CombineMode.Intersect);
+                g.DrawImage(letter, box);
+                g.Clip = before;
+            }
+        }
+
+        // 3. El cometa con su cola de chispas.
+        if (comet > 0 && lit < 0.12f)
+        {
+            float fade = lit > 0 ? 1 - lit / 0.12f : 1;
+            for (int i = 14; i >= 0; i--)
+            {
+                float u = comet - i * 0.018f;
+                if (u < 0) continue;
+                PointF p = place(TrailPoint(u));
+                float r = size * (0.055f - i * 0.0034f), a = fade * (1 - i / 15f);
+                using (var spark = new SolidBrush(Color.FromArgb((int)(220 * a), i < 3 ? Color.White : Color.FromArgb(120, 255, 236))))
+                    g.FillEllipse(spark, p.X - r, p.Y - r, r * 2, r * 2);
+            }
+            PointF head = place(TrailPoint(comet));
+            using (var core = new GraphicsPath())
+            {
+                float r = size * 0.16f;
+                core.AddEllipse(head.X - r, head.Y - r, r * 2, r * 2);
+                using (var brush = new PathGradientBrush(core) { CenterColor = Color.FromArgb((int)(230 * fade), 255, 255, 255), SurroundColors = new[] { Color.FromArgb(0, 0, 245, 218) } })
+                    g.FillPath(brush, core);
+            }
+        }
+
+        // 4. La estrella se enciende: crece con rebote, larga cuatro rayos y una onda.
+        if (lit > 0)
+        {
+            float rays = (float)Math.Exp(-lit * 6f);
+            using (var ray = new SolidBrush(Color.FromArgb((int)(200 * rays), 255, 255, 255)))
+                for (int i = 0; i < 4; i++)
+                {
+                    double angle = Math.PI / 4 + i * Math.PI / 2;
+                    float len = size * (0.12f + 0.3f * EaseOut(lit / 0.3f)), wide = size * 0.03f * rays;
+                    float dx = (float)Math.Cos(angle), dy = (float)Math.Sin(angle);
+                    g.FillPolygon(ray, new[] { starAt, new PointF(starAt.X + dx * len * 0.5f - dy * wide, starAt.Y + dy * len * 0.5f + dx * wide), new PointF(starAt.X + dx * len, starAt.Y + dy * len), new PointF(starAt.X + dx * len * 0.5f + dy * wide, starAt.Y + dy * len * 0.5f - dx * wide) });
+                }
+            float wave = EaseOut(lit / 0.5f), wr = size * 0.55f * wave;
+            if (wave < 1)
+                using (var ring = new Pen(Color.FromArgb((int)(200 * (1 - wave)), 150, 255, 238), size * 0.03f * (1 - wave) + 0.5f))
+                    g.DrawEllipse(ring, starAt.X - wr, starAt.Y - wr, wr * 2, wr * 2);
+            float pop = Back(lit / 0.4f) * pulse;
+            GraphicsState inner = g.Save();
+            g.TranslateTransform(starAt.X, starAt.Y); g.ScaleTransform(pop, pop); g.TranslateTransform(-starAt.X, -starAt.Y);
+            g.DrawImage(star, box);
+            g.Restore(inner);
+        }
+        g.Restore(saved);
+
+        // 5. El anillo aparece ya encendida la estrella: el dibujo completo, cada vez más visible, encima.
+        float settle = Clamp((t - CometEnd - 0.25f) / (IntroLength - CometEnd - 0.25f));
+        if (settle > 0)
+            using (var full = new Bitmap(Math.Max(1, (int)Math.Ceiling(box.Width * g.Transform.Elements[0])), Math.Max(1, (int)Math.Ceiling(box.Height * g.Transform.Elements[0])), System.Drawing.Imaging.PixelFormat.Format32bppPArgb))
+            {
+                using (Graphics f = Graphics.FromImage(full))
+                {
+                    float z = g.Transform.Elements[0];
+                    f.ScaleTransform(z, z);
+                    Draw(f, new RectangleF(0, 0, box.Width, box.Height), filled, pulse);
+                }
+                DrawFaded(g, full, box, EaseInOut(settle));
+            }
+    }
+
     private static void DrawRing(Graphics g, float cx, float cy, float radius, float width, float first, float filled)
     {
         using (var track = new Pen(Color.FromArgb(34, 170, 255, 240), width))
@@ -4388,6 +4531,9 @@ public static class Splash
 
     public static bool IsOpen { get { return window != null; } }
 
+    // Sin la entrada animada: lo pide quien apagó las animaciones en Ajustes.
+    public static bool Calm;
+
     public static void Open(string version, bool dark, Icon icon)
     {
         lock (gate)
@@ -4438,10 +4584,16 @@ public static class Splash
 
     public static Bitmap Preview(string version, bool dark, float filled, string text)
     {
+        return Preview(version, dark, filled, text, AppMark.IntroLength + 1);
+    }
+
+    // moment: segundos de la entrada animada, para ver cada parte.
+    public static Bitmap Preview(string version, bool dark, float filled, string text, float moment)
+    {
         using (var form = new SplashForm(version, dark, null))
         {
             var picture = new Bitmap(form.ClientSize.Width, form.ClientSize.Height);
-            using (Graphics g = Graphics.FromImage(picture)) form.Draw(g, filled, 1f, text);
+            using (Graphics g = Graphics.FromImage(picture)) form.Draw(g, filled, 1f, text, moment);
             return picture;
         }
     }
@@ -4458,13 +4610,15 @@ internal sealed class SplashForm : Form
     private double built, shown, last;
     private string stage = "Iniciando…";
     private volatile bool closing;
-    private double closingAt;
+    private double closingAt, introAt, introClock;
+    private readonly bool calm;
 
     public volatile Hashtable Watched;
 
     public SplashForm(string version, bool dark, Icon icon)
     {
         this.version = version; this.dark = dark;
+        calm = Splash.Calm || Motion.Off || SystemInformation.TerminalServerSession;
         using (Graphics g = Graphics.FromHwnd(IntPtr.Zero)) scale = g.DpiX / 96f;
         AutoScaleMode = AutoScaleMode.None;
         FormBorderStyle = FormBorderStyle.None;
@@ -4521,12 +4675,16 @@ internal sealed class SplashForm : Form
         last = now;
         string text;
         double target = closing ? 1 : Target(out text);
+        // Si la app ya está lista, la entrada no la demora: corre al triple de rápido.
+        introClock += delta * (closing ? 3 : 1);
         // Se acerca de a poco al avance real: nunca salta ni vuelve para atrás.
         shown += Math.Max(0, target - shown) * (1 - Math.Exp(-delta * (closing ? 16 : 5)));
         if (closing)
         {
             if (closingAt == 0) closingAt = now;
-            double left = 1 - (now - closingAt - 0.12) / 0.16;
+            if (!calm && introClock < AppMark.IntroLength) { Invalidate(); return; }
+            if (introAt == 0) introAt = now;
+            double left = 1 - (now - introAt - 0.12) / 0.16;
             if (left <= 0) { clock.Stop(); Close(); return; }
             if (left < 1) Opacity = left;
         }
@@ -4534,18 +4692,55 @@ internal sealed class SplashForm : Form
         Invalidate();
     }
 
+    private static float Ease(double v) { v = Math.Max(0, Math.Min(1, v)); return (float)(1 - Math.Pow(1 - v, 3)); }
+
+    private Color Toward(Color color, float amount)
+    {
+        return Color.FromArgb((int)(BackColor.R + (color.R - BackColor.R) * amount), (int)(BackColor.G + (color.G - BackColor.G) * amount), (int)(BackColor.B + (color.B - BackColor.B) * amount));
+    }
+
+    // Estelas finas que cruzan el fondo en la dirección del logo: la sensación de velocidad. Fijas, para que no salten.
+    private static readonly float[][] streaks = { new[] { 0.10f, 0.9f, 0.55f }, new[] { 0.35f, 0.6f, 0.8f }, new[] { 0.62f, 0.25f, 0.65f }, new[] { 0.85f, 0.75f, 0.9f }, new[] { 0.22f, 0.15f, 0.7f }, new[] { 0.5f, 0.95f, 0.6f }, new[] { 0.75f, 0.45f, 0.75f } };
+
+    private void DrawStreaks(Graphics g, float moment)
+    {
+        float w = ClientSize.Width, h = ClientSize.Height, len = 70 * scale;
+        double dx = Math.Cos(-0.6), dy = Math.Sin(-0.6);
+        float strength = 0.35f + 0.65f * (float)Math.Exp(-Math.Max(0, moment - 0.9) * 1.5);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        foreach (float[] s in streaks)
+        {
+            double travel = ((s[0] + moment * s[2] * 0.55) % 1.0) * (w + h) * 1.1 - h * 0.3;
+            float x = (float)(travel), y = h * s[1] + (float)(travel * dy / dx * 0.35);
+            var from = new PointF(x, y); var to = new PointF(x + (float)(dx * len * s[2]), y + (float)(dy * len * s[2]));
+            int alpha = (int)((dark ? 46 : 60) * strength * s[2]);
+            using (var brush = new LinearGradientBrush(new PointF(from.X - 1, from.Y), to, Color.FromArgb(0, 0, 200, 180), Color.FromArgb(alpha, 0, 200, 180)))
+            using (var pen = new Pen(brush, 1.6f * scale) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+                g.DrawLine(pen, from, to);
+        }
+    }
+
     public void Draw(Graphics g, float filled, float pulse, string text)
     {
+        Draw(g, filled, pulse, text, AppMark.IntroLength + 1);
+    }
+
+    public void Draw(Graphics g, float filled, float pulse, string text, float moment)
+    {
         g.Clear(BackColor);
+        DrawStreaks(g, moment);
         g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
         float side = 112 * scale;
-        AppMark.Draw(g, new RectangleF((ClientSize.Width - side) / 2, 38 * scale, side, side), filled, pulse);
+        AppMark.DrawIntro(g, new RectangleF((ClientSize.Width - side) / 2, 38 * scale, side, side), filled, pulse, moment, BackColor);
         Color ink = dark ? Color.FromArgb(232, 238, 236) : Color.FromArgb(27, 38, 35), muted = dark ? Color.FromArgb(163, 176, 172) : Color.FromArgb(94, 107, 103);
         const TextFormatFlags center = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
         int margin = (int)(22 * scale), width = ClientSize.Width - margin * 2;
-        TextRenderer.DrawText(g, "NitroSweep", name, new Rectangle(margin, (int)(166 * scale), width, (int)(30 * scale)), ink, BackColor, center);
-        TextRenderer.DrawText(g, "PC Optimizer · " + version, small, new Rectangle(margin, (int)(195 * scale), width, (int)(20 * scale)), muted, BackColor, center);
-        TextRenderer.DrawText(g, text, small, new Rectangle(margin, (int)(236 * scale), width, (int)(22 * scale)), ink, BackColor, center);
+        // El nombre sube y aparece cuando se enciende la estrella; después el resto, uno tras otro.
+        float title = Ease((moment - 0.75) / 0.4), sub = Ease((moment - 0.9) / 0.4), state = Ease((moment - 1.05) / 0.35);
+        int lift = (int)((1 - title) * 10 * scale);
+        TextRenderer.DrawText(g, "NitroSweep", name, new Rectangle(margin, (int)(166 * scale) + lift, width, (int)(30 * scale)), Toward(ink, title), BackColor, center);
+        TextRenderer.DrawText(g, "PC Optimizer · " + version, small, new Rectangle(margin, (int)(195 * scale) + (int)((1 - sub) * 8 * scale), width, (int)(20 * scale)), Toward(muted, sub), BackColor, center);
+        TextRenderer.DrawText(g, text, small, new Rectangle(margin, (int)(236 * scale), width, (int)(22 * scale)), Toward(ink, state), BackColor, center);
         using (var line = new Pen(dark ? Color.FromArgb(44, 56, 61) : Color.FromArgb(221, 228, 226)))
             if (Environment.OSVersion.Version.Build < 22000) g.DrawRectangle(line, 0, 0, ClientSize.Width - 1, ClientSize.Height - 1);
     }
@@ -4555,7 +4750,8 @@ internal sealed class SplashForm : Form
         string text;
         Target(out text);
         if (closing) text = "Listo";
-        Draw(args.Graphics, (float)shown, 1f + 0.07f * (float)Math.Sin(watch.Elapsed.TotalSeconds * 3.2), text);
+        float moment = calm ? AppMark.IntroLength + 1 : (float)introClock;
+        Draw(args.Graphics, (float)shown, 1f + 0.07f * (float)Math.Sin(watch.Elapsed.TotalSeconds * 3.2), text, moment);
     }
 
     protected override void Dispose(bool disposing)
