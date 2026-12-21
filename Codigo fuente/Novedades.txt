@@ -9,6 +9,7 @@
 - «¿Qué me conviene mejorar?»: qué pieza vale la pena cambiar, según lo que medí.
 - Quitar las apps que vienen con Windows. Las recuperás cuando quieras.
 - Compartir el resultado: una imagen con lo que ganó tu PC.
+- Ajustes se desplaza suave, y la rueda sigue andando con el puntero sobre una opción o un número, sin cambiarlos.
 ## 2.15.0
 - Entrada nueva al abrir: un cometa recorre la estela del logo, dibuja la N y enciende la estrella. No demora la apertura, y se apaga junto con las animaciones en Ajustes.
 ## 2.14.0

@@ -220,3 +220,61 @@ Describe 'Mapa del disco' {
         try { $map.SetItems($null, 60); $map.Size = New-Object Drawing.Size(0, 0); $map.Items.Count | Should -Be 0 } finally { $map.Dispose() }
     }
 }
+
+Describe 'Desplazamiento de Ajustes' {
+    BeforeAll {
+        # Una página más alta que la ventana, con un número que asoma a medias abajo. No se muestra en pantalla.
+        $script:frame = New-Object Windows.Forms.Form
+        $frame.ShowInTaskbar = $false; $frame.StartPosition = 'Manual'; $frame.Location = New-Object Drawing.Point(-30000, -30000); $frame.ClientSize = New-Object Drawing.Size(400, 300)
+        $script:pane = New-Object SmoothScrollPanel
+        $pane.Dock = 'Fill'
+        $tall = New-Object Windows.Forms.Panel
+        $tall.SetBounds(0, 0, 360, 2000)
+        $script:number = New-Object Windows.Forms.NumericUpDown
+        $number.Location = New-Object Drawing.Point(10, 290)
+        $tall.Controls.Add($number); $pane.Controls.Add($tall); $frame.Controls.Add($pane)
+        # Fuera de la pantalla y transparente: Windows solo arma la barra de una ventana que se muestra.
+        $frame.Opacity = 0; $frame.Show(); [Windows.Forms.Application]::DoEvents()
+        $script:wasOff = [Motion]::Off
+    }
+    AfterAll { [Motion]::Off = $wasOff; $frame.Dispose() }
+    BeforeEach { $pane.AutoScrollPosition = New-Object Drawing.Point(0, 0) }
+
+    It 'baja y sube lo pedido, sin pasarse de los bordes' {
+        [Motion]::Off = $true
+        $pane.ScrollBy(250); -$pane.AutoScrollPosition.Y | Should -Be 250
+        $pane.ScrollBy(-1000); -$pane.AutoScrollPosition.Y | Should -Be 0
+        $pane.ScrollBy(99999); -$pane.AutoScrollPosition.Y | Should -Be ($pane.DisplayRectangle.Height - $pane.ClientSize.Height)
+    }
+    It 'con las animaciones encendidas llega igual, de a poco' {
+        [Motion]::Off = $false
+        $pane.ScrollBy(300); -$pane.AutoScrollPosition.Y | Should -BeLessThan 300
+        $clock = [Diagnostics.Stopwatch]::StartNew()
+        while (-$pane.AutoScrollPosition.Y -ne 300 -and $clock.ElapsedMilliseconds -lt 3000) { [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 10 }
+        -$pane.AutoScrollPosition.Y | Should -Be 300
+    }
+    It 'dos movimientos seguidos se suman' {
+        [Motion]::Off = $false
+        $pane.ScrollBy(200); $pane.ScrollBy(200)
+        $clock = [Diagnostics.Stopwatch]::StartNew()
+        while (-$pane.AutoScrollPosition.Y -ne 400 -and $clock.ElapsedMilliseconds -lt 3000) { [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 10 }
+        -$pane.AutoScrollPosition.Y | Should -Be 400
+    }
+    It 'la rueda mueve la página sobre un número o una lista cerrada, pero no sobre una lista con barra propia' {
+        $pane.Takes($number) | Should -BeTrue
+        $pane.Takes($number.Controls[1]) | Should -BeTrue
+        $combo = New-Object Windows.Forms.ComboBox; $list = New-Object Windows.Forms.ListBox; $outside = New-Object Windows.Forms.Button
+        $pane.Controls[0].Controls.AddRange(@($combo, $list))
+        try {
+            $pane.Takes($combo) | Should -BeTrue
+            $pane.Takes($list) | Should -BeFalse
+            $pane.Takes($outside) | Should -BeFalse
+            $pane.Takes($null) | Should -BeFalse
+        } finally { $pane.Controls[0].Controls.Remove($combo); $pane.Controls[0].Controls.Remove($list); $combo.Dispose(); $list.Dispose(); $outside.Dispose() }
+    }
+    It 'tocar algo que asoma a medias no hace saltar la página' {
+        [Motion]::Off = $true
+        $pane.ScrollControlIntoView($number)
+        -$pane.AutoScrollPosition.Y | Should -Be 0
+    }
+}

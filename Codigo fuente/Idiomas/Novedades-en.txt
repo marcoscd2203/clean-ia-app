@@ -9,3 +9,4 @@
 - "What should I upgrade?": which part is worth changing, based on what I measured.
 - Remove apps that come with Windows. You can get them back whenever you want.
 - Share your result: an image with what your PC gained.
+- Settings scrolls smoothly, and the wheel keeps working with the pointer over an option or a number, without changing it.

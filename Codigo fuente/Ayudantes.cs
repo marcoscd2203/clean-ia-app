@@ -1385,6 +1385,82 @@ public sealed class PageFade : Control
 }
 
 // Tarjeta con esquinas redondeadas. BackColor es el color de la tarjeta; las esquinas toman el del contenedor.
+// Una página larga que se desplaza suave. La rueda la mueve aunque el puntero esté sobre una opción, un número o una lista
+// desplegable cerrada (antes se trababa ahí o cambiaba el número sin querer), y tocar una opción no la hace saltar.
+public class SmoothScrollPanel : Panel, IMessageFilter
+{
+    [DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(Point point);
+    private readonly System.Windows.Forms.Timer glide = new System.Windows.Forms.Timer { Interval = 15 };
+    private int target;
+    private bool filtering;
+
+    public SmoothScrollPanel()
+    {
+        AutoScroll = true;
+        SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint, true);
+        glide.Tick += delegate { Step(); };
+    }
+
+    // Lo que está a la vista, contado desde arriba.
+    private int Offset { get { return -AutoScrollPosition.Y; } }
+    private int Most { get { return Math.Max(0, DisplayRectangle.Height - ClientSize.Height); } }
+
+    // Sin esto, al tocar una casilla que asoma a medias la página salta para mostrarla entera.
+    protected override Point ScrollToControl(Control activeControl) { return DisplayRectangle.Location; }
+
+    protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); if (!filtering) { Application.AddMessageFilter(this); filtering = true; } }
+    protected override void OnHandleDestroyed(EventArgs e) { if (filtering) { Application.RemoveMessageFilter(this); filtering = false; } glide.Stop(); base.OnHandleDestroyed(e); }
+
+    public bool PreFilterMessage(ref Message m)
+    {
+        if (m.Msg != 0x020A || !Visible || !IsHandleCreated) return false;
+        if (!Takes(Control.FromChildHandle(WindowFromPoint(Cursor.Position)))) return false;
+        if (!VerticalScroll.Visible) return true;
+        int delta = (short)((long)m.WParam >> 16);
+        // Lo mismo que avanza Windows por cada muesca: tres renglones, o lo que se haya elegido en Configuración.
+        int lines = SystemInformation.MouseWheelScrollLines;
+        int notch = lines <= 0 ? ClientSize.Height - Font.Height * 2 : lines * Font.Height * 2;
+        ScrollBy(-delta * notch / 120);
+        return true;
+    }
+
+    // ¿La rueda sobre este control mueve la página? Lo que tiene su propia barra (listas, textos largos) y una lista desplegable
+    // abierta se desplazan solos; una opción, un número o una lista cerrada, no.
+    public bool Takes(Control over)
+    {
+        if (over == null || over != this && !Contains(over)) return false;
+        for (Control c = over; c != null && c != this; c = c.Parent)
+        {
+            var combo = c as ComboBox; if (combo != null && combo.DroppedDown) return false;
+            if (c is ListView || c is ListBox || c is TreeView || c is RichTextBox || (c is TextBoxBase && ((TextBoxBase)c).Multiline)) return false;
+            var inner = c as ScrollableControl; if (inner != null && inner.AutoScroll && inner.VerticalScroll.Visible) return false;
+        }
+        return true;
+    }
+
+    public void ScrollBy(int pixels)
+    {
+        int from = glide.Enabled ? target : Offset;
+        target = Math.Max(0, Math.Min(Most, from + pixels));
+        if (Motion.Off) { glide.Stop(); AutoScrollPosition = new Point(0, target); return; }
+        if (!glide.Enabled) glide.Start();
+    }
+
+    // Recorre un tercio de lo que falta en cada paso: arranca rápido y frena al llegar.
+    private void Step()
+    {
+        int now = Offset, left = target - now;
+        if (left == 0 || target > Most) { glide.Stop(); return; }
+        int move = left / 3; if (move == 0) move = Math.Sign(left);
+        AutoScrollPosition = new Point(0, now + move);
+        if (Offset == now || Offset == target) glide.Stop();
+    }
+
+    protected override void OnScroll(ScrollEventArgs se) { glide.Stop(); base.OnScroll(se); }
+
+    protected override void Dispose(bool disposing) { if (disposing) glide.Dispose(); base.Dispose(disposing); }
+}
+
 public class CardPanel : Panel
 {
     private Color borderColor = Color.Gainsboro;

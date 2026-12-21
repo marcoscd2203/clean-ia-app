@@ -1740,9 +1740,9 @@ Add-Stack $page @($header.Panel, (New-Box 'Bottom' 12), $charts)
 
 $page = New-Page 'Ajustes'
 $header = New-PageHeader 'Ajustes' 'Todo se guarda al instante.'
-$scroll = New-Box 'Fill'
+$scroll = New-Object SmoothScrollPanel
+$scroll.Dock = 'Fill'; $scroll.Tag = ''
 $UI.SettingsScroll = $scroll
-$scroll.AutoScroll = $true
 $scroll.Padding = Pad 0 0 12 16
 
 function New-SettingsCard([string]$title, [string]$subtitle, [double]$height) {
