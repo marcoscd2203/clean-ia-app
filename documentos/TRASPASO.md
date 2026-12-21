@@ -1,4 +1,4 @@
-# Traspaso del proyecto NitroSweep PC Optimizer (antes «Clean IA App» y «Limpiador de IA»)
+﻿# Traspaso del proyecto NitroSweep PC Optimizer (antes «Clean IA App» y «Limpiador de IA»)
 
 Estado al **21/12/2026**. Documento para seguir el trabajo desde otra cuenta u otra sesión de Claude sin perder
 nada. Leelo entero antes de tocar algo; después, [`PENDIENTES.md`](PENDIENTES.md) (bugs, pruebas sin hacer y plan)
@@ -17,7 +17,7 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 
 | Qué | Dónde |
 |---|---|
-| Código al día | `D:\Clean App\.claude\worktrees\optimizar` (rama `claude/optimizar`): la 2.16.0 |
+| Código al día | `D:\Clean App\.claude\worktrees\optimizar` (rama `claude/optimizar`): la 2.16.0 publicada, más las animaciones nuevas sin commit |
 | Copia vieja | `D:\Clean App\.claude\worktrees\project-status-check-0de100`: quedó en la 2.8.2, no trabajar ahí |
 | Carpeta principal | `D:\Clean App`: rama `main`. Antes de trabajar ahí, traer lo último de GitHub |
 | GitHub | `https://github.com/marcoscd2203/clean-ia-app` (**público**), rama principal `main` |
@@ -429,6 +429,7 @@ usuarios. No hay forma de frenarlo después.
 - **Métricas en pantalla (página Juegos):** `GamePanel` es una ventana aparte que deja pasar los clics; no entra en el proceso del juego. `PanelLook` guarda qué se ve y cómo. Los FPS los cuenta un segundo proceso con permiso (`CleanIAApp.exe --fps`), que se comunica por `FrameLink`; el permiso se pide solo cuando el usuario toca algo en la ventana, nunca con una tecla en plena partida.
 - **De dónde salen las mediciones (`Sensors`):** NVIDIA por NVML; AMD e Intel por D3DKMT y los contadores de Windows, que dan las vueltas del ventilador y no el porcentaje. Windows no informa la temperatura del procesador ni los ventiladores del gabinete sin un controlador propio, y la app no instala uno. La del procesador se lee de la memoria compartida de MSI Afterburner o Core Temp, si están abiertos.
 - **Desplazamiento de Ajustes:** `SmoothScrollPanel` (en `Ayudantes.cs`) se desplaza suave, de a lo mismo que Windows por muesca, y sin animación si están apagadas (`Motion.Off`). Toma la rueda con un filtro de mensajes aunque el puntero esté sobre una opción, un número (`ModernNumber`) o una lista desplegable cerrada: antes la página se trababa ahí o cambiaba el número. Las listas con barra propia y una lista desplegable abierta se desplazan solas (`Takes`). `ScrollToControl` no salta al tocar algo que asoma a medias. Sirve para otras páginas largas: hoy solo la usa Ajustes.
+- **Animaciones para lo que arma PowerShell (`Flourish`, en `Ayudantes.cs`; todavía sin publicar):** `Rise` hace que los diálogos de `Show-Dialog` aparezcan subiendo apenas y aclarándose; `Light` enciende desde el color del fondo los mensajes de la barra de abajo que traen resultado o aviso (`Set-Status` con `accent` o `warn`; el progreso cambia directo para no titilar); `Count` hace que los números de Inicio (disco y las cuatro tarjetas) cuenten desde el valor anterior hasta el nuevo y terminen con el texto exacto; `Put` corta la cuenta cuando el texto no es un número («…»). Todas respetan `Motion.Off` y el escritorio remoto.
 - **La copia que cuenta los FPS:** `Test-FrameLink` la da por buena si escribe su latido (`Beat`) o si arrancó hace menos de 10 segundos. Si a los 11 segundos no escribió (por ejemplo, Windows le negó el registro de sucesos), vuelve el botón «Activar FPS» y se avisa. Antes, una copia que fallaba al arrancar pasaba por buena para siempre.
 - **La copia escondida de la configuración** (`Probe`) mide, pero no cambia qué juego mira la copia con permiso: si no, con una partida abierta los dos paneles se pisaban y los FPS quedaban en 0.
 - **Diagnóstico:** los renglones de las herramientas (`Get-ToolDiagnosis`) van en su propio `try`; si fallan, lo demás de la revisión se muestra igual.
@@ -453,7 +454,7 @@ usuarios. No hay forma de frenarlo después.
 
 | Fecha | Qué |
 |---|---|
-| 21/12/2026 | **2.16.0:** app e instalador en inglés, y nueve herramientas nuevas, con las métricas en pantalla (PR 34). Terminada, sin publicar todavía |
+| 21/12/2026 | **2.16.0:** app e instalador en inglés, y nueve herramientas nuevas, con las métricas en pantalla (PR 34). Fusionada (con el desplazamiento suave de Ajustes), publicada y firmada el 21/12 |
 | 21/12/2026 | Licencia MIT, elegida por el usuario. Página verificada en Google Search Console |
 | 20/12/2026 | **2.15.0 (PR 31):** entrada animada en la pantalla de carga (`AppMark.DrawIntro`; `Splash.Calm` la apaga si «Animaciones» está apagado). Página web en el repo `nitrosweep/nitrosweep.github.io` (GitHub Pages), aparte porque este repo no se puede renombrar; `sitio/` solo redirige |
 | 20/12/2026 | **2.14.0 (publicada, PR 30):** página Diagnóstico, perfil por juego y «Volver todo como estaba» |
