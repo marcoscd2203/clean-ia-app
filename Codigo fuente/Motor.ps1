@@ -154,6 +154,20 @@ function Get-Settings {
         UltimoAvisoOptimizar = $null
         AsistenteAcepto = $false
         AsistentePermiso = 0
+        PanelJuego = $false
+        PanelEsquina = 'arriba-derecha'
+        PanelDatos = @('fps', 'gpu-uso', 'gpu-temp', 'gpu-vent', 'cpu-uso', 'cpu-temp', 'ram-uso')
+        PanelBarra = $false
+        PanelTamano = 1
+        PanelColor = 0
+        PanelFondo = 0
+        PanelTeclas = $false
+        PanelVisto = $false
+        # Ctrl+Shift+F9, F10 y F11, como los guarda Windows.
+        TeclaActivar = 196728
+        TeclaMostrar = 196729
+        TeclaEsquina = 196730
+        Idioma = 'auto'
     }
     $saved = Read-Json $settingsFile @{}
     foreach ($key in @($saved.Keys)) { $defaults[$key] = $saved[$key] }
@@ -1106,7 +1120,7 @@ function Get-Report([string]$version, $progress) {
     try {
         & $add ''
         & $add 'SALUD DE LOS DISCOS'
-        foreach ($disk in @(Get-DiskHealth)) { & $add "  $($disk.Nombre) ($($disk.Tipo)$(if ($disk.Letras) { ', ' + ($disk.Letras -join ' ') })): $($disk.Estado)" }
+        foreach ($disk in @(Get-DiskHealth)) { & $add "  $($disk.Nombre) ($([Idioma]::T($disk.Tipo))$(if ($disk.Letras) { ', ' + ($disk.Letras -join ' ') })): $([Idioma]::T($disk.Estado))" }
     } catch { & $add '  Windows no dio datos.' }
     & $add ''
     & $add 'PARA LIMPIAR (cachés que se regeneran)'
@@ -2144,7 +2158,7 @@ function Find-QuarantineOrigin([string]$stored, [DateTime]$date) {
     $root = [IO.Path]::GetPathRoot($stored)
     if ([IO.File]::Exists($logFile)) {
         foreach ($line in [IO.File]::ReadAllLines($logFile)) {
-            if ($line -notmatch '^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) \S+ \| Cuarentena \(') { continue }
+            if ($line -notmatch '^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) \S+ \| (Cuarentena|Quarantine) \(') { continue }
             $when = [DateTime]::ParseExact($Matches[1], 'yyyy-MM-dd HH:mm:ss', [Globalization.CultureInfo]::InvariantCulture)
             if ($when -lt $date -or $when -gt $date.AddMinutes(10)) { continue }
             foreach ($path in (($line -split ' \| ', 5)[4] -split '; ')) {
@@ -2822,6 +2836,8 @@ function Get-UpdateNote([string]$news, [string]$version, [bool]$back) {
 # El texto de un Release de GitHub, sin las marcas de Markdown. Lo que sigue a «<!-- fin de novedades -->»
 # (descargas, requisitos) es para la página de GitHub, no para la app.
 function ConvertFrom-ReleaseBody([string]$body) {
+    # Con la app en inglés se lee la parte en inglés; las versiones viejas no la tienen.
+    if ([Idioma]::English -and $body -match '(?s)<!-- english -->(.+)') { $body = $Matches[1] }
     $lines = @(foreach ($line in ($body -split "`r?`n")) {
         if ($line -match '^\s*<!--\s*fin de novedades\s*-->') { break }
         if ($line -match '^\s*<') { continue }
@@ -2832,13 +2848,20 @@ function ConvertFrom-ReleaseBody([string]$body) {
 }
 
 # El texto de la página del Release en GitHub. Las novedades van primero y son lo único que muestra la app.
-function New-ReleaseBody([string]$version, [string[]]$changes, [string]$repo = 'marcoscd2203/clean-ia-app') {
+function New-ReleaseBody([string]$version, [string[]]$changes, [string]$repo = 'marcoscd2203/clean-ia-app', [string[]]$english = @()) {
     $base = "https://github.com/$repo/releases/download/v$version"
     $image = "https://raw.githubusercontent.com/$repo/main/documentos/imagenes"
     return (@(
         "## Novedades de la $version"
         $changes | ForEach-Object { "- $_" }
         '<!-- fin de novedades -->'
+        if ($english.Count) {
+            ''
+            '<!-- english -->'
+            "## What is new in $version"
+            $english | ForEach-Object { "- $_" }
+            '<!-- fin de novedades -->'
+        }
         ''
         "<p align=`"center`"><img src=`"$image/inicio.png`" width=`"720`" alt=`"NitroSweep PC Optimizer`"></p>"
         ''

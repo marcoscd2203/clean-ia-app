@@ -225,7 +225,7 @@ function Get-FailingDrives($data) { @($data.Salud | Where-Object { $_ -and $_.Es
 function Get-DiskWarning($data, [string]$question, [string]$answer) {
     $bad = @(Get-FailingDrives $data)
     if (-not $bad.Count) { return '' }
-    $mentions = $answer -cmatch "\b($($bad -join '|'))\b" -or "$question $answer" -match 'disco|guard|copi|respald|backup|fotos|mover|pasar'
+    $mentions = $answer -cmatch "\b($($bad -join '|'))\b" -or "$question $answer" -match 'disco|guard|copi|respald|backup|fotos|mover|pasar|disk|save|copy|photo|move'
     if (-not $mentions) { return '' }
     if ($bad.Count -eq 1) { return "Ojo: Windows dice que el disco $($bad[0]) puede fallar. Copiá lo importante a otro disco y no guardes nada nuevo ahí." }
     return "Ojo: Windows dice que los discos $($bad -join ' y ') pueden fallar. Copiá lo importante a otro y no guardes nada nuevo ahí."
@@ -233,7 +233,7 @@ function Get-DiskWarning($data, [string]$question, [string]$answer) {
 
 # Cantidades con unidad que no salen de los datos (se acepta redondear). Los modelos a veces inventan o juntan cifras.
 function Get-InventedFigures([string]$answer, [string]$known) {
-    $pattern = '(\d+(?:[.,]\d+)?)\s*(GB|MB|KB|TB|gigas?|megas?|%|días?|grados?|°)'
+    $pattern = '(\d+(?:[.,]\d+)?)\s*(GB|MB|KB|TB|gigas?|megas?|%|días?|days?|grados?|degrees?|°)'
     $read = { param($text) foreach ($m in [regex]::Matches($text, $pattern, 'IgnoreCase')) {
         $unit = $m.Groups[2].Value.ToLowerInvariant(); $scale = 1.0
         if ($unit -match '^(gb|giga)') { $unit = 'b'; $scale = 1024.0 } elseif ($unit -eq 'tb') { $unit = 'b'; $scale = 1048576.0 } elseif ($unit -match '^(mb|mega)') { $unit = 'b' } elseif ($unit -eq 'kb') { $unit = 'b'; $scale = 1 / 1024.0 } elseif ($unit -match '^d') { $unit = 'd' } elseif ($unit -match '^g|°') { $unit = 'g' }
@@ -251,6 +251,8 @@ function Invoke-Assistant([string]$question, $history, $data, $progress) {
     if ($progress.Cancelar) { return [pscustomobject]@{ Texto = ''; Accion = ''; Elementos = @(); Cancelado = $true; Cortada = $false } }
     $progress.Texto = 'Pensando…'
     $said = Get-AssistantInput $question $history
+    # El servidor pide las respuestas en español: con la app en inglés se lo aclaro acá.
+    if ([Idioma]::English) { $said += "`n`n(Answer in English, not in Spanish.)" }
     $doubt = $false
     # Si da una cifra que no está en los datos, se le pide una vez más; si insiste, se avisa.
     foreach ($try in 1, 2) {

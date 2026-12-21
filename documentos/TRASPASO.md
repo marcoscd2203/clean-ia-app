@@ -1,6 +1,6 @@
 # Traspaso del proyecto NitroSweep PC Optimizer (antes «Clean IA App» y «Limpiador de IA»)
 
-Estado al **19/12/2026**. Documento para seguir el trabajo desde otra cuenta u otra sesión de Claude sin perder
+Estado al **21/12/2026**. Documento para seguir el trabajo desde otra cuenta u otra sesión de Claude sin perder
 nada. Leelo entero antes de tocar algo; después, [`PENDIENTES.md`](PENDIENTES.md) (bugs, pruebas sin hacer y plan)
 y [`README.md`](../README.md) (qué hace la app, para el usuario final).
 
@@ -17,12 +17,12 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 
 | Qué | Dónde |
 |---|---|
-| Código al día | `D:\Clean App\.claude\worktrees\project-status-check-0de100` (rama `claude/project-status-check-0de100`: igual a `main`, con la 2.8.2) |
-| En curso | `D:\Clean App\.claude\worktrees\optimizar` (rama `claude/optimizar`, sale de `main`): igual a `main` con la 2.12.1, más estos documentos |
+| Código al día | `D:\Clean App\.claude\worktrees\optimizar` (rama `claude/optimizar`): la 2.16.0 |
+| Copia vieja | `D:\Clean App\.claude\worktrees\project-status-check-0de100`: quedó en la 2.8.2, no trabajar ahí |
 | Carpeta principal | `D:\Clean App`: rama `main`. Antes de trabajar ahí, traer lo último de GitHub |
 | GitHub | `https://github.com/marcoscd2203/clean-ia-app` (**público**), rama principal `main` |
 | Nombres viejos del repo | `shana2203/limpiador-ia` y `marcoscd2203/limpiador-ia` (redirigen) |
-| App instalada | `C:\Program Files\Clean IA App` (2.8.2 desde el 17/12 a las 22:32, instalada sola desde la bandeja; instalador Inno, para todos los usuarios) |
+| App instalada | `C:\Program Files\Clean IA App` (2.15.0 el 21/12; se actualiza sola desde la bandeja; instalador Inno, para todos los usuarios) |
 | Datos reales del usuario | `%LOCALAPPDATA%\LimpiadorIA` (ajustes, historial, índice de cuarentena, registro, IA) |
 | Cuarentena | Unidad del sistema: `%LOCALAPPDATA%\LimpiadorIA\Cuarentena`. Otras unidades: `X:\LimpiadorIA.Cuarentena` (oculta) |
 | Inno Setup 6 | `%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe` |
@@ -39,6 +39,8 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 | `Optimizar.ps1` | Ajustes de Windows: catálogo, aplicar y deshacer, optimizar discos y uso de memoria. Se carga después de `Aplicaciones.ps1` |
 | `Asistente.ps1` | Asistente con Gemini: conexión con el servidor, resumen de la PC, acciones que puede proponer. Se carga después de `Optimizar.ps1` |
 | `Diagnostico.ps1` y `Diagnostico.cs` | Página Diagnóstico: momentos lentos, arranque, FPS, internet, temperatura, cuelgues, batería y volver todo como estaba |
+| `Herramientas.ps1` y `Herramientas.cs` | Lo de la 2.16: cambios de Windows al actualizarse, memoria que crece, qué mejorar, apps de Windows, ping por región, «¿corre este juego?», métricas en pantalla y resultado para compartir |
+| `Traducir.ps1` e `Idiomas\` | La app en inglés: `en.txt` tiene cada texto y su traducción; `Novedades-en.txt`, las novedades |
 | `..\servidor` | Worker de Cloudflare que guarda la clave de Gemini, las instrucciones y los límites de uso |
 | `Novedades.txt` | Lo que cambió en cada versión: lo muestra la app y sale en el Release |
 | `Limpiador-IA.ps1` | Ventana, bandeja, navegación y acciones. Los trabajos largos corren en otro runspace con `Start-Work` |
@@ -417,10 +419,40 @@ usuarios. No hay forma de frenarlo después.
 - **Volver todo:** `Get-RestoreList` y `Restore-Everything` deshacen ajustes, procesos quitados, modo juego, dormir y lo apagado del arranque. El arranque se anota desde la 2.14.0 (`ArranqueApagado`): lo apagado antes no figura.
 - **Perfil por juego:** `PerfilesJuego`, por carpeta del juego.
 
+### 2.16.0: herramientas
+
+- **Después de actualizar Windows:** `Watch-WindowsUpdate` compara la compilación guardada en `windows.json`. Solo cuenta como «lo cambió Windows» lo que quedó distinto justo después de una actualización; lo que cambiaste vos se respeta. Defender, las actualizaciones y el núcleo quedan afuera.
+- **Memoria que crece:** `LeakWatch` mide cada 5 minutos y avisa si un programa sube hora tras hora sin bajar. Reiniciar es cerrar como con la X y volver a abrir; lo de Windows no se toca.
+- **¿Qué me conviene mejorar?:** `Get-UpgradeAdvice` usa solo lo medido. Los FPS medidos mandan sobre la potencia estimada de la placa.
+- **¿Mi PC corre este juego?:** ficha pública de Steam (`store.steampowered.com/api`), sin clave. Los puntos de placas y procesadores (`$cardPoints`, `$intelPoints`, `$ryzenPoints`) son aproximados: hay que sumar los modelos nuevos. Si no reconoce una pieza, dice «No lo sé».
+- **Ping por región:** abre conexiones con centros de datos de Amazon. Es orientativo: el servidor del juego puede estar en otro lado.
+- **Métricas en pantalla (página Juegos):** `GamePanel` es una ventana aparte que deja pasar los clics; no entra en el proceso del juego. `PanelLook` guarda qué se ve y cómo. Los FPS los cuenta un segundo proceso con permiso (`CleanIAApp.exe --fps`), que se comunica por `FrameLink`; el permiso se pide solo cuando el usuario toca algo en la ventana, nunca con una tecla en plena partida.
+- **De dónde salen las mediciones (`Sensors`):** NVIDIA por NVML; AMD e Intel por D3DKMT y los contadores de Windows, que dan las vueltas del ventilador y no el porcentaje. Windows no informa la temperatura del procesador ni los ventiladores del gabinete sin un controlador propio, y la app no instala uno. La del procesador se lee de la memoria compartida de MSI Afterburner o Core Temp, si están abiertos.
+- **La copia que cuenta los FPS:** `Test-FrameLink` la da por buena si escribe su latido (`Beat`) o si arrancó hace menos de 10 segundos. Si a los 11 segundos no escribió (por ejemplo, Windows le negó el registro de sucesos), vuelve el botón «Activar FPS» y se avisa. Antes, una copia que fallaba al arrancar pasaba por buena para siempre.
+- **La copia escondida de la configuración** (`Probe`) mide, pero no cambia qué juego mira la copia con permiso: si no, con una partida abierta los dos paneles se pisaban y los FPS quedaban en 0.
+- **Diagnóstico:** los renglones de las herramientas (`Get-ToolDiagnosis`) van en su propio `try`; si fallan, lo demás de la revisión se muestra igual.
+- **Cerrar un `GamePanel`:** `Close` y `Dispose` corren los dos; los sensores se sueltan una sola vez y en segundo plano. Soltarlos dos veces dejaba sin datos de NVIDIA a los demás paneles.
+- **Teclas:** Ctrl+Shift+F9 activa o apaga, F10 muestra u oculta y F11 cambia de esquina. Se reservan recién cuando el usuario guarda la configuración, y se pueden cambiar. Van en `ajustes.json` como el número de `Windows.Forms.Keys`.
+- **Apps que vienen con Windows:** lista cerrada en `$bundledApps`. Se quitan solo de la cuenta del usuario; si Windows ya no guarda los archivos, vuelven desde la Microsoft Store.
+- **Compartir:** `ResultCard` arma un PNG de 1200×630 con lo medido. La app no lo sube a ningún lado.
+
+### 2.16.0: la app en inglés
+
+- El código se escribe en español, como siempre. `Compilar.ps1` llama a `Traducir.ps1`, que genera los mismos scripts en inglés con la tabla `Idiomas\en.txt` y los embebe junto a los otros. `Launcher.cs` elige: el ajuste `Idioma` (`auto`, `es`, `en`), y en `auto`, español solo si Windows está en español.
+- **Al agregar o cambiar un texto:** correr `.\Traducir.ps1 -Faltan` y sumar lo que liste a `en.txt` («es>» y «en>»; «en> =» queda igual). Una prueba falla si falta alguno.
+- Las palabras que el programa también usa por dentro (nombres de páginas, estados, columnas) quedan en español en el código y se traducen al dibujarlas, con `Idioma.T` en C#. Si una de esas palabras va adentro de una frase armada con una variable, hay que escribir `[Idioma]::T(...)`.
+- Los textos nuevos de C# que lee una persona van con `Idioma.T("...")`.
+- **Novedades:** van en `Novedades.txt` y en `Idiomas\Novedades-en.txt`, con la misma cantidad de renglones. El Release lleva las dos partes y cada app lee la suya.
+- **Asistente:** con la app en inglés se agrega a la pregunta que conteste en inglés. El Worker no cambió.
+- `--captura <carpeta> --idioma en` saca las capturas en inglés, y `problemas.txt` anota lo que quedó en español.
+- **Instalador:** Inno Setup tiene los dos idiomas y toma el de Windows. El MSI sigue en español.
+- Ojo: en `Limpiador-IA.ps1` ninguna variable puede llamarse `$app`, porque tapa a `$App`. Y una lista de listas necesita coma entre renglones: sin coma, PowerShell la aplana.
+
 ## 6. Historia
 
 | Fecha | Qué |
 |---|---|
+| 21/12/2026 | **2.16.0:** app e instalador en inglés, y nueve herramientas nuevas, con las métricas en pantalla (PR 34). Terminada, sin publicar todavía |
 | 21/12/2026 | Licencia MIT, elegida por el usuario. Página verificada en Google Search Console |
 | 20/12/2026 | **2.15.0 (PR 31):** entrada animada en la pantalla de carga (`AppMark.DrawIntro`; `Splash.Calm` la apaga si «Animaciones» está apagado). Página web en el repo `nitrosweep/nitrosweep.github.io` (GitHub Pages), aparte porque este repo no se puede renombrar; `sitio/` solo redirige |
 | 20/12/2026 | **2.14.0 (publicada, PR 30):** página Diagnóstico, perfil por juego y «Volver todo como estaba» |
@@ -456,5 +488,5 @@ usuarios. No hay forma de frenarlo después.
 1. **Respaldar la clave de los Releases** fuera de la PC (lo hace el usuario).
 2. **Probar de verdad** lo de la sección 2 de [`PENDIENTES.md`](PENDIENTES.md), sobre todo lo que borra o pide permiso
    (espacio de Windows, llevar a otro disco, forzar, Restaurar) y volver a la versión anterior (2.8.0 → 2.7.0).
-3. **Lo que quedó de la sección 5 de PENDIENTES:** modo administrador más seguro, vigilar instalaciones, fotos HEIC y WebP, inglés y separar `Limpiador-IA.ps1`. El detalle de lo descartado y por qué
+3. **Lo que quedó de la sección 5 de PENDIENTES:** modo administrador más seguro, vigilar instalaciones, fotos HEIC y WebP, y separar `Limpiador-IA.ps1`. El detalle de lo descartado y por qué
    está en [`PLAN.md`](PLAN.md).

@@ -14,17 +14,29 @@ internal static class Launcher
     {
         bool quiet = Array.Exists(args, delegate(string a)
         {
-            return string.Equals(a, "--auto", StringComparison.OrdinalIgnoreCase) ||
+            return string.Equals(a, "--auto", StringComparison.OrdinalIgnoreCase) || string.Equals(a, "--fps", StringComparison.OrdinalIgnoreCase) ||
                    string.Equals(a, "--bandeja", StringComparison.OrdinalIgnoreCase) ||
                    string.Equals(a, "--informe", StringComparison.OrdinalIgnoreCase);
         });
         try
         {
+            // La parte del panel del juego que cuenta los FPS: necesita permiso y no abre ventanas.
+            int parent;
+            if (args.Length == 3 && args[0] == "--fps" && int.TryParse(args[2], out parent)) return LiveFrames.Serve(args[1], parent);
             if (args.Length == 0 && ShowRunning()) return 0;
+            bool english = InEnglish(args);
+            if (english)
+            {
+                Idioma.Load(ReadResource("en-palabras.txt"));
+                Thread.CurrentThread.CurrentCulture = System.Globalization.CultureInfo.DefaultThreadCurrentCulture = System.Globalization.CultureInfo.GetCultureInfo("en-US");
+            }
             if (!quiet && !HasArg(args, "--captura") && (HasArg(args, "--administrador") || !IsRunning())) OpenSplash();
             UseWindowsPowerShellModules();
-            string ui = ReadResource("Limpiador.ps1");
-            string motor = ReadResource("Motor.ps1") + "\r\n" + ReadResource("Aplicaciones.ps1") + "\r\n" + ReadResource("Optimizar.ps1") + "\r\n" + ReadResource("Asistente.ps1") + "\r\n" + ReadResource("Diagnostico.ps1");
+            string prefix = english ? "en-" : "";
+            string ui = ReadResource(prefix + "Limpiador-IA.ps1");
+            string motor = "";
+            foreach (string part in new[] { "Motor", "Aplicaciones", "Optimizar", "Asistente", "Diagnostico", "Herramientas" })
+                motor += ReadResource(prefix + part + ".ps1") + "\r\n";
             using (var runspace = RunspaceFactory.CreateRunspace())
             using (var shell = PowerShell.Create())
             using (Icon icon = ReadIcon())
@@ -36,7 +48,7 @@ internal static class Launcher
                 runspace.SessionStateProxy.SetVariable("launcherArgs", args);
                 runspace.SessionStateProxy.SetVariable("launcherPath", Application.ExecutablePath);
                 runspace.SessionStateProxy.SetVariable("motorScript", motor);
-                runspace.SessionStateProxy.SetVariable("newsText", ReadResource("Novedades.txt"));
+                runspace.SessionStateProxy.SetVariable("newsText", ReadResource(prefix + "Novedades.txt"));
                 shell.Runspace = runspace;
                 shell.AddScript(ui);
                 shell.Invoke();
@@ -115,21 +127,32 @@ internal static class Launcher
         catch (Exception) { } // Es un adorno: si falla, la app abre igual.
     }
 
+    // El idioma elegido en la app; si no eligió, español solo cuando Windows está en español.
+    private static bool InEnglish(string[] args)
+    {
+        int at = Array.IndexOf(args, "--idioma");
+        string wanted = at >= 0 && at + 1 < args.Length ? args[at + 1] : Read("Idioma", "\"(es|en|auto)\"").Trim('"');
+        if (wanted == "es" || wanted == "en") return wanted == "en";
+        return !string.Equals(System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName, "es", StringComparison.OrdinalIgnoreCase);
+    }
+
     // Un ajuste de sí o no de la app; null si no lo eligió o no se puede leer.
     private static bool? Chosen(string setting)
+    {
+        string value = Read(setting, "(true|false)");
+        return value.Length == 0 ? (bool?)null : value == "true";
+    }
+
+    private static string Read(string setting, string pattern)
     {
         try
         {
             string file = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LimpiadorIA\\ajustes.json");
-            if (File.Exists(file))
-            {
-                var chosen = System.Text.RegularExpressions.Regex.Match(File.ReadAllText(file), "\"" + setting + "\"\\s*:\\s*(true|false)");
-                if (chosen.Success) return chosen.Groups[1].Value == "true";
-            }
+            if (File.Exists(file)) return System.Text.RegularExpressions.Regex.Match(File.ReadAllText(file), "\"" + setting + "\"\\s*:\\s*(" + pattern + ")").Groups[1].Value;
         }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
-        return null;
+        return "";
     }
 
     // El tema elegido en la app o, si no eligió, el de Windows.

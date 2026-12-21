@@ -1063,7 +1063,8 @@ function Invoke-AutoOptimize {
     if (-not (Test-StillIdle)) { return }
     $state = Get-OptimizerState
     $safe = @($tune.Plan | Where-Object { $_.Tipo -eq 'Ajuste' -and $_.Marcado -and -not $_.Admin -and $_.Id -in $autoTweaks -and $_.Id -notin $state.Rechazados -and $_.Id -notin $state.Aplicados })
-    $dead = @($tune.Plan | Where-Object { $_.Tipo -eq 'Arranque' -and -not $_.Admin -and $_.Costo -like 'Su programa ya no existe*' -and $_.Id -notin $state.Aplicados })
+    $gone = 'Su programa ya no existe*'
+    $dead = @($tune.Plan | Where-Object { $_.Tipo -eq 'Arranque' -and -not $_.Admin -and $_.Costo -like $gone -and $_.Id -notin $state.Aplicados })
     $done = @(if ($safe.Count) { Invoke-Tweaks @($safe | ForEach-Object { $_.Id }) $null })
     if ($dead.Count) { $done += @(Disable-StartupItems @($dead | ForEach-Object { $_.Elemento }) | ForEach-Object { [pscustomobject]@{ Nombre = $_.Nombre; Ok = $_.Ok } }) }
     $names = @($done | Where-Object { $_.Ok } | ForEach-Object { $_.Nombre })
@@ -1501,9 +1502,9 @@ function Enable-Programs([string[]]$ids, $progress) {
     $saved = @(Get-OffPrograms); $chosen = @($saved | Where-Object { $_.Id -in $ids })
     if (-not $chosen.Count) { return @() }
     if ($progress) { $progress.Texto = 'Volviendo a activar lo que elegiste…' }
-    $errors = Write-Launchers @($chosen | ForEach-Object { $_.Piezas }) $true
+    $errors = Write-Launchers @($chosen | ForEach-Object { $_.Piezas }) $true; $gone = 'ya no está'
     foreach ($program in $chosen) {
-        $left = @($program.Piezas | Where-Object { $errors["$($_.Tipo)|$($_.Ruta)|$($_.Valor)"] -and $errors["$($_.Tipo)|$($_.Ruta)|$($_.Valor)"] -notmatch 'ya no está' })
+        $left = @($program.Piezas | Where-Object { $errors["$($_.Tipo)|$($_.Ruta)|$($_.Valor)"] -and $errors["$($_.Tipo)|$($_.Ruta)|$($_.Valor)"] -notmatch $gone })
         $reason = if ($left.Count) { [string]$errors["$($left[0].Tipo)|$($left[0].Ruta)|$($left[0].Valor)"] } else { '' }
         $program.Piezas = $left
         if (-not $left.Count) { Write-CleanupLog 'Proceso reactivado' $program.Nombre 0 '' }

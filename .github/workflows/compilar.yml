@@ -79,8 +79,9 @@ jobs:
           # Las novedades salen del mismo archivo que muestra la app.
           . '.\Codigo fuente\Motor.ps1'
           $news = Get-ReleaseNotes ([IO.File]::ReadAllText((Resolve-Path '.\Codigo fuente\Novedades.txt'))) $version
+          $english = Get-ReleaseNotes ([IO.File]::ReadAllText((Resolve-Path '.\Codigo fuente\Idiomas\Novedades-en.txt'))) $version
           $notes = Join-Path $env:RUNNER_TEMP 'novedades.md'
-          [IO.File]::WriteAllText($notes, (New-ReleaseBody $version @($news.Cambios) '${{ github.repository }}'))
+          [IO.File]::WriteAllText($notes, (New-ReleaseBody $version @($news.Cambios) '${{ github.repository }}' @($english.Cambios)))
           cmd /c "gh release view $tag >nul 2>&1"
           # En borrador: las apps no lo ven hasta que el autor lo firma y lo publica desde su PC (Firmar-Release.ps1).
           if ($LASTEXITCODE) { gh release create $tag @files --draft --title "NitroSweep PC Optimizer $version" --notes-file $notes }

@@ -1,0 +1,615 @@
+﻿using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.IO.MemoryMappedFiles;
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Windows.Forms;
+
+// Memoria que no para de crecer. Cada 5 minutos anota cuánta usa cada programa; un programa sano sube y baja,
+// uno con pérdida nunca devuelve lo que tomó: su mínimo de cada hora es siempre más alto que el anterior.
+public static class LeakWatch
+{
+    public sealed class Leak { public int Id; public string Name, Path; public long From, Now; public int Hours; public DateTime Seen; }
+    private sealed class Track { public DateTime Born; public string Name; public List<long> Lows = new List<long>(); public long Low = long.MaxValue; public int Count; }
+
+    public const int PerHour = 12;
+    private static readonly Dictionary<int, Track> tracks = new Dictionary<int, Track>();
+    private static readonly ConcurrentDictionary<int, Leak> found = new ConcurrentDictionary<int, Leak>();
+    private static readonly object gate = new object();
+    private static System.Threading.Timer timer;
+
+    public static bool Running { get { return timer != null; } }
+    public static void Start() { if (timer == null) timer = new System.Threading.Timer(delegate { try { Add(ProgramUse.All()); } catch { } }, null, 60000, 300000); }
+    public static void Stop() { var old = timer; timer = null; if (old != null) old.Dispose(); Reset(); }
+    public static void Reset() { lock (gate) { tracks.Clear(); found.Clear(); } }
+
+    public static Leak[] Current() { var list = new List<Leak>(found.Values); list.Sort((a, b) => b.Now.CompareTo(a.Now)); return list.ToArray(); }
+
+    public static void Add(Dictionary<int, ProgramUse> now)
+    {
+        if (!Monitor.TryEnter(gate)) return;
+        try
+        {
+            foreach (int id in new List<int>(tracks.Keys)) { ProgramUse use; if (!now.TryGetValue(id, out use) || use.Started != tracks[id].Born) { tracks.Remove(id); Leak gone; found.TryRemove(id, out gone); } }
+            foreach (var use in now.Values)
+            {
+                Track track;
+                if (!tracks.TryGetValue(use.Id, out track)) tracks[use.Id] = track = new Track { Born = use.Started, Name = use.Name };
+                track.Low = Math.Min(track.Low, use.Memory);
+                if (++track.Count < PerHour) continue;
+                track.Lows.Add(track.Low); track.Low = long.MaxValue; track.Count = 0;
+                if (track.Lows.Count > 24) track.Lows.RemoveAt(0);
+                int hours = Grows(track.Lows);
+                Leak old;
+                if (hours == 0) { found.TryRemove(use.Id, out old); continue; }
+                found[use.Id] = new Leak { Id = use.Id, Name = use.Name, Path = GameBooster.PathOf(use.Id), From = track.Lows[track.Lows.Count - 1 - hours], Now = use.Memory, Hours = hours, Seen = DateTime.Now };
+            }
+        }
+        finally { Monitor.Exit(gate); }
+    }
+
+    // Horas seguidas en las que solo creció, o 0 si no alcanza para sospechar: al menos 4 horas, 500 MB y la mitad de lo que tenía.
+    public static int Grows(List<long> lows)
+    {
+        int last = lows.Count - 1, first = last;
+        while (first > 0 && lows[first] > lows[first - 1] + 20L * 1024 * 1024) first--;
+        long gain = last < 0 ? 0 : lows[last] - lows[first];
+        return last - first >= 4 && lows[last] >= 1L << 30 && gain >= 500L * 1024 * 1024 && gain >= lows[first] / 2 ? last - first : 0;
+    }
+}
+
+// Cuánto tarda en contestar un servidor, contando solo el saludo: es lo mismo que un ping, y anda aunque el servidor no conteste pings.
+public static class RegionProbe
+{
+    public static double Connect(string host, int port, int times)
+    {
+        double best = -1;
+        try
+        {
+            IPAddress address = null;
+            foreach (var one in Dns.GetHostAddresses(host)) if (one.AddressFamily == AddressFamily.InterNetwork) { address = one; break; }
+            if (address == null) return -1;
+            for (int i = 0; i < times; i++)
+            {
+                using (var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp))
+                {
+                    socket.NoDelay = true;
+                    var clock = Stopwatch.StartNew();
+                    var wait = socket.BeginConnect(address, port, null, null);
+                    if (!wait.AsyncWaitHandle.WaitOne(1500)) continue;
+                    socket.EndConnect(wait);
+                    double spent = clock.Elapsed.TotalMilliseconds;
+                    if (best < 0 || spent < best) best = spent;
+                }
+            }
+        }
+        catch (SocketException) { }
+        catch (ObjectDisposedException) { }
+        return best;
+    }
+
+    public static long Traffic()
+    {
+        long sum = 0;
+        foreach (var card in NetworkInterface.GetAllNetworkInterfaces())
+        {
+            if (card.OperationalStatus != OperationalStatus.Up || card.NetworkInterfaceType == NetworkInterfaceType.Loopback || card.GetIPProperties().GatewayAddresses.Count == 0) continue;
+            var count = card.GetIPv4Statistics(); sum += count.BytesReceived + count.BytesSent;
+        }
+        return sum;
+    }
+
+    [DllImport("iphlpapi.dll")] private static extern int GetExtendedTcpTable(IntPtr table, ref int size, bool order, int family, int kind, int reserved);
+
+    // Programas con una conexión abierta hacia afuera de la casa.
+    public static int[] Connected()
+    {
+        var ids = new HashSet<int>(); int size = 0;
+        GetExtendedTcpTable(IntPtr.Zero, ref size, false, 2, 4, 0);
+        size += 4096; IntPtr table = Marshal.AllocHGlobal(size);
+        try
+        {
+            if (GetExtendedTcpTable(table, ref size, false, 2, 4, 0) != 0) return new int[0];
+            int count = Marshal.ReadInt32(table);
+            for (int i = 0; i < count; i++)
+            {
+                int row = 4 + i * 24;
+                byte a = Marshal.ReadByte(table, row + 12), b = Marshal.ReadByte(table, row + 13);
+                bool near = a == 127 || a == 10 || a == 0 || (a == 192 && b == 168) || (a == 172 && b >= 16 && b < 32);
+                if (Marshal.ReadInt32(table, row) == 5 && !near) ids.Add(Marshal.ReadInt32(table, row + 20));
+            }
+        }
+        finally { Marshal.FreeHGlobal(table); }
+        var list = new int[ids.Count]; ids.CopyTo(list); return list;
+    }
+}
+
+// Los FPS en vivo se pasan por una memoria compartida: la app dice qué juego mirar y la parte con permiso escribe cuántos hace.
+public sealed class FrameLink : IDisposable
+{
+    private readonly MemoryMappedFile map; private readonly MemoryMappedViewAccessor view;
+    public readonly string Name;
+    public static FrameLink Create() { return new FrameLink("Local\\NitroSweepFps-" + Guid.NewGuid().ToString("N"), true); }
+    public static FrameLink Open(string name) { return new FrameLink(name, false); }
+    private FrameLink(string name, bool create) { Name = name; map = create ? MemoryMappedFile.CreateNew(name, 64) : MemoryMappedFile.OpenExisting(name); view = map.CreateViewAccessor(0, 64); }
+    public int Target { get { return view.ReadInt32(0); } set { view.Write(0, value); } }
+    public double Fps { get { return view.ReadInt32(4) / 10.0; } set { view.Write(4, (int)Math.Round(value * 10)); } }
+    public bool Stop { get { return view.ReadInt32(8) != 0; } set { view.Write(8, value ? 1 : 0); } }
+    public int Beat { get { return view.ReadInt32(12); } set { view.Write(12, value); } }
+    public double Low { get { return view.ReadInt32(16) / 10.0; } set { view.Write(16, (int)Math.Round(value * 10)); } }
+    // Si hace más de 5 segundos que no escribe, la otra parte se fue.
+    public bool Alive { get { int beat = Beat; return beat != 0 && unchecked(Environment.TickCount - beat) < 5000; } }
+    public void Dispose() { view.Dispose(); map.Dispose(); }
+}
+
+// Cuenta las imágenes que dibuja un programa mientras pasan. Usa el registro de sucesos de Windows: no se mete en el juego.
+// Windows lo permite solo a un administrador, así que corre en una copia aparte de la app (--fps).
+public sealed class LiveFrames : IDisposable
+{
+    private const string Session = "NitroSweepPanel";
+    private static readonly Guid Dxgi = new Guid("ca11c036-0102-4a2d-a6ad-f03cfed5d3c9"), D3D9 = new Guid("783aca0a-790e-4d7f-8451-aa850511c6b9"), Kernel = new Guid("802ec45a-1e99-4b83-9920-87c98277ba9d");
+
+    [StructLayout(LayoutKind.Sequential)] private struct Descriptor { public ushort Id; public byte Version, Channel, Level, Opcode; public ushort Task; public ulong Keyword; }
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Header { public ushort Size, Type, Flags, Property; public int ThreadId, ProcessId; public long Time; public Guid Provider; public Descriptor Event; public ulong ProcessorTime; public Guid Activity; }
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate void RecordCallback(IntPtr record);
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, EntryPoint = "StartTraceW")] private static extern int StartTrace(out ulong handle, string name, IntPtr properties);
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, EntryPoint = "ControlTraceW")] private static extern int ControlTrace(ulong handle, string name, IntPtr properties, int code);
+    [DllImport("advapi32.dll")] private static extern int EnableTraceEx2(ulong handle, ref Guid provider, int code, byte level, ulong any, ulong all, int timeout, IntPtr parameters);
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true, EntryPoint = "OpenTraceW")] private static extern ulong OpenTrace(IntPtr logfile);
+    [DllImport("advapi32.dll")] private static extern int ProcessTrace([In] ulong[] handles, int count, IntPtr start, IntPtr end);
+    [DllImport("advapi32.dll")] private static extern int CloseTrace(ulong handle);
+
+    private readonly RecordCallback callback; private readonly IntPtr block, name; private ulong session, reader; private Thread thread;
+    private readonly Queue<long>[] times = { new Queue<long>(), new Queue<long>(), new Queue<long>() };
+    private readonly Queue<long> recent = new Queue<long>(); private int recentKind = -1;
+    public volatile int Target; public long Events;
+
+    private static IntPtr Properties()
+    {
+        // EVENT_TRACE_PROPERTIES en 64 bits: 120 bytes, y atrás el nombre de la sesión.
+        const int size = 120 + 512; IntPtr p = Marshal.AllocHGlobal(size);
+        for (int i = 0; i < size; i += 4) Marshal.WriteInt32(p, i, 0);
+        Marshal.WriteInt32(p, 0, size); Marshal.WriteInt32(p, 40, 1); Marshal.WriteInt32(p, 44, 0x20000);
+        Marshal.WriteInt32(p, 48, 64); Marshal.WriteInt32(p, 52, 8); Marshal.WriteInt32(p, 56, 32);
+        Marshal.WriteInt32(p, 64, 0x100); Marshal.WriteInt32(p, 68, 1); Marshal.WriteInt32(p, 116, 120);
+        return p;
+    }
+
+    private static void End() { IntPtr p = Properties(); try { ControlTrace(0, Session, p, 1); } finally { Marshal.FreeHGlobal(p); } }
+
+    public LiveFrames()
+    {
+        End(); // Una que haya quedado de antes.
+        IntPtr p = Properties();
+        try { int code = StartTrace(out session, Session, p); if (code != 0) throw new System.ComponentModel.Win32Exception(code); }
+        finally { Marshal.FreeHGlobal(p); }
+        Guid a = Dxgi, b = D3D9, c = Kernel;
+        EnableTraceEx2(session, ref a, 1, 5, 2, 0, 0, IntPtr.Zero); EnableTraceEx2(session, ref b, 1, 5, 2, 0, 0, IntPtr.Zero); EnableTraceEx2(session, ref c, 1, 5, 0x8000000, 0, 0, IntPtr.Zero);
+        callback = OnRecord;
+        block = Marshal.AllocHGlobal(512); name = Marshal.StringToHGlobalUni(Session);
+        for (int i = 0; i < 512; i += 8) Marshal.WriteInt64(block, i, 0);
+        Marshal.WriteIntPtr(block, 8, name); Marshal.WriteInt32(block, 28, 0x10000100); Marshal.WriteIntPtr(block, 424, Marshal.GetFunctionPointerForDelegate(callback));
+        reader = OpenTrace(block);
+        if (reader == ulong.MaxValue) { int code = Marshal.GetLastWin32Error(); End(); throw new System.ComponentModel.Win32Exception(code); }
+        thread = new Thread(delegate() { ProcessTrace(new[] { reader }, 1, IntPtr.Zero, IntPtr.Zero); }); thread.IsBackground = true; thread.Start();
+    }
+
+    private void OnRecord(IntPtr record)
+    {
+        var header = (Header)Marshal.PtrToStructure(record, typeof(Header)); Events++;
+        if (header.ProcessId != Target || Target == 0) return;
+        int kind = header.Provider == Dxgi && (header.Event.Id == 42 || header.Event.Id == 55) ? 0 : header.Provider == D3D9 && header.Event.Id == 1 ? 1 : header.Provider == Kernel && header.Event.Id == 184 ? 2 : -1;
+        if (kind >= 0) lock (times) { times[kind].Enqueue(header.Time); while (times[kind].Count > 4000) times[kind].Dequeue(); if (kind == recentKind) recent.Enqueue(header.Time); }
+    }
+
+    public double Fps() { lock (times) { long now = DateTime.UtcNow.ToFileTimeUtc(); for (int i = 0; i < times.Length; i++) { double fps = Rate(times[i], now); if (fps > 0) { if (recentKind != i) { recentKind = i; recent.Clear(); } return fps; } } return 0; } }
+    public double Low() { lock (times) return Worst(recent, DateTime.UtcNow.ToFileTimeUtc()); }
+    public void Clear() { lock (times) { foreach (var queue in times) queue.Clear(); recent.Clear(); } }
+
+    // Imágenes por segundo de los últimos dos segundos. Windows entrega los sucesos de a tandas: se cuenta por su hora, no por cuándo llegan.
+    public static double Rate(Queue<long> queue, long now)
+    {
+        const long second = 10000000;
+        while (queue.Count > 0 && now - queue.Peek() > 3 * second) queue.Dequeue();
+        if (queue.Count < 3) return 0;
+        long first = queue.Peek(), last = first; foreach (long time in queue) last = Math.Max(last, time);
+        return last - first < second / 4 ? 0 : (queue.Count - 1) * (double)second / (last - first);
+    }
+
+    // Los FPS del 1 % de imágenes más lentas del último medio minuto: los tirones que el promedio esconde.
+    public static double Worst(Queue<long> queue, long now)
+    {
+        while (queue.Count > 0 && now - queue.Peek() > 300000000) queue.Dequeue();
+        if (queue.Count < 200) return 0;
+        var sorted = queue.ToArray(); Array.Sort(sorted); var gaps = new long[sorted.Length - 1];
+        for (int i = 0; i < gaps.Length; i++) gaps[i] = sorted[i + 1] - sorted[i];
+        Array.Sort(gaps); int many = Math.Max(1, gaps.Length / 100); long sum = 0; for (int i = 1; i <= many; i++) sum += gaps[gaps.Length - i];
+        return sum == 0 ? 0 : 10000000.0 * many / sum;
+    }
+
+    public void Dispose()
+    {
+        End(); if (reader != 0) { CloseTrace(reader); reader = 0; }
+        if (thread != null) thread.Join(3000);
+        Marshal.FreeHGlobal(block); Marshal.FreeHGlobal(name); GC.KeepAlive(callback);
+    }
+
+    // La copia con permiso: vive mientras viva la app que la pidió.
+    public static int Serve(string link, int parent)
+    {
+        if (!System.Text.RegularExpressions.Regex.IsMatch(link ?? "", "^Local\\\\NitroSweepFps-[0-9a-f]{32}$")) return 2;
+        using (var owner = Process.GetProcessById(parent))
+        using (var shared = FrameLink.Open(link))
+        using (var frames = new LiveFrames())
+        {
+            while (!shared.Stop && !owner.WaitForExit(500))
+            {
+                int target = shared.Target; if (target != frames.Target) { frames.Target = target; frames.Clear(); }
+                shared.Fps = target == 0 ? 0 : frames.Fps(); shared.Low = target == 0 ? 0 : frames.Low(); shared.Beat = Environment.TickCount == 0 ? 1 : Environment.TickCount;
+            }
+        }
+        return 0;
+    }
+}
+
+// Lo que muestran las métricas. Todo se lee sin permisos y sin tocar el juego; lo que la PC no informa, no figura.
+public sealed class Sensors : IDisposable
+{
+    [StructLayout(LayoutKind.Sequential)] private struct Load { public uint Gpu, Memory; }
+    [StructLayout(LayoutKind.Sequential)] private struct Video { public ulong Total, Free, Used; }
+    [StructLayout(LayoutKind.Sequential)] private struct Memory { public uint Length, Load; public ulong Total, Free, TotalPage, FreePage, TotalVirtual, FreeVirtual, Extended; }
+    [DllImport("kernel32.dll")] private static extern bool GlobalMemoryStatusEx(ref Memory status);
+    // La biblioteca que instala el controlador de NVIDIA. Se busca solo en la carpeta de Windows.
+    [DllImport("nvml.dll"), DefaultDllImportSearchPaths(DllImportSearchPath.System32)] private static extern int nvmlInit_v2();
+    [DllImport("nvml.dll"), DefaultDllImportSearchPaths(DllImportSearchPath.System32)] private static extern int nvmlShutdown();
+    [DllImport("nvml.dll"), DefaultDllImportSearchPaths(DllImportSearchPath.System32)] private static extern int nvmlDeviceGetCount_v2(out uint count);
+    [DllImport("nvml.dll"), DefaultDllImportSearchPaths(DllImportSearchPath.System32)] private static extern int nvmlDeviceGetHandleByIndex_v2(uint index, out IntPtr card);
+    [DllImport("nvml.dll"), DefaultDllImportSearchPaths(DllImportSearchPath.System32)] private static extern int nvmlDeviceGetUtilizationRates(IntPtr card, out Load load);
+    [DllImport("nvml.dll"), DefaultDllImportSearchPaths(DllImportSearchPath.System32)] private static extern int nvmlDeviceGetTemperature(IntPtr card, int sensor, out uint celsius);
+    [DllImport("nvml.dll"), DefaultDllImportSearchPaths(DllImportSearchPath.System32)] private static extern int nvmlDeviceGetFanSpeed(IntPtr card, out uint percent);
+    [DllImport("nvml.dll"), DefaultDllImportSearchPaths(DllImportSearchPath.System32)] private static extern int nvmlDeviceGetClockInfo(IntPtr card, int kind, out uint mhz);
+    [DllImport("nvml.dll"), DefaultDllImportSearchPaths(DllImportSearchPath.System32)] private static extern int nvmlDeviceGetMemoryInfo(IntPtr card, out Video memory);
+    [DllImport("nvml.dll"), DefaultDllImportSearchPaths(DllImportSearchPath.System32)] private static extern int nvmlDeviceGetPowerUsage(IntPtr card, out uint milliwatts);
+
+    private readonly LoadMeter meter = new LoadMeter(); private readonly bool nvidia; private PerformanceCounter speed; private double baseMhz; private bool started, noSpeed, noEngines;
+    private Dictionary<string, CounterSample> engines = new Dictionary<string, CounterSample>();
+
+    public Sensors() { try { nvidia = nvmlInit_v2() == 0; } catch (DllNotFoundException) { } catch (EntryPointNotFoundException) { } catch (BadImageFormatException) { } }
+
+    public Dictionary<string, double> Read(FrameLink link)
+    {
+        var data = new Dictionary<string, double>();
+        if (link != null && link.Alive)
+        {
+            double fps = link.Fps; data["fps"] = fps;
+            if (fps > 0) { data["cuadro"] = 1000 / fps; if (link.Low > 0) data["fps-bajo"] = Math.Min(fps, link.Low); }
+        }
+        data["cpu-uso"] = meter.Cpu();
+        // Abrir los contadores de Windows puede tardar segundos la primera vez: la velocidad se suma después de mostrar lo demás.
+        double mhz = started ? Speed() : 0; started = true; if (mhz > 0) data["cpu-mhz"] = mhz;
+        double heat = CpuHeat(); if (heat > 0) data["cpu-temp"] = heat;
+        var memory = new Memory { Length = (uint)Marshal.SizeOf(typeof(Memory)) };
+        if (GlobalMemoryStatusEx(ref memory)) { data["ram-uso"] = memory.Load; data["ram-gb"] = (memory.Total - memory.Free) / 1073741824.0; }
+        if (!nvidia || !Nvidia(data)) Other(data);
+        return data;
+    }
+
+    private static bool Nvidia(Dictionary<string, double> data)
+    {
+        uint count, value; if (nvmlDeviceGetCount_v2(out count) != 0) return false;
+        IntPtr best = IntPtr.Zero; Load most = new Load();
+        for (uint i = 0; i < count; i++)
+        {
+            IntPtr card; Load load; if (nvmlDeviceGetHandleByIndex_v2(i, out card) != 0) continue;
+            if (nvmlDeviceGetUtilizationRates(card, out load) != 0) load = new Load();
+            if (best == IntPtr.Zero || load.Gpu > most.Gpu) { best = card; most = load; }
+        }
+        if (best == IntPtr.Zero) return false;
+        data["gpu-uso"] = most.Gpu;
+        if (nvmlDeviceGetTemperature(best, 0, out value) == 0) data["gpu-temp"] = value;
+        if (nvmlDeviceGetFanSpeed(best, out value) == 0) data["gpu-vent"] = value;
+        if (nvmlDeviceGetClockInfo(best, 0, out value) == 0) data["gpu-mhz"] = value;
+        if (nvmlDeviceGetPowerUsage(best, out value) == 0) data["gpu-watts"] = value / 1000.0;
+        Video video; if (nvmlDeviceGetMemoryInfo(best, out video) == 0) data["gpu-mem"] = video.Used / 1073741824.0;
+        return true;
+    }
+
+    // AMD e Intel: lo mismo que mira el Administrador de tareas.
+    private void Other(Dictionary<string, double> data)
+    {
+        double heat = 0; int fan = 0;
+        foreach (var card in HeatProbe.Cards()) if (card.Celsius > heat) { heat = card.Celsius; fan = card.Fan; }
+        if (heat > 0) { data["gpu-temp"] = heat; if (fan > 0 && fan < 20000) data["gpu-rpm"] = fan; }
+        if (noEngines) return;
+        try
+        {
+            var next = new Dictionary<string, CounterSample>(); var used = new Dictionary<string, double>();
+            var all = new PerformanceCounterCategory("GPU Engine").ReadCategory()["Utilization Percentage"];
+            foreach (System.Collections.DictionaryEntry entry in all)
+            {
+                string name = (string)entry.Key; int at = name.IndexOf("luid_"); if (at < 0 || name.IndexOf("engtype_3D", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                var sample = ((InstanceData)entry.Value).Sample; next[name] = sample; CounterSample old;
+                if (!engines.TryGetValue(name, out old)) continue;
+                string engine = name.Substring(at); double total; used.TryGetValue(engine, out total); used[engine] = total + CounterSample.Calculate(old, sample);
+            }
+            if (engines.Count > 0) { double most = 0; foreach (double value in used.Values) most = Math.Max(most, value); data["gpu-uso"] = Math.Min(100, most); }
+            engines = next;
+            double bytes = 0;
+            foreach (System.Collections.DictionaryEntry entry in new PerformanceCounterCategory("GPU Adapter Memory").ReadCategory()["Dedicated Usage"]) bytes = Math.Max(bytes, ((InstanceData)entry.Value).RawValue);
+            if (bytes > 0) data["gpu-mem"] = bytes / 1073741824.0;
+        }
+        catch (Exception) { noEngines = true; }
+    }
+
+    private double Speed()
+    {
+        if (noSpeed) return 0;
+        try
+        {
+            if (speed == null)
+            {
+                baseMhz = Convert.ToDouble(Microsoft.Win32.Registry.GetValue(@"HKEY_LOCAL_MACHINE\HARDWARE\DESCRIPTION\System\CentralProcessor\0", "~MHz", 0));
+                speed = new PerformanceCounter("Processor Information", "% Processor Performance", "_Total"); speed.NextValue(); return 0;
+            }
+            return baseMhz * speed.NextValue() / 100;
+        }
+        catch (Exception) { noSpeed = true; return 0; }
+    }
+
+    // Windows no informa la temperatura del procesador y leerla pide instalar un controlador. Si está abierto un programa que ya la mide, se usa la suya.
+    public static double CpuHeat() { double heat = CoreTemp("CoreTempMappingObjectEx"); return heat > 0 ? heat : Afterburner("MAHMSharedMemory"); }
+
+    public static double CoreTemp(string map)
+    {
+        try
+        {
+            using (var shared = MemoryMappedFile.OpenExisting(map, MemoryMappedFileRights.Read)) using (var view = shared.CreateViewAccessor(0, 2686, MemoryMappedFileAccess.Read))
+            {
+                // 256 cargas, 128 límites, cuántos núcleos y procesadores, y 256 temperaturas.
+                int cores = Math.Min(256, view.ReadInt32(1536) * Math.Max(1, view.ReadInt32(1540))); double most = 0;
+                bool fahrenheit = view.ReadByte(2684) != 0, fromLimit = view.ReadByte(2685) != 0;
+                for (int i = 0; i < cores; i++)
+                {
+                    double value = view.ReadSingle(1544 + 4 * i); if (fromLimit) value = view.ReadInt32(1024) - value;
+                    most = Math.Max(most, fahrenheit ? (value - 32) / 1.8 : value);
+                }
+                return most > 0 && most < 130 ? most : 0;
+            }
+        }
+        catch (Exception) { return 0; }
+    }
+
+    public static double Afterburner(string map)
+    {
+        try
+        {
+            using (var shared = MemoryMappedFile.OpenExisting(map, MemoryMappedFileRights.Read)) using (var view = shared.CreateViewAccessor(0, 0, MemoryMappedFileAccess.Read))
+            {
+                if (view.ReadInt32(0) != 0x4D41484D) return 0;
+                int start = view.ReadInt32(8), count = Math.Min(512, view.ReadInt32(12)), size = view.ReadInt32(16); var text = new byte[32];
+                for (int i = 0; i < count; i++)
+                {
+                    long at = start + (long)i * size; view.ReadArray(at, text, 0, text.Length); int end = Array.IndexOf(text, (byte)0);
+                    if (System.Text.Encoding.ASCII.GetString(text, 0, end < 0 ? text.Length : end) != "CPU temperature") continue;
+                    double value = view.ReadSingle(at + 1300); return value > 0 && value < 130 ? value : 0;
+                }
+            }
+        }
+        catch (Exception) { }
+        return 0;
+    }
+
+    public void Dispose() { if (nvidia) nvmlShutdown(); if (speed != null) speed.Dispose(); }
+}
+
+// Cómo quieren verse las métricas.
+public sealed class PanelLook
+{
+    public string[] Items = new string[0]; public string Corner = "arriba-derecha"; public bool Bar; public float Size = 1f; public Color Accent = Color.FromArgb(177, 156, 255); public double Back = 0.82;
+}
+
+// Las métricas sobre el juego. Es una ventana común, siempre arriba, que deja pasar los clics: no toca el juego.
+public sealed class GamePanel : Form
+{
+    [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);
+    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    private static readonly Color Clear = Color.FromArgb(2, 2, 4);
+    private readonly System.Threading.Timer timer; private readonly Sensors sensors = new Sensors(); private Font big, small;
+    private readonly float zoom; private int working; private PanelLook look; private volatile bool ended;
+    private List<string[]> rows = new List<string[]>(); private bool wanted;
+    public FrameLink Link; public volatile bool Hushed; public volatile int Game;
+    // La copia escondida de la configuración: mide, pero no le cambia a la otra qué juego mirar.
+    public volatile bool Probe;
+    public Dictionary<string, double> Last = new Dictionary<string, double>();
+
+    // game en 0: se ve sobre cualquier programa, y los FPS son los del que esté adelante.
+    public GamePanel(int game, PanelLook look, FrameLink link, float zoom)
+    {
+        Game = game; this.zoom = zoom; Link = link;
+        FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual; TopMost = true; AutoScaleMode = AutoScaleMode.None; DoubleBuffered = true; Text = "NitroSweep";
+        Apply(look);
+        IntPtr made = Handle; // El reloj trabaja en otro hilo: necesita la ventana creada.
+        timer = new System.Threading.Timer(delegate { if (Interlocked.Exchange(ref working, 1) == 1) return; try { Tick(); } catch { } finally { working = 0; } }, null, 100, 1000);
+    }
+
+    protected override bool ShowWithoutActivation { get { return true; } }
+    protected override CreateParams CreateParams { get { var p = base.CreateParams; p.ExStyle |= 0x20 | 0x80 | 0x08000000 | 0x80000; return p; } }
+
+    public void Apply(PanelLook next)
+    {
+        look = next; var oldBig = big; var oldSmall = small;
+        big = new Font("Segoe UI Semibold", 11.5f * next.Size); small = new Font("Segoe UI Semibold", 9f * next.Size);
+        if (oldBig != null) { oldBig.Dispose(); oldSmall.Dispose(); }
+        bool none = next.Back <= 0; BackColor = none ? Clear : Color.FromArgb(15, 12, 28); TransparencyKey = none ? Clear : Color.Empty; Opacity = none ? 1 : next.Back;
+        SetRows(Read(Last, look.Items)); if (wanted) Place();
+    }
+
+    private static string Show(Dictionary<string, double> data, string id)
+    {
+        double value; var culture = System.Globalization.CultureInfo.CurrentCulture;
+        if (id == "gpu-vent" && !data.ContainsKey(id) && data.TryGetValue("gpu-rpm", out value)) return value.ToString("0", culture) + " rpm";
+        if (!data.TryGetValue(id, out value)) return null;
+        switch (id)
+        {
+            case "fps": return value > 0 ? value.ToString("0", culture) : "…";
+            case "fps-bajo": return Idioma.T("mín.") + " " + value.ToString("0", culture);
+            case "cuadro": return value.ToString("0.0", culture) + " ms";
+            case "gpu-vent": return Idioma.T("vent.") + " " + (value > 0 ? value.ToString("0", culture) + " %" : Idioma.T("parado"));
+            case "gpu-temp": case "cpu-temp": return value.ToString("0", culture) + " °C";
+            case "gpu-mhz": case "cpu-mhz": return value.ToString("0", culture) + " MHz";
+            case "gpu-watts": return value.ToString("0", culture) + " W";
+            case "gpu-mem": return "VRAM " + value.ToString("0.0", culture) + " GB";
+            case "ram-gb": return value.ToString("0.0", culture) + " GB";
+            default: return value.ToString("0", culture) + " %";
+        }
+    }
+    public static string Format(Dictionary<string, double> data, string id) { return Show(data, id) ?? ""; }
+
+    // Un renglón por pieza: nombre y valores. Lo que no se sabe no se muestra.
+    public static List<string[]> Read(Dictionary<string, double> data, string[] items)
+    {
+        var list = new List<string[]>();
+        foreach (var group in new[] { new[] { "FPS", "fps", "fps-bajo", "cuadro" }, new[] { "GPU", "gpu-uso", "gpu-temp", "gpu-vent", "gpu-mhz", "gpu-mem", "gpu-watts" }, new[] { "CPU", "cpu-uso", "cpu-temp", "cpu-mhz" }, new[] { "RAM", "ram-uso", "ram-gb" } })
+        {
+            var row = new List<string> { group[0] };
+            for (int i = 1; i < group.Length; i++) { string text = Array.IndexOf(items, group[i]) >= 0 ? Show(data, group[i]) : null; if (text != null) row.Add(text); }
+            if (row.Count > 1) list.Add(row.ToArray());
+        }
+        return list;
+    }
+
+    private void Tick()
+    {
+        if (ended) return;
+        int front = GameBooster.Foreground().Id, game = Game; bool show = !Hushed && (game == 0 || front == game);
+        if (Link != null && !Probe) Link.Target = game != 0 ? game : front;
+        var data = sensors.Read(Link); var next = Read(data, look.Items);
+        if (!ended && !IsDisposed) BeginInvoke((Action)delegate { if (ended) return; Last = data; wanted = show; SetRows(next); Place(); });
+    }
+
+    public void Toggle() { Hushed = !Hushed; wanted = !Hushed; Place(); }
+
+    private const TextFormatFlags Flags = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
+    private int S(double value) { return (int)Math.Round(value * zoom * look.Size); }
+    private int Wide(string text, Font font) { return TextRenderer.MeasureText(text, font, Size.Empty, Flags).Width; }
+
+    // Lista: un renglón por pieza, con los valores en columnas. Barra: todo en una línea.
+    private int[] Columns()
+    {
+        int most = 0; foreach (var row in rows) most = Math.Max(most, row.Length); var wide = new int[most];
+        foreach (var row in rows) for (int i = 0; i < row.Length; i++) wide[i] = Math.Max(wide[i], Wide(row[i], i == 0 ? small : big));
+        return wide;
+    }
+
+    private void SetRows(List<string[]> next)
+    {
+        rows = next; int x = S(10), line = big.Height + S(1);
+        if (look.Bar) { foreach (var row in rows) { for (int i = 0; i < row.Length; i++) x += Wide(row[i], i == 0 ? small : big) + S(i == 0 ? 6 : 10); x += S(8); } Size = new Size(Math.Max(S(20), x - S(8)), line + S(10)); }
+        else { foreach (int wide in Columns()) x += wide + S(12); Size = new Size(Math.Max(S(20), x - S(2)), line * Math.Max(1, rows.Count) + S(12)); }
+        Invalidate();
+    }
+
+    private void Place()
+    {
+        if (!wanted || rows.Count == 0) { if (Visible) Hide(); return; }
+        IntPtr window = GetForegroundWindow();
+        if (Game != 0) try { using (var process = Process.GetProcessById(Game)) if (process.MainWindowHandle != IntPtr.Zero) window = process.MainWindowHandle; } catch (ArgumentException) { return; }
+        var screen = Screen.FromHandle(window).Bounds; int gap = (int)(14 * zoom); string corner = look.Corner;
+        int x = corner.Contains("derecha") ? screen.Right - Width - gap : screen.Left + gap, y = corner.Contains("abajo") ? screen.Bottom - Height - gap : screen.Top + gap;
+        if (!Visible) Show();
+        SetWindowPos(Handle, new IntPtr(-1), x, y, 0, 0, 0x0001 | 0x0010);
+    }
+
+    protected override void OnPaint(PaintEventArgs e) { Draw(e.Graphics); }
+
+    private void Draw(Graphics g)
+    {
+        int x = S(10), y = S(5), line = big.Height + S(1); var columns = look.Bar ? null : Columns();
+        foreach (var row in rows)
+        {
+            for (int i = 0; i < row.Length; i++)
+            {
+                var font = i == 0 ? small : big; int down = i == 0 ? (big.Height - small.Height) * 3 / 4 : 0;
+                TextRenderer.DrawText(g, row[i], font, new Point(x, y + down), i == 0 ? look.Accent : Color.White, Flags);
+                x += look.Bar ? Wide(row[i], font) + S(i == 0 ? 6 : 10) : columns[i] + S(12);
+            }
+            if (look.Bar) x += S(8); else { x = S(10); y += line; }
+        }
+    }
+
+    // La misma imagen que se ve en el juego, para la vista previa de la configuración.
+    public static Bitmap Preview(Dictionary<string, double> data, PanelLook look, float zoom)
+    {
+        using (var panel = new GamePanel(look, data, zoom))
+        {
+            var image = new Bitmap(panel.Width, panel.Height);
+            using (var g = Graphics.FromImage(image)) { g.Clear(Color.FromArgb(15, 12, 28)); panel.Draw(g); }
+            return image;
+        }
+    }
+    private GamePanel(PanelLook look, Dictionary<string, double> data, float zoom) { this.zoom = zoom; Last = data; Apply(look); }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing && !ended)
+        {
+            ended = true;
+            if (Link != null && !Probe) try { Link.Target = 0; } catch (ObjectDisposedException) { }
+            // Los sensores se sueltan cuando termina la medición en curso, sin hacer esperar a la ventana.
+            if (timer == null) sensors.Dispose();
+            else ThreadPool.QueueUserWorkItem(delegate { using (var done = new ManualResetEvent(false)) if (timer.Dispose(done)) done.WaitOne(); sensors.Dispose(); });
+            big.Dispose(); small.Dispose();
+        }
+        base.Dispose(disposing);
+    }
+}
+
+// Imagen para compartir lo logrado. Solo números medidos: nada que diga de quién es la PC.
+public static class ResultCard
+{
+    public static Bitmap Render(string heading, string[] numbers, string[] captions, string footer)
+    {
+        const int width = 1200, height = 630;
+        var image = new Bitmap(width, height);
+        using (var g = Graphics.FromImage(image))
+        using (var back = new LinearGradientBrush(new Rectangle(0, 0, width, height), Color.FromArgb(18, 12, 40), Color.FromArgb(9, 40, 56), 28f))
+        using (var logo = AppMark.Render(150, 0.9f))
+        using (var brand = new Font("Segoe UI Semibold", 40f, GraphicsUnit.Pixel)) using (var text = new Font("Segoe UI", 28f, GraphicsUnit.Pixel)) using (var note = new Font("Segoe UI", 24f, GraphicsUnit.Pixel))
+        using (var white = new SolidBrush(Color.White)) using (var soft = new SolidBrush(Color.FromArgb(196, 206, 224))) using (var cyan = new SolidBrush(Color.FromArgb(64, 226, 255)))
+        using (var tile = new SolidBrush(Color.FromArgb(30, 255, 255, 255))) using (var edge = new Pen(Color.FromArgb(60, 255, 255, 255), 1.5f))
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias; g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit; g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            g.FillRectangle(back, 0, 0, width, height);
+            g.DrawImage(logo, 60, 42, 130, 130);
+            g.DrawString("NitroSweep PC Optimizer", brand, white, 208, 56); g.DrawString(heading, text, soft, 210, 112);
+            int count = Math.Min(numbers.Length, 3), gap = 28, each = (width - 120 - gap * (count - 1)) / Math.Max(1, count);
+            using (var center = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
+                for (int i = 0; i < count; i++)
+                {
+                    var box = new RectangleF(60 + i * (each + gap), 214, each, 270);
+                    using (var path = Round(box, 26)) { g.FillPath(tile, path); g.DrawPath(edge, path); }
+                    float size = 84f; Font number = new Font("Segoe UI Semibold", size, GraphicsUnit.Pixel);
+                    while (size > 30 && g.MeasureString(numbers[i], number).Width > each - 24) { number.Dispose(); size -= 4; number = new Font("Segoe UI Semibold", size, GraphicsUnit.Pixel); }
+                    g.DrawString(numbers[i], number, cyan, new RectangleF(box.X, box.Y + 30, box.Width, 116), center); number.Dispose();
+                    g.DrawString(captions[i], text, white, new RectangleF(box.X + 18, box.Y + 150, box.Width - 36, 96), center);
+                }
+            g.DrawString(footer, note, soft, 60, 544);
+        }
+        return image;
+    }
+
+    private static GraphicsPath Round(RectangleF box, float radius)
+    {
+        var path = new GraphicsPath(); float d = radius * 2;
+        path.AddArc(box.X, box.Y, d, d, 180, 90); path.AddArc(box.Right - d, box.Y, d, d, 270, 90); path.AddArc(box.Right - d, box.Bottom - d, d, d, 0, 90); path.AddArc(box.X, box.Bottom - d, d, d, 90, 90); path.CloseFigure();
+        return path;
+    }
+}

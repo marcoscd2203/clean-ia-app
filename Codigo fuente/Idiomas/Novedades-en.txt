@@ -1,0 +1,11 @@
+# What changed in each version, for the app in English. The Spanish list is in Novedades.txt.
+## 2.16.0
+- NitroSweep now speaks English. It follows your Windows language, and you can choose it in Settings. The installer does too.
+- After a Windows update I check whether it reverted your settings, and put them back with one click.
+- On-screen metrics, in Games: FPS, and usage, temperature, fan and speed for the graphics card, processor and RAM. You choose which ones, how they look and which keys show them.
+- "Can my PC run this game?": I compare your PC with what the game asks for on Steam.
+- Ping by region before you play, and which program is using your connection.
+- I warn you when a program keeps asking for more memory, and can restart it.
+- "What should I upgrade?": which part is worth changing, based on what I measured.
+- Remove apps that come with Windows. You can get them back whenever you want.
+- Share your result: an image with what your PC gained.

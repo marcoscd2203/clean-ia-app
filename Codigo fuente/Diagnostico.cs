@@ -32,7 +32,7 @@ public sealed class LoadMeter
 // Cuánto trabajó y leyó cada programa.
 public sealed class ProgramUse
 {
-    public int Id; public string Name = "", Path = ""; public double Seconds; public long Read, Written, Memory; public DateTime Started;
+    public int Id; public string Name = "", Path = ""; public double Seconds; public long Read, Written, Other, Memory; public DateTime Started;
 
     [StructLayout(LayoutKind.Sequential)] private struct Io { public ulong ReadOps, WriteOps, OtherOps, ReadBytes, WriteBytes, OtherBytes; }
     [DllImport("kernel32.dll")] private static extern IntPtr OpenProcess(uint access, bool inherit, int id);
@@ -58,7 +58,7 @@ public sealed class ProgramUse
                         {
                             long born, gone, kernel, user; Io io;
                             if (GetProcessTimes(handle, out born, out gone, out kernel, out user)) { use.Seconds = (kernel + user) / 1e7; use.Started = DateTime.FromFileTime(born); }
-                            if (GetProcessIoCounters(handle, out io)) { use.Read = (long)io.ReadBytes; use.Written = (long)io.WriteBytes; }
+                            if (GetProcessIoCounters(handle, out io)) { use.Read = (long)io.ReadBytes; use.Written = (long)io.WriteBytes; use.Other = (long)io.OtherBytes; }
                         }
                         finally { CloseHandle(handle); }
                     }
