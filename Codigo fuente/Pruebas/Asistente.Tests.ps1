@@ -191,3 +191,49 @@ Describe 'El plan' {
         }
     }
 }
+
+Describe 'Revisiones de Gemini' {
+    BeforeAll {
+        . (Join-Path $source 'Diagnostico.ps1')
+        . (Join-Path $source 'Herramientas.ps1')
+    }
+    BeforeEach {
+        $fake = New-Object ServidorFalso; $assistantServer = "http://127.0.0.1:$($fake.Port)"; $ask = '/v2/preguntar'
+        Mock Get-SystemFacts { $null }; Mock Get-MemoryUse { $null }; Mock Get-ProcessReport { @() }; Mock Get-Tweaks { @() }
+        Mock Get-UpgradeFacts { @{ Procesador = 'Procesador de ejemplo'; Placa = 'Placa de ejemplo'; Ram = 16; Modulos = 2; Ranuras = 4; Portatil = $false; Disco = 'SSD'; DiscoLibre = 40; Memoria = 50; PicosMemoria = 0; PicosProcesador = 0; Juega = $true; Fps = 0; Juego = ''; PuntosPlaca = 8000; PuntosProcesador = 9000 } }
+        Mock Get-FpsTests { @([pscustomobject]@{ Nombre = 'Juego Uno'; Sin = 90; Con = 104; SinBajo = 40; ConBajo = 55 }) }
+        $fake.Answers[$ask] = Get-Events '{"respuesta":"Lo que más te frena es la grabación de fondo.","accion":"ninguna"}'
+    }
+    AfterEach { $fake.Dispose() }
+    It 'en juegos manda el equipo, qué conviene mejorar y los FPS medidos, antes que lo demás' {
+        $r = Invoke-AssistantReview 'juegos' @{ Cuarentena = @{} } $null (New-Progress)
+        $r.Texto | Should -Be 'Lo que más te frena es la grabación de fondo.'
+        $sent = ConvertFrom-Json @($fake.Taken())[0].Substring($ask.Length + 1)
+        $sent.contexto | Should -Match '^Equipo para jugar: procesador Procesador de ejemplo, placa de video Placa de ejemplo, 16 GB de memoria en 2 módulos \(4 ranuras\)\.'
+        $sent.contexto | Should -Match 'Qué conviene mejorar del equipo: Placa de video: Falta medir'
+        $sent.contexto | Should -Match 'Juego Uno: 90 FPS sin modo juego y 104 con él'
+        $sent.entrada | Should -Match 'mejor rendimiento posible en juegos'
+    }
+    It 'una partida manda lo que se midió mientras jugaba' {
+        [void](Invoke-AssistantReview 'partida' @{ Cuarentena = @{} } @{ Nombre = 'Juego Uno'; Minutos = 42; Fps = 87; Bajo = 51; Cpu = 63; Memoria = 78; Frenados = 5 } (New-Progress))
+        $sent = ConvertFrom-Json @($fake.Taken())[0].Substring($ask.Length + 1)
+        $sent.contexto | Should -Match '^Partida recién terminada: Juego Uno, 42 minutos con el modo juego\. FPS en promedio: 87; en los peores momentos: 51\. Procesador en promedio al 63 %, memoria hasta el 78 %\. Frené 5 programas'
+        $sent.entrada | Should -Match '^Terminé de jugar'
+    }
+    It 'sin FPS medidos lo dice, para que Gemini no los invente' {
+        [void](Invoke-AssistantReview 'partida' @{ Cuarentena = @{} } @{ Nombre = 'Juego Uno'; Minutos = 10; Fps = 0; Bajo = 0; Cpu = 20; Memoria = 40; Frenados = 0 } (New-Progress))
+        (ConvertFrom-Json @($fake.Taken())[0].Substring($ask.Length + 1)).contexto | Should -Match 'No se midieron los FPS'
+    }
+    It 'en Optimizar no manda los datos de juegos' {
+        [void](Invoke-AssistantReview 'optimizar' @{ Cuarentena = @{} } $null (New-Progress))
+        $sent = ConvertFrom-Json @($fake.Taken())[0].Substring($ask.Length + 1)
+        $sent.contexto | Should -Not -Match 'Equipo para jugar'
+        $sent.entrada | Should -Match 'acaba de analizar la velocidad'
+    }
+    It 'solo revisa lo que conoce' { { Invoke-AssistantReview 'otra' @{} $null (New-Progress) } | Should -Throw '*No sé qué revisar*' }
+    It 'si falla el equipo, manda lo demás igual' {
+        Mock Get-UpgradeFacts { throw 'sin WMI' }
+        [void](Invoke-AssistantReview 'juegos' @{ Cuarentena = @{} } $null (New-Progress))
+        (ConvertFrom-Json @($fake.Taken())[0].Substring($ask.Length + 1)).contexto | Should -Match '^FPS medidos'
+    }
+}

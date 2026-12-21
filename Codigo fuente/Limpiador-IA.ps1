@@ -63,7 +63,7 @@ if ($reportFile) {
 $App = @{
     Job = $null; Actions = New-Object Collections.Generic.List[object]; CacheRows = @(); Suggestions = @(); Apps = @(); AppsSince = $null; AppSection = 'Programa'; Startup = @(); Tweaks = $null; Security = $null; Tune = $null; Similar = @(); Queue = @(); RemovalLog = @(); AppSort = 'Uso'
     Loaded = $false; Filling = $false; Exiting = $false; ExitAfterJob = $false; TrayHint = $false
-    LeakTold = @{}; FrameLink = $null; FrameLinkAt = [DateTime]::MinValue; GamePanel = $null; GamePanelId = -1; PanelFree = $false; PanelKeys = @()
+    LeakTold = @{}; FrameLink = $null; FrameLinkAt = [DateTime]::MinValue; GeminiAsked = @{}; GeminiReviews = @{}; GameStats = $null; GamePanel = $null; GamePanelId = -1; PanelFree = $false; PanelKeys = @()
     DiskFolder = $null; DiskResult = $null; Page = 'Inicio'; Dark = $false; P = $null; ProgressTotal = -1
 }
 
@@ -364,6 +364,20 @@ function Set-Banner($card, [string]$glyph, $title, $text, $flow) {
     Add-Stack $card @($side, $icon, $body)
 }
 
+# Al cambiar el tamaño de la ventana, un cartel cambia el suyo mientras se acomoda la página (los botones recuperan su texto y el
+# texto ocupa otros renglones) y queda montado sobre lo de abajo. Una sola vez, apenas termina: se vuelve a acomodar la página.
+function Request-PageLayout {
+    if ($App.LayoutPending -or -not $form.IsHandleCreated) { return }
+    $App.LayoutPending = $true
+    [void]$form.BeginInvoke([Action]{
+        $App.LayoutPending = $false
+        $page = $UI.Pages[$App.Page]
+        if (-not $page) { return }
+        foreach ($child in @($page.Controls)) { if ($child.Visible -and $child -is [CardPanel]) { $child.PerformLayout() } }
+        $page.PerformLayout()
+    })
+}
+
 # Si los botones de una barra no entran, los secundarios quedan solo con su ícono (y el texto al pasar el mouse).
 function Set-Compact($flow, [int]$room) {
     $buttons = @($flow.Controls | Where-Object { $_ -is [ModernButton] -and $_.Glyph -and -not $_.Accent })
@@ -416,6 +430,26 @@ function New-PageHeader([string]$title, [string]$subtitle) {
 }
 
 # Abre el asistente con la pregunta de esa página.
+# Lo que Gemini aconsejó solo, arriba de la página. Se oculta hasta que hay algo para mostrar.
+function New-GeminiCard([string]$page) {
+    $card = New-Card 16 'accent'
+    $card.Dock = 'Top'; $card.Height = S 96; $card.Visible = $false
+    $gap = New-Box 'Top' 10; $gap.Visible = $false
+    $title = New-Label '' $Fonts.Strong
+    $text = New-Label '' $Fonts.Body 'muted'
+    $flow = New-Flow 'Right'
+    $hide = New-Button 'Ocultar' '' $false $false
+    $hide.Name = $page; $hide.Add_Click({ Hide-GeminiCard $this.Name })
+    $chat = New-Button 'Seguir en el chat' $G.Chat $false $false
+    $chat.Name = $page; $chat.Add_Click({ Show-Page 'Asistente' })
+    $plan = New-Button 'Ver el plan' $G.Check $true
+    $plan.Name = $page; $plan.Add_Click({ Show-GeminiPlan $this.Name })
+    $flow.Controls.AddRange(@($hide, $chat, $plan))
+    Set-Banner $card $G.Chat $title $text $flow
+    $UI.Gemini[$page] = @{ Card = $card; Gap = $gap; Title = $title; Text = $text; Plan = $plan; Chat = $chat; Flow = $flow }
+    return $card, $gap
+}
+
 function New-AskButton([string]$name) {
     $button = New-Button 'Gemini' $G.Chat $false $false
     $button.Name = $name; $button.AccessibleName = 'Preguntale a Gemini'
@@ -770,6 +804,7 @@ $form.Size = New-Object Drawing.Size([Math]::Min($area.Width, [Math]::Max($form.
 if ($startSettings.Ventana -is [hashtable] -and $startSettings.Ventana.Maximizada) { $form.WindowState = 'Maximized' }
 
 $UI = @{}
+$UI.Gemini = @{}
 $UI.Tips = New-Object Windows.Forms.ToolTip
 $App.Menus = New-Object Collections.Generic.List[object]
 
@@ -1351,7 +1386,7 @@ $UI.TweakApplyBox.Width = $UI.TweakApply.Width + (S 16)
 $UI.TweakApply.Location = New-Object Drawing.Point((S 16), (S 10))
 $UI.TweakApplyBox.Controls.Add($UI.TweakApply)
 Add-Stack $tweakCard @($UI.TweakApplyBox, $UI.TweakTitle, $UI.TweakDetail)
-Add-Stack $page @($header.Panel, $tuneCard, (New-Box 'Top' 10), (New-Box 'Bottom' 8), $tweakCard, (New-Box 'Bottom' 10), $card)
+Add-Stack $page (@($header.Panel, $tuneCard, (New-Box 'Top' 10)) + @(New-GeminiCard 'Optimizar') + @((New-Box 'Bottom' 8), $tweakCard, (New-Box 'Bottom' 10), $card))
 
 # ---------------------------------------------------------------- Juegos
 
@@ -1429,7 +1464,7 @@ $UI.GameList.MultiSelect = $false
 $UI.GameList.EmptyText = 'Todavía no encontré juegos. Los voy sumando cuando los abras.'
 $UI.GameList.Add_ItemChecked({ if (-not $App.Filling -and $_.Item.Tag) { Set-GameChoice $_.Item.Tag $_.Item.Checked } })
 $card.Controls.Add($UI.GameList)
-Add-Stack $page @($UI.GameHero, (New-Box 'Top' 12), $meters, (New-Box 'Top' 10), $panelCard, (New-Box 'Top' 8), $gameBar, (New-Box 'Top' 6), (New-Box 'Bottom' 12), $card)
+Add-Stack $page (@($UI.GameHero, (New-Box 'Top' 12)) + @(New-GeminiCard 'Juegos') + @($meters, (New-Box 'Top' 10), $panelCard, (New-Box 'Top' 8), $gameBar, (New-Box 'Top' 6), (New-Box 'Bottom' 12), $card))
 
 # ---------------------------------------------------------------- Diagnóstico
 
@@ -1787,7 +1822,7 @@ function New-NumberRow($card, [double]$y, [string]$before, [string]$after, [stri
 }
 
 # Modo autónomo.
-$autoCard = New-SettingsCard 'Modo autónomo' 'Qué hago solo, sin preguntarte.' 610
+$autoCard = New-SettingsCard 'Modo autónomo' 'Qué hago solo, sin preguntarte.' 642
 $UI.ChkAuto = New-Check 'Limpiar solo lo que está en nivel Automático, sin preguntar' 22 80
 $UI.ChkAuto.Add_CheckedChanged({ if (-not $App.Filling) { Update-Setting 'AutoLimpieza' $this.Checked; Update-Home } })
 $UI.ChkTray = New-Check 'Quedarme en la bandeja y arrancar con Windows' 22 112
@@ -1816,19 +1851,21 @@ $UI.ChkExplorer.Add_CheckedChanged({
     try { Set-ExplorerMenu $this.Checked $launcherPath; Set-Status $(if ($this.Checked) { 'Listo: hacé clic derecho en una carpeta y elegí «Analizar con NitroSweep». En Windows 11 está en «Mostrar más opciones».' } else { 'Listo: lo quité del clic derecho.' }) 'accent' }
     catch { Show-Error $_.Exception.Message }
 })
-$UI.ChkMotion = New-Check 'Animaciones de la interfaz' 22 528
+$UI.ChkGemini = New-Check 'Que Gemini me ayude solo: al analizar en Optimizar, al abrir Juegos y al terminar una partida' 22 528
+$UI.ChkGemini.Add_CheckedChanged({ if (-not $App.Filling) { Update-Setting 'GeminiAyuda' $this.Checked; if ($this.Checked -and [int](Get-Settings).AsistentePermiso -lt $assistantTerms) { Show-AssistantTerms } } })
+$UI.ChkMotion = New-Check 'Animaciones de la interfaz' 22 560
 $UI.ChkMotion.Add_CheckedChanged({ if (-not $App.Filling) { Update-Setting 'Animaciones' $this.Checked; [Motion]::Off = -not $this.Checked } })
 $languageLabel = New-Label $(if ([Idioma]::English) { 'Language' } else { 'Idioma · Language' }) $Fonts.Body
-$languageLabel.Location = New-Object Drawing.Point((S 22), (S 568))
+$languageLabel.Location = New-Object Drawing.Point((S 22), (S 600))
 $UI.LanguageCombo = New-Combo 200
-$UI.LanguageCombo.Location = New-Object Drawing.Point((S 170), (S 562)); $UI.LanguageCombo.AccessibleName = 'Idioma · Language'
+$UI.LanguageCombo.Location = New-Object Drawing.Point((S 170), (S 594)); $UI.LanguageCombo.AccessibleName = 'Idioma · Language'
 foreach ($name in 'El de Windows', 'Español', 'English') { [void]$UI.LanguageCombo.Items.Add($name) }
 $UI.LanguageCombo.Add_SelectedIndexChanged({
     if ($App.Filling) { return }
     Update-Setting 'Idioma' @('auto', 'es', 'en')[$this.SelectedIndex]
     Set-Status 'Listo: cambio de idioma la próxima vez que me abras. Para que sea ahora, tocá Salir en el ícono de la bandeja y abrime de nuevo.' 'accent'
 })
-$autoCard.Controls.AddRange(@($UI.ChkQuiet, $UI.ChkHotkey, $UI.ChkAdmin, $adminNote, $UI.ChkWeekly, $UI.ChkExplorer, $UI.ChkMotion, $languageLabel, $UI.LanguageCombo))
+$autoCard.Controls.AddRange(@($UI.ChkQuiet, $UI.ChkHotkey, $UI.ChkAdmin, $adminNote, $UI.ChkWeekly, $UI.ChkExplorer, $UI.ChkGemini, $UI.ChkMotion, $languageLabel, $UI.LanguageCombo))
 
 # Niveles por categoría.
 $levelCard = New-SettingsCard 'Qué hacer con cada categoría' 'Automático: lo hago solo.  Sugerido: te lo muestro y decidís vos.  Nunca: no lo toco.' (84 + 38 * @($Categories.Keys | Where-Object { -not $Categories[$_].APedido }).Count)
@@ -2139,10 +2176,11 @@ function Switch-Page([string]$name) {
     if ($name -eq 'Historial') { Update-HistoryPage }
     if ($name -eq 'Aplicaciones') { Update-AppIcons }
     if ($name -eq 'Arranque') { Update-StartupIcons }
-    if ($name -eq 'Optimizar') { Open-TweakPage }
-    if ($name -eq 'Juegos') { Open-GamePage }
+    if ($name -eq 'Optimizar') { Open-TweakPage; [void](Start-GeminiReview 'optimizar') }
+    if ($name -eq 'Juegos') { Open-GamePage; [void](Start-GeminiReview 'juegos') }
     if ($name -eq 'Diagnóstico') { Open-DiagPage }
     if ($name -eq 'Asistente') { Open-AssistantPage }
+    Request-PageLayout
 }
 
 function Update-Views {
@@ -4483,7 +4521,7 @@ function Complete-Assistant {
 function Open-AssistantPage {
     if ($captureDir) { Update-AssistantControls; Show-Chat; return }
     if (-not $App.Assist.Job) { Set-AssistantState $(if ([int](Get-Settings).AsistentePermiso -ge $assistantTerms) { 'Listo' } else { 'SinPermiso' }) }
-    if ($App.Assist.Estado -eq 'SinPermiso' -and (Get-Settings).AsistenteAcepto) { $UI.AskSetupTitle.Text = 'Cambió lo que mando'; $UI.AskSetupText.Text = 'Ahora preparo planes, y por eso Gemini ve también tus juegos y más detalles. Miralo y, si estás de acuerdo, seguí.' }
+    if ($App.Assist.Estado -eq 'SinPermiso' -and (Get-Settings).AsistenteAcepto) { $UI.AskSetupTitle.Text = 'Cambió lo que mando'; $UI.AskSetupText.Text = 'Ahora Gemini también te ayuda solo: revisa el análisis de Optimizar, tus juegos y cada partida. Miralo y, si estás de acuerdo, seguí.' }
     Show-Chat
     if ($UI.AskText.CanFocus) { [void]$UI.AskText.Focus() }
 }
@@ -4509,7 +4547,7 @@ function Update-AssistantControls {
 # Cuenta qué se manda y a quién. Sin el sí, el asistente no manda nada.
 function Show-AssistantTerms {
     if ($App.Assist.Job) { return }
-    $text = "Con cada pregunta mando lo que escribas, lo último de la charla y el resumen de tu PC que está en «Qué ve»: discos, memoria, ajustes, y nombres de programas y de juegos. Nada de archivos, rutas ni tu usuario.`n`nPuede prepararte un plan para limpiar, optimizar o jugar. No cambia nada hasta que lo revises y lo confirmes.`n`n" +
+    $text = "Con cada pregunta mando lo que escribas, lo último de la charla y el resumen de tu PC que está en «Qué ve»: discos, memoria, ajustes, y nombres de programas y de juegos. Nada de archivos, rutas ni tu usuario.`n`nTambién le pido consejo solo, con ese mismo resumen y el de tu equipo para jugar: al analizar en Optimizar, al abrir Juegos y al terminar una partida, con lo que midió. Lo apagás en Ajustes.`n`nPuede prepararte un plan para limpiar, optimizar o jugar. No cambia nada hasta que lo revises y lo confirmes.`n`n" +
         "Va al servidor de NitroSweep, que se lo pasa a Gemini, de Google. El servidor no guarda lo que preguntás: solo cuenta cuántas hacés por día, con un código que cambia todos los días en lugar de tu dirección de internet.`n`n" +
         "Google puede usarlo para mejorar sus productos y lo pueden leer personas: no escribas datos personales. También pide ser mayor de 18 años."
     if (-not (Show-Dialog 'Antes de usar el asistente' $text 'Acepto, soy mayor de 18' 'Cancelar' $false $null 600)) { return }
@@ -4660,6 +4698,102 @@ function Start-PageQuestion([string]$name) {
     Send-Question $assistantPageQuestions[$name]
 }
 
+# ---- Gemini acompaña: revisa solo al analizar, al abrir Juegos y al terminar una partida
+
+function Test-GeminiHelp {
+    $settings = Get-Settings
+    -not $captureDir -and $settings.GeminiAyuda -ne $false -and [int]$settings.AsistentePermiso -ge $assistantTerms
+}
+
+# Cada revisión cuenta para el límite diario de Gemini: se repite a lo sumo cada $hours horas, salvo la de una partida.
+function Start-GeminiReview([string]$kind, [double]$hours = 6, $session = $null) {
+    if (-not (Test-GeminiHelp) -or -not $App.Loaded -or $App.Exiting) { return $false }
+    $last = $App.GeminiAsked[$kind]
+    if ($last -and ((Get-Date) - $last).TotalHours -lt $hours) { return $false }
+    $page = if ($kind -eq 'optimizar') { 'Optimizar' } else { 'Juegos' }
+    $data = @{ Tipo = $kind; Datos = Get-AssistantData; Sesion = $session }
+    $started = Start-Assistant 'revision' $(if ($kind -eq 'optimizar') { 'Gemini está revisando el análisis…' } else { 'Gemini está buscando cómo mejorar tus juegos…' }) 'Invoke-AssistantReview $entrada.Tipo $entrada.Datos $entrada.Sesion $progress' $data {
+        param($r, $failure)
+        Complete-GeminiReview $App.GeminiKind $App.GeminiSession @($r)[-1] $failure
+    }
+    if (-not $started) { return $false }
+    $App.GeminiAsked[$kind] = Get-Date; $App.GeminiKind = $kind; $App.GeminiSession = $session
+    $title = if ($kind -eq 'partida') { "Gemini está revisando tu partida de $($session.Nombre)…" } elseif ($kind -eq 'juegos') { 'Gemini está buscando cómo mejorar tus juegos…' } else { 'Gemini está revisando el análisis…' }
+    Show-GeminiCard $page $title 'Seguís usando la app mientras tanto. No cambio nada sin que lo confirmes.' $null
+    return $true
+}
+
+function Complete-GeminiReview([string]$kind, $session, $answer, [string]$failure) {
+    $page = if ($kind -eq 'optimizar') { 'Optimizar' } else { 'Juegos' }
+    if ($failure -or -not $answer -or $answer.Cancelado -or -not $answer.Texto) {
+        # Sin la revisión, la página sigue igual. Si se acabó el límite, se vuelve a probar en unas horas.
+        Hide-GeminiCard $page
+        if ($failure) { Set-Status "Gemini no pudo revisar: $failure" }
+        return
+    }
+    $question = $assistantReviews[$kind]
+    $App.Assist.Charla.Add([pscustomobject]@{ Quien = 'vos'; Texto = $question; Accion = ''; Fallo = $false })
+    $App.Assist.Charla.Add([pscustomobject]@{ Quien = 'asistente'; Texto = $answer.Texto; Accion = $answer.Accion; Elementos = @($answer.Elementos); Fallo = $false })
+    if ($App.Page -eq 'Asistente') { Show-Chat }
+    $App.GeminiReviews[$page] = $answer
+    $title = switch ($kind) { 'partida' { "Gemini revisó tu partida de $($session.Nombre)" } 'juegos' { 'Gemini: para que tus juegos anden mejor' } default { 'Gemini revisó el análisis' } }
+    Show-GeminiCard $page $title $answer.Texto $(if ($answer.Accion -eq 'plan' -and @($answer.Elementos).Count) { @($answer.Elementos) })
+    if ($App.Page -ne $page) { Set-Status "$title. Lo ves en $page." 'accent' }
+}
+
+function Show-GeminiCard([string]$page, [string]$title, [string]$text, $plan) {
+    $parts = $UI.Gemini[$page]
+    if (-not $parts) { return }
+    $parts.Title.Text = $title
+    $parts.Text.Text = Limit-Text ($text -replace '\s*\n+\s*', ' ') 420
+    $parts.Plan.Visible = [bool]@($plan).Count
+    $parts.Chat.Visible = -not $App.Assist.Job -or $App.Assist.Tipo -ne 'revision'
+    Set-Shown $parts.Card $true; Set-Shown $parts.Gap $true
+    Request-PageLayout
+}
+
+function Hide-GeminiCard([string]$page) {
+    $parts = $UI.Gemini[$page]
+    if (-not $parts) { return }
+    Set-Shown $parts.Card $false; Set-Shown $parts.Gap $false
+}
+
+function Show-GeminiPlan([string]$page) {
+    $answer = $App.GeminiReviews[$page]
+    if (-not $answer -or -not @($answer.Elementos).Count) { return }
+    if ($App.Job) { Set-Status 'Esperá a que termine lo que estoy haciendo.' 'warn'; return }
+    Start-AssistantPlan @($answer.Elementos)
+}
+
+# Mientras dura la partida se anota cada 5 segundos cómo anda: con eso Gemini revisa la partida al terminar.
+function Add-GameSample {
+    $game = $App.Game
+    if (-not $game) { return }
+    $stats = $App.GameStats
+    if (-not $stats -or $stats.Id -ne $game.Id) { $stats = $App.GameStats = @{ Id = $game.Id; Fps = New-Object Collections.Generic.List[double]; Bajo = 0.0; Cpu = New-Object Collections.Generic.List[int]; Memoria = 0; Frenados = 0 } }
+    if ((Test-FrameLink) -and $App.FrameLink.Fps -gt 0) {
+        $stats.Fps.Add([double]$App.FrameLink.Fps)
+        $low = [double]$App.FrameLink.Low
+        if ($low -gt 0 -and ($stats.Bajo -eq 0 -or $low -lt $stats.Bajo)) { $stats.Bajo = $low }
+    }
+    $stats.Cpu.Add([int][GameBooster]::Cpu())
+    $stats.Memoria = [Math]::Max($stats.Memoria, [int][GameBooster]::Memory())
+    $stats.Frenados = [Math]::Max($stats.Frenados, [int]$game.Frenados)
+}
+
+# Una partida corta no dice mucho: desde 5 minutos, Gemini la revisa.
+function Complete-GameSession($done) {
+    $stats = $App.GameStats; $App.GameStats = $null
+    if (-not $done -or [int]$done.Minutos -lt 5) { return }
+    $session = @{ Nombre = [string]$done.Nombre; Minutos = [int]$done.Minutos; Fps = 0; Bajo = 0; Cpu = 0; Memoria = 0; Frenados = 0 }
+    if ($stats) {
+        if ($stats.Fps.Count) { $session.Fps = [int][Math]::Round(($stats.Fps | Measure-Object -Average).Average); $session.Bajo = [int][Math]::Round($stats.Bajo) }
+        if ($stats.Cpu.Count) { $session.Cpu = [int][Math]::Round(($stats.Cpu | Measure-Object -Average).Average) }
+        $session.Memoria = $stats.Memoria; $session.Frenados = $stats.Frenados
+    }
+    [void](Start-GeminiReview 'partida' 0 $session)
+}
+
 # Los ajustes se miran de nuevo: entre la respuesta y el clic pudo cambiar algo.
 function Start-AssistantPlan($elements) {
     if (-not $App.Loaded) { Set-Status 'Esperá a que termine de analizar la PC.' 'warn'; return }
@@ -4774,7 +4908,7 @@ function Show-AssistantDataDialog([string]$text) {
 function Start-SystemAnalysis {
     if (-not $App.Loaded) { Set-Status 'Esperá a que termine de analizar los programas.' 'warn'; return }
     Hide-TuneBanner
-    [void](Start-Work 'Analizando tu PC…' 'Get-SystemAnalysis $entrada.Arranque $progress' @{ Arranque = @($App.Startup) } { param($r) $App.Tune = @($r)[-1]; $App.Tweaks = @($App.Tune.Ajustes); Fill-TweakList; Update-TuneCard; Show-SystemAnalysis $App.Tune })
+    [void](Start-Work 'Analizando tu PC…' 'Get-SystemAnalysis $entrada.Arranque $progress' @{ Arranque = @($App.Startup) } { param($r) $App.Tune = @($r)[-1]; $App.Tweaks = @($App.Tune.Ajustes); Fill-TweakList; Update-TuneCard; [void](Start-GeminiReview 'optimizar' 0.5); Show-SystemAnalysis $App.Tune })
 }
 
 function Show-SystemAnalysis($tune) {
@@ -4951,8 +5085,11 @@ function Invoke-GameTick {
     if ($App.Quiet['juego'] -or $App.Quiet['fps'] -or $App.Exiting) { return }
     if ($App.Game) {
         if ([GameBooster]::PathOf($App.Game.Id) -ne $App.Game.Ruta) {
-            Start-QuietWork 'juego' 'Stop-GameMode' { param($r) $App.Game = $null; Update-GamePage; $done = @($r)[-1]; if ($done) { Set-Status "Terminó $($done.Nombre): dejé todo como estaba." 'accent' } }
-        } elseif (((Get-Date) - $App.GameSwept).TotalMinutes -ge 2) { Start-GameBoost $App.Game.Id $App.Game.Ruta }
+            Start-QuietWork 'juego' 'Stop-GameMode' { param($r) $App.Game = $null; Update-GamePage; $done = @($r)[-1]; if ($done) { Set-Status "Terminó $($done.Nombre): dejé todo como estaba." 'accent' }; Complete-GameSession $done }
+            return
+        }
+        Add-GameSample
+        if (((Get-Date) - $App.GameSwept).TotalMinutes -ge 2) { Start-GameBoost $App.Game.Id $App.Game.Ruta }
         return
     }
     $front = [GameBooster]::Foreground()
@@ -5852,6 +5989,7 @@ function Sync-SettingsPage {
     $UI.ChkAdmin.Checked = [bool]$settings.Administrador
     $UI.ChkWeekly.Checked = [bool]$settings.ResumenSemanal
     $UI.ChkMotion.Checked = [bool]$settings.Animaciones
+    $UI.ChkGemini.Checked = $settings.GeminiAyuda -ne $false
     $UI.LanguageCombo.SelectedIndex = [Math]::Max(0, [array]::IndexOf(@('auto', 'es', 'en'), [string]$settings.Idioma))
     Update-ExplorerLabel $launcherPath
     $UI.ChkExplorer.Checked = Test-ExplorerMenu
@@ -6167,6 +6305,7 @@ $form.Add_FormClosing({
     Save-WindowState
 })
 $form.Add_FormClosed({ if (-not $App.Exiting) { Exit-App } })
+$form.Add_SizeChanged({ Request-PageLayout })
 $form.Add_KeyDown({ if ($_.KeyCode -eq 'F5') { if ($App.Page -eq 'Disco') { $UI.DiskScan.PerformClick() } else { Start-Refresh } } })
 $form.Add_Shown({
     [WindowAppearance]::SetDarkTitleBar($form.Handle, $App.Dark)
@@ -6464,6 +6603,8 @@ if ($captureDir) {
                 }
                 $App.Game = if ($theme -and $name -eq 'Juegos') { [pscustomobject]@{ Nombre = 'Juego de ejemplo'; Frenados = 23; Plan = $true; Antes = 14.2; Despues = 3.1; Cerrados = 0 } } else { $null }
                 Show-Page $name
+                if ($name -eq 'Optimizar') { Show-GeminiCard 'Optimizar' 'Gemini revisó el análisis' 'Lo que más la frena son los 12 programas que se abren solos y la grabación de juegos de fondo. Te armé el plan: primero el arranque y después los ajustes de Windows.' @(1) }
+                if ($name -eq 'Juegos') { Show-GeminiCard 'Juegos' 'Gemini revisó tu partida de Juego de ejemplo' 'Promediaste 87 FPS, pero en los peores momentos bajaste a 51 con la memoria casi llena. Dormir lo que no usás y apagar la grabación de fondo es lo que más se va a notar.' @(1) }
                 Set-Status 'Vista previa de captura.'
                 if ($notices) {
                     $UI.UpdateTitle.Text = 'Hay una versión nueva: 9.9.9'; $UI.UpdateText.Text = 'Me cierro, la instalo y vuelvo. Windows te pide permiso.'
