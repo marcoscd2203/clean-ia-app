@@ -228,3 +228,7 @@ GitHub Actions (`.github/workflows/compilar.yml`) corre las pruebas en cada push
 `Codigo fuente\Firmar.ps1` firma además los binarios con `signtool` si `CLEAN_FIRMA_PFX` apunta a un certificado de firma de código y `CLEAN_FIRMA_CLAVE` tiene su contraseña (en Actions, los secretos `FIRMA_PFX_BASE64` y `FIRMA_CLAVE`). Sin certificado no hace nada.
 
 </details>
+
+## Licencia
+
+[MIT](LICENSE): podés usarlo, copiarlo y modificarlo, siempre que conserves el aviso de autoría.
