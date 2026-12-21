@@ -12,7 +12,7 @@ La **2.15.0** (20/12, PR 31) está publicada y firmada, con Defender sin detecci
 - [ ] Ver la entrada animada en la PC del usuario.
 - [x] Arreglo de `Pruebas/Diagnostico.Tests.ps1` _(subido a la rama `claude/optimizar` el 20/12; pasa a main con la próxima versión)_: sus pruebas de «Volver todo» escribían en el registro real del usuario, porque no cambiaban `$logFile`. El 20/12 se sacaron los 23 renglones de prueba de su `registro-limpieza.log`; el archivo anterior quedó respaldado fuera del repo. Toda prueba nueva tiene que apuntar a `TestDrive` todas las rutas de `$dataFolder`, no solo las que usa.
 
-**Página web** (20/12): https://marcoscd2203.github.io/nitrosweep/ . Vive en su propio repo, `marcoscd2203/nitrosweep`, y se publica sola al subir a su `main`. La dirección anterior (`/clean-ia-app/`, carpeta `sitio/` de este repo) solo redirige. El botón baja el instalador de la última versión. El repo tiene ahora descripción, temas y la página como sitio.
+**Página web** (20/12): https://nitrosweep.github.io/ . Vive en el repo `nitrosweep/nitrosweep.github.io` (organización gratuita creada por el usuario) y se publica sola al subir a su `main`. Las dos direcciones anteriores solo redirigen: `marcoscd2203.github.io/nitrosweep/` (repo `marcoscd2203/nitrosweep`) y `/clean-ia-app/` (carpeta `sitio/` de este repo). `nitrosweep.com` estaba libre el 20/12; el usuario prefirió la gratuita. El botón baja el instalador de la última versión. El repo tiene ahora descripción, temas y la página como sitio.
 
 - [ ] Que el usuario la dé de alta en Google Search Console con su cuenta, para que Google la indexe antes.
 - [ ] Capturas de Inicio, Limpieza y Aplicaciones con datos de ejemplo: las de `--captura` muestran datos reales y no se pueden usar.

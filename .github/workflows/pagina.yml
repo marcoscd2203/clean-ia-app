@@ -1,4 +1,4 @@
-# Publica la redirección (carpeta sitio) a la página nueva: https://marcoscd2203.github.io/nitrosweep/
+# Publica la redirección (carpeta sitio) a la página nueva: https://nitrosweep.github.io/
 name: pagina
 on:
   push:
