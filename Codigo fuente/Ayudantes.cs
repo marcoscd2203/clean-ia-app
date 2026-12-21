@@ -4718,37 +4718,56 @@ public static class Splash
     private static SplashForm window;
     private static Thread thread;
     private static readonly object gate = new object();
+    // Todas las que siguen en pantalla, y si todavía se quiere el cartel: así ninguna queda sin quien la cierre.
+    private static readonly List<SplashForm> alive = new List<SplashForm>();
+    private static bool wanted;
+    // Solo para las pruebas: simula una PC lenta, en la que armar el cartel tarda.
+    public static int SlowStart;
 
     public static bool IsOpen { get { return window != null; } }
+    public static int Alive { get { lock (gate) return alive.Count; } }
 
     // Sin la entrada animada: lo pide quien apagó las animaciones en Ajustes.
     public static bool Calm;
 
     public static void Open(string version, bool dark, Icon icon)
     {
+        var ready = new ManualResetEvent(false);
         lock (gate)
         {
-            if (window != null) return;
-            var ready = new ManualResetEvent(false);
-            SplashForm created = null;
+            // Una sola a la vez, aunque la anterior todavía se esté armando.
+            if (window != null || (thread != null && thread.IsAlive)) return;
+            wanted = true;
             thread = new Thread(() =>
             {
+                SplashForm created = null;
                 try
                 {
+                    if (SlowStart > 0) Thread.Sleep(SlowStart);
                     created = new SplashForm(version, dark, icon);
                     var handle = created.Handle;
+                    // Se anota recién cuando existe. Antes se anotaba después de esperarla 3 segundos: si tardaba más (la primera
+                    // vez después de actualizar, mientras el antivirus revisa el programa nuevo) quedaba sin anotar, nadie la
+                    // cerraba y se abría otra. Si ya la pidieron cerrar mientras se armaba, se va sola.
+                    bool keep;
+                    lock (gate) { alive.Add(created); keep = wanted; if (keep) window = created; }
+                    if (!keep) created.Finish();
                     ready.Set();
                     Application.Run(created);
                 }
                 catch (Exception) { }
-                finally { ready.Set(); if (window == created) window = null; }
+                finally
+                {
+                    ready.Set();
+                    lock (gate) { if (created != null) alive.Remove(created); if (window == created) window = null; }
+                    if (created != null) created.Dispose();
+                }
             });
             thread.SetApartmentState(ApartmentState.STA);
             thread.IsBackground = true;
             thread.Start();
-            ready.WaitOne(3000);
-            window = created;
         }
+        ready.WaitOne(3000);
     }
 
     // part: cuánto avanzó el armado de la ventana (0 a 1).
@@ -4767,9 +4786,9 @@ public static class Splash
 
     public static void Close()
     {
-        SplashForm target = window;
-        window = null;
-        if (target != null) target.Finish();
+        SplashForm[] targets;
+        lock (gate) { wanted = false; window = null; targets = alive.ToArray(); }
+        foreach (SplashForm target in targets) target.Finish();
     }
 
     public static Bitmap Preview(string version, bool dark, float filled, string text)
@@ -4864,6 +4883,8 @@ internal sealed class SplashForm : Form
         double now = watch.Elapsed.TotalSeconds, delta = Math.Min(0.1, now - last);
         last = now;
         string text;
+        // Por si nadie la cierra: la ventana de la app aparece a los 15 segundos aunque falte el análisis.
+        if (!closing && now > 60) closing = true;
         double target = closing ? 1 : Target(out text);
         // Si la app ya está lista, la entrada no la demora: corre al triple de rápido.
         introClock += delta * (closing ? 3 : 1);
