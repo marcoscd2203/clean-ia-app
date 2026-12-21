@@ -9,6 +9,7 @@ BeforeAll {
     $dataFolder = Join-Path $TestDrive 'datos'; [void][IO.Directory]::CreateDirectory($dataFolder)
     $settingsFile = Join-Path $dataFolder 'ajustes.json'; $tweaksFile = Join-Path $dataFolder 'optimizar.json'; $optimizerFile = Join-Path $dataFolder 'optimizador.json'; $offFile = Join-Path $dataFolder 'apagados.json'
     $gameFile = Join-Path $dataFolder 'juego.json'; $gameLogFile = Join-Path $dataFolder 'partidas.json'
+    $logFile = Join-Path $dataFolder 'registro-limpieza.log'; $historyFile = Join-Path $dataFolder 'historial.json'; $usageFile = Join-Path $dataFolder 'uso.json'; $backupFolder = Join-Path $dataFolder 'respaldos'; $healthFile = Join-Path $dataFolder 'salud.json'; $growthFile = Join-Path $dataFolder 'crecimiento.json'; $sleepFile = Join-Path $dataFolder 'dormidos.txt'; $learningFile = Join-Path $dataFolder 'aprendizaje.json'
     $spikeFile = Join-Path $dataFolder 'picos.json'; $bootFile = Join-Path $dataFolder 'arranques.json'; $fpsFile = Join-Path $dataFolder 'fps.json'; $fpsFolder = Join-Path $dataFolder 'fps'
     function New-Spike($when, [string]$kind = 'Procesador', [string]$name = 'ejemplo', [int]$value = 95, [bool]$front = $false) { [pscustomobject]@{ When = $when; Kind = $kind; Name = $name; Path = ''; Value = $value; Front = $front } }
     function New-Use([int]$id, [string]$name, [double]$seconds, [long]$read = 0, [long]$memory = 0) { $use = New-Object ProgramUse; $use.Id = $id; $use.Name = $name; $use.Seconds = $seconds; $use.Read = $read; $use.Memory = $memory; $use }

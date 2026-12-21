@@ -1,15 +1,16 @@
 # Pendientes de NitroSweep PC Optimizer (antes Clean IA App)
 
-Actualizado el **20/12/2026**. Versión publicada: **2.14.0**. El contexto general está
+Actualizado el **20/12/2026**. Versión publicada: **2.15.0**. El contexto general está
 en [`TRASPASO.md`](TRASPASO.md).
 
 ## 1. Publicación
 
 La **2.14.0** suma la página Diagnóstico, el perfil por juego y «Volver todo como estaba». Está publicada y firmada (20/12, PR 30), con Defender sin detecciones en los tres archivos. Cómo está hecha: TRASPASO, «2.14.0: Diagnóstico».
 
-La **2.15.0** (20/12, PR 31) suma una entrada animada en la pantalla de carga (un cometa recorre la estela y dibuja la N, la estrella se enciende y aparece el anillo). Dura 1,5 segundos, no demora la apertura y no se muestra con las animaciones apagadas.
+La **2.15.0** (20/12, PR 31) está publicada y firmada, con Defender sin detecciones; la PC del usuario se actualizó sola a las 19:25. Suma una entrada animada en la pantalla de carga (un cometa recorre la estela y dibuja la N, la estrella se enciende y aparece el anillo). Dura 1,5 segundos, no demora la apertura y no se muestra con las animaciones apagadas.
 
 - [ ] Ver la entrada animada en la PC del usuario.
+- [x] Arreglo de `Pruebas/Diagnostico.Tests.ps1` _(subido a la rama `claude/optimizar` el 20/12; pasa a main con la próxima versión)_: sus pruebas de «Volver todo» escribían en el registro real del usuario, porque no cambiaban `$logFile`. El 20/12 se sacaron los 23 renglones de prueba de su `registro-limpieza.log`; el archivo anterior quedó respaldado fuera del repo. Toda prueba nueva tiene que apuntar a `TestDrive` todas las rutas de `$dataFolder`, no solo las que usa.
 
 **Página web** (20/12): https://marcoscd2203.github.io/clean-ia-app/ , carpeta `sitio/`, se publica sola con `.github/workflows/pagina.yml` al cambiar en main. El botón baja el instalador de la última versión. El repo tiene ahora descripción, temas y la página como sitio.
 
