@@ -421,7 +421,7 @@ usuarios. No hay forma de frenarlo después.
 
 | Fecha | Qué |
 |---|---|
-| 20/12/2026 | **2.15.0 (PR 31):** entrada animada en la pantalla de carga (`AppMark.DrawIntro`; `Splash.Calm` la apaga si «Animaciones» está apagado). Página web en `sitio/` (GitHub Pages) |
+| 20/12/2026 | **2.15.0 (PR 31):** entrada animada en la pantalla de carga (`AppMark.DrawIntro`; `Splash.Calm` la apaga si «Animaciones» está apagado). Página web en el repo `marcoscd2203/nitrosweep` (GitHub Pages), aparte porque este repo no se puede renombrar; `sitio/` solo redirige |
 | 20/12/2026 | **2.14.0 (publicada, PR 30):** página Diagnóstico, perfil por juego y «Volver todo como estaba» |
 | 20/12/2026 | **2.13.0 (publicada, PR 29):** nombre nuevo (NitroSweep PC Optimizer), ícono nuevo, animaciones y accesos directos en Inicio |
 | 20/12/2026 | **2.12.1 (PR 28, publicada):** los procesos se ven en Optimizar y aviso de Windows al actualizarse |

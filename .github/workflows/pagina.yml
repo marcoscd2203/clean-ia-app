@@ -1,4 +1,4 @@
-# Publica la página web (carpeta sitio) en GitHub Pages cada vez que cambia en main.
+# Publica la redirección (carpeta sitio) a la página nueva: https://marcoscd2203.github.io/nitrosweep/
 name: pagina
 on:
   push:

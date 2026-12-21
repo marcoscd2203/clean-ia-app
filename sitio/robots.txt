@@ -1,3 +1,0 @@
-User-agent: *
-Allow: /
-Sitemap: https://marcoscd2203.github.io/clean-ia-app/sitemap.xml
