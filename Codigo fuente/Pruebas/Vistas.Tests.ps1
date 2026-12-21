@@ -278,3 +278,67 @@ Describe 'Desplazamiento de Ajustes' {
         -$pane.AutoScrollPosition.Y | Should -Be 0
     }
 }
+
+Describe 'Animaciones de la interfaz' {
+    BeforeAll {
+        $script:frame = New-Object Windows.Forms.Form
+        $frame.ShowInTaskbar = $false; $frame.StartPosition = 'Manual'; $frame.Location = New-Object Drawing.Point(-30000, -30000); $frame.BackColor = [Drawing.Color]::Black
+        $script:label = New-Object Windows.Forms.Label
+        $frame.Controls.Add($label)
+        $frame.Opacity = 0; $frame.Show(); [Windows.Forms.Application]::DoEvents()
+        $script:wasOff = [Motion]::Off
+        function script:Wait-Until([scriptblock]$done) {
+            $clock = [Diagnostics.Stopwatch]::StartNew()
+            while (-not (& $done) -and $clock.ElapsedMilliseconds -lt 3000) { [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 10 }
+        }
+    }
+    AfterAll { [Motion]::Off = $wasOff; $frame.Dispose() }
+
+    It 'el número cuenta hasta el nuevo y termina con el texto exacto' {
+        [Motion]::Off = $false
+        [Flourish]::Count($label, 1GB, '1,0 GB libres de 10 GB', '1,0 GB')
+        $label.Text | Should -Be '1,0 GB libres de 10 GB'
+        [Flourish]::Count($label, 5GB, '5,0 GB libres de 10 GB', '5,0 GB')
+        $label.Text | Should -Be '1,0 GB libres de 10 GB'
+        Wait-Until { $label.Text -match 'libres de 10 GB$' -and $label.Text -ne '1,0 GB libres de 10 GB' }
+        $label.Text | Should -Match ' libres de 10 GB$'
+        Wait-Until { $label.Text -eq '5,0 GB libres de 10 GB' }
+        $label.Text | Should -Be '5,0 GB libres de 10 GB'
+    }
+    It 'un texto sin número corta la cuenta, y con las animaciones apagadas el cambio es directo' {
+        [Motion]::Off = $false
+        [Flourish]::Count($label, 9GB, '9,0 GB', '9,0 GB')
+        [Flourish]::Put($label, '…')
+        [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 100; [Windows.Forms.Application]::DoEvents()
+        $label.Text | Should -Be '…'
+        [Motion]::Off = $true
+        [Flourish]::Count($label, 2GB, '2,0 GB', '2,0 GB')
+        $label.Text | Should -Be '2,0 GB'
+    }
+    It 'un mensaje se enciende desde el fondo y termina en su color' {
+        [Motion]::Off = $false
+        [Flourish]::Light($label, [Drawing.Color]::Lime)
+        $label.ForeColor.ToArgb() | Should -Not -Be ([Drawing.Color]::Lime.ToArgb())
+        Wait-Until { $label.ForeColor.ToArgb() -eq [Drawing.Color]::Lime.ToArgb() }
+        $label.ForeColor.ToArgb() | Should -Be ([Drawing.Color]::Lime.ToArgb())
+        [Motion]::Off = $true
+        [Flourish]::Light($label, [Drawing.Color]::Red)
+        $label.ForeColor.ToArgb() | Should -Be ([Drawing.Color]::Red.ToArgb())
+    }
+    It 'el diálogo aparece del todo, y con las animaciones apagadas no se toca' {
+        [Motion]::Off = $false
+        $dialog = New-Object Windows.Forms.Form
+        try {
+            $dialog.ShowInTaskbar = $false; $dialog.StartPosition = 'Manual'; $dialog.Location = New-Object Drawing.Point(-30000, -30000)
+            [Flourish]::Rise($dialog)
+            $dialog.Opacity | Should -Be 0
+            $dialog.Show()
+            Wait-Until { $dialog.Opacity -eq 1 -and $dialog.Top -eq -30000 }
+            $dialog.Opacity | Should -Be 1
+            $dialog.Top | Should -Be -30000
+        } finally { $dialog.Dispose() }
+        [Motion]::Off = $true
+        $still = New-Object Windows.Forms.Form
+        try { [Flourish]::Rise($still); $still.Opacity | Should -Be 1 } finally { $still.Dispose() }
+    }
+}

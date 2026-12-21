@@ -1352,6 +1352,88 @@ public sealed class MotionValue
     }
 }
 
+// Animaciones para lo que arma PowerShell: diálogos que aparecen, mensajes que se encienden y números que cuentan.
+// Todas respetan las animaciones apagadas en Ajustes (Motion.Off) y el escritorio remoto: ahí el cambio es directo.
+public static class Flourish
+{
+    private sealed class Glow { public MotionValue Value; public Color From, To; }
+    private sealed class Counter { public MotionValue Value; public long From, To; public string Before = "", After = "", Final = ""; public bool Known; }
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Control, Glow> glows = new System.Runtime.CompilerServices.ConditionalWeakTable<Control, Glow>();
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Control, Counter> counters = new System.Runtime.CompilerServices.ConditionalWeakTable<Control, Counter>();
+
+    private static bool Quiet { get { return Motion.Off || SystemInformation.TerminalServerSession; } }
+
+    // El diálogo sube apenas mientras se aclara. Se pide antes de mostrarlo.
+    public static void Rise(Form dialog)
+    {
+        if (Quiet) return;
+        dialog.Opacity = 0;
+        dialog.Shown += delegate
+        {
+            int top = dialog.Top, lift = Math.Max(6, dialog.Font.Height / 2);
+            dialog.Top = top + lift;
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var clock = new System.Windows.Forms.Timer { Interval = 15 };
+            clock.Tick += delegate
+            {
+                if (dialog.IsDisposed) { clock.Dispose(); return; }
+                double part = Math.Min(1, watch.Elapsed.TotalMilliseconds / 170), eased = 1 - Math.Pow(1 - part, 3);
+                dialog.Opacity = part >= 1 ? 1 : eased;
+                dialog.Top = top + (int)Math.Round(lift * (1 - eased));
+                if (part >= 1) { clock.Stop(); clock.Dispose(); }
+            };
+            clock.Start();
+        };
+    }
+
+    // Un mensaje nuevo se enciende desde el color del fondo, para que se note que cambió.
+    public static void Light(Control label, Color to)
+    {
+        Glow glow = glows.GetValue(label, delegate(Control key)
+        {
+            var made = new Glow { Value = new MotionValue(key) };
+            made.Value.Changed = delegate { if (!key.IsDisposed) key.ForeColor = Motion.Mix(made.From, made.To, made.Value.Now); };
+            return made;
+        });
+        glow.To = to;
+        glow.From = label.Parent != null ? label.Parent.BackColor : label.BackColor;
+        if (Quiet || !Motion.CanMove(label)) { label.ForeColor = to; glow.Value.Play(1f, 1f, 1); return; }
+        glow.Value.Play(0f, 1f, 320);
+    }
+
+    // Cuenta desde el valor anterior hasta el nuevo; al terminar queda el texto exacto. $shown es cómo se escribe el número
+    // adentro de $text (por ejemplo «48,2 GB» en «48,2 GB libres de 931 GB»).
+    public static void Count(Control label, long bytes, string text, string shown)
+    {
+        Counter counter = counters.GetValue(label, delegate(Control key)
+        {
+            var made = new Counter { Value = new MotionValue(key) };
+            made.Value.Changed = delegate
+            {
+                if (key.IsDisposed) return;
+                if (made.Value.Now >= 1f) { key.Text = made.Final; return; }
+                double now = made.From + (made.To - made.From) * (double)made.Value.Now;
+                key.Text = made.Before + HistoryChart.FormatBytes(Math.Max(0, now)) + made.After;
+            };
+            return made;
+        });
+        int at = string.IsNullOrEmpty(shown) || text == null ? -1 : text.IndexOf(shown, StringComparison.Ordinal);
+        bool moves = counter.Known && counter.To != bytes && at >= 0 && !Quiet && Motion.CanMove(label);
+        counter.From = counter.Known ? counter.To : bytes; counter.To = bytes; counter.Known = true; counter.Final = text ?? "";
+        if (!moves) { counter.Value.Play(1f, 1f, 1); label.Text = counter.Final; return; }
+        counter.Before = text.Substring(0, at); counter.After = text.Substring(at + shown.Length);
+        counter.Value.Play(0f, 1f, 650);
+    }
+
+    // Un texto que no es un número (por ejemplo «…» mientras analiza): corta la cuenta en curso.
+    public static void Put(Control label, string text)
+    {
+        Counter counter;
+        if (counters.TryGetValue(label, out counter)) { counter.Final = text ?? ""; counter.Value.Play(1f, 1f, 1); }
+        label.Text = text;
+    }
+}
+
 // Tapa la página que se abre con el color de fondo y se va aclarando: la página nueva aparece de a poco.
 public sealed class PageFade : Control
 {

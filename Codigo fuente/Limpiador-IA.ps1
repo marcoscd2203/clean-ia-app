@@ -577,6 +577,7 @@ function Show-Dialog([string]$title, [string]$text, [string]$okText = 'Aceptar',
         # La lista recrea su ventana al mostrarse y pierde el tema de las barras.
         if ($App.Leftovers) { Set-Colors $App.Leftovers }
     })
+    [Flourish]::Rise($dialog)
     $result = if ($form.Visible) { $dialog.ShowDialog($form) } else { $dialog.ShowDialog() }
     # Al destruir el diálogo la lista se vacía: lo marcado se anota antes.
     if ($App.Leftovers) { $App.LeftoverChoice = @($App.Leftovers.CheckedItems | ForEach-Object { $_.Tag }); $App.Leftovers = $null }
@@ -649,9 +650,12 @@ function Set-Busy([bool]$busy) {
 }
 
 function Set-Status([string]$text, [string]$role = '') {
+    $changed = $UI.StatusText.Text -ne $text
     $UI.StatusText.Text = $text
     $UI.StatusText.Tag = if ($role) { $role } else { 'muted' }
-    $UI.StatusText.ForeColor = switch ($role) { 'accent' { $App.P.Accent } 'warn' { $App.P.Warn } default { $App.P.Muted } }
+    $color = switch ($role) { 'accent' { $App.P.Accent } 'warn' { $App.P.Warn } default { $App.P.Muted } }
+    # Un resultado o un aviso nuevo se enciende, para que se note; el progreso de siempre cambia directo.
+    if ($changed -and $role) { [Flourish]::Light($UI.StatusText, $color) } else { $UI.StatusText.ForeColor = $color }
 }
 
 # ---------------------------------------------------------------- Utilidades
@@ -2188,7 +2192,7 @@ function Update-Home {
     $drive = New-Object IO.DriveInfo($systemRoot)
     $free = $drive.AvailableFreeSpace; $total = $drive.TotalSize
     $UI.HeroCaption.Text = "Disco del sistema ($($systemRoot.TrimEnd('\')))"
-    $UI.HeroValue.Text = "$(Format-Size $free) libres de $(Format-Size $total)"
+    [Flourish]::Count($UI.HeroValue, $free, "$(Format-Size $free) libres de $(Format-Size $total)", (Format-Size $free))
     $UI.HeroBar.Value = 1 - $free / [double]$total
     $low = $free -lt [long]$settings.UmbralGB * 1GB
     $UI.HeroBar.Tag = if ($low) { 'warn' } else { '' }
@@ -2213,19 +2217,19 @@ function Update-Home {
     # Números.
     if ($App.Loaded) {
         $ready = @($App.CacheRows | Where-Object { -not $_.Abierta -and $_.Bytes -gt 0 -and -not $_.Entrada.Admin })
-        $UI.Stats['Listo para limpiar'].Value.Text = Format-Size ([long](($ready | Measure-Object Bytes -Sum).Sum))
+        [Flourish]::Count($UI.Stats['Listo para limpiar'].Value, ($n = [long]([long](($ready | Measure-Object Bytes -Sum).Sum))), (Format-Size $n), (Format-Size $n))
         $UI.Stats['Listo para limpiar'].Detail.Text = "en $($ready.Count) orígenes"
         $suggestions = @($App.Suggestions)
-        $UI.Stats['Sugerencias'].Value.Text = Format-Size ([long](($suggestions | Measure-Object Bytes -Sum).Sum))
+        [Flourish]::Count($UI.Stats['Sugerencias'].Value, ($n = [long]([long](($suggestions | Measure-Object Bytes -Sum).Sum))), (Format-Size $n), (Format-Size $n))
         $UI.Stats['Sugerencias'].Detail.Text = if ($suggestions.Count -eq 1) { '1 para revisar' } else { "$($suggestions.Count) para revisar" }
     } else {
-        $UI.Stats['Listo para limpiar'].Value.Text = '…'; $UI.Stats['Listo para limpiar'].Detail.Text = 'analizando'
-        $UI.Stats['Sugerencias'].Value.Text = '…'; $UI.Stats['Sugerencias'].Detail.Text = 'analizando'
+        [Flourish]::Put($UI.Stats['Listo para limpiar'].Value, '…'); $UI.Stats['Listo para limpiar'].Detail.Text = 'analizando'
+        [Flourish]::Put($UI.Stats['Sugerencias'].Value, '…'); $UI.Stats['Sugerencias'].Detail.Text = 'analizando'
     }
     $quarantine = @(Get-Quarantine)
-    $UI.Stats['En cuarentena'].Value.Text = Format-Size ([long](($quarantine | ForEach-Object { [long]$_.Bytes } | Measure-Object -Sum).Sum))
+    [Flourish]::Count($UI.Stats['En cuarentena'].Value, ($n = [long]([long](($quarantine | ForEach-Object { [long]$_.Bytes } | Measure-Object -Sum).Sum))), (Format-Size $n), (Format-Size $n))
     $UI.Stats['En cuarentena'].Detail.Text = if ($quarantine.Count) { "$($quarantine.Count) elementos · se borran solos" } else { 'vacía' }
-    $UI.Stats['Liberado este mes'].Value.Text = Format-Size (Get-FreedThisMonth)
+    [Flourish]::Count($UI.Stats['Liberado este mes'].Value, ($n = [long](Get-FreedThisMonth)), (Format-Size $n), (Format-Size $n))
     $UI.Stats['Liberado este mes'].Detail.Text = (Get-Culture).DateTimeFormat.GetMonthName((Get-Date).Month)
 
     Update-DrivesCard
