@@ -22,6 +22,31 @@ Describe 'Pantalla de carga' {
         [Splash]::Close()
         [Splash]::IsOpen | Should -BeFalse
     }
+    It 'al cerrarla se va de verdad, aunque la pidan cerrar apenas se abre, y se puede volver a abrir' {
+        $calm = [Splash]::Calm; [Splash]::Calm = $true
+        $wait = { $clock = [Diagnostics.Stopwatch]::StartNew(); while ([Splash]::Alive -and $clock.ElapsedMilliseconds -lt 5000) { Start-Sleep -Milliseconds 50 } }
+        try {
+            foreach ($round in 1, 2) {
+                [Splash]::Open('1.2.3', $true, $null)
+                [Splash]::Alive | Should -Be 1
+                [Splash]::Close()
+                & $wait
+                [Splash]::Alive | Should -Be 0
+                [Splash]::IsOpen | Should -BeFalse
+            }
+        } finally { [Splash]::Calm = $calm }
+    }
+    It 'si tarda más de 3 segundos en armarse, igual se cierra y no se abre otra' {
+        $calm = [Splash]::Calm; [Splash]::Calm = $true; [Splash]::SlowStart = 3500
+        try {
+            [Splash]::Open('1.2.3', $true, $null)
+            [Splash]::Open('1.2.3', $true, $null)
+            [Splash]::Close()
+            $clock = [Diagnostics.Stopwatch]::StartNew(); while ($clock.ElapsedMilliseconds -lt 6000 -and ($clock.ElapsedMilliseconds -lt 1500 -or [Splash]::Alive)) { Start-Sleep -Milliseconds 50 }
+            [Splash]::Alive | Should -Be 0
+            [Splash]::IsOpen | Should -BeFalse
+        } finally { [Splash]::SlowStart = 0; [Splash]::Calm = $calm }
+    }
     It 'sin abrir, avisar o cerrar no falla' {
         { [Splash]::Report(1, 'x'); [Splash]::Watch($null); [Splash]::Close() } | Should -Not -Throw
     }
