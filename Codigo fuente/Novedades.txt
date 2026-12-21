@@ -1,4 +1,15 @@
 ﻿# Novedades de cada versión. La app las muestra después de actualizarse y salen en el Release de GitHub.
+## 2.16.0
+- NitroSweep también en inglés. Sigue el idioma de Windows y lo podés elegir en Ajustes. El instalador, igual.
+- Después de cada actualización de Windows reviso si cambió ajustes tuyos, y los dejo como estaban con un clic.
+- Métricas en pantalla, en Juegos: FPS, y uso, temperatura, ventilador y velocidad de la placa, el procesador y la RAM. Elegís cuáles, cómo se ven y con qué teclas aparecen.
+- «¿Mi PC corre este juego?»: comparo tu PC con lo que pide el juego en Steam.
+- Ping por región antes de jugar, y qué programa está usando la conexión.
+- Aviso si un programa pide cada vez más memoria, y lo reinicio si querés.
+- «¿Qué me conviene mejorar?»: qué pieza vale la pena cambiar, según lo que medí.
+- Quitar las apps que vienen con Windows. Las recuperás cuando quieras.
+- Compartir el resultado: una imagen con lo que ganó tu PC.
+- Ajustes se desplaza suave, y la rueda sigue andando con el puntero sobre una opción o un número, sin cambiarlos.
 ## 2.15.0
 - Entrada nueva al abrir: un cometa recorre la estela del logo, dibuja la N y enciende la estrella. No demora la apertura, y se apaga junto con las animaciones en Ajustes.
 ## 2.14.0

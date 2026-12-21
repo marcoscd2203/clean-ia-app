@@ -1,5 +1,5 @@
 ﻿# NitroSweep 2 — interfaz.
-# En el .exe, el launcher define $motorScript (Motor.ps1 + Aplicaciones.ps1 + Optimizar.ps1 + Asistente.ps1 + Diagnostico.ps1), $newsText, $launcherArgs, $launcherIcon y $launcherPath.
+# En el .exe, el launcher define $motorScript (Motor.ps1 + Aplicaciones.ps1 + Optimizar.ps1 + Asistente.ps1 + Diagnostico.ps1 + Herramientas.ps1), $newsText, $launcherArgs, $launcherIcon y $launcherPath.
 # Para desarrollo se puede ejecutar directo:
 #   powershell -File Limpiador-IA.ps1 [--bandeja | --auto | --captura <carpeta> | --informe <archivo> | --analizar <carpeta>]
 $ErrorActionPreference = 'Stop'
@@ -9,9 +9,9 @@ try { [Windows.Forms.Application]::EnableVisualStyles() } catch { }
 if (-not (Get-Variable motorScript -ErrorAction SilentlyContinue) -or -not $motorScript) {
     $sourceFolder = $PSScriptRoot
     if (-not ('FileTools' -as [type])) {
-        Add-Type -Path (Join-Path $sourceFolder 'Ayudantes.cs'), (Join-Path $sourceFolder 'Diagnostico.cs') -ReferencedAssemblies System.Windows.Forms, System.Drawing
+        Add-Type -Path (Join-Path $sourceFolder 'Ayudantes.cs'), (Join-Path $sourceFolder 'Diagnostico.cs'), (Join-Path $sourceFolder 'Herramientas.cs') -ReferencedAssemblies System.Windows.Forms, System.Drawing
     }
-    $motorScript = [IO.File]::ReadAllText((Join-Path $sourceFolder 'Motor.ps1')) + "`r`n" + [IO.File]::ReadAllText((Join-Path $sourceFolder 'Aplicaciones.ps1')) + "`r`n" + [IO.File]::ReadAllText((Join-Path $sourceFolder 'Optimizar.ps1')) + "`r`n" + [IO.File]::ReadAllText((Join-Path $sourceFolder 'Asistente.ps1')) + "`r`n" + [IO.File]::ReadAllText((Join-Path $sourceFolder 'Diagnostico.ps1'))
+    $motorScript = [IO.File]::ReadAllText((Join-Path $sourceFolder 'Motor.ps1')) + "`r`n" + [IO.File]::ReadAllText((Join-Path $sourceFolder 'Aplicaciones.ps1')) + "`r`n" + [IO.File]::ReadAllText((Join-Path $sourceFolder 'Optimizar.ps1')) + "`r`n" + [IO.File]::ReadAllText((Join-Path $sourceFolder 'Asistente.ps1')) + "`r`n" + [IO.File]::ReadAllText((Join-Path $sourceFolder 'Diagnostico.ps1')) + "`r`n" + [IO.File]::ReadAllText((Join-Path $sourceFolder 'Herramientas.ps1'))
     $newsText = [IO.File]::ReadAllText((Join-Path $sourceFolder 'Novedades.txt'))
     $launcherArgs = $args
     $launcherPath = $null
@@ -63,6 +63,7 @@ if ($reportFile) {
 $App = @{
     Job = $null; Actions = New-Object Collections.Generic.List[object]; CacheRows = @(); Suggestions = @(); Apps = @(); AppsSince = $null; AppSection = 'Programa'; Startup = @(); Tweaks = $null; Security = $null; Tune = $null; Similar = @(); Queue = @(); RemovalLog = @(); AppSort = 'Uso'
     Loaded = $false; Filling = $false; Exiting = $false; ExitAfterJob = $false; TrayHint = $false
+    LeakTold = @{}; FrameLink = $null; FrameLinkAt = [DateTime]::MinValue; GamePanel = $null; GamePanelId = -1; PanelFree = $false; PanelKeys = @()
     DiskFolder = $null; DiskResult = $null; Page = 'Inicio'; Dark = $false; P = $null; ProgressTotal = -1
 }
 
@@ -217,7 +218,7 @@ function Get-SystemDark {
 # ---------------------------------------------------------------- Fábrica de controles
 
 function New-Label([string]$text, $font, [string]$role = '', [bool]$auto = $true) {
-    $label = New-Object Windows.Forms.Label
+    $label = New-Object TextLabel
     $label.AutoSize = $auto
     $label.Font = if ($font) { $font } else { $Fonts.Body }
     $label.Text = $text
@@ -1250,7 +1251,7 @@ $UI.TweakFilter.Add_SelectedIndexChanged({ if ($null -ne $App.Tweaks) { Fill-Twe
 function New-MenuButton([string]$text, [string]$glyph, [object[]]$entries) {
     $menu = New-Object Windows.Forms.ContextMenuStrip
     $menu.Font = $Fonts.Body
-    foreach ($entry in $entries) { $option = $menu.Items.Add($entry[0]); $option.Add_Click($entry[1]) }
+    foreach ($entry in $entries) { $option = $menu.Items.Add([Idioma]::T($entry[0])); $option.Add_Click($entry[1]) }
     $App.Menus.Add($menu)
     $button = New-Button $text $glyph
     $button.Tag = $menu
@@ -1258,7 +1259,7 @@ function New-MenuButton([string]$text, [string]$glyph, [object[]]$entries) {
     return $button
 }
 $UI.TweakTools = New-MenuButton 'Herramientas' $G.Settings @(
-    @('Qué trabaja de fondo', { Show-ProcessReport }), @('Qué usa la memoria', { Show-MemoryUse }), @('Optimizar discos', { Show-DriveOptimize }), @('Revisar los ajustes de nuevo', { Start-TweakScan }), @('Volver a activar lo que quité…', { Show-OffPrograms }))
+    @('Qué trabaja de fondo', { Show-ProcessReport }), @('Qué usa la memoria', { Show-MemoryUse }), @('Optimizar discos', { Show-DriveOptimize }), @('Revisar los ajustes de nuevo', { Start-TweakScan }), @('Volver a activar lo que quité…', { Show-OffPrograms }), @('Apps que vienen con Windows…', { Show-BundledApps }))
 $UI.TweakOff = New-Button 'Quitar procesos' $G.Power
 $UI.TweakOff.Add_Click({ Show-RemovePrograms })
 $UI.TweakSecurity = New-MenuButton 'Seguridad' $G.Shield @(
@@ -1379,18 +1380,44 @@ foreach ($entry in @(@('Cpu', 'Procesador', [GameHero]::Cyan), @('Memory', 'Memo
     $meter.Dock = 'Fill'; $meter.Margin = Pad $(if ($position) { 6 } else { 0 }) 0 $(if ($position -lt 2) { 6 } else { 0 }) 0
     $meters.Controls.Add($meter, $position, 0); $UI.GameMeters[$entry[0]] = $meter; $position++
 }
+$panelCard = New-Card 10
+$panelCard.Dock = 'Top'; $panelCard.Height = S 70
+$UI.PanelText = New-Label '' $Fonts.Body 'muted' $false
+$panelFlow = New-Flow 'Right'
+$UI.PanelOn = New-Check 'Al jugar'
+$UI.PanelOn.Margin = Pad 0 7 14 0
+$UI.PanelOn.Add_CheckedChanged({ if (-not $App.Filling) { if (-not (Get-Settings).PanelVisto) { Show-PanelDialog; Update-PanelCard } else { Switch-PanelOn } } })
+$UI.PanelFps = New-Button 'Activar FPS' $G.Bolt $false $false
+$UI.PanelFps.Add_Click({ $ok = Start-FrameLink; Close-GamePanel; Sync-GamePanel; Update-PanelCard; Set-Status $(if ($ok) { 'Listo: ya puedo contar los FPS.' } else { 'Sin el permiso de Windows no puedo contar los FPS.' }) $(if ($ok) { 'accent' } else { 'warn' }) })
+$UI.PanelShow = New-Button 'Ver ahora' $G.Photo $false $false
+$UI.PanelShow.Add_Click({ Switch-PanelShown })
+$UI.PanelSetup = New-Button 'Configurar…' $G.Settings $false $false
+$UI.PanelSetup.Add_Click({ Show-PanelDialog })
+$panelFlow.Controls.AddRange(@($UI.PanelOn, $UI.PanelFps, $UI.PanelShow, $UI.PanelSetup))
+$panelCard.Padding = Pad 18 12 16 10
+$panelIcon = New-Label $G.Pulse $Fonts.IconBig 'accent' $false
+$panelIcon.Dock = 'Left'; $panelIcon.Width = S 44; $panelIcon.TextAlign = 'MiddleLeft'
+$panelTitle = New-Label 'Métricas en pantalla' $Fonts.Strong '' $false
+$panelTitle.Dock = 'Top'; $panelTitle.Height = S 22
+$UI.PanelText.Dock = 'Fill'; $UI.PanelText.AutoEllipsis = $true; $UI.PanelText.Font = $Fonts.Small
+$panelFlow.Padding = Pad 12 4 0 0
+Add-Stack $panelCard @($panelIcon, $panelFlow, $panelTitle, $UI.PanelText)
+$panelCard.Add_Resize({ Set-Compact $panelFlow ($this.Width - (S 300)) })
 $gameBar = New-Box 'Top' 44
 $gameActions = New-Flow 'Right'
-$UI.GameProfile = New-Button 'Perfil del juego…' $G.Settings $false $false
+$UI.GameProfile = New-Button 'Perfil del juego…' $G.Document $false $false
 $UI.GameProfile.Add_Click({ Show-GameProfile })
 $UI.GameAdd = New-Button 'Agregar un juego' $G.Add $false $false
 $UI.GameAdd.Add_Click({ Add-Game })
 $UI.GameClose = New-Button 'Cerrar al jugar…' $G.Power $false $false
 $UI.GameClose.Add_Click({ Show-GameClose })
-$gameActions.Controls.AddRange(@((New-AskButton 'Juegos'), $UI.GameProfile, $UI.GameClose, $UI.GameAdd))
+$UI.GameTools = New-MenuButton 'Más' $G.Settings @(
+    @('¿Mi PC corre este juego?…', { Start-GameCheck }), @('Ping por región…', { Start-RegionTest }), @('Métricas en pantalla…', { Show-PanelDialog }), @('Medir los FPS…', { Show-Page 'Diagnóstico'; Start-FpsTest @(Get-FpsTests) }))
+$gameActions.Controls.AddRange(@((New-AskButton 'Juegos'), $UI.GameTools, $UI.GameProfile, $UI.GameClose, $UI.GameAdd))
 $UI.GameNote = New-Label 'Los marcados activan el modo juego.' $Fonts.Body 'muted' $false
 $UI.GameNote.Dock = 'Fill'; $UI.GameNote.TextAlign = 'MiddleLeft'; $UI.GameNote.AutoEllipsis = $true
 Add-Stack $gameBar @($gameActions, $UI.GameNote)
+$gameBar.Add_Resize({ Set-Compact $gameActions ($this.Width - (S 100)) })
 $card = New-Card 6
 $card.Dock = 'Fill'
 $UI.GameList = New-List @(@('Juego', 330), @('De dónde es', 170), @('Última vez', 130, $true), @('Con modo juego', 130, $true)) 0 $true
@@ -1398,7 +1425,7 @@ $UI.GameList.MultiSelect = $false
 $UI.GameList.EmptyText = 'Todavía no encontré juegos. Los voy sumando cuando los abras.'
 $UI.GameList.Add_ItemChecked({ if (-not $App.Filling -and $_.Item.Tag) { Set-GameChoice $_.Item.Tag $_.Item.Checked } })
 $card.Controls.Add($UI.GameList)
-Add-Stack $page @($UI.GameHero, (New-Box 'Top' 12), $meters, (New-Box 'Top' 8), $gameBar, (New-Box 'Top' 6), (New-Box 'Bottom' 12), $card)
+Add-Stack $page @($UI.GameHero, (New-Box 'Top' 12), $meters, (New-Box 'Top' 10), $panelCard, (New-Box 'Top' 8), $gameBar, (New-Box 'Top' 6), (New-Box 'Bottom' 12), $card)
 
 # ---------------------------------------------------------------- Diagnóstico
 
@@ -1408,7 +1435,9 @@ $UI.RestoreAll = New-Button 'Volver todo como estaba' $G.Undo $false $false
 $UI.RestoreAll.Add_Click({ Show-RestoreAll })
 $UI.DiagRun = New-Button 'Revisar de nuevo' $G.Refresh $true $false
 $UI.DiagRun.Add_Click({ Start-Diagnosis })
-$header.Actions.Controls.AddRange(@((New-AskButton 'Diagnóstico'), $UI.RestoreAll, $UI.DiagRun))
+$diagShare = New-Button 'Compartir' $G.Photo $false $false
+$diagShare.Add_Click({ Show-Share })
+$header.Actions.Controls.AddRange(@((New-AskButton 'Diagnóstico'), $diagShare, $UI.RestoreAll, $UI.DiagRun))
 $diagCard = New-Card 14
 $diagCard.Dock = 'Top'; $diagCard.Height = S 76; $diagCard.Padding = Pad 18 13 16 10
 $UI.DiagHead = New-Label 'Revisando tu PC…' $Fonts.Section '' $false
@@ -1419,7 +1448,7 @@ $UI.ChkSpikes = New-Check 'Anotar los momentos lentos' 12 12
 $UI.ChkSpikes.Add_CheckedChanged({
     if ($App.Filling) { return }
     Update-Setting 'MirarPicos' $this.Checked
-    if ($this.Checked) { [SlowWatch]::Start(); $UI.SpikeTimer.Start() } else { [SlowWatch]::Stop(); $UI.SpikeTimer.Stop() }
+    if ($this.Checked) { [SlowWatch]::Start(); [LeakWatch]::Start(); $UI.SpikeTimer.Start() } else { [SlowWatch]::Stop(); [LeakWatch]::Stop(); $UI.SpikeTimer.Stop() }
 })
 $diagIcon = New-Label $G.Pulse $Fonts.IconBig 'accent' $false
 $diagIcon.Dock = 'Left'; $diagIcon.Width = S 44; $diagIcon.TextAlign = 'MiddleLeft'
@@ -1677,10 +1706,12 @@ foreach ($combo in $UI.HistoryDrive, $UI.HistoryRange) { $combo.Add_SelectedInde
 $historyGrowth = New-Button 'Qué creció' $G.Chart $false $false
 $historyGrowth.Margin = Pad 8 0 0 0
 $historyGrowth.Add_Click({ Show-Growth })
-$historyLog = New-Button 'Registro' $G.Document $false $false
+$historyShare = New-Button 'Compartir' $G.Photo $false $false
+$historyShare.Add_Click({ Show-Share })
+$historyLog = New-Button 'Ver registro' $G.Document $false $false
 $historyLog.Margin = Pad 8 0 0 0
 $historyLog.Add_Click({ Show-CleanupLog })
-$header.Actions.Controls.AddRange(@($UI.HistoryDrive, $UI.HistoryRange, $historyGrowth, $historyLog))
+$header.Actions.Controls.AddRange(@($UI.HistoryDrive, $UI.HistoryRange, $historyShare, $historyGrowth, $historyLog))
 
 function New-ChartCard([string]$title, [bool]$bars, [string]$empty) {
     $card = New-Card 18
@@ -1709,9 +1740,9 @@ Add-Stack $page @($header.Panel, (New-Box 'Bottom' 12), $charts)
 
 $page = New-Page 'Ajustes'
 $header = New-PageHeader 'Ajustes' 'Todo se guarda al instante.'
-$scroll = New-Box 'Fill'
+$scroll = New-Object SmoothScrollPanel
+$scroll.Dock = 'Fill'; $scroll.Tag = ''
 $UI.SettingsScroll = $scroll
-$scroll.AutoScroll = $true
 $scroll.Padding = Pad 0 0 12 16
 
 function New-SettingsCard([string]$title, [string]$subtitle, [double]$height) {
@@ -1752,7 +1783,7 @@ function New-NumberRow($card, [double]$y, [string]$before, [string]$after, [stri
 }
 
 # Modo autónomo.
-$autoCard = New-SettingsCard 'Modo autónomo' 'Qué hago solo, sin preguntarte.' 570
+$autoCard = New-SettingsCard 'Modo autónomo' 'Qué hago solo, sin preguntarte.' 610
 $UI.ChkAuto = New-Check 'Limpiar solo lo que está en nivel Automático, sin preguntar' 22 80
 $UI.ChkAuto.Add_CheckedChanged({ if (-not $App.Filling) { Update-Setting 'AutoLimpieza' $this.Checked; Update-Home } })
 $UI.ChkTray = New-Check 'Quedarme en la bandeja y arrancar con Windows' 22 112
@@ -1783,7 +1814,17 @@ $UI.ChkExplorer.Add_CheckedChanged({
 })
 $UI.ChkMotion = New-Check 'Animaciones de la interfaz' 22 528
 $UI.ChkMotion.Add_CheckedChanged({ if (-not $App.Filling) { Update-Setting 'Animaciones' $this.Checked; [Motion]::Off = -not $this.Checked } })
-$autoCard.Controls.AddRange(@($UI.ChkQuiet, $UI.ChkHotkey, $UI.ChkAdmin, $adminNote, $UI.ChkWeekly, $UI.ChkExplorer, $UI.ChkMotion))
+$languageLabel = New-Label $(if ([Idioma]::English) { 'Language' } else { 'Idioma · Language' }) $Fonts.Body
+$languageLabel.Location = New-Object Drawing.Point((S 22), (S 568))
+$UI.LanguageCombo = New-Combo 200
+$UI.LanguageCombo.Location = New-Object Drawing.Point((S 170), (S 562)); $UI.LanguageCombo.AccessibleName = 'Idioma · Language'
+foreach ($name in 'El de Windows', 'Español', 'English') { [void]$UI.LanguageCombo.Items.Add($name) }
+$UI.LanguageCombo.Add_SelectedIndexChanged({
+    if ($App.Filling) { return }
+    Update-Setting 'Idioma' @('auto', 'es', 'en')[$this.SelectedIndex]
+    Set-Status 'Listo: cambio de idioma la próxima vez que me abras. Para que sea ahora, tocá Salir en el ícono de la bandeja y abrime de nuevo.' 'accent'
+})
+$autoCard.Controls.AddRange(@($UI.ChkQuiet, $UI.ChkHotkey, $UI.ChkAdmin, $adminNote, $UI.ChkWeekly, $UI.ChkExplorer, $UI.ChkMotion, $languageLabel, $UI.LanguageCombo))
 
 # Niveles por categoría.
 $levelCard = New-SettingsCard 'Qué hacer con cada categoría' 'Automático: lo hago solo.  Sugerido: te lo muestro y decidís vos.  Nunca: no lo toco.' (84 + 38 * @($Categories.Keys | Where-Object { -not $Categories[$_].APedido }).Count)
@@ -2874,7 +2915,7 @@ function Show-HealthCard {
     $bad = @($disks | Where-Object { $_.Estado -in 'Atención', 'Mal' })
     if (-not $disks.Count) { $UI.HealthDetail.Text = 'Windows no me dio datos de los discos.' }
     elseif ($bad.Count) {
-        $UI.HealthDetail.Text = (@($bad | ForEach-Object { "$($_.Nombre)$(if ($_.Letras) { " ($($_.Letras -join ' '))" }): $($_.Estado.ToLower())" }) -join '; ') + '. Hacé una copia de lo importante.'
+        $UI.HealthDetail.Text = (@($bad | ForEach-Object { "$($_.Nombre)$(if ($_.Letras) { " ($($_.Letras -join ' '))" }): $([Idioma]::T($_.Estado).ToLower())" }) -join '; ') + '. Hacé una copia de lo importante.'
     } else {
         $UI.HealthDetail.Text = if ($disks.Count -eq 1) { 'El disco está bien, según Windows.' } else { "Los $($disks.Count) discos están bien, según Windows." }
     }
@@ -2901,7 +2942,7 @@ function Show-DiskHealth {
         if ($null -ne $disk.Desgaste) { $notes += "desgaste $($disk.Desgaste) %" }
         if ($disk.Temperatura) { $notes += "$($disk.Temperatura) °C" }
         [void](Add-Cell $row ($notes -join '; '))
-        $row.ToolTipText = "$($disk.Nombre): $($disk.Estado). $($notes -join '; ')"
+        $row.ToolTipText = "$($disk.Nombre): $([Idioma]::T($disk.Estado)). $($notes -join '; ')"
         [void]$list.Items.Add($row)
     }
     $text = 'Lo que Windows sabe de cada disco. Si uno dice «Atención» o «Mal», copiá lo importante a otro lado cuanto antes. El desgaste y la temperatura solo aparecen si me abrís como administrador.'
@@ -3814,12 +3855,12 @@ function Start-AppUpgrades {
         if (-not $apps.Count) { Show-Dialog 'Actualizar aplicaciones' 'Todas tus aplicaciones que conoce winget están al día.' 'Entendido' | Out-Null; return }
         $list = New-DialogList @(@('Aplicación', 260), @('Tenés', 130), @('Nueva', 130), @('Id', 240)) 0 $apps.Count 820
         $list.CheckBoxes = $true
-        foreach ($app in $apps) {
-            $row = New-Object Windows.Forms.ListViewItem([string]$app.Nombre)
-            [void](Add-Cell $row $(if ($app.Version -match '^(Unknown|Desconocid)') { 'no se sabe' } else { [string]$app.Version }))
-            [void](Add-Cell $row ([string]$app.Nueva))
-            [void](Add-Cell $row ([string]$app.Id))
-            $row.Tag = $app; $row.Checked = $true
+        foreach ($found in $apps) {
+            $row = New-Object Windows.Forms.ListViewItem([string]$found.Nombre)
+            [void](Add-Cell $row $(if ($found.Version -match '^(Unknown|Desconocid)') { 'no se sabe' } else { [string]$found.Version }))
+            [void](Add-Cell $row ([string]$found.Nueva))
+            [void](Add-Cell $row ([string]$found.Id))
+            $row.Tag = $found; $row.Checked = $true
             [void]$list.Items.Add($row)
         }
         $App.UpgradeChoice = @($apps)
@@ -3972,7 +4013,7 @@ function Update-TuneCard {
     $UI.TuneRing.Score = $tune.Puntaje
     $UI.TuneRing.Tag = if ($tune.Puntaje -lt 60) { 'warn' } else { '' }
     $UI.TuneRing.ForeColor = if ($tune.Puntaje -lt 60) { $App.P.Warn } else { $App.P.Accent }
-    $UI.TuneHead.Text = if ($missing) { "Tu PC está $($tune.Carga.Nombre): hay $missing $(if ($missing -eq 1) { 'mejora' } else { 'mejoras' }) para hacer" } else { "Tu PC está $($tune.Carga.Nombre) y bien ajustada" }
+    $UI.TuneHead.Text = if ($missing) { "Tu PC está $($tune.Carga.Nombre): $missing $(if ($missing -eq 1) { 'mejora' } else { 'mejoras' }) para hacer" } else { "Tu PC está $($tune.Carga.Nombre) y bien ajustada" }
     $state = $App.OptimizerState
     $why = if (@($tune.Carga.Motivos).Count) { $reason = @($tune.Carga.Motivos) -join ', '; "$($reason.Substring(0, 1).ToUpper())$($reason.Substring(1))." } else { 'Memoria, procesador y disco con buen margen.' }
     if ($UI.ChkTune.Checked -and $state -and $state.Fecha) {
@@ -5051,6 +5092,8 @@ function Update-GamePage {
     $UI.GameSwitch.Accent = -not $on
     Set-GameHeroLayout
     Update-GameMeters
+    Sync-GamePanel
+    Update-PanelCard
 }
 
 function Update-GameMeters {
@@ -5073,7 +5116,8 @@ function Start-Diagnosis {
     Save-Spikes
     $UI.DiagRun.Enabled = $false
     if (-not $App.Diagnosis) { $UI.DiagHead.Text = 'Revisando tu PC…' }
-    Start-QuietWork 'diagnostico' 'try { @(Get-Diagnosis $entrada) } catch { @{ Falla = $_.Exception.Message } }' {
+    # Si fallan los renglones de las herramientas, lo demás de la revisión se muestra igual.
+    Start-QuietWork 'diagnostico' 'try { $main = @(Get-Diagnosis $entrada) } catch { return @{ Falla = $_.Exception.Message } }; $main; try { @(Get-ToolDiagnosis) } catch { }' {
         param($r)
         $UI.DiagRun.Enabled = $true
         $rows = @($r | Where-Object { $_.Id })
@@ -5125,6 +5169,9 @@ function Invoke-DiagAction {
         'video' { if ($row.Datos.Pagina -like 'https://*') { Start-Process $row.Datos.Pagina } }
         'cuelgues' { Show-Crashes @($row.Datos) }
         'bateria' { Show-ProcessReport }
+        'windows' { Show-WindowsDrift $row.Datos }
+        'fuga' { Show-Leaks @($row.Datos) }
+        'mejorar' { Show-UpgradeAdvice @($row.Datos) }
     }
 }
 
@@ -5232,7 +5279,7 @@ function Stop-FpsTest {
 
 $UI.SpikeTimer = New-Object Windows.Forms.Timer
 $UI.SpikeTimer.Interval = 60 * 1000
-$UI.SpikeTimer.Add_Tick({ try { Save-Spikes; Send-HeatWarning } catch { } })
+$UI.SpikeTimer.Add_Tick({ try { Save-Spikes; Send-HeatWarning; Send-LeakWarning } catch { } })
 
 # La placa de video se mira solo con algo a pantalla completa: preguntarle seguido no la dejaría descansar.
 function Save-Spikes {
@@ -5324,6 +5371,444 @@ function Show-GameProfileDialog($game, $own, $programs) {
     Set-Status $(if ($close.Count -or $leave.Count -or -not $App.ProfileChoice.Plan) { "Listo: guardé el perfil de $($game.Nombre)." } else { "Listo: $($game.Nombre) usa lo mismo que los demás juegos." }) 'accent'
 }
 
+# ---- Después de una actualización de Windows
+
+function Show-WindowsDrift($drift) {
+    $tweaks = @($drift.Ajustes | Where-Object { $_ })
+    if (-not $tweaks.Count) { return }
+    $list = New-DialogList @(@('Ajuste', 280), @('Ahora', 140), @('Qué cambia', 400)) 2 ([Math]::Min(9, $tweaks.Count) + 1) 860
+    $list.DetailColumn = 2; $list.SmallImageList.ImageSize = New-Object Drawing.Size(1, (S 42))
+    foreach ($tweak in $tweaks) {
+        $row = New-Object Windows.Forms.ListViewItem([string]$tweak.Nombre)
+        [void](Add-Cell $row $tweak.Ahora); [void](Add-Cell $row $tweak.Que); $row.ToolTipText = $tweak.Que; [void]$list.Items.Add($row)
+    }
+    $text = "Después de la última actualización de Windows$(if ($drift.Fecha) { ", del $($drift.Fecha.ToString('d/M'))," }) estos ajustes ya no están como los dejé.$(if (@($tweaks | Where-Object Admin).Count) { ' Para ponerlos otra vez, Windows te pide permiso una sola vez.' })`n`nSi los cambiaste vos, cerrá esta ventana y no los toco."
+    if (Show-Dialog 'Windows cambió ajustes tuyos' $text 'Ponerlos como estaban' 'Dejarlos así' $false $list 910) {
+        [void](Start-Work 'Poniendo los ajustes como estaban…' '$done = @(Invoke-Tweaks $entrada.Ids $progress); [void](Watch-WindowsUpdate); @{ Resultados = $done; Ajustes = @(Get-Tweaks) }' @{ Ids = @($tweaks | ForEach-Object { $_.Id }) } {
+            param($r)
+            $App.DiagTime = [DateTime]::MinValue
+            Complete-Tweaks $r 'puse otra vez' 'puse otra vez'
+            if ($form.Visible -and $App.Page -eq 'Diagnóstico') { Start-Diagnosis }
+        })
+        return
+    }
+    if (-not $captureDir) { Clear-WindowsDrift; $App.DiagTime = [DateTime]::MinValue; if ($App.Page -eq 'Diagnóstico') { Start-Diagnosis } }
+}
+
+function Start-WindowsWatch {
+    Start-QuietWork 'actualizado' 'Watch-WindowsUpdate' {
+        param($r)
+        $found = @($r | Where-Object { $_.Cuantos })[-1]
+        if ($found) { Show-Balloon 'Windows cambió ajustes tuyos al actualizarse' $(if ($found.Cuantos -eq 1) { 'Fue 1. Tocá para verlo y dejarlo como estaba.' } else { "Fueron $($found.Cuantos). Tocá para verlos y dejarlos como estaban." }) 'Diagnóstico' }
+    }
+}
+
+# ---- Memoria que no para de crecer
+
+function Send-LeakWarning {
+    if (Test-DoNotDisturb) { return }
+    foreach ($leak in @(Get-LeakReport)) {
+        if ($App.LeakTold[$leak.Proceso]) { continue }
+        $App.LeakTold[$leak.Proceso] = $true
+        Show-Balloon 'Un programa no para de pedir memoria' "$($leak.Nombre) ya usa $(Format-Size $leak.Ahora). Tocá para ver qué hacer." 'Diagnóstico'
+        return
+    }
+}
+
+function Show-Leaks($leaks) {
+    $leaks = @($leaks | Where-Object { $_ })
+    if (-not $leaks.Count) { return }
+    $list = New-DialogList @(@('Programa', 300), @('Empezó con', 120, $true), @('Ahora usa', 120, $true), @('Hace', 100, $true)) 0 ([Math]::Min(8, $leaks.Count) + 1) 680
+    $list.CheckBoxes = $true
+    foreach ($leak in $leaks) {
+        $row = New-Object Windows.Forms.ListViewItem([string]$leak.Nombre)
+        [void](Add-Cell $row (Format-Size $leak.Antes) $leak.Antes); [void](Add-Cell $row (Format-Size $leak.Ahora) $leak.Ahora); [void](Add-Cell $row "$($leak.Horas) h" $leak.Horas)
+        $row.Tag = $leak; $row.ToolTipText = $leak.Ruta; [void]$list.Items.Add($row)
+    }
+    $App.LeakChoice = @()
+    $list.Add_ItemChecked({ $App.LeakChoice = @($this.CheckedItems | ForEach-Object { $_.Tag }) })
+    $text = "Su memoria creció hora tras hora sin bajar. Marcá los que quieras reiniciar: los cierro como si tocaras la X y los vuelvo a abrir. Si tienen algo sin guardar, preguntan y quedan abiertos."
+    if (-not (Show-Dialog 'Memoria que no para de crecer' $text 'Reiniciar los marcados' 'Cerrar' $false $list 730)) { return }
+    $chosen = @($App.LeakChoice)
+    if (-not $chosen.Count) { Set-Status 'No marcaste nada, así que no cambié nada.' 'warn'; return }
+    [void](Start-Work 'Reiniciando lo que elegiste…' 'foreach ($program in $entrada.Programas) { Restart-Program $program $progress }' @{ Programas = $chosen } {
+        param($r)
+        $good = @($r | Where-Object { $_ -and $_.Ok }); $bad = @($r | Where-Object { $_ -and -not $_.Ok })
+        $text = if ($good.Count) { "Reinicié $(@($good | ForEach-Object { $_.Nombre }) -join ', ')." } else { 'No pude reiniciar nada.' }
+        if ($bad.Count) { $text += " No pude con $(@($bad | ForEach-Object { "$($_.Nombre) ($($_.Motivo))" }) -join ', ')." }
+        Set-Status $text $(if ($bad.Count) { 'warn' } else { 'accent' })
+        Start-Diagnosis
+    })
+}
+
+# ---- Qué conviene mejorar
+
+function Show-UpgradeAdvice($advice) {
+    $advice = @($advice | Where-Object { $_ })
+    $list = New-DialogList @(@('Pieza', 130), @('Estado', 100), @('Qué haría', 260), @('Por qué', 430)) 3 ($advice.Count + 1) 950
+    $list.DetailColumn = 3; $list.SmallImageList.ImageSize = New-Object Drawing.Size(1, (S 58))
+    foreach ($entry in $advice) {
+        $row = New-Object Windows.Forms.ListViewItem([string]$entry.Pieza)
+        $row.UseItemStyleForSubItems = $false; $row.ForeColor = $App.P.Ink; $row.ToolTipText = $entry.Porque
+        (Add-Cell $row $entry.Estado).ForeColor = switch ($entry.Estado) { 'Conviene' { $App.P.Warn } 'Está bien' { $App.P.Accent } default { $App.P.Muted } }
+        (Add-Cell $row $entry.Que).ForeColor = $App.P.Ink; (Add-Cell $row $entry.Porque).ForeColor = $App.P.Muted
+        [void]$list.Items.Add($row)
+    }
+    [void](Show-Dialog '¿Qué me conviene mejorar?' 'Lo saco de lo que medí en tu PC, no de una lista de ofertas. Antes de comprar, fijate qué piezas acepta tu placa madre.' 'Entendido' '' $false $list 1000)
+}
+
+# ---- Resultado para compartir
+
+function Show-Share {
+    $results = @(Get-ShareResults | Where-Object { $_ })
+    if (-not $results.Count) { [void](Show-Dialog 'Todavía no hay nada para mostrar' 'Cuando limpie al menos 100 MB, mida que Windows prende más rápido o que un juego ganó FPS, armo la imagen con esos números.' 'Entendido'); return }
+    Show-ShareDialog $results
+}
+
+function Show-ShareDialog($results) {
+    $results = @($results)
+    $App.ShareImage = [ResultCard]::Render('Lo que ganó mi PC', [string[]]@($results | ForEach-Object { $_.Numero }), [string[]]@($results | ForEach-Object { $_.Texto }), 'Gratis para Windows 10 y 11  ·  nitrosweep.github.io')
+    try {
+        $panel = New-Box 'None' 0 ''
+        $panel.Dock = 'None'; $panel.Size = New-Object Drawing.Size((S 600), (S 362))
+        $picture = New-Object Windows.Forms.PictureBox
+        $picture.SizeMode = 'Zoom'; $picture.Image = $App.ShareImage; $picture.Size = New-Object Drawing.Size((S 600), (S 315)); $picture.AccessibleName = 'Vista previa de la imagen'
+        $save = New-Button 'Guardar como…' $G.Save $false $false
+        $save.Location = New-Object Drawing.Point(0, (S 326))
+        $save.Add_Click({
+            $dialog = New-Object Windows.Forms.SaveFileDialog
+            $dialog.Filter = 'Imagen PNG (*.png)|*.png'; $dialog.FileName = 'NitroSweep.png'; $dialog.InitialDirectory = [Environment]::GetFolderPath('MyPictures')
+            if ($dialog.ShowDialog($this.FindForm()) -eq 'OK') { try { $App.ShareImage.Save($dialog.FileName, [Drawing.Imaging.ImageFormat]::Png); Set-Status "Guardé la imagen en $($dialog.FileName)." 'accent' } catch { Set-Status 'No pude guardar la imagen ahí.' 'warn' } }
+            $dialog.Dispose()
+        })
+        $panel.Controls.AddRange(@($picture, $save))
+        if (Show-Dialog 'Compartir el resultado' 'Son números que medí en esta PC. No lleva tu nombre ni nada tuyo, y no la mando a ningún lado: la compartís vos.' 'Copiar imagen' 'Cerrar' $false $panel 648) {
+            try { [Windows.Forms.Clipboard]::SetImage($App.ShareImage); Set-Status 'Copié la imagen: pegala en WhatsApp, Discord o donde quieras.' 'accent' } catch { Set-Status 'No pude copiar la imagen. Probá de nuevo.' 'warn' }
+        }
+    } finally { $App.ShareImage.Dispose(); $App.ShareImage = $null }
+}
+
+# ---- Apps que vienen con Windows
+
+function Show-BundledApps {
+    [void](Start-Work 'Buscando las apps que vienen con Windows…' '@(Get-BundledApps)' $null { param($r) Show-BundledDialog @($r | Where-Object { $_ }) })
+}
+
+function Show-BundledDialog($apps) {
+    $apps = @($apps)
+    if (-not $apps.Count) { [void](Show-Dialog 'Apps que vienen con Windows' 'No queda ninguna de las que se pueden quitar sin problemas.' 'Entendido'); return }
+    $list = New-DialogList @(@('App', 260), @('Qué es', 500)) 1 ([Math]::Min(10, $apps.Count) + 2) 820
+    $list.CheckBoxes = $true
+    $groups = @{}
+    foreach ($entry in @(@('Puesta', 'Instaladas: marcá las que querés quitar'), @('Quitada', 'Las que quitaste: marcá las que querés de vuelta'))) { $groups[$entry[0]] = New-Object Windows.Forms.ListViewGroup($entry[0], $entry[1]); [void]$list.Groups.Add($groups[$entry[0]]) }
+    foreach ($bundled in $apps) {
+        $row = New-Object Windows.Forms.ListViewItem([string]$bundled.Nombre)
+        [void](Add-Cell $row $bundled.Que); $row.ToolTipText = $bundled.Que; $row.Tag = $bundled.Paquete; $row.Group = $groups[$(if ($bundled.Instalada) { 'Puesta' } else { 'Quitada' })]
+        [void]$list.Items.Add($row)
+    }
+    $App.BundledChoice = @()
+    $list.Add_ItemChecked({ $App.BundledChoice = @($this.CheckedItems | ForEach-Object { $_.Tag }) })
+    if (-not (Show-Dialog 'Apps que vienen con Windows' 'Solo muestro las que se pueden quitar sin que nada deje de andar. Se quitan de tu cuenta y las recuperás desde acá, gratis.' 'Aplicar' 'Cancelar' $false $list 870)) { return }
+    $names = @($App.BundledChoice)
+    if (-not $names.Count) { Set-Status 'No marcaste nada, así que no cambié nada.' 'warn'; return }
+    [void](Start-Work 'Cambiando las apps…' 'Switch-BundledApps $entrada.Nombres $progress' @{ Nombres = $names } {
+        param($r)
+        $done = @($r | Where-Object { $_ }); $join = { param($list) @($list | ForEach-Object { $_.Nombre }) -join ', ' }
+        $out = @($done | Where-Object { $_.Ok -and $_.Quitada }); $back = @($done | Where-Object { $_.Ok -and -not $_.Quitada }); $store = @($done | Where-Object { $_.Tienda }); $bad = @($done | Where-Object { $_.Motivo })
+        $text = @(if ($out.Count) { "Quité $(& $join $out)." }; if ($back.Count) { "Volvió $(& $join $back)." }; if ($store.Count) { "Abrí la Microsoft Store para que instales $(& $join $store)." }; if ($bad.Count) { "No pude con $(& $join $bad): Windows no lo permitió." }) -join ' '
+        foreach ($bundled in @($store | Select-Object -First 3)) { try { Start-Process "ms-windows-store://pdp/?ProductId=$($bundled.Tienda)" } catch { } }
+        $App.AfterRefreshStatus = $text
+        Start-Refresh $true
+        Set-Status $text $(if ($bad.Count) { 'warn' } else { 'accent' })
+    })
+}
+
+# ---- Ping por región
+
+function Start-RegionTest { [void](Start-Work 'Midiendo la conexión con cada región…' 'Get-RegionReport $progress' $null { param($r) Show-RegionReport @($r | Where-Object { $_ })[-1] }) }
+
+function Show-RegionReport($report) {
+    $regions = @($report.Regiones)
+    $list = New-DialogList @(@('Región', 280), @('Ping', 110, $true), @('Para jugar', 150)) 0 $regions.Count 580
+    foreach ($region in $regions) {
+        $row = New-Object Windows.Forms.ListViewItem([string]$region.Region)
+        $row.UseItemStyleForSubItems = $false; $row.ForeColor = $App.P.Ink
+        (Add-Cell $row $(if ($region.Ms -ge 0) { "$([int]$region.Ms) ms" } else { '—' }) ([double]$region.Ms)).ForeColor = $App.P.Ink
+        (Add-Cell $row $region.Estado).ForeColor = switch ($region.Estado) { 'Excelente' { $App.P.Accent } 'Bien' { $App.P.Accent } 'Se nota' { $App.P.Warn } default { $App.P.Muted } }
+        [void]$list.Items.Add($row)
+    }
+    $use = $report.Uso
+    $busy = if (@($use.Programas).Count) { "Ahora mismo $(@($use.Programas) -join ', ') parece estar usando la conexión ($(Format-Size $use.PorSegundo) por segundo): cerralo o pausalo antes de jugar." }
+            elseif ($use.PorSegundo -ge 250KB) { "Algo está usando la conexión ($(Format-Size $use.PorSegundo) por segundo). Puede ser una actualización de Windows." }
+            else { 'Ningún programa está usando la conexión en este momento.' }
+    $text = "Elegí en el juego la región con menos ping. Medí contra centros de datos de Amazon en cada zona: el servidor de tu juego puede dar un poco distinto.`n`n$busy"
+    [void](Show-Dialog 'Ping por región' $text 'Entendido' '' $false $list 630)
+}
+
+# ---- ¿Mi PC corre este juego?
+
+function Start-GameCheck {
+    $box = New-Object Windows.Forms.TextBox
+    $box.Font = $Fonts.Body; $box.MaxLength = 80; $box.AccessibleName = 'Nombre del juego'
+    $field = New-Field $box
+    $field.Dock = 'None'; $field.Size = New-Object Drawing.Size((S 420), (S 40))
+    $App.CheckName = ''
+    $box.Add_TextChanged({ $App.CheckName = $this.Text })
+    if (-not (Show-Dialog '¿Mi PC corre este juego?' 'Escribí el nombre. Busco en la tienda de Steam qué pide y lo comparo con tu PC. A Steam le llega solo el nombre del juego.' 'Buscar' 'Cancelar' $false $field 468)) { return }
+    $name = ([string]$App.CheckName).Trim()
+    if (-not $name) { Set-Status 'Escribí el nombre de un juego para buscarlo.' 'warn'; return }
+    [void](Start-Work 'Buscando el juego…' '@(Find-SteamGames $entrada.Nombre)' @{ Nombre = $name } {
+        param($r)
+        $games = @($r | Where-Object { $_ })
+        if (-not $games.Count) { [void](Show-Dialog 'No lo encontré' 'Ese juego no está en Steam con ese nombre. Probá escribirlo en inglés o más corto.' 'Entendido'); return }
+        if ($games.Count -eq 1) { Start-GameComparison $games[0]; return }
+        $list = New-DialogList @(, @('Juego', 480)) 0 $games.Count 520
+        $list.MultiSelect = $false
+        foreach ($game in $games) { $row = New-Object Windows.Forms.ListViewItem([string]$game.Nombre); $row.Tag = $game; [void]$list.Items.Add($row) }
+        $App.CheckGame = $games[0]; $list.Items[0].Selected = $true
+        $list.Add_SelectedIndexChanged({ if ($this.SelectedItems.Count) { $App.CheckGame = $this.SelectedItems[0].Tag } })
+        $list.Add_DoubleClick({ $this.FindForm().DialogResult = 'OK' })
+        if (Show-Dialog '¿Cuál es?' 'Encontré varios. Elegí uno.' 'Comparar' 'Cancelar' $false $list 570) { Start-GameComparison $App.CheckGame }
+    })
+}
+
+function Start-GameComparison($game) {
+    [void](Start-Work 'Comparando con tu PC…' 'Get-GameCheck $entrada.Id $entrada.Nombre $progress' @{ Id = $game.Id; Nombre = $game.Nombre } { param($r) Show-GameCheck @($r | Where-Object { $_ })[-1] })
+}
+
+function Show-GameCheck($check) {
+    $rows = @($check.Filas | Where-Object { $_ })
+    $list = New-DialogList @(@('Pieza', 120), @('Tu PC', 230), @('Pide como mínimo', 250), @('Recomienda', 250), @('Estado', 100)) 3 ([Math]::Max(2, $rows.Count) + 2) 980
+    $list.SmallImageList.ImageSize = New-Object Drawing.Size(1, (S 46)); $list.DetailColumn = 3
+    foreach ($entry in $rows) {
+        $row = New-Object Windows.Forms.ListViewItem([string]$entry.Pieza)
+        $row.UseItemStyleForSubItems = $false; $row.ForeColor = $App.P.Ink; $row.ToolTipText = "$($entry.Minimo)`n$($entry.Recomendado)"
+        foreach ($text in $entry.Mio, $entry.Minimo, $entry.Recomendado) { (Add-Cell $row $(if ($text) { $text } else { '—' })).ForeColor = $App.P.Muted }
+        (Add-Cell $row $entry.Estado).ForeColor = switch ($entry.Estado) { 'No llega' { $App.P.Danger } 'No lo sé' { $App.P.Muted } default { $App.P.Accent } }
+        [void]$list.Items.Add($row)
+    }
+    [void](Show-Dialog $check.Nombre "$($check.Veredicto.Texto)`n`nEs una comparación aproximada con lo que publica el juego en Steam." 'Entendido' '' $false $list 1030)
+}
+
+# ---- Métricas sobre el juego
+
+$panelCorners = 'arriba-izquierda', 'arriba-derecha', 'abajo-izquierda', 'abajo-derecha'
+$panelSizes = 0.85, 1.0, 1.3, 1.6
+$panelColors = @([Drawing.Color]::FromArgb(177, 156, 255), [Drawing.Color]::FromArgb(64, 224, 200), [Drawing.Color]::FromArgb(120, 230, 90), [Drawing.Color]::FromArgb(255, 160, 60), [Drawing.Color]::FromArgb(255, 105, 160), [Drawing.Color]::White)
+$panelBacks = 0.82, 0.5, 0.0
+$panelFps = 'fps', 'fps-bajo', 'cuadro'
+# Un ejemplo para la vista previa y las capturas.
+function New-PanelSample {
+    $data = New-Object 'Collections.Generic.Dictionary[string,double]'
+    foreach ($pair in @('fps', 144), @('fps-bajo', 98), @('cuadro', 6.9), @('gpu-uso', 97), @('gpu-temp', 64), @('gpu-vent', 48), @('gpu-mhz', 1905), @('gpu-mem', 6.2), @('gpu-watts', 212), @('cpu-uso', 38), @('cpu-temp', 61), @('cpu-mhz', 4550), @('ram-uso', 62), @('ram-gb', 9.9)) { $data[$pair[0]] = $pair[1] }
+    , $data
+}
+
+function New-PanelLook($settings) {
+    $look = New-Object PanelLook
+    $look.Items = [string[]]@($settings.PanelDatos); $look.Corner = [string]$settings.PanelEsquina; $look.Bar = [bool]$settings.PanelBarra
+    $pick = { param($list, $at) $list[[Math]::Max(0, [Math]::Min($list.Count - 1, [int]$at))] }
+    $look.Size = & $pick $panelSizes $settings.PanelTamano; $look.Accent = & $pick $panelColors $settings.PanelColor; $look.Back = & $pick $panelBacks $settings.PanelFondo
+    $look
+}
+
+function Format-Keys([int]$keys) {
+    if (-not ($keys -band 0xFFFF)) { return 'Sin tecla' }
+    $name = [string][Windows.Forms.Keys]($keys -band 0xFFFF)
+    (@(if ($keys -band 0x20000) { 'Ctrl' }; if ($keys -band 0x40000) { 'Alt' }; if ($keys -band 0x10000) { 'Shift' }) + ($name -replace '^D(\d)$', '$1')) -join '+'
+}
+
+function Show-PanelDialog {
+    $settings = Get-Settings
+    $panel = New-Box 'None' 0 ''
+    $panel.Dock = 'None'; $panel.Size = New-Object Drawing.Size((S 790), (S 462))
+    $App.PanelChoice = $settings; $App.PanelValues = @{}
+    $App.PanelChoice.PanelTeclas = [bool]$settings.PanelTeclas -or -not $settings.PanelVisto
+    if (-not $settings.PanelVisto) { $App.PanelChoice.PanelJuego = $true }
+    $columns = @(
+        @('Placa de video', @('gpu-uso', 'Uso'), @('gpu-temp', 'Temperatura'), @('gpu-vent', 'Ventilador'), @('gpu-mhz', 'Velocidad'), @('gpu-mem', 'Memoria de video'), @('gpu-watts', 'Consumo')),
+        @('Juego', @('fps', 'FPS'), @('fps-bajo', 'FPS mínimos'), @('cuadro', 'Tiempo por imagen'), 'Memoria RAM', @('ram-uso', 'Uso'), @('ram-gb', 'Ocupada')),
+        @('Procesador', @('cpu-uso', 'Uso'), @('cpu-temp', 'Temperatura'), @('cpu-mhz', 'Velocidad')))
+    for ($i = 0; $i -lt 3; $i++) {
+        $y = 0
+        foreach ($entry in $columns[$i]) {
+            if ($entry -is [string]) { $title = New-Label $entry $Fonts.Strong; $title.Location = New-Object Drawing.Point((S (266 * $i)), (S ($y + 2))); $panel.Controls.Add($title); $y += 28; continue }
+            $check = New-Check $entry[1] (266 * $i) $y
+            $check.Tag = $entry[0]; $check.Checked = $entry[0] -in @($App.PanelChoice.PanelDatos)
+            $check.Add_CheckedChanged({ $id = [string]$this.Tag; $App.PanelChoice.PanelDatos = @(@($App.PanelChoice.PanelDatos | Where-Object { $_ -ne $id }) + $(if ($this.Checked) { $id })); Update-PanelPreview })
+            $value = New-Label '' $Fonts.Small 'muted' $false
+            $value.SetBounds((S (266 * $i + 168)), (S ($y + 4)), (S 90), (S 20)); $value.AutoEllipsis = $true
+            $panel.Controls.AddRange(@($check, $value)); $App.PanelValues[$entry[0]] = $value; $y += 28
+        }
+    }
+    $on = New-Check 'Mostrarlas cuando juego' 532 140
+    $on.Checked = [bool]$App.PanelChoice.PanelJuego; $on.Add_CheckedChanged({ $App.PanelChoice.PanelJuego = $this.Checked })
+    $useKeys = New-Check 'Usar las teclas' 532 168
+    $useKeys.Checked = [bool]$App.PanelChoice.PanelTeclas; $useKeys.Add_CheckedChanged({ $App.PanelChoice.PanelTeclas = $this.Checked })
+    $panel.Controls.AddRange(@($on, $useKeys))
+    $x = 0
+    foreach ($option in @(
+        @('Dónde', 'PanelEsquina', 'Arriba a la izquierda', 'Arriba a la derecha', 'Abajo a la izquierda', 'Abajo a la derecha'), @('Forma', 'PanelBarra', 'Lista', 'Barra'), @('Tamaño', 'PanelTamano', 'Chico', 'Normal', 'Grande', 'Muy grande'),
+        @('Color', 'PanelColor', 'Violeta', 'Turquesa', 'Verde', 'Naranja', 'Rosa', 'Blanco'), @('Fondo', 'PanelFondo', 'Oscuro', 'Suave', 'Sin fondo'))) {
+        $width = if ($x) { 136 } else { 198 }
+        $label = New-Label $option[0] $Fonts.Small 'muted'; $label.Location = New-Object Drawing.Point((S $x), (S 206))
+        $combo = New-Combo $width; $combo.Location = New-Object Drawing.Point((S $x), (S 226)); $combo.AccessibleName = $option[0]; $combo.Tag = $option[1]
+        foreach ($name in $option[2..9]) { if ($name) { [void]$combo.Items.Add($name) } }
+        $now = $App.PanelChoice[$option[1]]
+        $combo.SelectedIndex = if ($option[1] -eq 'PanelEsquina') { [Math]::Max(0, [array]::IndexOf($panelCorners, [string]$now)) } else { [Math]::Max(0, [Math]::Min($combo.Items.Count - 1, [int]$now)) }
+        $combo.Add_SelectedIndexChanged({
+            $App.PanelChoice[[string]$this.Tag] = switch ($this.Tag) { 'PanelEsquina' { $panelCorners[$this.SelectedIndex] } 'PanelBarra' { $this.SelectedIndex -eq 1 } default { $this.SelectedIndex } }
+            Update-PanelPreview
+        })
+        $panel.Controls.AddRange(@($label, $combo)); $x += $width + 12
+    }
+    $x = 0
+    foreach ($entry in @(@('Activar o apagar', 'TeclaActivar'), @('Mostrar u ocultar', 'TeclaMostrar'), @('Cambiar de esquina', 'TeclaEsquina'))) {
+        $label = New-Label $entry[0] $Fonts.Small 'muted'; $label.Location = New-Object Drawing.Point((S $x), (S 270))
+        $box = New-Object Windows.Forms.TextBox
+        $box.ReadOnly = $true; $box.Font = $Fonts.Body; $box.Tag = $entry[1]; $box.AccessibleName = $entry[0]; $box.ShortcutsEnabled = $false; $box.Text = [Idioma]::T((Format-Keys $App.PanelChoice[$entry[1]]))
+        $box.Add_KeyDown({
+            $_.SuppressKeyPress = $true; $_.Handled = $true; $code = [int]$_.KeyCode; $all = [int]$_.KeyData
+            if ($code -in 16, 17, 18, 91, 92, 9) { return }
+            # Una letra sola no sirve: dejaría de escribirse en los demás programas.
+            if ($code -in 8, 46) { $all = 0 } elseif (-not ($all -band 0x60000) -and ($code -lt 112 -or $code -gt 135)) { $this.Text = [Idioma]::T('Sumale Ctrl o Alt'); return }
+            $App.PanelChoice[[string]$this.Tag] = $all; $this.Text = [Idioma]::T((Format-Keys $all))
+        })
+        $field = New-Field $box 10 7; $field.SetBounds((S $x), (S 290), (S 198), (S 34))
+        $panel.Controls.AddRange(@($label, $field)); $x += 210
+    }
+    $hint = New-Label "Tocá un cuadro`ny apretá las teclas." $Fonts.Small 'muted'; $hint.Location = New-Object Drawing.Point((S 640), (S 290)); $panel.Controls.Add($hint)
+    $App.PanelPicture = New-Object Windows.Forms.PictureBox
+    $App.PanelPicture.SetBounds(0, (S 336), (S 790), (S 124)); $App.PanelPicture.SizeMode = 'CenterImage'; $App.PanelPicture.BackColor = [Drawing.Color]::FromArgb(15, 12, 28); $App.PanelPicture.AccessibleName = 'Vista previa'
+    $panel.Controls.Add($App.PanelPicture)
+    # Una copia escondida mide mientras tanto, para mostrar al lado de cada dato lo que da en esta PC.
+    $App.PanelProbe = $null; $App.PanelKnown = $captureDir -as [bool]
+    Update-PanelPreview
+    $watch = New-Object Windows.Forms.Timer; $watch.Interval = 1000; $watch.Add_Tick({ try { Update-PanelValues } catch { } })
+    if ($captureDir) { Update-PanelValues } else { Set-PanelKeys $false; $App.PanelProbe = New-Object GamePanel(0, (New-Object PanelLook), $App.FrameLink, [single]$App.Scale); $App.PanelProbe.Hushed = $true; $App.PanelProbe.Probe = $true; $watch.Start() }
+    try { $ok = Show-Dialog 'Métricas en pantalla' "Se ven sobre el juego, en una ventana aparte que deja pasar los clics. Si no aparecen, poné el juego en «ventana sin bordes». Para los FPS, Windows te pide permiso una vez por sesión.$(if (-not $settings.ModoJuego) { ' Para saber cuándo jugás, también activo el modo juego.' })" 'Guardar' 'Cancelar' $false $panel 850 }
+    finally { $watch.Dispose(); if ($App.PanelProbe) { $App.PanelProbe.Close(); $App.PanelProbe.Dispose(); $App.PanelProbe = $null }; if ($App.PanelPicture.Image) { $App.PanelPicture.Image.Dispose() }; $App.PanelPicture = $null }
+    if ($ok) { Save-PanelChoice } else { Set-PanelKeys $true }
+}
+
+function Update-PanelPreview {
+    if (-not $App.PanelPicture) { return }
+    $old = $App.PanelPicture.Image
+    $App.PanelPicture.Image = [GamePanel]::Preview((New-PanelSample), (New-PanelLook $App.PanelChoice), [single]$App.Scale)
+    if ($old) { $old.Dispose() }
+}
+
+function Update-PanelValues {
+    $data = if ($App.PanelProbe) { $App.PanelProbe.Last } else { New-PanelSample }
+    if (-not $data.Count) { return }
+    foreach ($id in $App.PanelValues.Keys) {
+        $text = [GamePanel]::Format($data, $id)
+        $App.PanelValues[$id].Text = if ($text) { $text } elseif ($id -in $panelFps) { 'al jugar' } elseif ($id -eq 'cpu-temp') { 'con Afterburner' } else { 'no la informa' }
+    }
+    if ('cpu-temp' -in $App.PanelValues.Keys) { $UI.Tips.SetToolTip($App.PanelValues['cpu-temp'], 'Windows no da la temperatura del procesador ni los ventiladores del gabinete. La del procesador la tomo de MSI Afterburner o Core Temp, si están abiertos.') }
+}
+
+function Save-PanelChoice {
+    $settings = Get-Settings; $choice = $App.PanelChoice
+    foreach ($name in 'PanelJuego', 'PanelEsquina', 'PanelDatos', 'PanelBarra', 'PanelTamano', 'PanelColor', 'PanelFondo', 'PanelTeclas', 'TeclaActivar', 'TeclaMostrar', 'TeclaEsquina') { $settings[$name] = $choice[$name] }
+    $settings.PanelVisto = $true
+    Save-Settings $settings
+    if ($settings.PanelJuego -and -not $settings.ModoJuego) { Enable-GameMode }
+    $note = if ($settings.PanelJuego) { 'Listo: abrí un juego y vas a ver las métricas.' } else { 'Listo: no muestro las métricas.' }
+    $denied = $false
+    if ($settings.PanelJuego -and (Test-PanelFps $settings)) { $denied = -not (Start-FrameLink) } else { Stop-FrameLink }
+    if ($denied) { $note = 'Muestro las métricas sin los FPS: no diste el permiso de Windows.' }
+    $taken = @(Set-PanelKeys $true)
+    if ($taken.Count) { $note += " Otro programa ya usa $($taken -join ' y '): elegí otra tecla." }
+    Close-GamePanel; Sync-GamePanel; Update-PanelCard
+    Set-Status $note $(if ($denied -or $taken.Count) { 'warn' } else { 'accent' })
+}
+
+function Test-PanelFps($settings) { [bool]@($settings.PanelDatos | Where-Object { $_ -in $panelFps }).Count }
+
+# Contar imágenes pide ser administrador: lo hace otra copia de la app, que termina con esta.
+function Start-FrameLink {
+    if ($App.FrameLink) { if ($App.FrameLink.Alive) { return $true }; Stop-FrameLink }
+    if (-not $launcherPath) { return $false }
+    $link = [FrameLink]::Create()
+    try { $options = @{ FilePath = $launcherPath; ArgumentList = "--fps $($link.Name) $PID"; WindowStyle = 'Hidden' }; if (-not (Test-Elevated)) { $options.Verb = 'RunAs' }; Start-Process @options -ErrorAction Stop } catch { $link.Dispose(); return $false }
+    $App.FrameLink = $link; $App.FrameLinkAt = Get-Date
+    # Si la copia con permiso no arranca (Windows le niega el registro de sucesos), se avisa y vuelve el botón.
+    $check = New-Object Windows.Forms.Timer; $check.Interval = 11000
+    $check.Add_Tick({ $this.Stop(); $this.Dispose(); try { Update-PanelCard; if ($App.FrameLink -and -not $App.FrameLink.Alive) { Set-Status 'No pude empezar a contar los FPS. Probá de nuevo con «Activar FPS».' 'warn' } } catch { } })
+    $check.Start()
+    return $true
+}
+
+# La copia con permiso está contando, o acaba de arrancar y todavía no escribió.
+function Test-FrameLink { [bool]($App.FrameLink -and ($App.FrameLink.Alive -or (-not $App.FrameLink.Beat -and ((Get-Date) - $App.FrameLinkAt).TotalSeconds -lt 10))) }
+function Stop-FrameLink { if ($App.FrameLink) { Close-GamePanel; $App.FrameLink.Stop = $true; $App.FrameLink.Dispose(); $App.FrameLink = $null } }
+
+function Close-GamePanel { if ($App.GamePanel) { $App.GamePanel.Close(); $App.GamePanel.Dispose(); $App.GamePanel = $null }; $App.GamePanelId = -1 }
+
+# En una partida siguen al juego. Con la tecla también se pueden ver sobre cualquier programa.
+function Sync-GamePanel {
+    if ($captureDir) { return }
+    $settings = Get-Settings
+    $id = if ($App.Game -and $settings.PanelJuego) { [int]$App.Game.Id } elseif ($App.PanelFree) { 0 } else { -1 }
+    if ($id -eq [int]$App.GamePanelId) { return }
+    Close-GamePanel
+    if ($id -lt 0) { return }
+    # Abierta como administrador no hace falta preguntar nada para los FPS.
+    if (-not $App.FrameLink -and (Test-PanelFps $settings) -and (Test-Elevated)) { [void](Start-FrameLink) }
+    $App.GamePanel = New-Object GamePanel($id, (New-PanelLook $settings), $App.FrameLink, [single]$App.Scale); $App.GamePanelId = $id
+}
+
+function Switch-PanelOn {
+    $on = -not (Get-Settings).PanelJuego
+    Update-Setting 'PanelJuego' $on
+    if ($on -and -not (Get-Settings).ModoJuego) { Enable-GameMode }
+    # Sin una partida, se ven igual: así se nota que quedaron activadas.
+    $App.PanelFree = $on -and -not $App.Game
+    Sync-GamePanel; Update-PanelCard
+    Set-Status $(if ($on) { 'Métricas activadas: se ven solas al abrir un juego.' } else { 'Métricas apagadas.' }) 'accent'
+}
+
+function Switch-PanelShown {
+    if ($App.GamePanel -and $App.Game) { $App.GamePanel.Toggle() }
+    else { $App.PanelFree = -not $App.PanelFree; Sync-GamePanel }
+    Update-PanelCard
+}
+
+function Move-Panel {
+    $settings = Get-Settings; $settings.PanelEsquina = @{ 'arriba-izquierda' = 'arriba-derecha'; 'arriba-derecha' = 'abajo-derecha'; 'abajo-derecha' = 'abajo-izquierda'; 'abajo-izquierda' = 'arriba-izquierda' }[[string]$settings.PanelEsquina]
+    if (-not $settings.PanelEsquina) { $settings.PanelEsquina = 'arriba-derecha' }
+    Save-Settings $settings
+    if ($App.GamePanel) { $App.GamePanel.Apply((New-PanelLook $settings)) }
+}
+
+# Las teclas andan también adentro del juego. Devuelve las que ya usa otro programa.
+function Set-PanelKeys([bool]$on) {
+    foreach ($key in @($App.PanelKeys | Where-Object { $_ })) { $key.Dispose() }
+    $App.PanelKeys = @()
+    $settings = Get-Settings
+    if (-not $on -or -not $settings.PanelTeclas -or $captureDir) { return }
+    $App.PanelKeys = @(foreach ($entry in @('TeclaActivar', { Switch-PanelOn }), @('TeclaMostrar', { Switch-PanelShown }), @('TeclaEsquina', { Move-Panel })) {
+        $keys = [int]$settings[$entry[0]]; $code = $keys -band 0xFFFF
+        if (-not $code) { continue }
+        $hot = New-Object GlobalHotKey
+        $mods = $(if ($keys -band 0x40000) { 1 } else { 0 }) + $(if ($keys -band 0x20000) { 2 } else { 0 }) + $(if ($keys -band 0x10000) { 4 } else { 0 })
+        if ($hot.Register($mods, [Windows.Forms.Keys]$code)) { $hot.Add_Pressed($entry[1]); $hot } else { $hot.Dispose(); Write-Output (Format-Keys $keys) }
+    })
+    $taken = @($App.PanelKeys | Where-Object { $_ -is [string] }); $App.PanelKeys = @($App.PanelKeys | Where-Object { $_ -isnot [string] })
+    $taken
+}
+
+# La tarjeta de la página Juegos.
+function Update-PanelCard {
+    $settings = Get-Settings; $on = [bool]$settings.PanelJuego
+    $App.Filling = $true; $UI.PanelOn.Checked = $on; $App.Filling = $false
+    $waiting = $on -and (Test-PanelFps $settings) -and -not (Test-FrameLink)
+    $UI.PanelFps.Visible = [bool]$waiting; Set-Compact $panelFlow ($panelCard.Width - (S 300))
+    $UI.PanelShow.Text = if ($App.GamePanel -and -not $App.GamePanel.Hushed) { 'Ocultar' } else { 'Ver ahora' }
+    $UI.PanelText.Text = if ($waiting) { 'Para los FPS falta el permiso de Windows.' } elseif ($settings.PanelTeclas -and $settings.TeclaMostrar) { "$(Format-Keys $settings.TeclaMostrar) las muestra u oculta." } else { 'FPS, temperaturas y uso de la placa, la CPU y la RAM.' }
+}
+
 # ---- Novedades
 
 # Con $since muestra todo lo que cambió desde esa versión; vacío, solo la actual.
@@ -5363,6 +5848,7 @@ function Sync-SettingsPage {
     $UI.ChkAdmin.Checked = [bool]$settings.Administrador
     $UI.ChkWeekly.Checked = [bool]$settings.ResumenSemanal
     $UI.ChkMotion.Checked = [bool]$settings.Animaciones
+    $UI.LanguageCombo.SelectedIndex = [Math]::Max(0, [array]::IndexOf(@('auto', 'es', 'en'), [string]$settings.Idioma))
     Update-ExplorerLabel $launcherPath
     $UI.ChkExplorer.Checked = Test-ExplorerMenu
     $model = Get-ModelStatus
@@ -5468,6 +5954,7 @@ function Invoke-AutonomyTick {
     Send-FullDiskWarning $settings
     Send-WeeklySummary $settings
     Start-OffWatch
+    Start-WindowsWatch
     if (Test-GrowthDue) { Start-QuietWork 'crecimiento' 'Save-GrowthSnapshot $null' { param($r) } }
     if (-not $App.HealthTime -or ((Get-Date) - $App.HealthTime).TotalHours -ge 24) { Update-HealthCard $true }
     $idle = -1
@@ -5643,9 +6130,11 @@ function Exit-App {
     [Splash]::Close()
     $UI.GameTimer.Stop(); $UI.MeterTimer.Stop(); $UI.AskTimer.Stop(); Stop-Assistant
     try { Stop-Sleeper } catch { }
+    try { Close-GamePanel; Stop-FrameLink } catch { }
     if ($App.Game -or $App.Quiet['juego']) { try { [void](Stop-GameMode) } catch { } }
     $UI.AutoTimer.Stop(); $UI.ShowTimer.Stop(); $UI.OpenTimer.Stop(); $UI.UpdateTimer.Stop(); $UI.NoteTimer.Stop(); $UI.TrimTimer.Stop()
     Set-HotKey $false
+    [void](Set-PanelKeys $false)
     $UI.Tray.Visible = $false
     $UI.Tray.Dispose()
     $form.Close()
@@ -5896,6 +6385,7 @@ $App.Filling = $true; $App.AppSort = $startSettings.OrdenAplicaciones; $UI.AppSo
 Update-AppSections
 Show-Page 'Inicio'
 
+$spanishWords = '[áéíóúñ¿¡«»]|(?i)\b(el|la|los|las|de|del|que|se|en|con|por|para|una|tu|al|es|y|sin|hay|más|hace|libre|libres|abierta|usa|disco|memoria|programa|programas|juego|elementos|ahora|modo|todo|todos|abrir|ver|limpiar|apagar|activar|vos|meses|quitar|nunca|procesos|datos|sugerencia|encendido|apagado|cuarentena|carpeta|servicio|registro)\b'
 # Controles encimados, cortados o con texto que no entra. Lo usa --captura para revisar cada página.
 function Find-LayoutIssues($parent) {
     $children = @($parent.Controls | Where-Object { $_.Visible -and $_.Width -gt 0 -and $_.Height -gt 0 })
@@ -5910,6 +6400,11 @@ function Find-LayoutIssues($parent) {
         if (-not $scrolls -and ($one.Right -gt $parent.ClientSize.Width + 2 -or $one.Bottom -gt $parent.ClientSize.Height + 2)) { "se corta $(& $nameOf $one) en $(& $nameOf $parent)" }
         if ($one -is [Windows.Forms.Label] -and $one.Text -and -not $one.AutoSize -and $one.PreferredWidth -gt $one.Width + 2 -and $one.Height -lt 2 * $one.Font.Height) { "no entra el texto de $(& $nameOf $one)" }
         if ($one -isnot [Windows.Forms.ListView] -and $one -isnot [Windows.Forms.UpDownBase]) { Find-LayoutIssues $one }
+        # En inglés no puede quedar nada en español.
+        if ([Idioma]::English) {
+            $texts = @($one.Text; if ($one -is [Windows.Forms.ListView]) { $one.Columns | ForEach-Object { $_.Text }; $one.Groups | ForEach-Object { $_.Header }; $one.Items | ForEach-Object { $_.ToolTipText; $_.SubItems | ForEach-Object { $_.Text } } } elseif ($one -is [Windows.Forms.ComboBox]) { $one.Items })
+            foreach ($text in $texts) { $shown = [Idioma]::T([string]$text); if ($shown -match $spanishWords) { "en español: $($shown.Substring(0, [Math]::Min(160, $shown.Length)))" } }
+        }
     }
 }
 
@@ -6089,6 +6584,17 @@ if ($captureDir) {
             Cortes = @([pscustomobject]@{ Hora = $now.AddDays(-2) }); Uso = @([pscustomobject]@{ Nombre = 'navegador'; Baja = 2GB; Sube = 120MB; Total = 2GB + 120MB }, [pscustomobject]@{ Nombre = 'Windows'; Baja = 340MB; Sube = 22MB; Total = 362MB }) })
         $App.Shot.Nombre = "dialogo-$tone-fps"; $App.Game = $null; Start-FpsTest @(@{ Nombre = 'Juego de ejemplo'; Fecha = $now.AddDays(-1).ToString('o'); Sin = 71; Con = 84; SinBajo = 42; ConBajo = 58 })
         $App.Shot.Nombre = "dialogo-$tone-volver"; Show-RestoreDialog @([pscustomobject]@{ Tipo = 'Ajuste de Windows'; Nombre = 'Widgets'; Fecha = $now.AddDays(-3).ToString('o') }, [pscustomobject]@{ Tipo = 'Proceso quitado'; Nombre = 'Actualizador de ejemplo'; Fecha = $now.AddDays(-1).ToString('o') }, [pscustomobject]@{ Tipo = 'Trabajo automático'; Nombre = 'Modo juego'; Fecha = $null })
+        $App.Shot.Nombre = "dialogo-$tone-windows"; Show-WindowsDrift ([pscustomobject]@{ Fecha = $now.AddDays(-1); Ajustes = @(Get-TweakCatalog @{ Compilacion = 26200; Portatil = $false; Hibernacion = $false; SistemaEn = 'SSD'; HaySsd = $true; Planes = @{} } | Where-Object { $_.Id -in 'widgets', 'edge' } | ForEach-Object { [pscustomobject]@{ Id = $_.Id; Nombre = $_.Nombre; Ahora = $_.Mal; Que = $_.Que; Admin = $true } }) })
+        $App.Shot.Nombre = "dialogo-$tone-fuga"; Show-Leaks @([pscustomobject]@{ Nombre = 'Programa de ejemplo'; Proceso = 'ejemplo'; Ruta = 'C:\Ejemplo\ejemplo.exe'; Antes = 900MB; Ahora = 3.4GB; Horas = 7; Cerrable = $true })
+        $App.Shot.Nombre = "dialogo-$tone-mejorar"; Show-UpgradeAdvice @(Get-UpgradeAdvice @{ Disco = 'Disco rígido'; DiscoLibre = 34; Ram = 8; Modulos = 1; Ranuras = 2; Memoria = 81; PicosMemoria = 900; PicosProcesador = 60; Juega = $true; Fps = 0; Juego = ''; Placa = 'Placa de ejemplo'; PuntosPlaca = 8000; Procesador = 'Procesador de ejemplo'; PuntosProcesador = 9000; Portatil = $false })
+        $App.Shot.Nombre = "dialogo-$tone-compartir"; Show-ShareDialog @([pscustomobject]@{ Numero = '48,2 GB'; Texto = 'liberados en el disco' }, [pscustomobject]@{ Numero = '19 s'; Texto = 'menos para terminar de prender' }, [pscustomobject]@{ Numero = '+8 FPS'; Texto = 'en Juego de ejemplo' })
+        $App.Shot.Nombre = "dialogo-$tone-apps-windows"; Show-BundledDialog @($bundledApps | Select-Object -First 9 | ForEach-Object { [pscustomobject]@{ Paquete = $_[0]; Nombre = $_[1]; Que = $_[2]; Instalada = $_[1] -ne 'Mapas' } })
+        $App.Shot.Nombre = "dialogo-$tone-ping"; Show-RegionReport ([pscustomobject]@{ Uso = [pscustomobject]@{ PorSegundo = 3.1MB; Programas = @('Programa de ejemplo') }; Regiones = @(for ($i = 0; $i -lt 8; $i++) { $ms = @(38, 152, 201, 178, 224, 231, 296, -1)[$i]; [pscustomobject]@{ Region = $pingRegions[$i][0]; Ms = $ms; Estado = Get-PingWord $ms } }) })
+        $App.Shot.Nombre = "dialogo-$tone-corre"
+        $samplePc = @{ Procesador = 'Intel Core i5-9400F'; PuntosProcesador = 9600; Placa = 'NVIDIA GeForce GTX 1650'; PuntosPlaca = 7800; Ram = 16; Libre = 220GB; Windows = 26200 }
+        $sampleRows = @(Compare-Requirements $samplePc @{ Procesador = 'Intel Core i5-8400 or AMD Ryzen 3 3300X'; Placa = 'NVIDIA GeForce GTX 1060 3 GB'; Memoria = '12 GB RAM'; Disco = '60 GB'; Windows = 'Windows 10' } @{ Procesador = 'Intel Core i7-8700K'; Placa = 'NVIDIA GeForce GTX 1070'; Memoria = '16 GB RAM'; Disco = '60 GB'; Windows = 'Windows 10/11' })
+        Show-GameCheck ([pscustomobject]@{ Nombre = 'Juego de ejemplo'; Filas = $sampleRows; Veredicto = Get-GameVerdict $sampleRows $true })
+        $App.Shot.Nombre = "dialogo-$tone-panel"; Show-PanelDialog
         $App.Shot.Nombre = "dialogo-$tone-perfil"; Show-GameProfileDialog $App.GameSample[0] @{ Cerrar = @('a'); Dejar = @('b'); Plan = $true } @([pscustomobject]@{ Proceso = 'a'; Nombre = 'Navegador de ejemplo' }, [pscustomobject]@{ Proceso = 'b'; Nombre = 'Grabador de ejemplo' }, [pscustomobject]@{ Proceso = 'c'; Nombre = 'Editor de ejemplo' })
         Set-TweakView 'Facil'
         $App.Shot.Nombre = "dialogo-$tone-quitar"
@@ -6124,7 +6630,8 @@ try { $App.Game = Repair-GameMode; if ($App.Game) { $App.GameSwept = Get-Date } 
 try { Start-Sleeper } catch { }
 if ($settings.ModoJuego) { $UI.GameTimer.Start() } elseif ($App.Game) { [void](Stop-GameMode); $App.Game = $null }
 if ($settings.AtajoGlobal -and -not $captureDir) { Set-HotKey $true }
-if ($settings.MirarPicos) { [SlowWatch]::Start(); $UI.SpikeTimer.Start() }
+[void](Set-PanelKeys $true)
+if ($settings.MirarPicos) { [SlowWatch]::Start(); [LeakWatch]::Start(); $UI.SpikeTimer.Start() }
 if ($modeTray) { Start-QuietWork 'arranque' 'Measure-Startup' { param($r) } }
 try {
     $recovered = Repair-Quarantine
@@ -6154,4 +6661,4 @@ if (-not $modeTray) { Open-Window } else { Request-Trim }
 [Windows.Forms.Application]::Run($App.Context)
 # Si quedó una medición de FPS esperando el juego, que termine también.
 if ($App.FpsFolder) { Stop-FpsTest }
-[SlowWatch]::Stop()
+[SlowWatch]::Stop(); [LeakWatch]::Stop()

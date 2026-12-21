@@ -29,6 +29,8 @@
   <img src="documentos/imagenes/inicio.png" width="860" alt="Pantalla de inicio: espacio libre, lo que está listo para limpiar, sugerencias y actividad reciente">
 </p>
 
+🇬🇧 **NitroSweep is also in English.** A free PC cleaner and optimizer for Windows 10 and 11, with game mode. The app and the installer follow your Windows language, and you can change it in Settings. [Download the latest version](../../releases/latest).
+
 *Antes se llamaba «Clean IA App» y «Limpiador de IA». Las capturas usan datos de ejemplo y todavía muestran el nombre anterior.*
 
 ---
@@ -99,6 +101,11 @@ Te dice qué le pasa a tu PC, en un renglón por tema, y qué podés hacer:
 - **FPS antes y después:** compara un juego con y sin modo juego en la misma partida, y te dice si no cambia nada.
 - **Internet:** respuesta, cortes, DNS y qué programas usaron la conexión.
 - **Temperatura, controlador de video, cuelgues y batería**, en palabras simples.
+- **Después de actualizar Windows:** te avisa si cambió ajustes tuyos y los deja como estaban con un clic.
+- **Memoria que no para de crecer:** qué programa pide cada vez más, y lo reinicia si querés.
+- **¿Qué me conviene mejorar?** Qué pieza vale la pena cambiar según lo que midió, y cuándo no hace falta gastar.
+
+También arma una **imagen para compartir** con lo que ganó tu PC, y quita las **apps que vienen con Windows** que no usás (las recuperás cuando quieras).
 
 **Volver todo como estaba** deshace de una vez los cambios que hizo la app en Windows.
 
@@ -115,6 +122,18 @@ La app controla las cifras que da y agrega ella misma el aviso si un disco puede
 ### 🎮 Modo juego
 
 Detecta cualquier juego (Steam, Epic, Xbox, GOG o suelto) y, mientras está abierto, los demás programas le ceden procesador y memoria. No toca el proceso del juego, y cierra solo los programas que vos elijas. «Preparar Windows» hace en un paso los ajustes que ayudan a los juegos. Discord, OBS, la música y los programas de la placa, el sonido y los periféricos siguen igual. Al salir, todo vuelve a como estaba.
+
+Antes de jugar podés ver el **ping por región** y si **tu PC corre un juego**, comparado con lo que pide en Steam. 
+
+**Métricas en pantalla:** mientras jugás, la app puede mostrar los FPS, el uso, la temperatura, el ventilador, la velocidad y el consumo de la placa, y el uso del procesador y de la RAM. En Juegos › Configurar elegís cuáles se ven, en qué esquina, el tamaño, el color y el fondo.
+
+| Teclas (se pueden cambiar) | Qué hacen |
+|---|---|
+| Ctrl+Shift+F9 | Activan o apagan las métricas |
+| Ctrl+Shift+F10 | Las muestran u ocultan |
+| Ctrl+Shift+F11 | Las cambian de esquina |
+
+Para contar los FPS, Windows pide permiso una vez por sesión. La temperatura del procesador se ve si está abierto MSI Afterburner o Core Temp: Windows no la informa por su cuenta.
 
 ### 💽 Disco, historial y salud
 

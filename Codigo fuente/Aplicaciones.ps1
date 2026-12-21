@@ -1577,7 +1577,7 @@ function Install-WingetPackages($packages, $progress) {
 function Get-ReinstallName($entry) {
     if ($entry.Programa) { return [string]$entry.Programa }
     # Las entradas de antes de la 2.7.0 no lo anotaban.
-    if ($entry.Categoria -eq 'restos' -and $entry.ContainsKey('Registro') -and [string]$entry.Nombre -match '^Restos de (.+)$') { return $Matches[1] }
+    if ($entry.Categoria -eq 'restos' -and $entry.ContainsKey('Registro') -and [string]$entry.Nombre -match '^(?:Restos de|Leftovers of) (.+)$') { return $Matches[1] }
     return $null
 }
 

@@ -1,9 +1,25 @@
 # Pendientes de NitroSweep PC Optimizer (antes Clean IA App)
 
-Actualizado el **20/12/2026**. Versión publicada: **2.15.0**. El contexto general está
+Actualizado el **21/12/2026**. Versión publicada: **2.15.0**. La 2.16.0 está terminada y en camino a publicarse. El contexto general está
 en [`TRASPASO.md`](TRASPASO.md).
 
 ## 1. Publicación
+
+La **2.16.0** (21/12, PR 34) está terminada y falta publicarla. Suma la app y el instalador en inglés, el aviso después de una actualización de Windows, las métricas en pantalla, «¿Mi PC corre este juego?», el ping por región, los programas que se tragan la memoria, «¿Qué me conviene mejorar?», quitar apps de Windows y el resultado para compartir. Cómo está hecha: TRASPASO, «2.16.0».
+
+- [ ] Ver las métricas sobre un juego de verdad, con sus FPS (el usuario tiene que aceptar el permiso de Windows) y las tres teclas.
+- [ ] Probar las métricas en una PC con placa AMD o Intel. Acá se probó con NVIDIA; el camino de Windows se comprobó con esa misma placa.
+- [ ] Probar la temperatura del procesador con Core Temp. Con MSI Afterburner anda; con Core Temp solo se probó con datos simulados.
+- [ ] Quitar y recuperar una app de Windows de verdad: se probó simulado, y en la PC del usuario no se quitó nada.
+- [ ] Ver el aviso después de una actualización real de Windows, y uno de memoria que crece durante horas: probados con datos armados.
+- [ ] Que alguien que hable inglés de nacimiento lea la app: los textos los tradujo Claude.
+- [ ] Preguntarle a Gemini con la app en inglés: el pedido de contestar en inglés no se probó con el servidor real.
+- [ ] El MSI sigue en español; el instalador recomendado (Inno Setup) está en los dos idiomas.
+- [ ] La página web y el README principal siguen en español.
+- [x] Revisión antes de publicar (21/12): suite completa con Pester 5 (636 pasan; fallan las 6 de siempre, las que necesitan permisos o archivos en uso), capturas en los dos idiomas sin textos de la app en español (solo quedan datos del usuario: registro, nombres de programas y archivos) y las herramientas probadas con la PC real y los datos en una carpeta temporal: hardware, «¿Qué me conviene mejorar?», Steam con Counter-Strike 2, ping por región, apps de Windows (solo leer), sensores de NVIDIA y Diagnóstico.
+- [x] Arreglado en esa revisión: si la copia que cuenta los FPS no arrancaba, la tarjeta de Juegos lo daba por bueno para siempre; con la configuración abierta durante una partida, los FPS quedaban en 0; y un error en los renglones nuevos de Diagnóstico tiraba abajo toda la revisión.
+- [ ] Prueba que falla a veces: «frena el de fondo, no toca el juego…» (`Optimizar.Tests.ps1`, procesos de verdad) dio el juego en `BelowNormal` 3 veces en unas 40 corridas del 21/12, todas en el mismo rato; antes y después pasó 25 seguidas, también con el código de `main`. Ningún cambio de la 2.16 toca prioridades: parece algo de afuera (otro programa o Windows) que en ese momento frenaba procesos nuevos. Si vuelve a pasar, anotar la prioridad del juego antes y después de `Start-GameMode`.
+- [ ] Capturas en un escritorio aparte (con `CreateDesktop` y `CreateProcess`, guion de la sesión, fuera del repo): abriendo el `.exe` directo, termina al instante con código 0 y sin capturas; pasándolo por `cmd /c "<exe>" --captura …` anda. No se averiguó por qué.
 
 La **2.14.0** suma la página Diagnóstico, el perfil por juego y «Volver todo como estaba». Está publicada y firmada (20/12, PR 30), con Defender sin detecciones en los tres archivos. Cómo está hecha: TRASPASO, «2.14.0: Diagnóstico».
 
@@ -307,7 +323,7 @@ Prioridad: 🔴 primero, 🟡 conviene, ⚪ cuando haya tiempo.
 - [x] 🟡 **Mapa del disco** _Hecho en la 2.7.0._ con rectángulos proporcionales en el explorador.
 - [x] 🟡 **Exportar e importar ajustes.** _Ya existía._
 - [x] ⚪ **Accesibilidad:** _En parte, en la 2.6.0: los botones propios se anuncian como botones con su texto._ nombres para lectores de pantalla en los controles propios (hoy casi no hay) y teclado completo.
-- [ ] ⚪ **Interfaz en inglés:** obliga a sacar todos los textos a un archivo.
+- [x] **Interfaz en inglés:** hecha en la 2.16.0.
 - [x] ⚪ **Más comandos:** _`--informe` y `--analizar` en la 2.6.0._ `--medir`, `--informe`, `--cuarentena-vaciar`.
 
 ### 5.8 IA local

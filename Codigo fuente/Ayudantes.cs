@@ -13,6 +13,35 @@ using System.Windows.Forms;
 
 // ---------------------------------------------------------------- Ventana y tema
 
+// El idioma. Los textos de los scripts ya vienen traducidos (Traducir.ps1); acá se traducen, al mostrarlas,
+// las palabras que el programa usa también por dentro: nombres de páginas, estados, columnas.
+public static class Idioma
+{
+    private static System.Collections.Generic.Dictionary<string, string> words;
+    public static bool English { get { return words != null; } }
+
+    // Un renglón por palabra: español, tabulación, inglés. Vacío: español.
+    public static void Load(string table)
+    {
+        if (string.IsNullOrEmpty(table)) { words = null; return; }
+        var read = new System.Collections.Generic.Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (string line in table.Split('\n'))
+        {
+            string[] pair = line.TrimEnd('\r').Split('\t');
+            if (pair.Length == 2) read[pair[0].Replace("\\n", "\n")] = pair[1].Replace("\\n", "\n");
+        }
+        words = read;
+    }
+
+    public static string T(string text)
+    {
+        string found;
+        return words != null && text != null && words.TryGetValue(text, out found) ? found : text;
+    }
+}
+
+public class TextLabel : Label { public override string Text { get { return base.Text; } set { base.Text = Idioma.T(value); } } }
+
 public static class WindowAppearance
 {
     private const int ImmersiveDarkMode = 20;
@@ -278,7 +307,7 @@ public static class DriveRecycleBin
                 bool aborted;
                 operation.GetAnyOperationsAborted(out aborted);
                 if (aborted || File.Exists(path) || Directory.Exists(path))
-                    throw new IOException("Windows no pudo enviar el elemento a la Papelera.");
+                    throw new IOException(Idioma.T("Windows no pudo enviar el elemento a la Papelera."));
             }
             finally { Marshal.ReleaseComObject(operation); }
         }
@@ -845,7 +874,7 @@ public static class FileTools
             if (busy != null)
             {
                 result.Failed++;
-                if (result.FirstError == null) result.FirstError = busy.FullName + " — en uso";
+                if (result.FirstError == null) result.FirstError = busy.FullName + " — " + Idioma.T("en uso");
                 continue;
             }
             foreach (FileInfo file in files)
@@ -1112,15 +1141,15 @@ public static class FileTools
     public static long ReplaceWithHardLink(string original, string copy)
     {
         if (!string.Equals(Path.GetPathRoot(Path.GetFullPath(original)), Path.GetPathRoot(Path.GetFullPath(copy)), StringComparison.OrdinalIgnoreCase))
-            throw new IOException("Los archivos están en unidades distintas.");
+            throw new IOException(Idioma.T("Los archivos están en unidades distintas."));
         if (SameFile(original, copy)) return 0;
-        if (!SameContent(original, copy)) throw new IOException("Los archivos ya no son idénticos.");
+        if (!SameContent(original, copy)) throw new IOException(Idioma.T("Los archivos ya no son idénticos."));
         long length = new FileInfo(copy).Length;
         string temp = copy + ".cleania-enlace";
         string old = copy + ".cleania-viejo";
         if (File.Exists(temp)) File.Delete(temp);
         if (!CreateHardLink(temp, original, IntPtr.Zero))
-            throw new IOException("Windows no permitió crear el enlace (" + Marshal.GetLastWin32Error() + ").");
+            throw new IOException(Idioma.T("Windows no permitió crear el enlace") + " (" + Marshal.GetLastWin32Error() + ").");
         try
         {
             // Si la copia está abierta, este paso falla y no se cambia nada.
@@ -1356,6 +1385,82 @@ public sealed class PageFade : Control
 }
 
 // Tarjeta con esquinas redondeadas. BackColor es el color de la tarjeta; las esquinas toman el del contenedor.
+// Una página larga que se desplaza suave. La rueda la mueve aunque el puntero esté sobre una opción, un número o una lista
+// desplegable cerrada (antes se trababa ahí o cambiaba el número sin querer), y tocar una opción no la hace saltar.
+public class SmoothScrollPanel : Panel, IMessageFilter
+{
+    [DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(Point point);
+    private readonly System.Windows.Forms.Timer glide = new System.Windows.Forms.Timer { Interval = 15 };
+    private int target;
+    private bool filtering;
+
+    public SmoothScrollPanel()
+    {
+        AutoScroll = true;
+        SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint, true);
+        glide.Tick += delegate { Step(); };
+    }
+
+    // Lo que está a la vista, contado desde arriba.
+    private int Offset { get { return -AutoScrollPosition.Y; } }
+    private int Most { get { return Math.Max(0, DisplayRectangle.Height - ClientSize.Height); } }
+
+    // Sin esto, al tocar una casilla que asoma a medias la página salta para mostrarla entera.
+    protected override Point ScrollToControl(Control activeControl) { return DisplayRectangle.Location; }
+
+    protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); if (!filtering) { Application.AddMessageFilter(this); filtering = true; } }
+    protected override void OnHandleDestroyed(EventArgs e) { if (filtering) { Application.RemoveMessageFilter(this); filtering = false; } glide.Stop(); base.OnHandleDestroyed(e); }
+
+    public bool PreFilterMessage(ref Message m)
+    {
+        if (m.Msg != 0x020A || !Visible || !IsHandleCreated) return false;
+        if (!Takes(Control.FromChildHandle(WindowFromPoint(Cursor.Position)))) return false;
+        if (!VerticalScroll.Visible) return true;
+        int delta = (short)((long)m.WParam >> 16);
+        // Lo mismo que avanza Windows por cada muesca: tres renglones, o lo que se haya elegido en Configuración.
+        int lines = SystemInformation.MouseWheelScrollLines;
+        int notch = lines <= 0 ? ClientSize.Height - Font.Height * 2 : lines * Font.Height * 2;
+        ScrollBy(-delta * notch / 120);
+        return true;
+    }
+
+    // ¿La rueda sobre este control mueve la página? Lo que tiene su propia barra (listas, textos largos) y una lista desplegable
+    // abierta se desplazan solos; una opción, un número o una lista cerrada, no.
+    public bool Takes(Control over)
+    {
+        if (over == null || over != this && !Contains(over)) return false;
+        for (Control c = over; c != null && c != this; c = c.Parent)
+        {
+            var combo = c as ComboBox; if (combo != null && combo.DroppedDown) return false;
+            if (c is ListView || c is ListBox || c is TreeView || c is RichTextBox || (c is TextBoxBase && ((TextBoxBase)c).Multiline)) return false;
+            var inner = c as ScrollableControl; if (inner != null && inner.AutoScroll && inner.VerticalScroll.Visible) return false;
+        }
+        return true;
+    }
+
+    public void ScrollBy(int pixels)
+    {
+        int from = glide.Enabled ? target : Offset;
+        target = Math.Max(0, Math.Min(Most, from + pixels));
+        if (Motion.Off) { glide.Stop(); AutoScrollPosition = new Point(0, target); return; }
+        if (!glide.Enabled) glide.Start();
+    }
+
+    // Recorre un tercio de lo que falta en cada paso: arranca rápido y frena al llegar.
+    private void Step()
+    {
+        int now = Offset, left = target - now;
+        if (left == 0 || target > Most) { glide.Stop(); return; }
+        int move = left / 3; if (move == 0) move = Math.Sign(left);
+        AutoScrollPosition = new Point(0, now + move);
+        if (Offset == now || Offset == target) glide.Stop();
+    }
+
+    protected override void OnScroll(ScrollEventArgs se) { glide.Stop(); base.OnScroll(se); }
+
+    protected override void Dispose(bool disposing) { if (disposing) glide.Dispose(); base.Dispose(disposing); }
+}
+
 public class CardPanel : Panel
 {
     private Color borderColor = Color.Gainsboro;
@@ -1397,6 +1502,7 @@ public class CardPanel : Panel
 
 public class ModernButton : Control, IButtonControl
 {
+    public override string Text { get { return base.Text; } set { base.Text = Idioma.T(value); } }
     private bool armed;
     private readonly MotionValue hover, press, chosen;
     private Color accentColor = Color.SeaGreen, onAccentColor = Color.White, surfaceColor = Color.White,
@@ -1543,6 +1649,7 @@ public class ModernButton : Control, IButtonControl
 // Botón de la barra lateral: ícono, texto y marca de sección activa.
 public class NavButton : Control
 {
+    public override string Text { get { return base.Text; } set { base.Text = Idioma.T(value); } }
     private bool selected, armed;
     private readonly MotionValue hover, chosen;
     private string glyph = "";
@@ -1708,7 +1815,7 @@ public class GameMeter : Control
         var line = new Rectangle(pad, (int)(8 * k), Width - 2 * pad, (int)(30 * k));
         int wide = TextRenderer.MeasureText(number, NumberFont ?? Font).Width;
         TextRenderer.DrawText(g, number, NumberFont ?? Font, line, Color.White, flags | TextFormatFlags.Right);
-        TextRenderer.DrawText(g, caption, Font, new Rectangle(line.X, line.Y, line.Width - wide, line.Height), Color.FromArgb(0xB7, 0xAE, 0xD0), flags);
+        TextRenderer.DrawText(g, Idioma.T(caption), Font, new Rectangle(line.X, line.Y, line.Width - wide, line.Height), Color.FromArgb(0xB7, 0xAE, 0xD0), flags);
         const int parts = 16;
         float gap = 3 * k, width = (Width - 2 * pad - gap * (parts - 1)) / parts, top = Height - 20 * k;
         for (int i = 0; i < parts; i++)
@@ -1726,7 +1833,7 @@ public class ScoreRing : Control
 
     private readonly MotionValue shown;
     protected override void OnVisibleChanged(EventArgs e) { base.OnVisibleChanged(e); if (Visible && score > 0) shown.Play(0, score, 750); }
-    public int Score { get { return score; } set { score = Math.Max(-1, Math.Min(100, value)); AccessibleName = score < 0 ? "Sin puntaje" : "Puntaje " + score + " de 100"; shown.Go(Math.Max(0, score), 750); Invalidate(); } }
+    public int Score { get { return score; } set { score = Math.Max(-1, Math.Min(100, value)); AccessibleName = score < 0 ? Idioma.T("Sin puntaje") : score + " / 100"; shown.Go(Math.Max(0, score), 750); Invalidate(); } }
     public Color TrackColor { get { return trackColor; } set { trackColor = value; Invalidate(); } }
     public Color InkColor { get { return inkColor; } set { inkColor = value; Invalidate(); } }
 
@@ -2155,7 +2262,7 @@ public class ModernList : ListView
         if (e.ColumnIndex == Columns.Count - 1)
             using (var back = new SolidBrush(headerBack))
                 e.Graphics.FillRectangle(back, e.Bounds.Right, e.Bounds.Top, Math.Max(0, ClientSize.Width - e.Bounds.Right + 40), e.Bounds.Height);
-        string text = e.Header.Text;
+        string text = Idioma.T(e.Header.Text);
         if (ListViewItemSorter != null && sorter.Column == e.ColumnIndex)
             text += sorter.Descending ? "  \u2193" : "  \u2191";
         var bounds = new Rectangle(e.Bounds.X + 8, e.Bounds.Y, e.Bounds.Width - 12, e.Bounds.Height);
@@ -2197,7 +2304,7 @@ public class ModernList : ListView
         }
         if (cell.Width < 8) return;
         Font font = column == 0 ? StrongFont ?? Font : column == DetailColumn ? SmallFont ?? Font : Font;
-        string text = item.SubItems[column].Text;
+        string text = Idioma.T(item.SubItems[column].Text);
         var flags = TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding |
             (Columns[column].TextAlign == HorizontalAlignment.Right ? TextFormatFlags.Right : TextFormatFlags.Left);
         string under = column == 0 && SubtitleColumn >= 0 && SubtitleColumn < item.SubItems.Count ? item.SubItems[SubtitleColumn].Text : "";
@@ -2280,7 +2387,7 @@ public class ModernList : ListView
         {
             var bounds = Rectangle.FromLTRB(0, area.Top, ClientSize.Width, area.Bottom);
             using (var back = new SolidBrush(BackColor)) g.FillRectangle(back, bounds);
-            string text = group.Header + "  (" + group.Items.Count + ")";
+            string text = Idioma.T(group.Header) + "  (" + group.Items.Count + ")";
             var flags = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding;
             bounds.X += Px(10);
             TextRenderer.DrawText(g, text, SmallFont ?? Font, bounds, group.Name == "Rec" ? AccentColor : MutedColor, flags);
@@ -2679,7 +2786,7 @@ public class AppList : ModernList
             g.FillPath(fill, path);
             g.DrawPath(pen, path);
         }
-        string use = item.SubItems[1].Text, last = item.SubItems[2].Text, size = item.SubItems[3].Text;
+        string use = Idioma.T(item.SubItems[1].Text), last = item.SubItems[2].Text, size = item.SubItems[3].Text;
         Color useColor = item.SubItems[1].ForeColor;
         var flags = TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding;
         Font strong = StrongFont ?? Font, small = SmallFont ?? Font;
@@ -2702,7 +2809,7 @@ public class AppList : ModernList
         int left = area.X + Px(72), width = area.Right - left - Px(10), top = area.Y + (area.Height - strong.Height - small.Height * 2 - Px(4)) / 2;
         TextRenderer.DrawText(g, item.Text, strong, new Rectangle(left, top, width, strong.Height), ForeColor, flags);
         top += strong.Height + Px(2);
-        TextRenderer.DrawText(g, use == "\u2014" ? "Componente" : "Uso: " + use.ToLower(), small, new Rectangle(left, top, width, small.Height), useColor, flags);
+        TextRenderer.DrawText(g, use == "\u2014" ? Idioma.T("Componente") : Idioma.T("Uso: ") + use.ToLower(), small, new Rectangle(left, top, width, small.Height), useColor, flags);
         top += small.Height + Px(2);
         string detail = last == "\u2014" ? size : size == "\u2014" ? last : last + " \u00B7 " + size;
         TextRenderer.DrawText(g, detail, small, new Rectangle(left, top, width, small.Height), MutedColor, flags);
@@ -3397,6 +3504,7 @@ public static class Frugal
 
 public class ModernCheck : CheckBox
 {
+    public override string Text { get { return base.Text; } set { base.Text = Idioma.T(value); } }
     public Color AccentColor { get; set; }
     public Color BorderColor { get; set; }
     public Color MutedColor { get; set; }
@@ -3472,7 +3580,7 @@ public class ModernCombo : ComboBox
         bool chosen = (e.State & DrawItemState.Selected) != 0;
         using (var back = new SolidBrush(chosen ? HoverColor : BackColor)) e.Graphics.FillRectangle(back, e.Bounds);
         var area = new Rectangle(e.Bounds.X + 8, e.Bounds.Y, e.Bounds.Width - 10, e.Bounds.Height);
-        TextRenderer.DrawText(e.Graphics, GetItemText(Items[e.Index]), Font, area, ForeColor,
+        TextRenderer.DrawText(e.Graphics, Idioma.T(GetItemText(Items[e.Index])), Font, area, ForeColor,
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
     }
 
@@ -3502,7 +3610,7 @@ public class ModernCombo : ComboBox
             float x = Width - Height / 2f - 2, y = Height / 2f, d = Height / 8f;
             using (var pen = new Pen(MutedColor, 1.6f))
                 g.DrawLines(pen, new[] { new PointF(x - d, y - d / 2), new PointF(x, y + d / 2), new PointF(x + d, y - d / 2) });
-            TextRenderer.DrawText(g, SelectedIndex >= 0 ? GetItemText(SelectedItem) : "", Font, new Rectangle(8, 0, Width - Height - 6, Height),
+            TextRenderer.DrawText(g, SelectedIndex >= 0 ? Idioma.T(GetItemText(SelectedItem)) : "", Font, new Rectangle(8, 0, Width - Height - 6, Height),
                 Enabled ? ForeColor : MutedColor, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
             buffer.Render(target);
         }
@@ -4008,7 +4116,7 @@ public class TreeMap : Control
                  ControlStyles.UserPaint | ControlStyles.Selectable, true);
         TabStop = true;
         AccessibleRole = AccessibleRole.List;
-        AccessibleName = "Mapa del disco";
+        AccessibleName = Idioma.T("Mapa del disco");
     }
 
     public string SelectedKey { get { return selected == null ? null : selected.Key; } }
@@ -4029,7 +4137,7 @@ public class TreeMap : Control
             if (items.Count < max && item.Value >= total * 0.003) items.Add(item);
             else { rest += item.Value; count++; }
         }
-        if (count > 0) items.Add(new TreeMapItem { Label = "Otros (" + count + ")", Detail = HistoryChart.FormatBytes(rest), Value = rest });
+        if (count > 0) items.Add(new TreeMapItem { Label = Idioma.T("Otros") + " (" + count + ")", Detail = HistoryChart.FormatBytes(rest), Value = rest });
         hover = selected = null;
         tip.SetToolTip(this, null);
         Arrange();
@@ -4608,7 +4716,7 @@ internal sealed class SplashForm : Form
     private readonly bool dark;
     private readonly float scale;
     private double built, shown, last;
-    private string stage = "Iniciando…";
+    private string stage = Idioma.T("Iniciando…");
     private volatile bool closing;
     private double closingAt, introAt, introClock;
     private readonly bool calm;
@@ -4749,7 +4857,7 @@ internal sealed class SplashForm : Form
     {
         string text;
         Target(out text);
-        if (closing) text = "Listo";
+        if (closing) text = Idioma.T("Listo");
         float moment = calm ? AppMark.IntroLength + 1 : (float)introClock;
         Draw(args.Graphics, (float)shown, 1f + 0.07f * (float)Math.Sin(watch.Elapsed.TotalSeconds * 3.2), text, moment);
     }

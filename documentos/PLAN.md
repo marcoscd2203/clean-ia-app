@@ -92,7 +92,7 @@ claro, oscuro, chica y grande, más los diálogos nuevos (salud, espacio de Wind
 - **Espera antes de instalar y canal de pruebas:** el usuario eligió sin espera.
 - **Versiones retiradas:** sin espera, la forma de frenar una versión mala es publicar otra; las apps la toman en 5 minutos.
 - **Mapa del disco con rectángulos:** postergado; el explorador ya ordena por tamaño y porcentaje.
-- **Interfaz en inglés:** obliga a sacar unos 1.500 textos a un archivo. Postergada hasta que haya usuarios que la pidan.
+- **Interfaz en inglés:** obliga a sacar unos 1.500 textos a un archivo. Postergada hasta que haya usuarios que la pidan. _Hecha en la 2.16.0 (21/12), a pedido del usuario: se traduce al compilar, sin tocar el código en español._
 - **Separar `Limpiador-IA.ps1` por página:** cambia el lanzador y no le suma nada al usuario. Postergado.
 - **Fotos parecidas con HEIC y WebP y videos parecidos:** necesitan decodificadores que Windows no siempre trae. Postergado.
 - **Reinstalar desde Restaurar, vigilar instalaciones y extensiones de navegadores:** postergados a una versión siguiente.

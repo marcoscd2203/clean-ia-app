@@ -50,9 +50,18 @@ CloseApplicationsFilter=*.exe
 RestartApplications=no
 
 [Languages]
+; Arranca en el idioma de Windows. Si no es ninguno de los dos, en inglés, que por eso va primero.
+Name: "en"; MessagesFile: "compiler:Default.isl"
 Name: "es"; MessagesFile: "compiler:Languages\Spanish.isl"
 
 [CustomMessages]
+en.DesktopIcon=Create a desktop shortcut
+en.Launch=Open {#AppName}
+en.Comment=Cleans caches and frees up space
+en.MsiFound=You already have the MSI version of {#AppName} (formerly "Clean IA App") installed.%n%nTo avoid having two copies, it's best to uninstall it first. Your settings and quarantine are kept.%n%nUninstall it now?
+en.MsiFailed=The MSI version couldn't be uninstalled (code %1). You can remove it from Settings > Apps and open this installer again.
+en.RemoveData=Delete your {#AppName} data too?%n%nThis includes settings, history and quarantine: whatever is there is lost forever.%n%nAnything you quarantined from other drives isn't deleted: it stays in the hidden folder LimpiadorIA.Cuarentena on each of them.%n%nIf you choose No, it stays in %1.
+es.Comment=Limpia cachés y libera espacio
 es.DesktopIcon=Crear un acceso directo en el escritorio
 es.Launch=Abrir {#AppName}
 es.MsiFound=Ya tenés instalada la versión de {#AppName} (antes «Clean IA App») que usa el instalador MSI.%n%nPara no tener dos copias conviene desinstalarla primero. Tus ajustes y la cuarentena se conservan.%n%n¿La desinstalo ahora?
@@ -75,7 +84,7 @@ Type: files; Name: "{autoprograms}\{#OldName}.lnk"
 Type: files; Name: "{autodesktop}\{#OldName}.lnk"
 
 [Icons]
-Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; Comment: "Limpia cachés y libera espacio"
+Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; Comment: "{cm:Comment}"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
 
 [Registry]

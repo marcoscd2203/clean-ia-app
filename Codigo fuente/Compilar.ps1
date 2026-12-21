@@ -29,15 +29,19 @@ using System.Reflection;
 [assembly: AssemblyInformationalVersion("$version")]
 "@ | Set-Content -LiteralPath $assemblyInfo -Encoding UTF8
 
+    # Los scripts van dos veces: como están y en inglés.
+    . (Join-Path $PSScriptRoot 'Traducir.ps1')
+    New-EnglishFiles $stage
+    $texts = @(foreach ($name in $scriptNames + 'Novedades.txt') { "/resource:$name,$name" }) + @(Get-ChildItem -LiteralPath $stage -Filter 'en-*' | ForEach-Object { "/resource:$($_.FullName),$($_.Name)" })
+
     Push-Location -LiteralPath $PSScriptRoot
     try {
         & $compiler /nologo /target:winexe /platform:x64 /optimize+ `
             /reference:System.Windows.Forms.dll /reference:System.Drawing.dll "/reference:$automation" `
             /win32icon:Limpiador-IA.ico "/win32manifest:$manifest" `
-            /resource:Limpiador-IA.ps1,Limpiador.ps1 /resource:Motor.ps1,Motor.ps1 `
-            /resource:Aplicaciones.ps1,Aplicaciones.ps1 /resource:Optimizar.ps1,Optimizar.ps1 /resource:Asistente.ps1,Asistente.ps1 /resource:Diagnostico.ps1,Diagnostico.ps1 /resource:Novedades.txt,Novedades.txt /resource:Limpiador-IA.ico,Limpiador.ico `
+            $texts /resource:Limpiador-IA.ico,Limpiador.ico `
             /resource:Icono\Fondo.png,Icono.Fondo.png /resource:Icono\Letra.png,Icono.Letra.png /resource:Icono\Estrella.png,Icono.Estrella.png `
-            "/out:$output" Launcher.cs Ayudantes.cs Diagnostico.cs $assemblyInfo
+            "/out:$output" Launcher.cs Ayudantes.cs Diagnostico.cs Herramientas.cs $assemblyInfo
         if ($LASTEXITCODE) { throw "Error al compilar ($LASTEXITCODE)." }
     } finally {
         Pop-Location
