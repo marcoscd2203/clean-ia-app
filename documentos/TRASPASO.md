@@ -17,7 +17,7 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 
 | Qué | Dónde |
 |---|---|
-| Código al día | `main` en GitHub: la 2.16.0 publicada y las animaciones. La 2.16.1 está en la rama `claude/version-2.16.1` |
+| Código al día | `main` en GitHub, con la 2.17.0 |
 | Copia vieja | `D:\Clean App\.claude\worktrees\project-status-check-0de100`: quedó en la 2.8.2, no trabajar ahí |
 | Carpeta principal | `D:\Clean App`: rama `main`. Antes de trabajar ahí, traer lo último de GitHub |
 | GitHub | `https://github.com/marcoscd2203/clean-ia-app` (**público**), rama principal `main` |
@@ -40,6 +40,7 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 | `Asistente.ps1` | Asistente con Gemini: conexión con el servidor, resumen de la PC, acciones que puede proponer. Se carga después de `Optimizar.ps1` |
 | `Diagnostico.ps1` y `Diagnostico.cs` | Página Diagnóstico: momentos lentos, arranque, FPS, internet, temperatura, cuelgues, batería y volver todo como estaba |
 | `Herramientas.ps1` y `Herramientas.cs` | Lo de la 2.16: cambios de Windows al actualizarse, memoria que crece, qué mejorar, apps de Windows, ping por región, «¿corre este juego?», métricas en pantalla y resultado para compartir |
+| `Cuidado.ps1` | Lo de la 2.17: punto de restauración, dispositivos con problemas, copia de carpetas, qué deja cada instalación, extensiones, videos repetidos, archivos grandes, placa por juego e informe para pedir ayuda. Su parte en C# está en `Herramientas.cs`; la de fotos HEIC y WebP (`WicPhoto`), en `Ayudantes.cs` |
 | `Traducir.ps1` e `Idiomas\` | La app en inglés: `en.txt` tiene cada texto y su traducción; `Novedades-en.txt`, las novedades |
 | `..\servidor` | Worker de Cloudflare que guarda la clave de Gemini, las instrucciones y los límites de uso |
 | `Novedades.txt` | Lo que cambió en cada versión: lo muestra la app y sale en el Release |
@@ -359,6 +360,22 @@ usuarios. No hay forma de frenarlo después.
 - La espera la hace la versión instalada, no la nueva: el arreglo se nota recién en la actualización que sigue a la 2.10.1.
 - GitHub da 60 consultas por hora sin cuenta a cada conexión. Si se agotan, la app espera 15 minutos y vuelve a probar: pasó con la 2.10.1. Al probar, usar `gh` (con cuenta) y no `Invoke-RestMethod` a su API.
 
+### 2.17.0: cuidado de la PC
+
+Todo está en `Cuidado.ps1` y se ve en Diagnóstico (`Get-CareDiagnosis`), Sugerencias, Disco, Juegos y Ajustes.
+
+- **Punto de restauración:** `New-SystemPoint` corre dentro del mismo pedido de permiso que los cambios (`Invoke-ElevatedRemoval -point`), solo con dos o más que lo necesiten. No enciende la protección del sistema ni cambia el límite de Windows de uno por día: lo dice y sigue.
+- **Dispositivos:** los `ROOT\` son virtuales y no cuentan como problema. En la PC del usuario hay uno (código 28) y anda todo bien.
+- **Copia de carpetas:** `copias.json`. El disco se reconoce por su número de serie, no por la letra. No borra nada de la copia ni baja lo que está solo en la nube. Compara archivo por archivo después de copiar; si algo faltó, la fecha no avanza. La carpeta `NitroSweep - Copias` no se revisa en busca de duplicados.
+- **Vigilar instalaciones:** `InstallWatch` mira cada 4 minutos (unos 100 ms) y solo si algo cambió trabaja PowerShell. Se le adjudica algo a un programa solo si fue el único instalado en ese rato. En la búsqueda de restos sale siempre sin marcar.
+- **Videos:** Windows los abre con `Windows.Media.Editing`; en PowerShell 5.1 `Clips.Add` no existe y hay que llamarlo por reflexión. Se comparan cinco momentos; con uno que contradiga, no son iguales.
+- **HEIC y WebP:** por WIC, con los códecs de Windows. Pasarle a `WICConvertBitmapSource` un puntero que no sea `IWICBitmapSource` cierra el proceso sin avisar.
+- **Archivos grandes:** un hilo por disco y 90 segundos como mucho; dice qué unidad quedó a medias. En esta PC, E: es lenta.
+- **Menos recursos:** la app llevaba 1,1 h en la bandeja y tenía 218 MB privados y 122 MB en uso. Solo devolvía la memoria al cerrar la ventana; ahora también al terminar cada tarea de fondo. El reloj de 400 ms para mostrar la ventana es ahora una espera (`ShowSignal`), y el modo juego no vuelve a mirar cada 5 s lo que ya sabe que no es un juego. Se probó también cargar el motor aparte del trabajo: no cambia la memoria, quedó como estaba.
+- **Íconos de Aplicaciones:** `LoadIcons` usa un hilo por disco, vuelve a intentar los que fallaron y relee si cambió el origen. Antes uno trabado frenaba a los demás y un fallo quedaba para siempre. No se pudo reproducir el caso del usuario: con los datos de su PC salían los 103.
+- **Instalador:** la página «Lo que necesita» comprueba Windows, .NET 4.6, PowerShell 5.1, multimedia, WebP, HEIC y winget. .NET se baja de Microsoft y se ejecuta solo si está firmado por Microsoft; los códecs, con winget desde la Store. En silencio (actualización automática) no hace nada. El MSI no lo tiene.
+- **Probar en paralelo:** `Aplicaciones.Tests.ps1` y `Optimizar.Tests.ps1` usan una clave de registro compartida: partirlas en procesos a la vez da fallas falsas.
+
 ### 2.17.0: Gemini acompaña
 
 - **Qué hace:** sin que la persona escriba, la app le pide consejo a Gemini al terminar el análisis de Optimizar (`Start-GeminiReview 'optimizar' 0.5`), al abrir Optimizar o Juegos (cada 6 horas como mucho) y al terminar una partida de 5 minutos o más (`partida`, siempre). La respuesta sale en una tarjeta arriba de la página (`New-GeminiCard`, `Show-GeminiCard`) con «Ver el plan» (el plan de siempre, con casillas y confirmación), «Seguir en el chat» (la revisión queda en la charla) y «Ocultar».
@@ -467,6 +484,7 @@ usuarios. No hay forma de frenarlo después.
 
 | Fecha | Qué |
 |---|---|
+| 23/12/2026 | **2.17.0:** cuidado de la PC, Gemini acompaña, menos consumo, íconos de Aplicaciones, requisitos en el instalador y arreglo del cartel de carga. Reemplaza a la 2.16.1, que no se publicó, y a los PR 36 y 37 |
 | 21/12/2026 | **2.16.0:** app e instalador en inglés, y nueve herramientas nuevas, con las métricas en pantalla (PR 34). Fusionada (con el desplazamiento suave de Ajustes), publicada y firmada el 21/12 |
 | 21/12/2026 | Licencia MIT, elegida por el usuario. Página verificada en Google Search Console |
 | 20/12/2026 | **2.15.0 (PR 31):** entrada animada en la pantalla de carga (`AppMark.DrawIntro`; `Splash.Calm` la apaga si «Animaciones» está apagado). Página web en el repo `nitrosweep/nitrosweep.github.io` (GitHub Pages), aparte porque este repo no se puede renombrar; `sitio/` solo redirige |

@@ -613,3 +613,208 @@ public static class ResultCard
         return path;
     }
 }
+
+// Vigila qué aparece en la PC mientras se instala un programa. Cada 4 minutos lista las carpetas de programas y datos,
+// las claves de configuración y los programas instalados; quién creó qué lo decide Update-InstallWatch.
+public static class InstallWatch
+{
+    public sealed class Scan { public string[] Places, Programs; public bool Gap; }
+    private static readonly object gate = new object();
+    private static System.Threading.Timer timer;
+    private static string[] roots = new string[0], skip = new string[0];
+    private static Scan last, waiting; private static DateTime when; private static bool gap;
+
+    public static void Start(string[] folders, string[] names)
+    {
+        lock (gate)
+        {
+            if (timer != null) return;
+            roots = folders; skip = names; last = null; waiting = null; gap = false;
+            timer = new System.Threading.Timer(delegate { try { Look(); } catch (Exception) { } }, null, 20000, 240000);
+        }
+    }
+    public static void Stop() { lock (gate) { if (timer != null) timer.Dispose(); timer = null; last = null; waiting = null; } }
+    // Lo último que vio, si cambió algo desde la vez anterior.
+    public static Scan Take() { lock (gate) { Scan scan = waiting; waiting = null; return scan; } }
+
+    private static void Look()
+    {
+        var scan = new Scan { Places = Places(roots, skip, true), Programs = Programs() };
+        lock (gate)
+        {
+            if (timer == null) return;
+            // Si la PC estuvo suspendida no se sabe cuándo apareció cada cosa: eso no se le anota a nadie.
+            if (last == null || (DateTime.UtcNow - when).TotalMinutes > 12) gap = true;
+            when = DateTime.UtcNow;
+            if (last != null && Same(last.Places, scan.Places) && Same(last.Programs, scan.Programs)) return;
+            last = scan; scan.Gap = gap || (waiting != null && waiting.Gap); gap = false; waiting = scan;
+        }
+    }
+    private static bool Same(string[] a, string[] b) { if (a.Length != b.Length) return false; for (int i = 0; i < a.Length; i++) if (a[i] != b[i]) return false; return true; }
+
+    // Dos niveles: la carpeta de la empresa y la del programa. Lo de Windows y lo compartido no se mira.
+    public static string[] Places(string[] folders, string[] names, bool registry)
+    {
+        var found = new SortedSet<string>(StringComparer.OrdinalIgnoreCase); var skipped = new HashSet<string>(names, StringComparer.OrdinalIgnoreCase); var tops = new HashSet<string>(folders, StringComparer.OrdinalIgnoreCase);
+        foreach (string root in folders)
+            foreach (string first in Children(root))
+            {
+                if (skipped.Contains(System.IO.Path.GetFileName(first)) || tops.Contains(first)) continue;
+                found.Add(first);
+                foreach (string second in Children(first)) if (!tops.Contains(second)) found.Add(second);
+            }
+        if (registry)
+            foreach (var place in new[] { new { Hive = Microsoft.Win32.Registry.CurrentUser, Name = @"HKCU\SOFTWARE" , Key = "Software" }, new { Hive = Microsoft.Win32.Registry.LocalMachine, Name = @"HKLM\SOFTWARE", Key = "SOFTWARE" }, new { Hive = Microsoft.Win32.Registry.LocalMachine, Name = @"HKLM\SOFTWARE\WOW6432Node", Key = @"SOFTWARE\WOW6432Node" } })
+                foreach (string first in Keys(place.Hive, place.Key))
+                {
+                    if (skipped.Contains(first)) continue;
+                    found.Add(place.Name + "\\" + first);
+                    foreach (string second in Keys(place.Hive, place.Key + "\\" + first)) found.Add(place.Name + "\\" + first + "\\" + second);
+                }
+        var list = new string[found.Count]; found.CopyTo(list); return list;
+    }
+    private static string[] Children(string folder)
+    {
+        var list = new List<string>();
+        try { foreach (var child in new System.IO.DirectoryInfo(folder).EnumerateDirectories()) if ((child.Attributes & System.IO.FileAttributes.ReparsePoint) == 0) list.Add(child.FullName); }
+        catch (Exception) { }
+        return list.ToArray();
+    }
+    private static string[] Keys(Microsoft.Win32.RegistryKey hive, string path)
+    {
+        try { using (var key = hive.OpenSubKey(path)) return key == null ? new string[0] : key.GetSubKeyNames(); } catch (Exception) { return new string[0]; }
+    }
+
+    // «Id» y nombre, separados por una tabulación. El id es el mismo que usa la lista de aplicaciones.
+    public static string[] Programs()
+    {
+        var list = new List<string>();
+        foreach (var place in new[] { new { Hive = Microsoft.Win32.Registry.CurrentUser, Name = "HKCU", Key = @"Software\Microsoft\Windows\CurrentVersion\Uninstall" }, new { Hive = Microsoft.Win32.Registry.LocalMachine, Name = "HKLM", Key = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall" }, new { Hive = Microsoft.Win32.Registry.LocalMachine, Name = "HKLM", Key = @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall" } })
+            foreach (string name in Keys(place.Hive, place.Key))
+                try
+                {
+                    using (var key = place.Hive.OpenSubKey(place.Key + "\\" + name))
+                    {
+                        string title = key == null ? "" : Convert.ToString(key.GetValue("DisplayName")).Trim();
+                        if (title == "" || Convert.ToString(key.GetValue("SystemComponent")) == "1" || key.GetValue("ParentKeyName") != null) continue;
+                        list.Add(place.Name + "\\" + place.Key + "\\" + name + "\t" + title.Replace('\t', ' '));
+                    }
+                }
+                catch (Exception) { }
+        list.Sort(StringComparer.OrdinalIgnoreCase); return list.ToArray();
+    }
+}
+
+// Qué le falta a la copia de una carpeta. Los archivos que están solo en la nube no se cuentan: leerlos los bajaría.
+public sealed class CopyState
+{
+    public int Files, Pending, Cloud, Unread; public long Bytes, PendingBytes; public string First = "";
+
+    public static bool InCloud(System.IO.FileAttributes attributes) { return ((int)attributes & (0x1000 | 0x40000 | 0x400000)) != 0; }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct FindData
+    {
+        public uint Attributes, CreatedLow, CreatedHigh, AccessedLow, AccessedHigh, WrittenLow, WrittenHigh, SizeHigh, SizeLow, Tag, Other;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string Name; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 14)] public string Short;
+    }
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr FindFirstFileW(string path, out FindData data);
+    [DllImport("kernel32.dll")] private static extern bool FindClose(IntPtr handle);
+    // OneDrive marca sus carpetas igual que los enlaces, pero están ahí de verdad: solo es un enlace si reemplaza a otra ruta.
+    public static bool IsLink(string path)
+    {
+        FindData data; IntPtr handle = FindFirstFileW(path, out data);
+        if (handle == (IntPtr)(-1)) return true;
+        FindClose(handle); return (data.Attributes & 0x400) != 0 && (data.Tag & 0x20000000) != 0;
+    }
+
+    public static CopyState Compare(string source, string target)
+    {
+        var state = new CopyState(); var folders = new Stack<string>(); folders.Push("");
+        while (folders.Count > 0)
+        {
+            string part = folders.Pop();
+            try
+            {
+                foreach (var child in new System.IO.DirectoryInfo(part == "" ? source : System.IO.Path.Combine(source, part)).EnumerateFileSystemInfos())
+                {
+                    string name = part == "" ? child.Name : part + "\\" + child.Name;
+                    var file = child as System.IO.FileInfo;
+                    if (InCloud(child.Attributes)) { if (file != null) { state.Cloud++; continue; } }
+                    else if ((child.Attributes & System.IO.FileAttributes.ReparsePoint) != 0 && IsLink(child.FullName)) continue;
+                    if (file == null) { folders.Push(name); continue; }
+                    state.Files++; state.Bytes += file.Length;
+                    var copy = new System.IO.FileInfo(System.IO.Path.Combine(target, name));
+                    // Las unidades FAT redondean la hora a 2 segundos.
+                    if (copy.Exists && copy.Length == file.Length && Math.Abs((copy.LastWriteTimeUtc - file.LastWriteTimeUtc).TotalSeconds) <= 2) continue;
+                    state.Pending++; state.PendingBytes += file.Length; if (state.First == "") state.First = name;
+                }
+            }
+            catch (System.IO.IOException) { state.Unread++; }
+            catch (UnauthorizedAccessException) { state.Unread++; }
+        }
+        return state;
+    }
+}
+
+// Los archivos más grandes de todas las unidades a la vez, una por hilo. No entra en Windows ni en la cuarentena.
+public static class BigFiles
+{
+    public sealed class Item { public string Path; public long Length; public DateTime Used; }
+
+    // Las unidades que no alcanzó a recorrer enteras la última vez: un disco lento no puede dejar esperando a los demás.
+    public static string[] Unfinished = new string[0];
+
+    public static Item[] Find(string[] roots, long least, int most, string[] closed, int seconds)
+    {
+        var until = DateTime.UtcNow.AddSeconds(seconds);
+        var bag = new ConcurrentBag<Item>(); var skip = new HashSet<string>(closed, StringComparer.OrdinalIgnoreCase);
+        var tasks = new List<System.Threading.Tasks.Task>();
+        foreach (string root in roots) { string start = root; tasks.Add(System.Threading.Tasks.Task.Factory.StartNew<bool>(delegate { return Walk(start, least, bag, skip, until); }, System.Threading.Tasks.TaskCreationOptions.LongRunning)); }
+        // Un segundo de más, para que cada uno vea la hora y corte solo.
+        System.Threading.Tasks.Task.WaitAll(tasks.ToArray(), (seconds + 1) * 1000);
+        var late = new List<string>(); for (int i = 0; i < roots.Length; i++) if (!tasks[i].IsCompleted || tasks[i].IsFaulted || !((System.Threading.Tasks.Task<bool>)tasks[i]).Result) late.Add(roots[i]);
+        Unfinished = late.ToArray();
+        var list = new List<Item>(bag); list.Sort(delegate(Item a, Item b) { return b.Length.CompareTo(a.Length); });
+        if (list.Count > most) list.RemoveRange(most, list.Count - most);
+        return list.ToArray();
+    }
+
+    private static bool Walk(string root, long least, ConcurrentBag<Item> bag, HashSet<string> skip, DateTime until)
+    {
+        var folders = new Stack<string>(); folders.Push(root);
+        while (folders.Count > 0)
+        {
+            if (DateTime.UtcNow > until) return false;
+            try
+            {
+                foreach (var child in new System.IO.DirectoryInfo(folders.Pop()).EnumerateFileSystemInfos())
+                {
+                    if ((child.Attributes & System.IO.FileAttributes.ReparsePoint) != 0) continue;
+                    var file = child as System.IO.FileInfo;
+                    if (file == null) { if (!skip.Contains(child.FullName) && !skip.Contains(child.Name)) folders.Push(child.FullName); continue; }
+                    if (file.Length < least || (file.Attributes & System.IO.FileAttributes.System) != 0 || CopyState.InCloud(file.Attributes)) continue;
+                    bag.Add(new Item { Path = file.FullName, Length = file.Length, Used = file.LastAccessTime > file.LastWriteTime ? file.LastAccessTime : file.LastWriteTime });
+                }
+            }
+            catch (System.IO.IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+        return true;
+    }
+}
+
+// Avisa cuando otra copia pide mostrar la ventana, sin tener que preguntar varias veces por segundo.
+public static class ShowSignal
+{
+    private static System.Threading.RegisteredWaitHandle waiting;
+
+    // Se llama desde el hilo de la ventana, y ahí mismo avisa.
+    public static void Start(System.Threading.WaitHandle signal, Action show)
+    {
+        if (waiting != null) return;
+        var window = System.Threading.SynchronizationContext.Current as System.Windows.Forms.WindowsFormsSynchronizationContext ?? new System.Windows.Forms.WindowsFormsSynchronizationContext();
+        waiting = System.Threading.ThreadPool.RegisterWaitForSingleObject(signal, delegate { window.Post(delegate { show(); }, null); }, null, -1, false);
+    }
+    public static void Stop() { if (waiting != null) waiting.Unregister(null); waiting = null; }
+}

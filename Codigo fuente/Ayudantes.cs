@@ -2077,7 +2077,7 @@ public static class PhotoIndex
         var file = new System.IO.FileInfo(path);
         var info = new PhotoInfo { Path = path, Length = file.Length, Stamp = file.LastWriteTimeUtc.Ticks };
         using (var stream = new System.IO.FileStream(path, System.IO.FileMode.Open, System.IO.FileAccess.Read, System.IO.FileShare.ReadWrite | System.IO.FileShare.Delete))
-        using (Image image = Image.FromStream(stream, false, false))
+        using (Image image = WicPhoto.Handles(path) ? WicPhoto.Load(path, info) : Image.FromStream(stream, false, false))
         using (var small = new Bitmap(36, 36, System.Drawing.Imaging.PixelFormat.Format24bppRgb))
         {
             int turn = 1;
@@ -2099,6 +2099,24 @@ public static class PhotoIndex
             bool side = turn == 6 || turn == 8;
             info.Width = side ? image.Height : image.Width;
             info.Height = side ? image.Width : image.Height;
+            Summarize(small, info);
+        }
+        return info;
+    }
+
+    // Un cuadro de un video, para compararlo igual que una foto.
+    public static PhotoInfo Describe(Image image)
+    {
+        var info = new PhotoInfo { Path = "", Width = image.Width, Height = image.Height };
+        using (var small = new Bitmap(36, 36, System.Drawing.Imaging.PixelFormat.Format24bppRgb))
+        {
+            using (Graphics g = Graphics.FromImage(small))
+            {
+                g.Clear(Color.White);
+                g.InterpolationMode = InterpolationMode.HighQualityBilinear;
+                g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                g.DrawImage(image, new Rectangle(0, 0, 36, 36));
+            }
             Summarize(small, info);
         }
         return info;
@@ -2734,7 +2752,7 @@ public class AppList : ModernList
     private readonly Dictionary<string, float> brightness = new Dictionary<string, float>();
     private readonly HashSet<string> pending = new HashSet<string>();
     // Lo que ya leyó el otro hilo y falta pasar a la lista.
-    private readonly Dictionary<string, Bitmap> ready = new Dictionary<string, Bitmap>();
+    private readonly Dictionary<string, KeyValuePair<string, Bitmap>> ready = new Dictionary<string, KeyValuePair<string, Bitmap>>();
     private string layout = "Lista";
     private readonly HashSet<string> marked = new HashSet<string>();
 
@@ -2763,31 +2781,58 @@ public class AppList : ModernList
         }
     }
 
-    // Los íconos se leen en otro hilo: la lista aparece enseguida y se van completando.
+    // De dónde salió cada ícono y cuándo se buscó: si el programa cambió, o no se encontró nada, se vuelve a leer.
+    private readonly Dictionary<string, string> origins = new Dictionary<string, string>();
+    private readonly Dictionary<string, DateTime> missed = new Dictionary<string, DateTime>();
+    public static int RetrySeconds = 20;
+
+    private bool NeedsIcon(string key, string source)
+    {
+        Bitmap icon; string origin; DateTime when;
+        if (!icons.TryGetValue(key, out icon)) return true;
+        if (!origins.TryGetValue(key, out origin) || origin != source) return true;
+        return icon == null && source.Length > 0 && (!missed.TryGetValue(key, out when) || (DateTime.UtcNow - when).TotalSeconds >= RetrySeconds);
+    }
+
+    // Los íconos se leen en otros hilos: la lista aparece enseguida y se van completando.
+    // Uno por disco: si uno está dormido o es lento, los programas de los demás no lo esperan.
     public void LoadIcons(string[] keys, string[] sources, bool wait)
     {
         TakeReady();
-        var work = new List<KeyValuePair<string, string>>();
+        var disks = new Dictionary<string, List<KeyValuePair<string, string>>>(StringComparer.OrdinalIgnoreCase);
         for (int i = 0; i < keys.Length; i++)
-            if (!icons.ContainsKey(keys[i]) && pending.Add(keys[i])) work.Add(new KeyValuePair<string, string>(keys[i], sources[i]));
-        if (work.Count == 0) return;
+        {
+            string source = sources[i] ?? "";
+            if (!NeedsIcon(keys[i], source) || !pending.Add(keys[i])) continue;
+            string disk = source.Length > 1 && source[1] == ':' ? source.Substring(0, 1) : "";
+            List<KeyValuePair<string, string>> work;
+            if (!disks.TryGetValue(disk, out work)) disks[disk] = work = new List<KeyValuePair<string, string>>();
+            work.Add(new KeyValuePair<string, string>(keys[i], source));
+        }
+        if (disks.Count == 0) return;
         int size = Px(72);
         if (!IsHandleCreated) CreateHandle();
-        var thread = new Thread(() =>
+        var threads = new List<Thread>();
+        foreach (var list in disks.Values)
         {
-            for (int i = 0; i < work.Count; i++)
+            var work = list;
+            var thread = new Thread(() =>
             {
-                Bitmap icon = AppIcons.Load(work[i].Value, size);
-                lock (ready) ready[work[i].Key] = icon;
-                if (wait || (i % 12 != 11 && i < work.Count - 1)) continue;
-                // Si la ventana no puede recibir el aviso no se pierde nada: quedan en «ready» y se toman después.
-                try { BeginInvoke((Action)TakeReady); } catch (InvalidOperationException) { }
-            }
-        });
-        thread.IsBackground = true;
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        if (wait) { thread.Join(); TakeReady(); }
+                for (int i = 0; i < work.Count; i++)
+                {
+                    Bitmap icon = AppIcons.Load(work[i].Value, size);
+                    lock (ready) ready[work[i].Key] = new KeyValuePair<string, Bitmap>(work[i].Value, icon);
+                    if (wait || (i % 6 != 5 && i < work.Count - 1)) continue;
+                    // Si la ventana no puede recibir el aviso no se pierde nada: quedan en «ready» y se toman después.
+                    try { BeginInvoke((Action)TakeReady); } catch (InvalidOperationException) { }
+                }
+            });
+            thread.IsBackground = true;
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+            threads.Add(thread);
+        }
+        if (wait) { foreach (var thread in threads) thread.Join(); TakeReady(); }
     }
 
     private void TakeReady()
@@ -2795,12 +2840,24 @@ public class AppList : ModernList
         lock (ready)
         {
             if (ready.Count == 0) return;
-            foreach (var entry in ready) { icons[entry.Key] = entry.Value; pending.Remove(entry.Key); }
+            foreach (var entry in ready)
+            {
+                Bitmap old, fresh = entry.Value.Value;
+                pending.Remove(entry.Key);
+                origins[entry.Key] = entry.Value.Key;
+                if (fresh == null) missed[entry.Key] = DateTime.UtcNow; else missed.Remove(entry.Key);
+                icons.TryGetValue(entry.Key, out old);
+                // Si ahora no se pudo leer, sigue el dibujo que ya había.
+                if (fresh == null && old != null) continue;
+                icons[entry.Key] = fresh; brightness.Remove(entry.Key);
+                if (old != null) old.Dispose();
+            }
             ready.Clear();
         }
         Invalidate();
     }
 
+    protected override void OnVisibleChanged(EventArgs e) { base.OnVisibleChanged(e); if (Visible) TakeReady(); }
     protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); TakeReady(); }
 
     private float Brightness(string key, Bitmap icon)
@@ -3565,6 +3622,8 @@ public static class Frugal
     {
         GC.Collect();
         GC.WaitForPendingFinalizers();
+        // Sin esto, lo grande que ya no se usa deja huecos que Windows no recupera.
+        System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
         GC.Collect();
         SetProcessWorkingSetSize(GetCurrentProcess(), new IntPtr(-1), new IntPtr(-1));
         return System.Diagnostics.Process.GetCurrentProcess().WorkingSet64;
@@ -4969,5 +5028,89 @@ internal sealed class SplashForm : Form
     {
         if (disposing) { clock.Dispose(); name.Dispose(); small.Dispose(); }
         base.Dispose(disposing);
+    }
+}
+
+// Fotos que .NET no sabe abrir pero Windows sí (HEIC y WebP), con los códecs que ya tiene instalados.
+public static class WicPhoto
+{
+    [ComImport, Guid("cacaf262-9370-4615-a13b-9f5539da4c0a")] private class ImagingFactory { }
+    [ComImport, Guid("ec5ec8a9-c395-4314-9c77-54d7a935ff70"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IFactory { IDecoder CreateDecoderFromFilename([MarshalAs(UnmanagedType.LPWStr)] string file, IntPtr vendor, uint access, int options); }
+    [ComImport, Guid("9edde9e7-8dee-47ea-99df-e6faf2ed44bf"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IDecoder
+    {
+        void QueryCapability(); void Initialize(); void GetContainerFormat(); void GetDecoderInfo(); void CopyPalette(); void GetMetadataQueryReader();
+        void GetPreview(); void GetColorContexts(); void GetThumbnail(); void GetFrameCount(); IFrame GetFrame(uint index);
+    }
+    [ComImport, Guid("3b16811b-6a43-4ec9-a813-3d930c13b940"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IFrame
+    {
+        void GetSize(out uint width, out uint height); void GetPixelFormat(out Guid format); void GetResolution(out double x, out double y); void CopyPalette(IntPtr palette);
+        void CopyPixels(IntPtr rectangle, uint stride, uint size, IntPtr buffer); IQuery GetMetadataQueryReader();
+    }
+    [ComImport, Guid("00000120-a8f2-4877-ba0a-fd2b6645fb94"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface ISource
+    {
+        void GetSize(out uint width, out uint height); void GetPixelFormat(out Guid format); void GetResolution(out double x, out double y); void CopyPalette(IntPtr palette);
+        void CopyPixels(IntPtr rectangle, uint stride, uint size, IntPtr buffer);
+    }
+    [ComImport, Guid("30989668-e1c9-4597-b395-458eedb808df"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IQuery { void GetContainerFormat(out Guid format); void GetLocation(uint length, IntPtr text, out uint used); [PreserveSig] int GetMetadataByName([MarshalAs(UnmanagedType.LPWStr)] string name, IntPtr value); }
+
+    [DllImport("windowscodecs.dll", PreserveSig = false)] private static extern void WICConvertBitmapSource(ref Guid format, ISource source, out ISource result);
+    [DllImport("ole32.dll")] private static extern int PropVariantClear(IntPtr value);
+
+    public static bool Handles(string path)
+    {
+        string kind = System.IO.Path.GetExtension(path).ToLowerInvariant();
+        return kind == ".heic" || kind == ".heif" || kind == ".webp";
+    }
+
+    // Falla si a Windows le falta el códec: quien llama saltea esa foto.
+    public static Bitmap Load(string path, PhotoInfo info)
+    {
+        object factory = new ImagingFactory(); IDecoder decoder = null; IFrame frame = null; ISource pixels = null;
+        try
+        {
+            decoder = ((IFactory)factory).CreateDecoderFromFilename(path, IntPtr.Zero, 0x80000000, 0);
+            frame = decoder.GetFrame(0);
+            info.Taken = Taken(frame);
+            var format = new Guid("6fddc324-4e03-4bfe-b185-3d77768dc90f"); // 32 bits, BGRA
+            WICConvertBitmapSource(ref format, (ISource)frame, out pixels);
+            uint width, height; pixels.GetSize(out width, out height);
+            var bitmap = new Bitmap((int)width, (int)height, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+            try
+            {
+                var data = bitmap.LockBits(new Rectangle(0, 0, bitmap.Width, bitmap.Height), System.Drawing.Imaging.ImageLockMode.WriteOnly, bitmap.PixelFormat);
+                try { pixels.CopyPixels(IntPtr.Zero, (uint)data.Stride, (uint)(data.Stride * data.Height), data.Scan0); }
+                finally { bitmap.UnlockBits(data); }
+                return bitmap;
+            }
+            catch { bitmap.Dispose(); throw; }
+        }
+        finally { foreach (object item in new[] { pixels, frame, decoder, factory }) if (item != null) Marshal.ReleaseComObject(item); }
+    }
+
+    // Cuándo se sacó, como lo escribe la cámara: dos fotos de una ráfaga se parecen, pero son dos.
+    private static string Taken(IFrame frame)
+    {
+        IQuery query = null; IntPtr value = Marshal.AllocCoTaskMem(32);
+        try
+        {
+            query = frame.GetMetadataQueryReader();
+            foreach (string name in new[] { "/ifd/exif/{ushort=36867}", "/app1/ifd/exif/{ushort=36867}" })
+            {
+                for (int i = 0; i < 32; i += 8) Marshal.WriteInt64(value, i, 0);
+                if (query.GetMetadataByName(name, value) != 0) continue;
+                short kind = Marshal.ReadInt16(value);
+                string text = kind == 30 ? Marshal.PtrToStringAnsi(Marshal.ReadIntPtr(value, 8)) : kind == 31 ? Marshal.PtrToStringUni(Marshal.ReadIntPtr(value, 8)) : "";
+                PropVariantClear(value);
+                if (!string.IsNullOrEmpty(text)) return text.Trim('\0', ' ').Replace('\t', ' ');
+            }
+        }
+        catch (Exception) { }  // Sin datos de la cámara.
+        finally { Marshal.FreeCoTaskMem(value); if (query != null) Marshal.ReleaseComObject(query); }
+        return "";
     }
 }

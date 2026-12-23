@@ -88,7 +88,7 @@ Describe 'Fotos parecidas' {
         $mine.Count | Should -Be 1
         $mine[0].Confianza | Should -Not -Be 'Alta'
         [IO.File]::Delete("$folder\a.png")
-        { Move-ToQuarantine $mine[0] (Get-Settings) } | Should -Throw '*La otra foto ya no existe*'
+        { Move-ToQuarantine $mine[0] (Get-Settings) } | Should -Throw '*El otro archivo ya no existe*'
         [IO.File]::Exists("$folder\b.png") | Should -BeTrue
     }
 }

@@ -3923,9 +3923,6 @@ en> Same size as '$([IO.Path]::GetFileName($pair.Keep.Path))', but lower quality
 es> Es de $($pair.Copy.Width) × $($pair.Copy.Height); «$([IO.Path]::GetFileName($pair.Keep.Path))» es de $($pair.Keep.Width) × $($pair.Keep.Height)
 en> It's $($pair.Copy.Width) × $($pair.Copy.Height); '$([IO.Path]::GetFileName($pair.Keep.Path))' is $($pair.Keep.Width) × $($pair.Keep.Height)
 
-es> La otra foto ya no existe, así que esta no la toco.
-en> The other photo no longer exists, so I don't touch this one.
-
 es> El original del duplicado ya no existe.
 en> The original of the duplicate no longer exists.
 
@@ -7765,7 +7762,7 @@ es> Seguir en el chat
 en> Continue in the chat
 
 es> Que Gemini me ayude solo: al analizar en Optimizar, al abrir Juegos y al terminar una partida
-en> Let Gemini help on its own: when analyzing in Optimize, when opening Games and when a game session ends
+en> Let Gemini help on its own in Optimize, in Games and after each game session
 
 es> Gemini está revisando el análisis…
 en> Gemini is reviewing the analysis…
@@ -7841,3 +7838,609 @@ en> Gemini reviewed your Sample game session
 
 es> Promediaste 87 FPS, pero en los peores momentos bajaste a 51 con la memoria casi llena. Dormir lo que no usás y apagar la grabación de fondo es lo que más se va a notar.
 en> You averaged 87 FPS, but at the worst moments you dropped to 51 with memory almost full. Putting what you don't use to sleep and turning off background recording is what you'll notice most.
+
+es> Buscar videos repetidos
+en> Find repeated videos
+
+es> Lo mismo en otro tamaño o con menos calidad: busco en Imágenes, Videos y tus carpetas vigiladas.
+en> The same thing at another size or with lower quality: I look in Pictures, Videos and your watched folders.
+
+es> Imagen con lo que ganó mi PC…
+en> Image with what my PC gained…
+
+es> Informe para pedir ayuda…
+en> Report to ask for help…
+
+es> Archivos grandes de todas las unidades…
+en> Large files on all drives…
+
+es> Salud de los discos y archivos grandes
+en> Drive health and large files
+
+es> Crear un punto de restauración de Windows antes de varios cambios que piden permiso
+en> Create a Windows restore point before several changes that need permission
+
+es> Anotar qué deja cada programa que instalo, para quitarlo completo
+en> Note what each program I install leaves behind, to remove it completely
+
+es> El de más calidad
+en> The higher quality one
+
+es> El repetido
+en> The repeated one
+
+es> Quedarme con este
+en> Keep this one
+
+es> Duran lo mismo y coinciden en los momentos que comparé, pero no los vi enteros. Abrilos y elegí con cuál te quedás: el otro va a la cuarentena y lo podés restaurar.
+en> They last the same and match at the moments I compared, but I didn't watch them whole. Open them and choose which one to keep: the other goes to quarantine and you can restore it.
+
+es> Comparar videos repetidos
+en> Compare repeated videos
+
+es> Repetido de $($App.Keep), el que elegiste conservar
+en> Repeats $($App.Keep), the one you chose to keep
+
+es> Buscando videos…
+en> Looking for videos…
+
+es> Comparé $($data.Videos) videos y encontré $($found.Count) {0} con menos calidad. No los marqué: elegí uno y tocá «Comparar».
+en> I compared $($data.Videos) videos and found $($found.Count) {0} with lower quality. I didn't check them: pick one and press 'Compare'.
+
+es> Comparé $($data.Videos) videos y no encontré ninguno repetido.
+en> I compared $($data.Videos) videos and found no repeated ones.
+
+es>  No pude leer $($data.SinLeer): a Windows le falta el códec o están dañados.
+en>  I couldn't read $($data.SinLeer): Windows is missing the codec or they are damaged.
+
+es> Placa de video para este juego
+en> Graphics card for this game
+
+es> La que elija Windows
+en> Let Windows decide
+
+es> La que gasta menos
+en> The one that uses less power
+
+es> La más potente
+en> The most powerful
+
+es> Dispositivo
+en> Device
+
+es> Qué le pasa
+en> What's wrong
+
+es> Es lo que avisa el Administrador de dispositivos. Elegí uno y te abro la página oficial del fabricante. Antes probá Windows Update: en «Actualizaciones opcionales» suele estar el controlador.
+en> This is what Device Manager reports. Pick one and I'll open the manufacturer's official page. Try Windows Update first: the driver is usually under 'Optional updates'.
+
+es> Dispositivos y controladores
+en> Devices and drivers
+
+es> Abrir Windows Update
+en> Open Windows Update
+
+es> Conviene copiar tus carpetas
+en> It's a good time to back up your folders
+
+es> Las elegiste, pero todavía no hiciste ninguna copia. Tocá para hacerla.
+en> You chose them, but haven't made a copy yet. Click to make it.
+
+es> La última copia es de hace $($due.Dias) días. Tocá para hacer una nueva.
+en> The last copy is from $($due.Dias) days ago. Click to make a new one.
+
+es> Copia de tus carpetas
+en> Copy of your folders
+
+es> Para que la copia sirva tiene que estar en otro disco. Conectá uno externo o un pendrive y volvé a entrar.
+en> For the copy to be useful it has to be on another drive. Connect an external one or a USB stick and come back.
+
+es> Carpetas para copiar
+en> Folders to copy
+
+es> No puedo copiar esa carpeta: $block.
+en> I can't copy that folder: $block.
+
+es> Copiar en
+en> Copy to
+
+es> libres
+en> free
+
+es> Avisarme si pasaron
+en> Remind me after
+
+es> 7 días
+en> 7 days
+
+es> 15 días
+en> 15 days
+
+es> 30 días
+en> 30 days
+
+es> Copio solo lo nuevo y lo que cambió, y guardo la última versión de cada archivo. Lo que borres del original queda en la copia. No bajo lo que está solo en la nube.
+en> I copy only what's new or changed, and keep the latest version of each file. What you delete from the original stays in the copy. I don't download what is only in the cloud.
+
+es> Copiar ahora
+en> Copy now
+
+es> No quedó ninguna carpeta para copiar.
+en> There are no folders left to copy.
+
+es> Copiando tus carpetas…
+en> Copying your folders…
+
+es> Copié $files archivos ($(Format-Size $bytes)).
+en> I copied $files files ($(Format-Size $bytes)).
+
+es> La copia ya estaba al día.
+en> The copy was already up to date.
+
+es> No copié nada.
+en> I didn't copy anything.
+
+es>  $cloud están solo en la nube y no los bajé.
+en>  $cloud are only in the cloud and I didn't download them.
+
+es>  Con problemas: {0}.
+en>  With problems: {0}.
+
+es> Extensión
+en> Extension
+
+es> Navegador
+en> Browser
+
+es> Qué puede hacer
+en> What it can do
+
+es> Activa
+en> Active
+
+es> Extensiones del navegador
+en> Browser extensions
+
+es> Muchas necesitan ver las páginas para funcionar, como un bloqueador de anuncios: no es malo por sí solo. Desconfiá de las que no recuerdes haber puesto. Para quitar una, abrí el menú de extensiones del navegador.
+en> Many need to see pages to work, like an ad blocker: that isn't bad in itself. Be wary of those you don't remember adding. To remove one, open the browser's extensions menu.
+
+es> Instalado
+en> Installed
+
+es> Qué apareció
+en> What appeared
+
+es> Se instaló junto con otro: no sé qué es de cada uno
+en> Installed together with another: I don't know what belongs to each
+
+es> Nada nuevo a la vista
+en> Nothing new in sight
+
+es> Qué dejó cada instalación
+en> What each install left behind
+
+es> Cuando quites uno desde Aplicaciones, esto se suma a la búsqueda de restos. Aparece sin marcar, para que lo revises.
+en> When you remove one from Apps, this is added to the search for leftovers. It shows up unchecked, so you can review it.
+
+es> Buscando archivos grandes en todas las unidades…
+en> Looking for large files on all drives…
+
+es> Archivos grandes
+en> Large files
+
+es> No encontré archivos de más de 500 MB fuera de Windows.$slow
+en> I found no files over 500 MB outside Windows.$slow
+
+es> Dónde está
+en> Where it is
+
+es>  Sin usar hace más de un año: $($old.Count), con la fecha resaltada.
+en>  Not used for over a year: $($old.Count), with the date highlighted.
+
+es> Los $($files.Count) más grandes suman $(Format-Size ([long]($files | Measure-Object Bytes -Sum).Sum)).{0} No borro nada: elegí uno y te abro su carpeta. Los de un juego o un programa se quitan desinstalándolo.$slow
+en> The $($files.Count) largest add up to $(Format-Size ([long]($files | Measure-Object Bytes -Sum).Sum)).{0} I don't delete anything: pick one and I'll open its folder. Those from a game or program go away by uninstalling it.$slow
+
+es> Esperá a que termine la revisión.
+en> Wait until the check finishes.
+
+es> Informe de la PC.txt
+en> PC report.txt
+
+es> Armando el informe…
+en> Putting the report together…
+
+es> Guardé el informe. Saqué tu usuario y el nombre de la PC; dale una leída antes de mandarlo.
+en> I saved the report. I took out your user name and the PC's name; read it over before sending it.
+
+es> Mirando los ajustes de Optimizar del archivo…
+en> Looking at the Optimize settings in the file…
+
+es> Ajustes de Optimizar de la otra PC
+en> Optimize settings from the other PC
+
+es> El archivo trae estos ajustes de Windows, que acá todavía no están. Los podés deshacer después desde Optimizar.
+en> The file brings these Windows settings, which aren't on here yet. You can undo them later from Optimize.
+
+es> Aplicarlos
+en> Apply them
+
+es> Ahora no
+en> Not now
+
+es> Listo, importé los ajustes. Los de Optimizar quedaron como estaban.
+en> Done, I imported the settings. The Optimize ones stayed as they were.
+
+es> apliqué
+en> I applied
+
+es> Videos repetidos
+en> Repeated videos
+
+es> Media Cache Files
+en> =
+
+es> Media Cache
+en> =
+
+es> Adobe · vistas previas
+en> Adobe · previews
+
+es> Unreal Engine · datos compilados
+en> Unreal Engine · compiled data
+
+es> El otro archivo ya no existe, así que este no lo toco.
+en> The other file no longer exists, so I'm leaving this one alone.
+
+es> Apareció cuando la instalaste
+en> It appeared when you installed it
+
+es> $ErrorActionPreference = 'Stop'\n__FUNCTIONS__\n$bytes = [IO.File]::ReadAllBytes(__FILE__)\n$sha = [Security.Cryptography.SHA256]::Create()\nif ([BitConverter]::ToString($sha.ComputeHash($bytes)) -ne __HASH__) { exit 5 }\n$point = ''\nif (__POINT__) { $point = New-SystemPoint __POINT__ }\n$failed = @()\n$results = foreach ($item in (ConvertFrom-Json ([Text.Encoding]::UTF8.GetString($bytes))).Lista) {\n    $failure = ''\n    try {\n        if (@($item.Tras | Where-Object { $failed -contains $_ }).Count) { throw 'La dejo hasta que se pueda quitar su carpeta.' }\n        __ACTION__ $item __OWNER__\n    } catch { $failure = $_.Exception.Message; $failed += $item.Indice }\n    @{ Indice = $item.Indice; Error = $failure }\n}\n[IO.File]::WriteAllText(__RESULT__, (ConvertTo-Json @{ Lista = @($results); Punto = $point } -Depth 4), (New-Object Text.UTF8Encoding($false)))
+en> =
+
+es> NitroSweep: antes de los cambios
+en> NitroSweep: before the changes
+
+es> Antes creé un punto de restauración de Windows.
+en> I created a Windows restore point first.
+
+es> Windows ya tenía un punto de restauración de las últimas 24 horas.
+en> Windows already had a restore point from the last 24 hours.
+
+es> No creé un punto de restauración: la protección del sistema está apagada en Windows. Igual podés deshacer los cambios desde acá.
+en> I didn't create a restore point: system protection is off in Windows. You can still undo the changes from here.
+
+es> Windows no pudo crear el punto de restauración. Igual podés deshacer los cambios desde acá.
+en> Windows couldn't create the restore point. You can still undo the changes from here.
+
+es> No está bien configurado. Suele arreglarse instalando de nuevo su controlador.
+en> It isn't set up correctly. Reinstalling its driver usually fixes it.
+
+es> Su controlador está dañado, o falta memoria.
+en> Its driver is damaged, or memory is running out.
+
+es> No arranca. Probá desconectarlo y volver a conectarlo, y después actualizá su controlador.
+en> It won't start. Try unplugging it and plugging it back in, then update its driver.
+
+es> Windows no encontró recursos libres para él: otro dispositivo los está usando.
+en> Windows found no free resources for it: another device is using them.
+
+es> Necesita que reinicies la PC para terminar de instalarse.
+en> It needs you to restart the PC to finish installing.
+
+es> Hay que volver a instalar su controlador.
+en> Its driver has to be reinstalled.
+
+es> Su configuración en el registro está dañada. Hay que volver a instalar su controlador.
+en> Its registry settings are damaged. Its driver has to be reinstalled.
+
+es> Le falta el controlador: Windows no sabe usarlo.
+en> Its driver is missing: Windows doesn't know how to use it.
+
+es> Windows no pudo cargar su controlador. Suele arreglarse con uno más nuevo.
+en> Windows couldn't load its driver. A newer one usually fixes it.
+
+es> El servicio de su controlador está apagado.
+en> Its driver's service is turned off.
+
+es> Su controlador falló al arrancar. Suele arreglarse con uno más nuevo.
+en> Its driver failed on startup. A newer one usually fixes it.
+
+es> Su controlador está dañado o falta.
+en> Its driver is damaged or missing.
+
+es> Avisó que falló y Windows lo detuvo. Desconectalo y volvé a conectarlo; si sigue igual, puede estar roto.
+en> It reported a failure and Windows stopped it. Unplug it and plug it back in; if it stays the same, it may be broken.
+
+es> Windows bloqueó su controlador porque da problemas. Buscá uno más nuevo.
+en> Windows blocked its driver because it causes problems. Look for a newer one.
+
+es> Su controlador no está bien firmado y Windows no lo acepta. Bajalo de la página del fabricante.
+en> Its driver isn't properly signed and Windows won't accept it. Download it from the manufacturer's page.
+
+es> Realtek
+en> =
+
+es> Gigabyte
+en> =
+
+es> Dell
+en> =
+
+es> Lenovo
+en> =
+
+es> Acer
+en> =
+
+es> Windows avisa que no anda bien (código $code).
+en> Windows reports it isn't working properly (code $code).
+
+es> Es virtual: lo creó un programa, no es una pieza de la PC. Si todo anda bien, no hace falta hacer nada.
+en> It's virtual: a program created it, it isn't a part of the PC. If everything works, there's nothing to do.
+
+es> Dispositivo sin nombre
+en> Unnamed device
+
+es> no la encuentro
+en> I can't find it
+
+es> es una unidad entera: elegí una carpeta
+en> it's a whole drive: choose a folder
+
+es> es de Windows
+en> it belongs to Windows
+
+es> ya es una copia
+en> it's already a copy
+
+es> está en el mismo disco que la copia
+en> it's on the same drive as the copy
+
+es> Elegí primero qué carpetas copiar.
+en> First choose which folders to copy.
+
+es> No encuentro el disco de la copia. Conectalo y probá de nuevo.
+en> I can't find the drive with the copy. Connect it and try again.
+
+es> Mirando qué cambió en $folder…
+en> Checking what changed in $folder…
+
+es> En $($drive.Unidad) no hay lugar: hacen falta $(Format-Size ($need + 500MB)) y quedan $(Format-Size $drive.Libre). No copié nada.
+en> There's no room on $($drive.Unidad): $(Format-Size ($need + 500MB)) are needed and $(Format-Size $drive.Libre) are left. I didn't copy anything.
+
+es> Copiando $($job.Carpeta)…
+en> Copying $($job.Carpeta)…
+
+es> $($after.Pending) sin copiar, por ejemplo $($after.First): puede estar en uso
+en> $($after.Pending) not copied, for example $($after.First): it may be in use
+
+es> no pude leer $($after.Unread) carpetas
+en> I couldn't read $($after.Unread) folders
+
+es> Copia de carpetas
+en> Folder copy
+
+es> $($good.Count) de $($results.Count)
+en> $($good.Count) of $($results.Count)
+
+es> Fuera
+en> Out
+
+es> controlar el navegador por completo
+en> fully control the browser
+
+es> hablar con programas de la PC
+en> talk to programs on the PC
+
+es> cambiar por dónde sale tu conexión
+en> change where your connection goes out
+
+es> manejar otras extensiones
+en> manage other extensions
+
+es> leer tus sesiones iniciadas
+en> read your signed-in sessions
+
+es> ver tu historial
+en> see your history
+
+es> ver lo que pide cada página
+en> see what each page requests
+
+es> leer lo que copiás
+en> read what you copy
+
+es> manejar tus descargas
+en> manage your downloads
+
+es> ver tus favoritos
+en> see your bookmarks
+
+es> saber dónde estás
+en> know where you are
+
+es> leer y cambiar todas las páginas
+en> read and change every page
+
+es> nada delicado
+en> nothing sensitive
+
+es> ReadWrite, Delete
+en> =
+
+es> Secure Preferences
+en> =
+
+es> Preferences
+en> =
+
+es> Chrome
+en> =
+
+es> Edge
+en> =
+
+es> Brave
+en> =
+
+es> Amplia
+en> Wide
+
+es> Windows tardó demasiado en leer ese video.
+en> Windows took too long to read that video.
+
+es> Add
+en> =
+
+es> Leyendo $($files.Count) videos…
+en> Reading $($files.Count) videos…
+
+es> Comparando los que duran lo mismo…
+en> Comparing those with the same length…
+
+es> Igual de grande que «$($keep.Archivo.Name)», pero con menos calidad
+en> As large as '$($keep.Archivo.Name)', but with lower quality
+
+es> Es de $($copy.Ancho) × $($copy.Alto); «$($keep.Archivo.Name)» es de $($keep.Ancho) × $($keep.Alto)
+en> It's $($copy.Ancho) × $($copy.Alto); '$($keep.Archivo.Name)' is $($keep.Ancho) × $($keep.Alto)
+
+es> (esta PC)
+en> (this PC)
+
+es> Informe de la PC, hecho con NitroSweep $version
+en> PC report, made with NitroSweep $version
+
+es> Windows: $(Get-WindowsBuild)
+en> =
+
+es> Procesador: $($pc.Procesador)
+en> Processor: $($pc.Procesador)
+
+es> Placa de video: $($pc.Placa)
+en> Graphics card: $($pc.Placa)
+
+es> Memoria: $($pc.Ram) GB
+en> Memory: $($pc.Ram) GB
+
+es> Disco $($drive.Name.TrimEnd('\')) $(Format-Size $drive.AvailableFreeSpace) libres de $(Format-Size $drive.TotalSize)
+en> Drive $($drive.Name.TrimEnd('\')) $(Format-Size $drive.AvailableFreeSpace) free of $(Format-Size $drive.TotalSize)
+
+es> Dato
+en> Info
+
+es> $($real[0].Nombre) no anda bien
+en> $($real[0].Nombre) isn't working properly
+
+es> $($real.Count) dispositivos no andan bien
+en> $($real.Count) devices aren't working properly
+
+es> Ver y arreglar
+en> View and fix
+
+es> Todos andan bien
+en> They all work
+
+es> Windows no avisa de ningún controlador faltante ni de piezas que fallen.
+en> Windows reports no missing drivers or failing parts.
+
+es> Sin configurar
+en> Not set up
+
+es> Copio las carpetas que elijas a otro disco y te aviso si hace mucho que no lo hacés. Si se rompe el disco principal, no perdés tus cosas.
+en> I copy the folders you choose to another drive and remind you if it's been a while. If the main drive breaks, you don't lose your things.
+
+es> Elegir carpetas
+en> Choose folders
+
+es> Todavía no hiciste ninguna
+en> You haven't made one yet
+
+es> La última es de hoy
+en> The last one is from today
+
+es> La última es de ayer
+en> The last one is from yesterday
+
+es> La última es de hace $($copy.Dias) días
+en> The last one is from $($copy.Dias) days ago
+
+es> No encuentro el disco de la copia: conectalo antes de copiar.
+en> I can't find the drive with the copy: connect it before copying.
+
+es> Copio solo lo nuevo y lo que cambió. Lo que borres del original queda en la copia.
+en> I copy only what's new or changed. What you delete from the original stays in the copy.
+
+es> Copiar o cambiar
+en> Copy or change
+
+es> $($on.Count) activas; $($wide.Count) ven todas las páginas
+en> $($on.Count) active; $($wide.Count) can see every page
+
+es> Una extensión que ve todas las páginas también ve lo que escribís en ellas. Quitá las que no uses o no reconozcas, desde el navegador.
+en> An extension that sees every page also sees what you type in them. Remove the ones you don't use or recognize, from the browser.
+
+es> Ver la lista
+en> View the list
+
+es> Qué deja cada instalación
+en> What each install leaves
+
+es> 1 programa anotado
+en> 1 program noted
+
+es> $($notes.Count) programas anotados
+en> $($notes.Count) programs noted
+
+es> Vigilando desde ahora
+en> Watching from now on
+
+es> Cuando instalás un programa anoto qué carpetas y claves aparecen, para encontrar sus restos el día que lo quites. Solo cuento mientras estoy abierto.
+en> When you install a program I note which folders and keys appear, to find its leftovers the day you remove it. I only notice while I'm open.
+
+es> Ver lo anotado
+en> View the notes
+
+es>  No llegué a revisar completo $(@($late) -join ', ') porque es lento o tiene muchísimos archivos.
+en>  I didn't manage to check all of $(@($late) -join ', ') because it's slow or has a huge number of files.
+
+es> Placa de red de ejemplo no anda bien
+en> Sample network card isn't working properly
+
+es> Placa de red de ejemplo: Le falta el controlador: Windows no sabe usarlo.
+en> Sample network card: Its driver is missing: Windows doesn't know how to use it.
+
+es> La última es de hace 12 días
+en> The last one is from 12 days ago
+
+es> 6 activas; 2 ven todas las páginas
+en> 6 active; 2 can see every page
+
+es> 3 programas anotados
+en> 3 programs noted
+
+es> Placa de red de ejemplo
+en> Sample network card
+
+es> Pantalla virtual de ejemplo
+en> Sample virtual display
+
+es> Disco externo
+en> External drive
+
+es> Bloqueador de ejemplo
+en> Sample blocker
+
+es> Default
+en> =
+
+es> Notas de ejemplo
+en> Sample notes
+
+es> Traductor de ejemplo
+en> Sample translator
+
+es> Otro de ejemplo
+en> Another sample
+
+es> D:\Videos\Grabación de ejemplo.mkv
+en> D:\Videos\Sample recording.mkv

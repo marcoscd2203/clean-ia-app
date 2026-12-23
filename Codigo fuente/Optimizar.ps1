@@ -485,8 +485,13 @@ function Get-Tweaks($pc = $null) {
     }
 }
 
+# Con varios cambios juntos que piden permiso, antes va un punto de restauración de Windows.
+function Get-PointName([int]$count) {
+    if ($count -ge 2 -and (Get-Settings).PuntoRestauracion) { 'NitroSweep: antes de los cambios' } else { '' }
+}
+
 # Escribe la lista y devuelve por qué falló cada uno (vacío si salió bien). Un solo pedido de permiso para todo lo que lo necesita.
-function Write-TweakValues($items) {
+function Write-TweakValues($items, [string]$point = '') {
     $errors = @{}
     $admin = New-Object Collections.Generic.List[object]
     foreach ($item in $items) {
@@ -497,7 +502,7 @@ function Write-TweakValues($items) {
         $index = 0
         $list = @(foreach ($item in $admin) { @{ Indice = $index++; Tipo = $item.Tipo; Ruta = $item.Ruta; Valor = $item.Valor; Clase = $item.Clase; Dato = [string]$item.Dato; Borrar = [bool]$item.Borrar } })
         $answers = $null
-        try { $answers = @(Invoke-ElevatedRemoval $list 'Set-TweakValue') } catch { }
+        try { $answers = @(Invoke-ElevatedRemoval $list 'Set-TweakValue' 'desinstalar' $point) } catch { }
         for ($i = 0; $i -lt $admin.Count; $i++) {
             $answer = @($answers | Where-Object { $_ -and [int]$_.Indice -eq $i })[0]
             if (-not $answer) { $errors[(Get-TweakKey $admin[$i])] = 'hacía falta el permiso de Windows' }
@@ -531,7 +536,8 @@ function Invoke-Tweaks([string[]]$ids, $progress) {
         $changes.Add(@{ Id = $tweak.Id; Nombre = $tweak.Nombre; Fecha = (Get-Date).ToString('o'); Valores = @($values) })
     }
     Save-TweakChanges $changes
-    $errors = Write-TweakValues $items.ToArray()
+    $script:lastPoint = ''
+    $errors = Write-TweakValues $items.ToArray() (Get-PointName @($chosen | Where-Object Admin).Count)
     foreach ($change in $changes) { if ($change.Id -in $ids) { $change.Valores = @($change.Valores | Where-Object { Test-TweakKept $_ }) } }
     Save-TweakChanges $changes
     foreach ($tweak in $chosen) {
@@ -542,7 +548,7 @@ function Invoke-Tweaks([string[]]$ids, $progress) {
             elseif (-not (Test-TweakValue $value (Get-TweakValue $value))) { $results[$tweak.Id] = 'Windows lo volvió a dejar como estaba' }
         }
         if (-not $results[$tweak.Id]) { Write-CleanupLog 'Ajuste de Windows' $tweak.Nombre 0 "estaba: $($tweak.Ahora)" }
-        [pscustomobject]@{ Id = $tweak.Id; Nombre = $tweak.Nombre; Ok = -not $results[$tweak.Id]; Motivo = [string]$results[$tweak.Id]; Reinicio = $tweak.Reinicio }
+        [pscustomobject]@{ Id = $tweak.Id; Nombre = $tweak.Nombre; Ok = -not $results[$tweak.Id]; Motivo = [string]$results[$tweak.Id]; Reinicio = $tweak.Reinicio; Punto = $script:lastPoint }
     }
 }
 
@@ -1438,7 +1444,7 @@ function Get-RemovablePrograms($apps, $launchers = $null) {
 }
 
 # Prende o apaga las piezas, con un solo permiso para todas. Devuelve los errores por pieza.
-function Write-Launchers($pieces, [bool]$on) {
+function Write-Launchers($pieces, [bool]$on, [string]$point = '') {
     $errors = @{}; $admin = New-Object Collections.Generic.List[object]
     foreach ($piece in $pieces) {
         if ($piece.Admin) { $admin.Add($piece); continue }
@@ -1447,7 +1453,7 @@ function Write-Launchers($pieces, [bool]$on) {
     if ($admin.Count) {
         $index = 0; $answers = $null
         $list = @(foreach ($piece in $admin) { @{ Indice = $index++; Tipo = $piece.Tipo; Ruta = $piece.Ruta; Valor = $piece.Valor; Encender = $on; Antes = [string]$piece.Antes; Andaba = [bool]$piece.Andando } })
-        try { $answers = @(Invoke-ElevatedRemoval $list 'Set-Launcher') } catch { }
+        try { $answers = @(Invoke-ElevatedRemoval $list 'Set-Launcher' 'desinstalar' $point) } catch { }
         for ($i = 0; $i -lt $admin.Count; $i++) {
             $answer = @($answers | Where-Object { $_ -and [int]$_.Indice -eq $i })[0]
             $reason = if (-not $answer) { 'hacía falta el permiso de Windows' } else { [string]$answer.Error }
@@ -1478,7 +1484,8 @@ function Disable-Programs($programs, $progress) {
     if ($progress) { $progress.Texto = if (@($programs | Where-Object { $_.Admin }).Count) { 'Esperando el permiso de Windows…' } else { 'Apagando lo que elegiste…' } }
     $saved = New-Object Collections.Generic.List[object]
     foreach ($entry in @(Get-OffPrograms)) { $saved.Add($entry) }
-    $errors = Write-Launchers @($programs | ForEach-Object { $_.Piezas }) $false
+    $script:lastPoint = ''
+    $errors = Write-Launchers @($programs | ForEach-Object { $_.Piezas }) $false (Get-PointName @($programs | Where-Object { $_.Admin }).Count)
     foreach ($program in $programs) {
         $done = @($program.Piezas | Where-Object { -not $errors["$($_.Tipo)|$($_.Ruta)|$($_.Valor)"] })
         $failed = @($program.Piezas | ForEach-Object { $errors["$($_.Tipo)|$($_.Ruta)|$($_.Valor)"] } | Where-Object { $_ })
@@ -1492,7 +1499,7 @@ function Disable-Programs($programs, $progress) {
             $saved.Add(@{ Id = $program.Id; Nombre = $program.Nombre; Costo = $program.Costo; Fecha = (Get-Date).ToString('o'); Piezas = $pieces })
             Write-CleanupLog 'Proceso quitado' $program.Nombre ([long]$program.Bytes) $program.Como
         }
-        [pscustomobject]@{ Nombre = $program.Nombre; Ok = -not $failed.Count; Motivo = [string]$failed[0]; Abierto = [bool]$open.Count; Bytes = $(if ($open.Count -or $failed.Count) { 0L } else { [long]$program.Bytes }) }
+        [pscustomobject]@{ Nombre = $program.Nombre; Ok = -not $failed.Count; Motivo = [string]$failed[0]; Abierto = [bool]$open.Count; Bytes = $(if ($open.Count -or $failed.Count) { 0L } else { [long]$program.Bytes }); Punto = $script:lastPoint }
     }
     Save-OffPrograms $saved
 }

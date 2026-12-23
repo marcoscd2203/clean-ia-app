@@ -4,7 +4,7 @@
 param([switch]$Faltan, [string]$Volcar)
 
 $languageFolder = $PSScriptRoot
-$scriptNames = 'Limpiador-IA.ps1', 'Motor.ps1', 'Aplicaciones.ps1', 'Optimizar.ps1', 'Asistente.ps1', 'Diagnostico.ps1', 'Herramientas.ps1'
+$scriptNames = 'Limpiador-IA.ps1', 'Motor.ps1', 'Aplicaciones.ps1', 'Optimizar.ps1', 'Asistente.ps1', 'Diagnostico.ps1', 'Herramientas.ps1', 'Cuidado.ps1'
 
 # «es> texto» y debajo «en> texto»; «en> =» o «igual> uno ; otro» quieren decir que queda igual. Los saltos de renglón van como \n.
 function Read-Translations([string]$file = (Join-Path $languageFolder 'Idiomas\en.txt')) {
