@@ -277,3 +277,36 @@ Describe 'Relevo en la bandeja' {
         } finally { [LeakWatch]::Reset() }
     }
 }
+
+Describe 'Discos sin el módulo de Windows' {
+    BeforeAll {
+        function New-Disk([int]$id, [int]$media, [int]$bus, $health, [int[]]$state) { [pscustomobject]@{ DeviceId = "$id"; FriendlyName = "Disco $id "; Size = 100GB; MediaType = $media; BusType = $bus; HealthStatus = $health; OperationalStatus = $state } }
+    }
+    BeforeEach {
+        Mock Get-CimAssociatedInstance { throw 'sin permiso' }
+        Mock Get-StorageItem { @((New-Disk 1 3 11 1 @(5)), (New-Disk 0 4 17 0 @(2)), (New-Disk 2 0 7 2 @(6, 99)), (New-Disk 3 0 11 5 @(0))) } -ParameterFilter { $kind -eq 'PhysicalDisk' }
+        Mock Get-StorageItem { @([pscustomobject]@{ DriveLetter = [char]'C'; DiskNumber = 0 }, [pscustomobject]@{ DriveLetter = [char]0; DiskNumber = 0 }, [pscustomobject]@{ DriveLetter = [char]'D'; DiskNumber = 1 }, [pscustomobject]@{ DriveLetter = [char]'E'; DiskNumber = 2 }) } -ParameterFilter { $kind -eq 'Partition' }
+        Mock Get-StorageItem { @('C', 'D', 'E' | ForEach-Object { [pscustomobject]@{ DriveLetter = [char]$_; DriveType = 3; FileSystem = 'NTFS'; FileSystemLabel = "Unidad $_"; Size = 90GB } }) } -ParameterFilter { $kind -eq 'Volume' }
+    }
+    It 'dice de qué tipo es cada disco, cómo está y qué letras tiene' {
+        $disks = @(Get-DiskHealth); $disks.Id | Should -Be '0', '1', '2', '3'; $disks.Tipo | Should -Be 'SSD', 'Disco rígido', 'Disco USB', 'Disco'
+        $disks.Estado | Should -Be 'Bien', 'Atención', 'Mal', 'Sin datos'; $disks[0].Letras | Should -Be @('C:'); $disks[0].Notas.Count | Should -Be 0
+        $disks[1].Notas[0] | Should -BeLike '*va a fallar pronto*'; $disks[2].Notas[0] | Should -BeLike '*error, código 99*'
+    }
+    It 'las unidades para optimizar no incluyen las USB' { $drives = @(Get-FixedDrives); $drives.Letra | Should -Be 'C', 'D'; $drives.Tipo | Should -Be 'SSD', 'Disco rígido' }
+    It 'el código no vuelve a cargar ese módulo, que no se puede descargar' {
+        foreach ($file in 'Motor', 'Aplicaciones', 'Optimizar', 'Asistente', 'Diagnostico', 'Herramientas', 'Cuidado', 'Limpiador-IA') {
+            $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $source "$file.ps1"), [ref]$null, [ref]$null)
+            @($ast.FindAll({ param($node) $node -is [Management.Automation.Language.CommandAst] -and $node.GetCommandName() -in 'Get-PhysicalDisk', 'Get-Partition', 'Get-Volume', 'Get-Disk', 'Get-StorageReliabilityCounter' }, $true)).Count | Should -Be 0 -Because $file
+        }
+    }
+}
+
+Describe 'Trabajos callados de a uno' {
+    It 'en la bandeja espera al anterior, con la ventana abierta no, y uno trabado no frena a los demás' {
+        $now = Get-Date; $recent = @{ Since = $now.AddSeconds(-20) }; $stuck = @{ Since = $now.AddMinutes(-3) }
+        Test-QuietTurn $false @() $now | Should -BeTrue; Test-QuietTurn $false @($recent) $now | Should -BeFalse
+        Test-QuietTurn $true @($recent) $now | Should -BeTrue; Test-QuietTurn $false @($stuck) $now | Should -BeTrue
+        Test-QuietTurn $false @($stuck, $recent) $now | Should -BeFalse
+    }
+}

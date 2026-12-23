@@ -155,6 +155,7 @@ function Get-Settings {
         MirarPicos = $true
         UltimoAvisoCalor = $null
         UltimoAvisoOptimizar = $null
+        UltimoAvisoDefender = $null
         AsistenteAcepto = $false
         AsistentePermiso = 0
         GeminiAyuda = $true
@@ -2378,21 +2379,26 @@ function Test-GrowthDue {
 $healthFile = Join-Path $dataFolder 'salud.json'
 
 # Lo que Windows sabe de cada disco físico. Sin permisos de administrador no hay desgaste ni temperatura.
+# Los discos se le preguntan directo a Windows. Get-PhysicalDisk, Get-Partition y Get-Volume dan lo mismo, pero cargan un módulo que
+# no se puede descargar: tardan cinco veces más y dejan memoria ocupada mientras la app siga abierta (30 MB menos en la bandeja sin él).
+function Get-StorageItem([string]$kind) { Get-CimInstance -Namespace 'root/Microsoft/Windows/Storage' -ClassName "MSFT_$kind" -ErrorAction Stop }
+function Get-DrivePartitions { try { @(Get-StorageItem 'Partition' | Where-Object { [int]$_.DriveLetter }) } catch { } }
+
 function Get-DiskHealth {
     $letters = @{}
-    foreach ($partition in @(Get-Partition -ErrorAction SilentlyContinue | Where-Object DriveLetter)) {
+    foreach ($partition in @(Get-DrivePartitions)) {
         $letters[[int]$partition.DiskNumber] = @($letters[[int]$partition.DiskNumber]) + "$($partition.DriveLetter):" | Where-Object { $_ }
     }
-    foreach ($disk in @(Get-PhysicalDisk -ErrorAction Stop | Sort-Object { [int]$_.DeviceId })) {
-        $kind = switch ([string]$disk.MediaType) { 'SSD' { 'SSD' } 'HDD' { 'Disco rígido' } default { if ([string]$disk.BusType -eq 'USB') { 'Disco USB' } else { 'Disco' } } }
-        $health = [string]$disk.HealthStatus
-        $state = switch ($health) { 'Healthy' { 'Bien' } 'Warning' { 'Atención' } 'Unhealthy' { 'Mal' } default { 'Sin datos' } }
+    foreach ($disk in @(Get-StorageItem 'PhysicalDisk' | Sort-Object { [int]$_.DeviceId })) {
+        $kind = switch ([int]$disk.MediaType) { 4 { 'SSD' } 3 { 'Disco rígido' } default { if ([int]$disk.BusType -eq 7) { 'Disco USB' } else { 'Disco' } } }
+        $state = if ($null -eq $disk.HealthStatus) { 'Sin datos' } else { switch ([int]$disk.HealthStatus) { 0 { 'Bien' } 1 { 'Atención' } 2 { 'Mal' } default { 'Sin datos' } } }
         $notes = @()
-        $operational = @($disk.OperationalStatus | ForEach-Object { [string]$_ } | Where-Object { $_ -and $_ -ne 'OK' })
+        $names = @{ 3 = 'anda con problemas'; 5 = 'va a fallar pronto'; 6 = 'error'; 7 = 'error que no se puede reparar'; 10 = 'detenido'; 12 = 'no responde'; 13 = 'se cortó la comunicación' }
+        $operational = @($disk.OperationalStatus | Where-Object { [int]$_ -notin 0, 1, 2 } | ForEach-Object { if ($names[[int]$_]) { [Idioma]::T($names[[int]$_]) } else { "$([Idioma]::T('código')) $_" } })
         if ($operational.Count) { $notes += "Windows informa: $($operational -join ', ')" }
         $wear = $null; $temperature = $null
         try {
-            $counter = $disk | Get-StorageReliabilityCounter -ErrorAction Stop
+            $counter = @(Get-CimAssociatedInstance -InputObject $disk -ResultClassName 'MSFT_StorageReliabilityCounter' -ErrorAction Stop)[0]
             if ($counter.Wear) { $wear = [int]$counter.Wear }
             if ($counter.Temperature) { $temperature = [int]$counter.Temperature }
             if ($counter.ReadErrorsUncorrected) { $notes += "$($counter.ReadErrorsUncorrected) errores de lectura sin corregir"; if ($state -eq 'Bien') { $state = 'Atención' } }
@@ -2763,7 +2769,7 @@ function Test-BehindLink([string]$path) {
 # ---------------------------------------------------------------- Exportar e importar ajustes
 
 # Lo que depende de esta computadora o de esta sesión no se exporta.
-$machineSettings = 'AsistentePermiso','UltimaAutoLimpieza','UltimoAvisoSugerencias','UltimaBusquedaActualizacion','ActualizacionFallida',
+$machineSettings = 'AsistentePermiso','UltimaAutoLimpieza','UltimoAvisoSugerencias','UltimoAvisoDefender','UltimaBusquedaActualizacion','ActualizacionFallida',
     'InstalacionesIA','UltimoResumenMensual','Ventana','Administrador','VersionOmitida','UltimoAvisoDisco','UltimoResumenSemanal'
 
 function Export-AppSettings([string]$path) {

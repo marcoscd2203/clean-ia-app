@@ -1,4 +1,8 @@
 ﻿# Novedades de cada versión. La app las muestra después de actualizarse y salen en el Release de GitHub.
+## 2.18.0
+- ¿Sirvieron los cambios? En Diagnóstico comparo cuánto tardaba en arrancar la PC antes y después de lo que cambiaste conmigo, y te digo también si no se nota.
+- Menos memoria en la bandeja: leo la salud de los discos de otra forma, que ocupa unos 30 MB menos y es más rápida. Y las tareas de fondo van de a una.
+- Si apagaste Defender desde la app y pasó una hora, te aviso que sigue apagado.
 ## 2.17.2
 - Copia de carpetas: si el disco que elegiste no está conectado, te lo digo en vez de proponerte otro. También aviso cuando el elegido es parte del mismo disco que Windows.
 - Ya podés dejar de usar la copia, o sacar una carpeta, sin tener que copiar de nuevo: alcanza con quitarla y cerrar.

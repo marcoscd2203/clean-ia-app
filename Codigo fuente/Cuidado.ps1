@@ -107,7 +107,7 @@ function Save-CopyPlan($plan) { Write-Json $copyFile $plan }
 # Adónde se puede copiar: cualquier unidad fija o externa lista. La serie identifica al disco aunque Windows le cambie la letra.
 function Get-CopyDrives {
     # Dos unidades pueden ser partes del mismo disco: si se rompe, se pierden las dos.
-    $disks = @{}; try { foreach ($part in @(Get-Partition -ErrorAction Stop)) { if ($part.DriveLetter) { $disks["$($part.DriveLetter):"] = [string]$part.DiskNumber } } } catch { }
+    $disks = @{}; foreach ($part in @(Get-DrivePartitions)) { $disks["$($part.DriveLetter):"] = [string]$part.DiskNumber }
     $main = $disks[$windowsPrefix.Substring(0, 2)]
     foreach ($disk in @(Get-CimInstance Win32_LogicalDisk -ErrorAction Stop | Where-Object { $_.DriveType -in 2, 3 -and $_.Size })) {
         [pscustomobject]@{ Unidad = "$($disk.DeviceID)\"; Nombre = [string]$disk.VolumeName; Serie = [string]$disk.VolumeSerialNumber; Libre = [long]$disk.FreeSpace; MismoDisco = [bool]($main -and $disks[$disk.DeviceID] -eq $main) }
@@ -514,6 +514,12 @@ $relayFile = Join-Path $dataFolder 'relevo.json'
 
 # PowerShell no devuelve lo que usó para trabajar, y destruir la ventana tampoco ayuda: en la bandeja, una copia recién
 # abierta toma el lugar de esta. Solo si nadie la usa hace rato, no hay nada en marcha y de verdad se gana algo.
+# ¿Puede empezar otro trabajo callado? Con la ventana abierta, siempre. En la bandeja espera a que termine el anterior, salvo que lleve
+# más de dos minutos: uno trabado no puede frenar a los demás.
+function Test-QuietTurn([bool]$visible, $running, [DateTime]$now = (Get-Date)) {
+    $visible -or -not @($running | Where-Object { $_ -and ($now - $_.Since).TotalMinutes -lt 2 }).Count
+}
+
 function Test-RelayDue($state) {
     if ($state.Visible -or $state.Ocupada -or $state.Bytes -lt 190MB) { return $false }
     # Con una charla abierta espera más: vive solo en la memoria.

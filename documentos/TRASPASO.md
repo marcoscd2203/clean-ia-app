@@ -17,7 +17,7 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 
 | Qué | Dónde |
 |---|---|
-| Código al día | `main` en GitHub, con la 2.17.2 |
+| Código al día | `main` en GitHub, con la 2.18.0 |
 | Copia vieja | `D:\Clean App\.claude\worktrees\project-status-check-0de100`: quedó en la 2.8.2, no trabajar ahí |
 | Carpeta principal | `D:\Clean App`: rama `main`. Antes de trabajar ahí, traer lo último de GitHub |
 | GitHub | `https://github.com/marcoscd2203/clean-ia-app` (**público**), rama principal `main` |
@@ -360,6 +360,18 @@ usuarios. No hay forma de frenarlo después.
 - La espera la hace la versión instalada, no la nueva: el arreglo se nota recién en la actualización que sigue a la 2.10.1.
 - GitHub da 60 consultas por hora sin cuenta a cada conexión. Si se agotan, la app espera 15 minutos y vuelve a probar: pasó con la 2.10.1. Al probar, usar `gh` (con cuenta) y no `Invoke-RestMethod` a su API.
 
+### 2.18.0: ¿sirvieron los cambios?
+
+- **`Get-ChangeEffect` (`Diagnostico.ps1`):** cruza `arranques.json` (ahora guarda 60) con las fechas de `Get-DatedChanges`: ajustes, programas quitados y arranque apagado. Compara la mediana de hasta 5 arranques de cada lado, con 3 como mínimo; menos de 3 s o del 10 % cuenta como igual. Los cambios hechos entre los mismos dos arranques van juntos. Si no hubo tres arranques medidos antes, no muestra el renglón.
+- **`Test-DefenderReminder` (`Optimizar.ps1`):** una hora después de apagar Defender desde la app avisa, y repite cada 3 horas como mucho. Mira cada 30 minutos, así que el primer aviso puede llegar a la hora y media. No lo enciende sola porque Windows pide permiso.
+
+### 2.18.0: memoria en la bandeja, medida en la app real
+
+- La 2.17.1 decía «la mitad de memoria», pero eso vale **justo después del relevo o de abrirse** (unos 125 MB reservados). A los 2 minutos corre el piloto y sube: en la PC del usuario, 192 a 197 MB. Sin haber abierto la ventana, el relevo espera 2 horas.
+- Medido con copias aisladas durante varios minutos: **el módulo Storage** (`Get-PhysicalDisk`, `Get-Partition`, `Get-Volume`) no se puede descargar. Reemplazado por `Get-StorageItem` (CIM directo, mismos datos, cinco veces más rápido): 213 → 182 MB sin análisis y 242 → 212 con él. Una prueba impide que vuelva.
+- `$quietInTurn`: en la bandeja los trabajos callados van de a uno (`Test-QuietTurn`); el pico bajó de 201 a 177 MB.
+- **Probado y descartado, no ganó nada:** varias pasadas de `GC.Collect`, compactar con `GC.Collect(…, true, true)`, `HeapSetInformation` y vaciar listas y datos. Lo que queda es un solo bloque de .NET: unos 120 MB reservados con 65 usados. En uso real quedan 6 MB después de cada limpieza.
+
 ### 2.17.2: errores encontrados revisando la 2.17
 
 - **Copia de carpetas (`Show-CopyDialog`):** si faltaba el disco elegido, la lista proponía el primero y al copiar lo cambiaba sin avisar. Ahora figura como «no está conectado». Cerrar el diálogo guarda las carpetas y la frecuencia si la copia ya se usaba; sin carpetas no copia ni avisa. `Get-CopyDrives` marca `MismoDisco` con `Get-Partition`.
@@ -502,6 +514,7 @@ Todo está en `Cuidado.ps1` y se ve en Diagnóstico (`Get-CareDiagnosis`), Suger
 
 | Fecha | Qué |
 |---|---|
+| 23/12/2026 | **2.18.0:** si sirvieron los cambios (arranque antes y después), aviso si Defender quedó apagado y unos 30 MB menos en la bandeja |
 | 23/12/2026 | **2.17.2:** arreglos en la copia de carpetas, videos sin leer, vigilancia de instalaciones en el relevo y cartel de versión nueva |
 | 23/12/2026 | **2.17.1:** relevo en la bandeja: cerca de la mitad de memoria |
 | 23/12/2026 | **2.17.0:** cuidado de la PC, Gemini acompaña, menos consumo, íconos de Aplicaciones, requisitos en el instalador y arreglo del cartel de carga. Reemplaza a la 2.16.1, que no se publicó, y a los PR 36 y 37 |
