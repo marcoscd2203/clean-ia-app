@@ -17,7 +17,7 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 
 | Qué | Dónde |
 |---|---|
-| Código al día | `main` en GitHub, con la 2.17.0 |
+| Código al día | `main` en GitHub, con la 2.17.1 |
 | Copia vieja | `D:\Clean App\.claude\worktrees\project-status-check-0de100`: quedó en la 2.8.2, no trabajar ahí |
 | Carpeta principal | `D:\Clean App`: rama `main`. Antes de trabajar ahí, traer lo último de GitHub |
 | GitHub | `https://github.com/marcoscd2203/clean-ia-app` (**público**), rama principal `main` |
@@ -360,6 +360,14 @@ usuarios. No hay forma de frenarlo después.
 - La espera la hace la versión instalada, no la nueva: el arreglo se nota recién en la actualización que sigue a la 2.10.1.
 - GitHub da 60 consultas por hora sin cuenta a cada conexión. Si se agotan, la app espera 15 minutos y vuelve a probar: pasó con la 2.10.1. Al probar, usar `gh` (con cuenta) y no `Invoke-RestMethod` a su API.
 
+### 2.17.1: relevo en la bandeja
+
+- **Qué ocupa la memoria, medido:** 78 MB antes de cargar el motor, 154 con la app armada, 234 después de abrir, analizar y cerrar. Destruir la ventana y vaciar las listas no devuelve nada: son restos internos de PowerShell.
+- **Relevo:** `Start-Relay` mira cada minuto. Si la ventana lleva 10 minutos cerrada, no hay nada en marcha y ocupa 190 MB o más (`Test-RelayDue`), abre otra copia con `--bandeja --relevo`. La nueva carga entera, avisa con el evento `LimpiadorIA.Relevo` y espera el mutex; recién ahí se va la vieja (`Complete-Relay`). Sin abrir la ventana, cada dos horas como mucho. Con una charla del asistente, espera dos horas: la charla vive solo en la memoria.
+- **Si la nueva falla** o tarda más de 45 segundos, la vieja la cierra y sigue; no reintenta en 6 horas. Si abrís la ventana en el medio, también sigue la vieja.
+- **Lo que se pasan** (`relevo.json`, vale 5 minutos y se lee una vez): seguimiento de programas que acumulan memoria, avisos ya dados y la hora de los próximos controles.
+- **Medido en vivo con copias aisladas:** de 255 a 123 MB privados. En el escritorio invisible hay que apagar «No molestar»: ahí Windows siempre figura ocupado y el relevo no corre.
+
 ### 2.17.0: cuidado de la PC
 
 Todo está en `Cuidado.ps1` y se ve en Diagnóstico (`Get-CareDiagnosis`), Sugerencias, Disco, Juegos y Ajustes.
@@ -371,7 +379,7 @@ Todo está en `Cuidado.ps1` y se ve en Diagnóstico (`Get-CareDiagnosis`), Suger
 - **Videos:** Windows los abre con `Windows.Media.Editing`; en PowerShell 5.1 `Clips.Add` no existe y hay que llamarlo por reflexión. Se comparan cinco momentos; con uno que contradiga, no son iguales.
 - **HEIC y WebP:** por WIC, con los códecs de Windows. Pasarle a `WICConvertBitmapSource` un puntero que no sea `IWICBitmapSource` cierra el proceso sin avisar.
 - **Archivos grandes:** un hilo por disco y 90 segundos como mucho; dice qué unidad quedó a medias. En esta PC, E: es lenta.
-- **Menos recursos:** la app llevaba 1,1 h en la bandeja y tenía 218 MB privados y 122 MB en uso. Solo devolvía la memoria al cerrar la ventana; ahora también al terminar cada tarea de fondo. El reloj de 400 ms para mostrar la ventana es ahora una espera (`ShowSignal`), y el modo juego no vuelve a mirar cada 5 s lo que ya sabe que no es un juego. Se probó también cargar el motor aparte del trabajo: no cambia la memoria, quedó como estaba. Al quedar en la bandeja se vacía la caché de scripts de PowerShell (`Clear-ScriptCache`, interna, 16 MB después de abrir la ventana) y se compacta la memoria grande; `Watch-OwnMemory` devuelve lo que otro reloj haya traído. Medido con dos copias aisladas, 4 minutos en la bandeja después de abrir y cerrar la ventana: 2.16.0, 250 MB privados y de 10 a 60 en uso, subiendo; 2.17.0, 234 y casi siempre 8, con subidas a 64. Lo que sigue ocupando son unos 125 MB vivos de PowerShell y la interfaz: bajarlo pide sacar la ventana de la memoria al cerrarla.
+- **Menos recursos:** la app llevaba 1,1 h en la bandeja y tenía 218 MB privados y 122 MB en uso. Solo devolvía la memoria al cerrar la ventana; ahora también al terminar cada tarea de fondo. El reloj de 400 ms para mostrar la ventana es ahora una espera (`ShowSignal`), y el modo juego no vuelve a mirar cada 5 s lo que ya sabe que no es un juego. Se probó también cargar el motor aparte del trabajo: no cambia la memoria, quedó como estaba. Al quedar en la bandeja se vacía la caché de scripts de PowerShell (`Clear-ScriptCache`, interna, 16 MB después de abrir la ventana) y se compacta la memoria grande; `Watch-OwnMemory` devuelve lo que otro reloj haya traído. Medido con dos copias aisladas, 4 minutos en la bandeja después de abrir y cerrar la ventana: 2.16.0, 250 MB privados y de 10 a 60 en uso, subiendo; 2.17.0, 234 y casi siempre 8, con subidas a 64.
 - **Medir la app completa sin tocar la del usuario:** copiar el código a otra carpeta, reemplazar `LimpiadorIA` por otro nombre en los `.ps1` y `.cs`, anular `Set-StartWithWindows`, dejar un `ajustes.json` con el piloto, las actualizaciones y el modo juego apagados, y abrirla en un escritorio invisible. Se cierra con `SC_CLOSE`: con `WM_CLOSE` solo, termina en vez de ir a la bandeja.
 - **Íconos de Aplicaciones:** `LoadIcons` usa un hilo por disco, vuelve a intentar los que fallaron y relee si cambió el origen. Antes uno trabado frenaba a los demás y un fallo quedaba para siempre. No se pudo reproducir el caso del usuario: con los datos de su PC salían los 103.
 - **Instalador:** la página «Lo que necesita» comprueba Windows, .NET 4.6, PowerShell 5.1, multimedia, WebP, HEIC y winget. .NET se baja de Microsoft y se ejecuta solo si está firmado por Microsoft; los códecs, con winget desde la Store. En silencio (actualización automática) no hace nada. El MSI no lo tiene.
@@ -485,6 +493,7 @@ Todo está en `Cuidado.ps1` y se ve en Diagnóstico (`Get-CareDiagnosis`), Suger
 
 | Fecha | Qué |
 |---|---|
+| 23/12/2026 | **2.17.1:** relevo en la bandeja: cerca de la mitad de memoria |
 | 23/12/2026 | **2.17.0:** cuidado de la PC, Gemini acompaña, menos consumo, íconos de Aplicaciones, requisitos en el instalador y arreglo del cartel de carga. Reemplaza a la 2.16.1, que no se publicó, y a los PR 36 y 37 |
 | 21/12/2026 | **2.16.0:** app e instalador en inglés, y nueve herramientas nuevas, con las métricas en pantalla (PR 34). Fusionada (con el desplazamiento suave de Ajustes), publicada y firmada el 21/12 |
 | 21/12/2026 | Licencia MIT, elegida por el usuario. Página verificada en Google Search Console |

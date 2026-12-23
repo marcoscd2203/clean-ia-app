@@ -1,4 +1,6 @@
 ﻿# Novedades de cada versión. La app las muestra después de actualizarse y salen en el Release de GitHub.
+## 2.17.1
+- En la bandeja ocupo cerca de la mitad de memoria: a los 10 minutos de cerrar la ventana, una copia recién abierta toma mi lugar. Si la volvés a abrir después de eso, analizo de nuevo.
 ## 2.17.0
 - Copia de tus carpetas importantes a otro disco, en Diagnóstico. Copio solo lo que cambió y te aviso si hace mucho que no lo hacés.
 - Te digo si algún dispositivo falla o le falta el controlador, qué le pasa y cuál es la página oficial del fabricante.

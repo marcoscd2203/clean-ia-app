@@ -30,6 +30,32 @@ public static class LeakWatch
     public static void Stop() { var old = timer; timer = null; if (old != null) old.Dispose(); Reset(); }
     public static void Reset() { lock (gate) { tracks.Clear(); found.Clear(); } }
 
+    // Lo que lleva visto, una línea por programa: tarda horas en juntarse y se lo pasa a la copia que la releva.
+    public static string[] Save()
+    {
+        lock (gate)
+        {
+            var list = new List<string>();
+            foreach (var one in tracks)
+                list.Add(string.Join("\t", new[] { one.Key.ToString(), one.Value.Born.Ticks.ToString(), one.Value.Low.ToString(), one.Value.Count.ToString(), string.Join(";", one.Value.Lows), one.Value.Name }));
+            return list.ToArray();
+        }
+    }
+    public static void Load(string[] lines)
+    {
+        lock (gate)
+        {
+            foreach (string line in lines ?? new string[0])
+            {
+                string[] part = (line ?? "").Split('\t'); int id, count; long born, low;
+                if (part.Length != 6 || !int.TryParse(part[0], out id) || !long.TryParse(part[1], out born) || born < 0 || born > DateTime.MaxValue.Ticks || !long.TryParse(part[2], out low) || !int.TryParse(part[3], out count)) continue;
+                var track = new Track { Born = new DateTime(born), Name = part[5], Low = low, Count = count }; long value;
+                foreach (string text in part[4].Split(';')) if (long.TryParse(text, out value)) track.Lows.Add(value);
+                tracks[id] = track;
+            }
+        }
+    }
+
     public static Leak[] Current() { var list = new List<Leak>(found.Values); list.Sort((a, b) => b.Now.CompareTo(a.Now)); return list.ToArray(); }
 
     public static void Add(Dictionary<int, ProgramUse> now)

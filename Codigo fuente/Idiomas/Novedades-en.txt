@@ -1,4 +1,6 @@
 # What changed in each version, for the app in English. The Spanish list is in Novedades.txt.
+## 2.17.1
+- In the tray I take up about half the memory: 10 minutes after you close the window, a freshly opened copy takes my place. If you open it again after that, I analyze again.
 ## 2.17.0
 - Copy your important folders to another drive, in Diagnostics. I only copy what changed and remind you if it's been a while.
 - I tell you if a device is failing or missing its driver, what's wrong and where the manufacturer's official page is.
