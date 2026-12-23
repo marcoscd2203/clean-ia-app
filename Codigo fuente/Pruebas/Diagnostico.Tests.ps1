@@ -60,6 +60,35 @@ Describe 'Arranque' {
     It 'con la PC prendida hace rato no mide' { Measure-Startup 1; [IO.File]::Exists($bootFile) | Should -BeFalse }
 }
 
+Describe '¿Sirvieron los cambios?' {
+    BeforeEach {
+        foreach ($file in [IO.Directory]::GetFiles($dataFolder)) { [IO.File]::Delete($file) }
+        $day = [DateTime]'2026-03-01T09:00:00'
+        function Set-Boots([int[]]$seconds) { $n = 0; Write-Json $bootFile @{ Arranques = @($seconds | ForEach-Object { @{ Fecha = $day.AddDays($n++).ToString('o'); Segundos = $_; Programas = @() } }) } }
+        function New-Change([string]$name, [double]$after) { [pscustomobject]@{ Nombre = $name; Fecha = $day.AddDays($after) } }
+    }
+    It 'sin cambios no dice nada' { Set-Boots 50, 50, 50, 30, 30, 30; Get-ChangeEffect @() | Should -BeNullOrEmpty }
+    It 'reconoce la mejora, lo que empeora y lo que no se nota' {
+        Set-Boots 50, 90, 52, 38, 36, 20; $r = Get-ChangeEffect @(New-Change 'A' 2.5); $r.Veredicto | Should -Be 'Mejor'; $r.Antes | Should -Be 52; $r.Ahora | Should -Be 36
+        Set-Boots 30, 31, 30, 45, 44, 46; (Get-ChangeEffect @(New-Change 'A' 2.5)).Veredicto | Should -Be 'Peor'
+        Set-Boots 50, 51, 50, 48, 47, 48; (Get-ChangeEffect @(New-Change 'A' 2.5)).Veredicto | Should -Be 'Igual'
+    }
+    It 'cuenta los arranques que faltan y no compara sin un antes' {
+        Set-Boots 50, 50, 50, 30; $r = Get-ChangeEffect @(New-Change 'A' 2.5); $r.Veredicto | Should -Be 'Falta'; $r.Faltan | Should -Be 2
+        Set-Boots 50, 30, 30, 30; (Get-ChangeEffect @(New-Change 'A' 0.5)).Veredicto | Should -Be 'SinAntes'
+        [IO.File]::Delete($bootFile); (Get-ChangeEffect @(New-Change 'A' 0.5)).Veredicto | Should -Be 'SinAntes'
+    }
+    It 'mide el último cambio por separado, y todos juntos si están pegados' {
+        Set-Boots 80, 80, 80, 50, 50, 50, 30, 30, 30; $r = Get-ChangeEffect @((New-Change 'A' 2.5), (New-Change 'B' 5.5)); $r.Antes | Should -Be 50; $r.Ahora | Should -Be 30; @($r.Cambios).Nombre | Should -Be 'B'
+        Set-Boots 80, 80, 80, 60, 30, 30, 30; $r = Get-ChangeEffect @((New-Change 'A' 2.5), (New-Change 'B' 3.5)); $r.Antes | Should -Be 80; $r.Ahora | Should -Be 30; @($r.Cambios).Count | Should -Be 2
+    }
+    It 'junta ajustes, programas quitados y arranque, sin los que no tienen fecha' {
+        Mock Get-TweakChanges { @{ Id = 'x'; Nombre = 'Ajuste'; Fecha = '2026-03-01T10:00:00' } }; Mock Get-OffPrograms { @{ Id = 'y'; Nombre = 'Programa'; Fecha = '2026-03-02T10:00:00' } }
+        Mock Get-Settings { @{ ArranqueApagado = @(@{ Nombre = 'Viejo' }, @{ Nombre = 'Nuevo'; Fecha = '2026-03-03T10:00:00' }) } }
+        @(Get-DatedChanges).Nombre | Should -Be 'Ajuste', 'Programa', 'Nuevo'
+    }
+}
+
 Describe 'Internet' {
     BeforeEach { foreach ($file in [IO.Directory]::GetFiles($dataFolder)) { [IO.File]::Delete($file) } }
     BeforeAll {

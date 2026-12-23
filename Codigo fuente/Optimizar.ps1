@@ -191,14 +191,14 @@ function Get-PcProfile {
 # Unidades internas que Windows sabe optimizar, y cuándo lo hizo por última vez. Las USB quedan afuera.
 function Get-FixedDrives {
     $kinds = @{}
-    try { foreach ($disk in @(Get-PhysicalDisk -ErrorAction Stop)) { $kinds[[string]$disk.DeviceId] = $disk } } catch { }
+    try { foreach ($disk in @(Get-StorageItem 'PhysicalDisk')) { $kinds[[string]$disk.DeviceId] = $disk } } catch { }
     $volumes = @{}
-    foreach ($volume in @(Get-Volume -ErrorAction SilentlyContinue | Where-Object { $_.DriveLetter -and [string]$_.DriveType -eq 'Fixed' -and [string]$_.FileSystemType -in 'NTFS', 'ReFS' })) { $volumes[[string]$volume.DriveLetter] = $volume }
-    foreach ($partition in @(Get-Partition -ErrorAction SilentlyContinue | Where-Object { $_.DriveLetter } | Sort-Object DriveLetter)) {
+    foreach ($volume in @(try { Get-StorageItem 'Volume' | Where-Object { [int]$_.DriveLetter -and [int]$_.DriveType -eq 3 -and [string]$_.FileSystem -in 'NTFS', 'ReFS' } } catch { })) { $volumes[[string]$volume.DriveLetter] = $volume }
+    foreach ($partition in @(Get-DrivePartitions | Sort-Object DriveLetter)) {
         $letter = [string]$partition.DriveLetter
         $disk = $kinds[[string]$partition.DiskNumber]
-        if (-not $volumes[$letter] -or ($disk -and [string]$disk.BusType -eq 'USB')) { continue }
-        $kind = switch ([string]$disk.MediaType) { 'SSD' { 'SSD' } 'HDD' { 'Disco rígido' } default { 'Disco' } }
+        if (-not $volumes[$letter] -or ($disk -and [int]$disk.BusType -eq 7)) { continue }
+        $kind = switch ([int]$disk.MediaType) { 4 { 'SSD' } 3 { 'Disco rígido' } default { 'Disco' } }
         [pscustomobject]@{ Letra = $letter; Nombre = [string]$volumes[$letter].FileSystemLabel; Tipo = $kind; Bytes = [long]$volumes[$letter].Size }
     }
 }
@@ -708,6 +708,18 @@ function Set-SystemModes($choices, $progress) {
         $results.Add([pscustomobject]@{ Id = $control.Id; Nombre = "$($control.Nombre): $($mode.Nombre.ToLower())"; Ok = -not $reason; Motivo = $reason; Reinicio = $restart })
     }
     return $results.ToArray()
+}
+
+# ¿Quedó apagado Defender y ya pasó una hora desde que lo apagaste acá? Devuelve las horas. Lo recuerda cada tres horas, no más.
+# No lo enciendo sola: Windows pide permiso, y puede que sigas en lo tuyo. Con otro antivirus a cargo no hay nada que avisar.
+function Test-DefenderReminder($settings, [DateTime]$now = (Get-Date)) {
+    $change = @(Get-TweakChanges | Where-Object { $_.Id -eq 'defender' })[0]
+    if (-not $change -or -not $change.Fecha) { return 0 }
+    $hours = ($now - [DateTime]::Parse($change.Fecha)).TotalHours
+    if ($hours -lt 1 -or ($settings.UltimoAvisoDefender -and ($now - [DateTime]::Parse($settings.UltimoAvisoDefender)).TotalHours -lt 3)) { return 0 }
+    $status = Get-DefenderStatus
+    if ($status.Activo -ne $false -or $status.Otro) { return 0 }
+    return [int][Math]::Floor($hours)
 }
 
 # ---------------------------------------------------------------- Exclusiones de Defender

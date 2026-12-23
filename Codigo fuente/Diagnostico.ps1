@@ -76,7 +76,7 @@ function Measure-Startup([int]$limit = 240) {
             @{ Proceso = $_.Name; Nombre = Get-FileTitle $path $_.Name; Cpu = [Math]::Round(($_.Group | Measure-Object Seconds -Sum).Sum, 1); Leido = [long]($_.Group | Measure-Object Read -Sum).Sum; A = [int]($first.Started - $start).TotalSeconds }
         }
     } | Sort-Object { $_.Cpu } -Descending | Select-Object -First 15)
-    Write-Json $bootFile @{ Arranques = @(@($records) + @{ Fecha = $start.ToString('o'); Segundos = $seconds; Programas = $programs } | Select-Object -Last 30) }
+    Write-Json $bootFile @{ Arranques = @(@($records) + @{ Fecha = $start.ToString('o'); Segundos = $seconds; Programas = $programs } | Select-Object -Last 60) }
 }
 
 # Último arranque medido y, con seis o más, cómo cambió: los tres primeros contra los tres últimos, por la mediana.
@@ -90,6 +90,41 @@ function Get-StartupReport {
         Programas = @($last.Programas | Where-Object { $_ } | ForEach-Object { [pscustomobject]@{ Nombre = [string]$_.Nombre; Proceso = [string]$_.Proceso; Cpu = [double]$_.Cpu; Leido = [long]$_.Leido; A = [int]$_.A } })
         Antes = $(if ($records.Count -ge 6) { & $middle @($records | Select-Object -First 3) }); Ahora = $(if ($records.Count -ge 6) { & $middle @($records | Select-Object -Last 3) })
     }
+}
+
+# Lo que cambiaste con la app y sigue puesto, con su fecha.
+function Get-DatedChanges {
+    foreach ($change in @(@(Get-TweakChanges) + @(Get-OffPrograms) + @((Get-Settings).ArranqueApagado))) {
+        if (-not $change -or -not $change.Fecha) { continue }
+        try { [pscustomobject]@{ Nombre = [string]$change.Nombre; Fecha = [DateTime]::Parse($change.Fecha) } } catch { }
+    }
+}
+
+# ¿Sirvieron los cambios? Compara los arranques de antes con los de después, por la mediana. Los cambios hechos entre los mismos dos
+# arranques van juntos: no hay forma de separarlos. Hacen falta tres arranques de cada lado; con menos, dice cuántos faltan.
+function Get-ChangeEffect($changes = @(Get-DatedChanges)) {
+    $changes = @($changes | Where-Object { $_ } | Sort-Object Fecha)
+    $boots = @((Read-Json $bootFile @{}).Arranques | Where-Object { $_ } | ForEach-Object { [pscustomobject]@{ Fecha = [DateTime]::Parse($_.Fecha); Segundos = [int]$_.Segundos } } | Sort-Object Fecha)
+    if (-not $changes.Count) { return }
+    $middle = { param($list) $sorted = @($list | ForEach-Object { $_.Segundos } | Sort-Object); $half = [int][Math]::Floor($sorted.Count / 2); if ($sorted.Count % 2) { $sorted[$half] } else { [int][Math]::Round(($sorted[$half - 1] + $sorted[$half]) / 2) } }
+    $groups = @($changes | Group-Object { $when = $_.Fecha; @($boots | Where-Object { $_.Fecha -le $when }).Count } | Sort-Object { [int]$_.Name })
+    $spans = @(for ($i = $groups.Count - 1; $i -ge 0; $i--) {
+        $start = if ($i) { [int]$groups[$i - 1].Name } else { 0 }; $end = if ($i -lt $groups.Count - 1) { [int]$groups[$i + 1].Name } else { $boots.Count }
+        @{ Desde = $start; Corte = [int]$groups[$i].Name; Sigue = [int]$groups[$i].Name; Hasta = $end; Cambios = @($groups[$i].Group) }
+    })
+    # Si ninguno se puede medir por separado, todos juntos: antes del primero contra después del último.
+    $spans += @{ Desde = 0; Corte = [int]$groups[0].Name; Sigue = [int]$groups[-1].Name; Hasta = $boots.Count; Cambios = $changes }
+    foreach ($span in $spans) {
+        $before = @($boots | Select-Object -Skip $span.Desde -First ($span.Corte - $span.Desde) | Select-Object -Last 5); $after = @($boots | Select-Object -Skip $span.Sigue -First ($span.Hasta - $span.Sigue) | Select-Object -First 5)
+        if ($before.Count -lt 3 -or $after.Count -lt 3) { continue }
+        $old = & $middle $before; $new = & $middle $after; $gap = $old - $new
+        # Menos de 3 segundos o del 10 % cambia solo de un día a otro.
+        $verdict = if ([Math]::Abs($gap) -lt [Math]::Max(3, $old * 0.1)) { 'Igual' } elseif ($gap -gt 0) { 'Mejor' } else { 'Peor' }
+        return [pscustomobject]@{ Veredicto = $verdict; Antes = $old; Ahora = $new; Cambios = @($span.Cambios); Faltan = 0 }
+    }
+    $last = $spans[-1]
+    # Sin arranques medidos antes del cambio ya no hay con qué comparar.
+    [pscustomobject]@{ Veredicto = $(if ($last.Corte -lt 3) { 'SinAntes' } else { 'Falta' }); Antes = $null; Ahora = $null; Cambios = @($changes); Faltan = [Math]::Max(0, 3 - ($last.Hasta - $last.Sigue)) }
 }
 
 # ---------------------------------------------------------------- Internet
@@ -384,6 +419,19 @@ function Get-Diagnosis($internet = $null) {
         $detail += $(if ($null -ne $boot.Antes) { " Los primeros arranques que medí tardaban $($boot.Antes) s y los últimos, $($boot.Ahora) s." } else { ' Con seis arranques medidos te muestro si mejoró.' })
         & $row 'arranque' 'Arranque' $(if ($boot.Segundos -gt 60) { 'Mirar' } else { 'Bien' }) "Tranquila en $($boot.Segundos) s" $detail 'Ver qué demora' $boot
     } else { & $row 'arranque' 'Arranque' 'Info' 'Todavía sin medir' 'Lo mido cuando prendés la PC, si arranco con Windows (piloto automático). Después te digo cuánto tarda y qué programa la demora.' '' $null }
+
+    $effect = Get-ChangeEffect
+    if ($effect -and $effect.Veredicto -ne 'SinAntes') {
+        $count = @($effect.Cambios).Count; $what = if ($count -eq 1) { "el cambio «$($effect.Cambios[0].Nombre)»" } else { "los $count cambios" }
+        $result = switch ($effect.Veredicto) { 'Mejor' { "El arranque bajó de $($effect.Antes) a $($effect.Ahora) s" } 'Peor' { "El arranque subió de $($effect.Antes) a $($effect.Ahora) s" } 'Igual' { "El arranque tarda lo mismo: $($effect.Ahora) s" } default { "Te lo digo en $($effect.Faltan) $(if ($effect.Faltan -eq 1) { 'arranque' } else { 'arranques' }) más" } }
+        $detail = switch ($effect.Veredicto) {
+            'Falta' { 'Comparo cuánto tarda en quedar tranquila la PC antes y después de lo que cambiaste con la app. Necesito tres arranques de cada lado.' }
+            'Igual' { "Comparé los arranques de antes y de después de $what. La diferencia es tan chica que no se nota. Un cambio también puede servir para otra cosa, como la memoria o los juegos." }
+            'Peor' { "Comparé los arranques de antes y de después de $what. Puede ser por eso o por algo que instalaste en esos días: mirá qué demora en «Arranque»." }
+            default { "Comparé los arranques de antes y de después de $what. En esos días pudieron cambiar otras cosas, como una actualización de Windows." }
+        }
+        & $row 'efecto' '¿Sirvieron los cambios?' $(switch ($effect.Veredicto) { 'Mejor' { 'Bien' } 'Peor' { 'Mirar' } default { 'Info' } }) $result $detail 'Ver los cambios' $effect
+    }
 
     $tests = @(Get-FpsTests)
     if ($tests.Count) { & $row 'fps' 'FPS antes y después' 'Info' "$($tests[0].Nombre): $([int]$tests[0].Sin) → $([int]$tests[0].Con) FPS" (Format-FpsResult $tests[0]) 'Medir un juego' $tests }

@@ -25,7 +25,7 @@ La **2.16.0** (21/12, PR 34) está publicada y firmada. Suma la app y el instala
 - [x] Revisión de errores de la 2.17 (23/12): copia de carpetas con el disco desconectado, videos sin leer, vigilancia durante el relevo, cartel de versión nueva cortado y globitos en español en la app en inglés. Va en la 2.17.2.
 - [ ] Probar la copia de carpetas con un disco externo real, desconectándolo antes de abrir el diálogo.
 - [ ] Ver en la PC del usuario que el relevo corra solo: a los 10 minutos de cerrar la ventana, unos 125 MB privados.
-- [ ] Ver que la PC del usuario se actualice sola a la 2.16.0.
+- [x] La PC del usuario se actualizó a la 2.17.0 y a la 2.17.1 (23/12).
 - [ ] Prueba que falla a veces: «frena el de fondo, no toca el juego…» (`Optimizar.Tests.ps1`, procesos de verdad) dio el juego en `BelowNormal` 3 veces en unas 40 corridas del 21/12, todas en el mismo rato; antes y después pasó 25 seguidas, también con el código de `main`. Ningún cambio de la 2.16 toca prioridades: parece algo de afuera (otro programa o Windows) que en ese momento frenaba procesos nuevos. Si vuelve a pasar, anotar la prioridad del juego antes y después de `Start-GameMode`.
 - [ ] Capturas en un escritorio aparte (con `CreateDesktop` y `CreateProcess`, guion de la sesión, fuera del repo): abriendo el `.exe` directo, termina al instante con código 0 y sin capturas; pasándolo por `cmd /c "<exe>" --captura …` anda. No se averiguó por qué.
 
@@ -120,21 +120,22 @@ la versión» de la 2.8.2 ven también el principio de las descargas.
 Optimizar y Juegos:
 
 - [x] **Punto de restauración** de Windows antes de aplicar varios cambios que piden permiso.
-- [ ] **Antes y después:** medir el arranque de Windows, la memoria libre y el procesador en reposo, y mostrar si cada cambio sirvió.
-- [ ] **Volver a medir tras una actualización de Windows** y avisar qué ajustes volvió a cambiar.
-- [ ] **Defender apagado por un rato:** volver a encenderlo solo después del tiempo elegido.
-- [ ] **Qué demora el arranque:** Windows ya lo anota en su registro de diagnóstico; mostrar los programas que más lo retrasan.
+- [x] **Antes y después** del arranque: 2.18.0. Falta lo mismo con la memoria libre y el procesador en reposo.
+- [x] **Volver a medir tras una actualización de Windows** y avisar qué ajustes volvió a cambiar.
+- [ ] **Defender apagado por un rato:** volver a encenderlo solo después del tiempo elegido. _La 2.18.0 avisa que sigue apagado; encenderlo solo necesita permiso._
+- [ ] **Memoria en la bandeja:** después del primer pase del piloto quedan 180 a 210 MB reservados (6 MB en uso). Lo que falta es un solo bloque de .NET; ver TRASPASO, 2.18.0, con lo que ya se probó. _Idea: relevo una vez a la media hora, sin esperar las 2 horas._
+- [x] **Qué demora el arranque:** Windows ya lo anota en su registro de diagnóstico; mostrar los programas que más lo retrasan.
 - [ ] **Quitar apps que vienen con Windows**, de una lista segura y reinstalables desde la Store.
 - [x] **Modo juego por juego:** elegir la placa de video en portátiles con dos, cerrar los programas que elijas y ver temperatura y cuadros.
-- [ ] **Programas con pérdida de memoria:** avisar cuando uno crece día tras día sin bajar.
+- [x] **Programas con pérdida de memoria:** avisar cuando uno crece día tras día sin bajar.
 
 Resto de la aplicación:
 
 - [x] **Controladores:** avisar si falta alguno o falla, con el enlace al fabricante.
-- [ ] **Explicar pantallazos y cierres:** leer el visor de eventos y contarlo en palabras simples.
+- [x] **Explicar pantallazos y cierres:** leer el visor de eventos y contarlo en palabras simples.
 - [x] **Informe de la PC** en un archivo, sin datos personales, para pedir ayuda.
 - [x] **Copia de seguridad** de carpetas importantes a otro disco, con aviso si hace mucho que no se hace.
-- [ ] **Qué programa usa internet** y cuánto.
+- [x] **Qué programa usa internet** y cuánto.
 - [x] **Buscar archivos grandes** en todas las unidades a la vez.
 - [x] **Varias PC:** exportar los ajustes de Optimizar y aplicarlos en otra.
 

@@ -330,6 +330,14 @@ Describe 'Seguridad y actualizaciones' {
         (Get-SecurityState).Modos.defender | Should -Be 'encendido'
         $script:registry.Count | Should -Be 0
     }
+    It 'recuerda que Defender quedó apagado, sin insistir' {
+        [void](Set-SystemModes @(@{ Id = 'defender'; Modo = 'apagado' }) $null); $now = Get-Date
+        Test-DefenderReminder @{} $now | Should -Be 0
+        Test-DefenderReminder @{} $now.AddHours(2.5) | Should -Be 2
+        Test-DefenderReminder @{ UltimoAvisoDefender = $now.AddHours(1).ToString('o') } $now.AddHours(2.5) | Should -Be 0
+        [void](Set-SystemModes @(@{ Id = 'defender'; Modo = 'encendido' }) $null)
+        Test-DefenderReminder @{} $now.AddHours(2.5) | Should -Be 0
+    }
     It 'con la protección contra alteraciones no toca Defender y dice qué falta' {
         $script:tamper = $true
         $done = @(Set-SystemModes @(@{ Id = 'defender'; Modo = 'apagado' }) $null)

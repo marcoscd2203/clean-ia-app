@@ -1,4 +1,8 @@
 # What changed in each version, for the app in English. The Spanish list is in Novedades.txt.
+## 2.18.0
+- Did the changes help? In Diagnostics I compare how long the PC took to start before and after what you changed with me, and I also tell you if it makes no difference.
+- Less memory in the tray: I read disk health another way, which takes about 30 MB less and is faster. And background tasks run one at a time.
+- If you turned Defender off from the app and an hour has passed, I tell you it's still off.
 ## 2.17.2
 - Folder copy: if the drive you chose isn't connected, I tell you instead of suggesting another one. I also warn you when the chosen one is part of the same disk as Windows.
 - You can now stop using the copy, or take a folder out, without copying again: just remove it and close.

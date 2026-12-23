@@ -2915,9 +2915,16 @@ $UI.QuietTimer = New-Object Windows.Forms.Timer
 $UI.QuietTimer.Interval = 700
 $UI.QuietTimer.Add_Tick({ Complete-QuietWork })
 $App.Quiet = @{}
+# En la bandeja nadie espera estos: van de a uno. Así el pico de memoria y de procesador es más bajo que con tres motores a la vez.
+$App.QuietWait = New-Object Collections.Generic.List[object]
+$quietInTurn = 'actualizado', 'crecimiento', 'salud', 'quitados', 'analisis', 'carpetas-ia'
 
 function Start-QuietWork([string]$name, [string]$work, [scriptblock]$done, $inputData = $null) {
     if ($App.Quiet[$name]) { return }
+    if ($name -in $quietInTurn -and -not (Test-QuietTurn ([bool]$form.Visible) @($App.Quiet.Values))) {
+        if (-not @($App.QuietWait | Where-Object { $_.Name -eq $name }).Count) { $App.QuietWait.Add(@{ Name = $name; Work = $work; Done = $done; Input = $inputData }) }
+        return
+    }
     $runspace = [runspacefactory]::CreateRunspace()
     $runspace.Open()
     $runspace.SessionStateProxy.SetVariable('progress', $null)
@@ -2926,7 +2933,7 @@ function Start-QuietWork([string]$name, [string]$work, [scriptblock]$done, $inpu
     $shell.Runspace = $runspace
     $prefix = "try { [void][Frugal]::BeginBackground() } catch { }`r`n"
     [void]$shell.AddScript($prefix + $motorScript + "`r`n" + $work)
-    $App.Quiet[$name] = @{ Shell = $shell; Runspace = $runspace; Handle = $shell.BeginInvoke(); Done = $done }
+    $App.Quiet[$name] = @{ Shell = $shell; Runspace = $runspace; Handle = $shell.BeginInvoke(); Done = $done; Since = Get-Date }
     $UI.QuietTimer.Start()
 }
 
@@ -2939,6 +2946,11 @@ function Complete-QuietWork {
         try { $result = @($job.Shell.EndInvoke($job.Handle) | ForEach-Object { $_ }) } catch { }
         $job.Shell.Dispose(); $job.Runspace.Dispose()
         if ($null -ne $result) { try { & $job.Done $result } catch { } }
+    }
+    # El que sigue en la fila; con la ventana abierta, todos.
+    while ($App.QuietWait.Count -and -not $App.Exiting -and (Test-QuietTurn ([bool]$form.Visible) @($App.Quiet.Values))) {
+        $next = $App.QuietWait[0]; $App.QuietWait.RemoveAt(0)
+        Start-QuietWork $next.Name $next.Work $next.Done $next.Input
     }
     # Cada tarea carga el motor aparte: al terminar la última, esa memoria vuelve a Windows.
     if (-not $App.Quiet.Count) { $UI.QuietTimer.Stop(); Request-Trim }
@@ -3082,6 +3094,14 @@ function Send-FullDiskWarning($settings) {
     Update-Setting 'UltimoAvisoDisco' (Get-Date).ToString('o')
     $drive = $systemRoot.TrimEnd('')
     Show-Balloon "El disco $drive se llena en $($forecast.DiasHastaLleno) días" "Viene perdiendo $(Format-Size (-$forecast.BytesPorDia)) por día. Tocá para ver qué creció y qué se puede liberar." 'Inicio'
+}
+
+function Send-DefenderReminder($settings) {
+    $hours = 0
+    try { $hours = Test-DefenderReminder $settings } catch { return }
+    if (-not $hours) { return }
+    Update-Setting 'UltimoAvisoDefender' (Get-Date).ToString('o')
+    Show-Balloon 'Defender sigue apagado' "Lo apagaste hace $hours $(if ($hours -eq 1) { 'hora' } else { 'horas' }) y la PC está sin antivirus. Tocá para encenderlo." 'Optimizar'
 }
 
 # ---- Espacio que guarda Windows
@@ -5351,6 +5371,7 @@ function Invoke-DiagAction {
     switch ($row.Id) {
         'lenta' { Show-Spikes @($row.Datos) }
         'arranque' { Show-StartupReport $row.Datos }
+        'efecto' { Show-ChangeEffect $row.Datos }
         'fps' { if ($App.Quiet['fps']) { Stop-FpsTest } else { Start-FpsTest @($row.Datos) } }
         'internet' { Start-InternetTest }
         'video' { if ($row.Datos.Pagina -like 'https://*') { Start-Process $row.Datos.Pagina } }
@@ -5389,6 +5410,18 @@ function Show-StartupReport($report) {
     }
     $text = "El $($report.Fecha.ToString('d/M')) a las $($report.Fecha.ToString('HH:mm')) la PC quedó tranquila $($report.Segundos) segundos después de mostrar el escritorio. Los que más trabajaron en ese rato son los que más la demoran."
     if (Show-Dialog 'Qué demora el arranque' $text 'Ir a Arranque' 'Cerrar' $false $list 730) { Show-Page 'Arranque' }
+}
+
+function Show-ChangeEffect($effect) {
+    $changes = @($effect.Cambios | Where-Object { $_ } | Sort-Object Fecha -Descending)
+    if (-not $changes.Count) { return }
+    $list = New-DialogList @(@('Qué cambiaste', 430), @('Cuándo', 170)) 0 ([Math]::Min(10, $changes.Count) + 1) 660
+    foreach ($change in $changes) {
+        $row = New-Object Windows.Forms.ListViewItem([Idioma]::T([string]$change.Nombre))
+        [void](Add-Cell $row $change.Fecha.ToString('d/M/yyyy HH:mm') $change.Fecha.Ticks); [void]$list.Items.Add($row)
+    }
+    $text = if ($null -ne $effect.Antes) { "Antes, la PC quedaba tranquila en $($effect.Antes) segundos; ahora, en $($effect.Ahora). Es el valor del medio de hasta cinco arranques de cada lado." } else { 'Todavía no tengo tres arranques medidos de cada lado para comparar.' }
+    if (Show-Dialog '¿Sirvieron los cambios?' "$text Cualquiera se puede deshacer desde Optimizar o Arranque." 'Ir a Optimizar' 'Cerrar' $false $list 710) { Show-Page 'Optimizar' }
 }
 
 function Show-Crashes($crashes) {
@@ -6368,6 +6401,7 @@ function Invoke-AutonomyTick {
     try { Add-UsageSample } catch { }
     # Mientras juegás o presentás no limpio: el disco y la CPU son tuyos. Vuelvo a mirar en 30 minutos.
     if (Test-DoNotDisturb) { return }
+    Send-DefenderReminder $settings
     Send-MonthlySummary $settings
     Send-FullDiskWarning $settings
     Send-WeeklySummary $settings
@@ -6603,7 +6637,10 @@ $UI.UpdateTimer.Add_Tick({ Watch-OwnMemory; Start-Relay; Invoke-UpdateTick })
 
 # En la bandeja cualquier reloj puede volver a traer la memoria: se mira cada minuto y se devuelve cada 5, como mucho.
 function Watch-OwnMemory {
-    if ($form.Visible -or $UI.TrimTimer.Enabled -or [Environment]::WorkingSet -lt 80MB) { return }
+    if ($form.Visible -or $UI.TrimTimer.Enabled) { return }
+    # La reservada también cuenta: Windows puede sacar de la memoria lo que nadie usa, y ahí la que está en uso se ve chica.
+    $self = [Diagnostics.Process]::GetCurrentProcess(); $large = $self.WorkingSet64 -ge 80MB -or $self.PrivateMemorySize64 -ge 150MB; $self.Dispose()
+    if (-not $large) { return }
     if ($App.TrimNext -and (Get-Date) -lt $App.TrimNext) { return }
     $App.TrimNext = (Get-Date).AddMinutes(5)
     Request-Trim
@@ -6746,6 +6783,8 @@ function Complete-UpdateCheck {
     try { $result = @($check.Shell.EndInvoke($check.Handle) | ForEach-Object { $_ }) | Select-Object -Last 1 }
     catch { $failure = if ($_.Exception.InnerException) { $_.Exception.InnerException.Message } else { $_.Exception.Message } }
     $check.Shell.Dispose(); $check.Runspace.Dispose()
+    # Carga el motor entero: lo que deja se devuelve al terminar.
+    Request-Trim
     if ($failure -or -not $result) {
         # Encontré la versión pero no la pude bajar: espero un poco más antes de volver a probar.
         $App.UpdateNext = (Get-Date).AddMinutes(15)
@@ -6926,7 +6965,7 @@ if ($captureDir) {
     $App.GameSample = @([pscustomobject]@{ Nombre = 'Juego de ejemplo'; Ruta = 'C:\Ejemplo\juego.exe'; Origen = 'Steam'; Ultima = (Get-Date).AddHours(-5); Minutos = 750; Activo = $true }
                          [pscustomobject]@{ Nombre = 'Carreras de ejemplo'; Ruta = 'C:\Ejemplo\carreras.exe'; Origen = 'Lo reconoció Windows'; Ultima = $null; Minutos = 0; Activo = $false })
     $App.DiagSample = @(@('lenta', '¿Por qué anda lenta?', 'Mirar', 'Programa de ejemplo llevó el procesador al límite', 'En los últimos 7 días, Programa de ejemplo tuvo el procesador al límite 24 min en total, en 9 momentos. Solo cuento mientras estoy abierto.', 'Ver cada momento'),
-        @('arranque', 'Arranque', 'Bien', 'Tranquila en 38 s', 'La última vez, Windows quedó tranquilo 38 segundos después de mostrar el escritorio.', 'Ver qué demora'), @('fps', 'FPS antes y después', 'Info', 'Juego de ejemplo: 71 → 84 FPS', 'Juego de ejemplo: 71 FPS sin modo juego y 84 con él.', 'Medir un juego'),
+        @('arranque', 'Arranque', 'Bien', 'Tranquila en 38 s', 'La última vez, Windows quedó tranquilo 38 segundos después de mostrar el escritorio.', 'Ver qué demora'), @('efecto', '¿Sirvieron los cambios?', 'Bien', 'El arranque bajó de 52 a 38 s', 'Comparé los arranques de antes y de después de los 4 cambios. En esos días pudieron cambiar otras cosas, como una actualización de Windows.', 'Ver los cambios'), @('fps', 'FPS antes y después', 'Info', 'Juego de ejemplo: 71 → 84 FPS', 'Juego de ejemplo: 71 FPS sin modo juego y 84 con él.', 'Medir un juego'),
         @('internet', 'Internet', 'Bien', 'Responde en 18 ms, sin perder datos', 'Al módem: 2 ms. Afuera: 18 ms.', 'Probar de nuevo'), @('calor', 'Temperatura', 'Bien', 'Placa de video a 52 °C', 'Windows no está frenando el procesador. Los grados del procesador solo se leen instalando un controlador, y no lo hago.', ''),
         @('video', 'Controlador de video', 'Mirar', 'Tiene 19 meses', 'Placa de ejemplo, versión 30.0. Bajá el nuevo de la página oficial: suele mejorar juegos y arreglar cuelgues.', 'Abrir la página oficial'), @('cuelgues', 'Cuelgues y pantallas azules', 'Mal', '1 pantalla azul', 'Lo más importante de los últimos 30 días: Código 0x116. La placa de video dejó de responder.', 'Ver el detalle'),
         @('bateria', 'Batería', 'Bien', 'Guarda el 88 % de cuando era nueva', 'Tuvo 210 cargas completas. Lo que más la gasta es el brillo y los programas que trabajan de fondo.', 'Ver qué la gasta'),

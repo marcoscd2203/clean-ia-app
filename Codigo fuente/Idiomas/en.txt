@@ -8459,3 +8459,114 @@ en> The copy disk isn't connected. Connect it and try again, or choose another o
 
 es> La trajiste al frente una vez
 en> You brought it to the front once
+
+es> Defender sigue apagado
+en> Defender is still off
+
+es> hora
+en> hour
+
+es> horas
+en> hours
+
+es> Lo apagaste hace $hours {0} y la PC está sin antivirus. Tocá para encenderlo.
+en> You turned it off $hours {0} ago and the PC has no antivirus. Click to turn it on.
+
+es> Qué cambiaste
+en> What you changed
+
+es> Antes, la PC quedaba tranquila en $($effect.Antes) segundos; ahora, en $($effect.Ahora). Es el valor del medio de hasta cinco arranques de cada lado.
+en> Before, the PC settled down in $($effect.Antes) seconds; now, in $($effect.Ahora). It's the middle value of up to five startups on each side.
+
+es> Todavía no tengo tres arranques medidos de cada lado para comparar.
+en> I don't have three measured startups on each side to compare yet.
+
+es> ¿Sirvieron los cambios?
+en> Did the changes help?
+
+es> $text Cualquiera se puede deshacer desde Optimizar o Arranque.
+en> $text Any of them can be undone from Optimize or Startup.
+
+es> Ir a Optimizar
+en> Go to Optimize
+
+es> El arranque bajó de 52 a 38 s
+en> Startup went down from 52 to 38 s
+
+es> Comparé los arranques de antes y de después de los 4 cambios. En esos días pudieron cambiar otras cosas, como una actualización de Windows.
+en> I compared the startups before and after the 4 changes. Other things may have changed in those days, such as a Windows update.
+
+es> Ver los cambios
+en> See the changes
+
+es> Igual
+en> =
+
+es> Mejor
+en> =
+
+es> Peor
+en> =
+
+es> Falta
+en> =
+
+es> el cambio «$($effect.Cambios[0].Nombre)»
+en> the change '$($effect.Cambios[0].Nombre)'
+
+es> los $count cambios
+en> the $count changes
+
+es> El arranque bajó de $($effect.Antes) a $($effect.Ahora) s
+en> Startup went down from $($effect.Antes) to $($effect.Ahora) s
+
+es> El arranque subió de $($effect.Antes) a $($effect.Ahora) s
+en> Startup went up from $($effect.Antes) to $($effect.Ahora) s
+
+es> El arranque tarda lo mismo: $($effect.Ahora) s
+en> Startup takes the same: $($effect.Ahora) s
+
+es> Te lo digo en $($effect.Faltan) {0} más
+en> I'll tell you in $($effect.Faltan) more {0}
+
+es> Comparo cuánto tarda en quedar tranquila la PC antes y después de lo que cambiaste con la app. Necesito tres arranques de cada lado.
+en> I compare how long the PC takes to settle down before and after what you changed with the app. I need three startups on each side.
+
+es> Comparé los arranques de antes y de después de $what. La diferencia es tan chica que no se nota. Un cambio también puede servir para otra cosa, como la memoria o los juegos.
+en> I compared the startups before and after $what. The difference is too small to notice. A change can also help with something else, such as memory or games.
+
+es> Comparé los arranques de antes y de después de $what. Puede ser por eso o por algo que instalaste en esos días: mirá qué demora en «Arranque».
+en> I compared the startups before and after $what. It may be because of that or something you installed in those days: check what slows it down in 'Startup'.
+
+es> Comparé los arranques de antes y de después de $what. En esos días pudieron cambiar otras cosas, como una actualización de Windows.
+en> I compared the startups before and after $what. Other things may have changed in those days, such as a Windows update.
+
+es> anda con problemas
+en> working with problems
+
+es> va a fallar pronto
+en> about to fail
+
+es> error
+en> =
+
+es> error que no se puede reparar
+en> error that can't be repaired
+
+es> detenido
+en> stopped
+
+es> no responde
+en> not responding
+
+es> se cortó la comunicación
+en> lost communication
+
+es> código
+en> code
+
+es> Partition
+en> =
+
+es> Volume
+en> =
