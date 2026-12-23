@@ -512,14 +512,23 @@ function Get-CareDiagnosis {
 
 $relayFile = Join-Path $dataFolder 'relevo.json'
 
-# PowerShell no devuelve lo que usó para trabajar, y destruir la ventana tampoco ayuda: en la bandeja, una copia recién
-# abierta toma el lugar de esta. Solo si nadie la usa hace rato, no hay nada en marcha y de verdad se gana algo.
+# Con Ctrl+1 a Ctrl+9 se va a una página, y con Ctrl+Tab a la que sigue (con Mayúsculas, a la anterior). Alt aparte: AltGr llega como Ctrl+Alt.
+function Get-ShortcutPage([string[]]$pages, [string]$current, $key, [bool]$control, [bool]$shift, [bool]$alt) {
+    if (-not $control -or $alt) { return }
+    if ("$key" -match '^(D|NumPad)([1-9])$') { if (-not $shift -and [int]$Matches[2] -le $pages.Count) { return $pages[[int]$Matches[2] - 1] }; return }
+    if ("$key" -ne 'Tab') { return }
+    $at = [Array]::IndexOf($pages, $current)
+    $pages[($at + $(if ($shift) { $pages.Count - 1 } else { 1 })) % $pages.Count]
+}
+
 # ¿Puede empezar otro trabajo callado? Con la ventana abierta, siempre. En la bandeja espera a que termine el anterior, salvo que lleve
 # más de dos minutos: uno trabado no puede frenar a los demás.
 function Test-QuietTurn([bool]$visible, $running, [DateTime]$now = (Get-Date)) {
     $visible -or -not @($running | Where-Object { $_ -and ($now - $_.Since).TotalMinutes -lt 2 }).Count
 }
 
+# PowerShell no devuelve lo que usó para trabajar, y destruir la ventana tampoco ayuda: en la bandeja, una copia recién
+# abierta toma el lugar de esta. Solo si nadie la usa hace rato, no hay nada en marcha y de verdad se gana algo.
 function Test-RelayDue($state) {
     if ($state.Visible -or $state.Ocupada -or $state.Bytes -lt 190MB) { return $false }
     # Con una charla abierta espera más: vive solo en la memoria.

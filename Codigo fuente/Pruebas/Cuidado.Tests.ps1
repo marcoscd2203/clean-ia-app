@@ -310,3 +310,16 @@ Describe 'Trabajos callados de a uno' {
         Test-QuietTurn $false @($stuck, $recent) $now | Should -BeFalse
     }
 }
+
+Describe 'Atajos de teclado' {
+    It '<Tecla> con Ctrl, Mayúsculas <Mayus> y Alt <Alt> desde la primera lleva a «<Va>»' -TestCases @(
+        @{ Tecla = 'D1'; Mayus = $false; Alt = $false; Va = 'A' }, @{ Tecla = 'NumPad3'; Mayus = $false; Alt = $false; Va = 'C' }
+        @{ Tecla = 'D4'; Mayus = $false; Alt = $false; Va = '' }, @{ Tecla = 'D2'; Mayus = $false; Alt = $true; Va = '' }
+        @{ Tecla = 'Tab'; Mayus = $false; Alt = $false; Va = 'B' }, @{ Tecla = 'Tab'; Mayus = $true; Alt = $false; Va = 'C' }
+        @{ Tecla = 'F5'; Mayus = $false; Alt = $false; Va = '' }
+    ) { param($Tecla, $Mayus, $Alt, $Va) "$(Get-ShortcutPage @('A', 'B', 'C') 'A' ([Windows.Forms.Keys]$Tecla) $true $Mayus $Alt)" | Should -Be $Va }
+    It 'da la vuelta al llegar al final y sin Ctrl no hace nada' {
+        Get-ShortcutPage @('A', 'B', 'C') 'C' ([Windows.Forms.Keys]::Tab) $true $false $false | Should -Be 'A'
+        Get-ShortcutPage @('A', 'B', 'C') 'A' ([Windows.Forms.Keys]::D2) $false $false $false | Should -BeNullOrEmpty
+    }
+}

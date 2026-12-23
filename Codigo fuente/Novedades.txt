@@ -1,4 +1,8 @@
 ﻿# Novedades de cada versión. La app las muestra después de actualizarse y salen en el Release de GitHub.
+## 2.19.0
+- El menú ahora está ordenado por grupos: liberar espacio, que ande más rápido y la app. Diagnóstico muestra cuántas cosas hay para mirar.
+- En Sugerencias se lee entero el motivo de cada una, y las listas vacías te dicen para qué sirven.
+- Atajos: Ctrl+1 a Ctrl+9 para ir a una página, y Ctrl+Tab para pasar a la que sigue.
 ## 2.18.0
 - ¿Sirvieron los cambios? En Diagnóstico comparo cuánto tardaba en arrancar la PC antes y después de lo que cambiaste conmigo, y te digo también si no se nota.
 - Menos memoria en la bandeja: leo la salud de los discos de otra forma, que ocupa unos 30 MB menos y es más rápida. Y las tareas de fondo van de a una.

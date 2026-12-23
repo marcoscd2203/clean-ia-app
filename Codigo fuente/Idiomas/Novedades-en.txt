@@ -1,4 +1,8 @@
 # What changed in each version, for the app in English. The Spanish list is in Novedades.txt.
+## 2.19.0
+- The menu is now arranged in groups: free up space, make it faster and the app. Diagnostics shows how many things need a look.
+- In Suggestions you can read the whole reason for each one, and empty lists tell you what they are for.
+- Shortcuts: Ctrl+1 to Ctrl+9 to go to a page, and Ctrl+Tab to move to the next one.
 ## 2.18.0
 - Did the changes help? In Diagnostics I compare how long the PC took to start before and after what you changed with me, and I also tell you if it makes no difference.
 - Less memory in the tray: I read disk health another way, which takes about 30 MB less and is faster. And background tasks run one at a time.

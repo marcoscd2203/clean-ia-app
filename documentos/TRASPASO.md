@@ -17,7 +17,7 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 
 | Qué | Dónde |
 |---|---|
-| Código al día | `main` en GitHub, con la 2.18.0 |
+| Código al día | `main` en GitHub, con la 2.19.0 |
 | Copia vieja | `D:\Clean App\.claude\worktrees\project-status-check-0de100`: quedó en la 2.8.2, no trabajar ahí |
 | Carpeta principal | `D:\Clean App`: rama `main`. Antes de trabajar ahí, traer lo último de GitHub |
 | GitHub | `https://github.com/marcoscd2203/clean-ia-app` (**público**), rama principal `main` |
@@ -360,6 +360,14 @@ usuarios. No hay forma de frenarlo después.
 - La espera la hace la versión instalada, no la nueva: el arreglo se nota recién en la actualización que sigue a la 2.10.1.
 - GitHub da 60 consultas por hora sin cuenta a cada conexión. Si se agotan, la app espera 15 minutos y vuelve a probar: pasó con la 2.10.1. Al probar, usar `gh` (con cuenta) y no `Invoke-RestMethod` a su API.
 
+### 2.19.0: interfaz
+
+- Menú por grupos: el tercer valor de `$navItems` abre un grupo con ese título. `Update-NavTitles` los esconde (alto 0) si la ventana es baja: en la mínima entran justo las trece páginas.
+- `Update-DiagBadge`: número en Diagnóstico con lo de la última revisión de esta sesión. No revisa sola para llenarlo.
+- `ModernList`: con `EmptyGlyph` o `EmptyHint`, la lista vacía se dibuja al medio (`DrawEmpty`). Sin ellos queda como antes, que es lo que usan los cuadros chicos.
+- Sugerencias usa filas de 42 y `DetailColumn = 1`. Los botones de Cuarentena no se ven si está vacía.
+- Atajos en `Get-ShortcutPage` (Cuidado.ps1). Ctrl+Alt queda afuera porque AltGr llega así.
+
 ### 2.18.0: ¿sirvieron los cambios?
 
 - **`Get-ChangeEffect` (`Diagnostico.ps1`):** cruza `arranques.json` (ahora guarda 60) con las fechas de `Get-DatedChanges`: ajustes, programas quitados y arranque apagado. Compara la mediana de hasta 5 arranques de cada lado, con 3 como mínimo; menos de 3 s o del 10 % cuenta como igual. Los cambios hechos entre los mismos dos arranques van juntos. Si no hubo tres arranques medidos antes, no muestra el renglón.
@@ -515,6 +523,7 @@ Todo está en `Cuidado.ps1` y se ve en Diagnóstico (`Get-CareDiagnosis`), Suger
 | Fecha | Qué |
 |---|---|
 | 23/12/2026 | **2.18.0:** si sirvieron los cambios (arranque antes y después), aviso si Defender quedó apagado y unos 30 MB menos en la bandeja |
+| 23/12/2026 | **2.19.0:** menú por grupos, número en Diagnóstico, listas vacías con explicación y atajos de teclado |
 | 23/12/2026 | **2.17.2:** arreglos en la copia de carpetas, videos sin leer, vigilancia de instalaciones en el relevo y cartel de versión nueva |
 | 23/12/2026 | **2.17.1:** relevo en la bandeja: cerca de la mitad de memoria |
 | 23/12/2026 | **2.17.0:** cuidado de la PC, Gemini acompaña, menos consumo, íconos de Aplicaciones, requisitos en el instalador y arreglo del cartel de carga. Reemplaza a la 2.16.1, que no se publicó, y a los PR 36 y 37 |

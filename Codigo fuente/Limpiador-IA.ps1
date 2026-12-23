@@ -290,7 +290,7 @@ function New-List([object[]]$columns, [int]$fill, [bool]$checks = $false, [strin
     $list.Dock = 'Fill'
     $list.CheckBoxes = $checks
     $list.Font = $Fonts.Body
-    $list.SmallFont = $Fonts.Small; $list.Zoom = $App.Scale
+    $list.SmallFont = $Fonts.Small; $list.GlyphFont = $Fonts.IconBig; $list.Zoom = $App.Scale
     $list.ShowItemToolTips = $true
     foreach ($column in $columns) {
         $header = $list.Columns.Add($column[0], (S $column[1]))
@@ -840,11 +840,18 @@ $brand.Controls.AddRange(@($brandIcon, $brandName, $brandVersion))
 
 $UI.Nav = [ordered]@{}
 $navItems = @(
-    @('Inicio', $G.Home), @('Asistente', $G.Chat), @('Limpieza', $G.Clean), @('Sugerencias', $G.Idea),
-    @('Aplicaciones', $G.Apps), @('Arranque', $G.Power), @('Optimizar', $G.Gauge), @('Juegos', $G.Game), @('Diagnóstico', $G.Pulse), @('Disco', $G.Disk), @('Cuarentena', $G.Shield), @('Historial', $G.History), @('Ajustes', $G.Settings)
+    @('Inicio', $G.Home), @('Asistente', $G.Chat), @('Diagnóstico', $G.Pulse),
+    @('Limpieza', $G.Clean, 'Liberar espacio'), @('Sugerencias', $G.Idea), @('Aplicaciones', $G.Apps), @('Disco', $G.Disk), @('Cuarentena', $G.Shield),
+    @('Arranque', $G.Power, 'Que ande más rápido'), @('Optimizar', $G.Gauge), @('Juegos', $G.Game),
+    @('Historial', $G.History, 'La app'), @('Ajustes', $G.Settings)
 )
-$navControls = @()
+$navControls = @(); $navTitles = @()
 foreach ($entry in $navItems) {
+    if ($entry.Count -gt 2) {
+        $title = New-Label $entry[2] $Fonts.Small 'muted' $false
+        $title.Dock = 'Top'; $title.Height = S 30; $title.Padding = Pad 14 0 0 4; $title.TextAlign = 'BottomLeft'
+        $navControls += $title; $navTitles += $title
+    }
     $nav = New-Object NavButton
     $nav.Text = $entry[0]; $nav.Glyph = $entry[1]; $nav.Name = $entry[0]
     $nav.Font = $Fonts.Body; $nav.GlyphFont = $Fonts.Icon
@@ -852,6 +859,7 @@ foreach ($entry in $navItems) {
     $nav.Dock = 'Top'; $nav.Height = S 29
     $nav.Add_Click({ Show-Page $this.Name })
     $UI.Nav[$entry[0]] = $nav
+    if ($UI.Nav.Count -le 9) { $UI.Tips.SetToolTip($nav, "Ctrl+$($UI.Nav.Count)") }
     $navControls += $nav
 }
 
@@ -869,6 +877,15 @@ $UI.ThemeButton.Add_Click({
 Add-Stack $sideBottom @($UI.AutoState, $UI.ThemeButton)
 
 Add-Stack $sidebar (@($brand, (New-Box 'Top' 10)) + $navControls + @($sideBottom))
+# Los títulos se muestran si entran con todas las páginas; en la ventana más chica quedan solo las páginas.
+$App.NavNeeds = (S 74) + $sidebar.Padding.Vertical + $sideBottom.Height + (S 29) * $navItems.Count + (S 30) * $navTitles.Count
+function Update-NavTitles {
+    $show = $sidebar.Height -ge $App.NavNeeds
+    if ($App.NavTitles -eq $show) { return }
+    $App.NavTitles = $show
+    foreach ($title in $navTitles) { $title.Height = if ($show) { S 30 } else { 0 } }
+}
+$sidebar.Add_SizeChanged({ Update-NavTitles })
 
 # ---- Zona principal
 
@@ -1145,7 +1162,7 @@ Set-Banner $UI.PromoBanner $G.Bolt $null $UI.PromoText $promoFlow
 $card = New-Card 6
 $card.Dock = 'Fill'
 $UI.SuggestList = New-List @(@('Nombre', 260), @('Por qué', 300), @('Tamaño', 100, $true), @('Último uso', 120, $true), @('Confianza', 100)) 0 $true
-$UI.SuggestList.EmptyText = 'Analizando…'
+$UI.SuggestList.EmptyText = 'Analizando…'; $UI.SuggestList.DetailColumn = 1; $UI.SuggestList.SmallImageList.ImageSize = New-Object Drawing.Size(1, (S 42))
 $UI.SuggestList.Add_ItemChecked({ if (-not $App.Filling) { Update-SuggestSummary } })
 $UI.SuggestList.Add_SelectedIndexChanged({
     $chosen = $UI.SuggestList.SelectedItems | Select-Object -First 1
@@ -1740,7 +1757,8 @@ $header.Actions.Controls.AddRange(@($UI.QuarantineRestore, $UI.QuarantineDelete,
 $card = New-Card 6
 $card.Dock = 'Fill'
 $UI.QuarantineList = New-List @(@('Nombre', 260), @('Por qué', 280), @('Tamaño', 100, $true), @('Movido', 120, $true), @('Se borra', 110, $true)) 0 $true
-$UI.QuarantineList.EmptyText = 'La cuarentena está vacía.'
+$UI.QuarantineList.EmptyText = 'La cuarentena está vacía'; $UI.QuarantineList.EmptyGlyph = $G.Shield; $UI.QuarantineList.StrongFont = $Fonts.Strong
+$UI.QuarantineList.EmptyHint = 'Lo que quites desde Sugerencias o Disco espera acá antes de borrarse, por si te arrepentís.'
 $card.Controls.Add($UI.QuarantineList)
 Add-Stack $page @($header.Panel, (New-Box 'Bottom' 12), $card)
 
@@ -2213,6 +2231,13 @@ function Update-Views {
     Update-Home
 }
 
+# Lo que Diagnóstico encontró la última vez que miró.
+function Update-DiagBadge {
+    $watch = @($App.Diagnosis | Where-Object { $_ -and $_.Estado -in 'Mal', 'Mirar' }).Count
+    $UI.Nav['Diagnóstico'].Badge = if ($watch) { [string]$watch } else { '' }
+    $UI.Nav['Diagnóstico'].Invalidate()
+}
+
 function Update-Badges {
     $count = @($App.Suggestions).Count
     $UI.Nav['Sugerencias'].Badge = if ($count) { [string]$count } else { '' }
@@ -2222,6 +2247,7 @@ function Update-Badges {
     $quarantined = @(Get-Quarantine).Count
     $UI.Nav['Cuarentena'].Badge = if ($quarantined) { [string]$quarantined } else { '' }
     $UI.Nav['Sugerencias'].Invalidate(); $UI.Nav['Cuarentena'].Invalidate()
+    Update-DiagBadge
 }
 
 function Set-HomeHeight([bool]$banner) {
@@ -2381,7 +2407,7 @@ function Fill-CacheList {
         $item.Checked = (-not $row.Abierta) -and $level -ne 'Nunca' -and -not $row.Entrada.Admin
         [void]$list.Items.Add($item)
     }
-    $list.EmptyText = if ($App.Loaded) { 'No hay cachés para limpiar. Todo en orden.' } else { 'Analizando…' }
+    $list.EmptyText = if ($App.Loaded) { 'No hay cachés para limpiar. Todo en orden.' } else { 'Analizando…' }; $list.EmptyGlyph = $G.Clean
     $list.SortBy(1, $true)
     $list.EndUpdate()
     $list.FitColumns()
@@ -2422,7 +2448,7 @@ function Fill-SuggestionList {
         $item.Checked = $suggestion.Confianza -eq 'Alta'
         [void]$list.Items.Add($item)
     }
-    $list.EmptyText = if ($App.Loaded) { 'No encontré nada para sugerirte. Volvé en unos días.' } else { 'Analizando…' }
+    $list.EmptyText = if ($App.Loaded) { 'No encontré nada para sugerirte. Volvé en unos días.' } else { 'Analizando…' }; $list.EmptyGlyph = $G.Idea
     $list.SortBy(2, $true)
     $list.EndUpdate()
     $list.FitColumns()
@@ -2475,6 +2501,8 @@ function Fill-QuarantineList {
     $total = [long](($items | ForEach-Object { [long]$_.Bytes } | Measure-Object -Sum).Sum)
     $UI.QuarantineSummary.Text = if ($items.Count) { "$($items.Count) elementos, $(Format-Size $total). Se borran solos cuando vencen; hasta entonces los podés restaurar." }
                                  else { 'Lo que muevas acá se borra solo cuando vence. Hasta entonces lo podés restaurar.' }
+    # Sin nada adentro no hay qué restaurar ni borrar: los botones no se muestran.
+    foreach ($button in $UI.QuarantineRestore, $UI.QuarantineDelete, $UI.QuarantineEmpty) { $button.Visible = [bool]$items.Count }
     Update-Badges
 }
 
@@ -5351,6 +5379,7 @@ function Fill-DiagList {
     $UI.DiagHead.Text = if (-not $watch.Count) { 'No veo problemas en tu PC' } elseif ($watch.Count -eq 1) { 'Encontré 1 cosa para mirar' } else { "Encontré $($watch.Count) cosas para mirar" }
     $UI.DiagText.Text = if ($watch.Count) { 'Empezá por la primera: abajo te digo qué hacer.' } else { 'Tocá un renglón para ver el detalle.' }
     if (-not $chosen -and $list.Items.Count) { $list.Items[0].Selected = $true }
+    Update-DiagBadge
     Update-DiagDetail
 }
 
@@ -6617,6 +6646,10 @@ $form.Add_FormClosing({
 })
 $form.Add_FormClosed({ if (-not $App.Exiting) { Exit-App } })
 $form.Add_SizeChanged({ Request-PageLayout })
+$form.Add_KeyDown({
+    $target = Get-ShortcutPage @($UI.Nav.Keys) $App.Page $_.KeyCode $_.Control $_.Shift $_.Alt
+    if ($target) { $_.Handled = $true; $_.SuppressKeyPress = $true; Show-Page $target; $UI.Nav[$target].Focus() | Out-Null }
+})
 $form.Add_KeyDown({ if ($_.KeyCode -eq 'F5') { if ($App.Page -eq 'Disco') { $UI.DiskScan.PerformClick() } else { Start-Refresh } } })
 $form.Add_Shown({
     [WindowAppearance]::SetDarkTitleBar($form.Handle, $App.Dark)
