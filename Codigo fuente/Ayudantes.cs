@@ -2253,6 +2253,11 @@ public class ModernList : ListView
     public Color LineColor { get { return lineColor; } set { lineColor = value; Invalidate(); } }
     public Color MutedColor { get { return mutedColor; } set { mutedColor = value; Invalidate(); } }
     public string EmptyText { get { return emptyText; } set { emptyText = value ?? ""; Invalidate(); } }
+    // Con dibujo o con explicación, el texto de la lista vacía va al medio y más grande.
+    private string emptyHint = "";
+    public string EmptyHint { get { return emptyHint; } set { emptyHint = value ?? ""; Invalidate(); } }
+    public string EmptyGlyph { get; set; }
+    public Font GlyphFont { get; set; }
     // Columna que se estira para llenar el ancho (-1 = ninguna).
     public int FillColumn { get; set; }
     // Columna de explicaciones: letra chica y hasta dos renglones (-1 = ninguna).
@@ -2427,6 +2432,23 @@ public class ModernList : ListView
         TextRenderer.DrawText(g, text, font, cell, column == 0 || item.UseItemStyleForSubItems ? item.ForeColor : item.SubItems[column].ForeColor, flags);
     }
 
+    private void DrawEmpty(Graphics g, Rectangle bounds)
+    {
+        var flags = TextFormatFlags.HorizontalCenter | TextFormatFlags.Top | TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix;
+        Font title = StrongFont ?? Font, small = SmallFont ?? Font;
+        string hint = Idioma.T(emptyHint), text = Idioma.T(emptyText);
+        int width = Math.Min(bounds.Width, Px(460)), left = bounds.X + (bounds.Width - width) / 2;
+        bool glyph = !string.IsNullOrEmpty(EmptyGlyph) && GlyphFont != null;
+        int icon = glyph ? GlyphFont.Height + Px(10) : 0, head = TextRenderer.MeasureText(g, text, title, new Size(width, 0), flags).Height;
+        int foot = hint.Length > 0 ? TextRenderer.MeasureText(g, hint, small, new Size(width, 0), flags).Height + Px(6) : 0;
+        // Si no entra todo, lo primero que se va es el dibujo.
+        if (icon + head + foot > bounds.Height) { icon = 0; glyph = false; }
+        int top = bounds.Y + Math.Max(0, (bounds.Height - icon - head - foot) / 2 - Px(20));
+        if (glyph) TextRenderer.DrawText(g, EmptyGlyph, GlyphFont, new Rectangle(bounds.X, top, bounds.Width, icon), AccentColor, TextFormatFlags.HorizontalCenter | TextFormatFlags.Top | TextFormatFlags.NoPrefix);
+        TextRenderer.DrawText(g, text, title, new Rectangle(left, top + icon, width, head), ForeColor, flags);
+        if (foot > 0) TextRenderer.DrawText(g, hint, small, new Rectangle(left, top + icon + head + Px(6), width, foot), mutedColor, flags);
+    }
+
     // Lo que va antes del nombre: acá la casilla; las listas con íconos agregan el suyo. Devuelve cuánto lugar ocupa.
     protected virtual int DrawLead(Graphics g, ListViewItem item, Rectangle cell)
     {
@@ -2585,8 +2607,9 @@ public class ModernList : ListView
             using (Graphics g = m.Msg == 0x0317 ? Graphics.FromHdc(m.WParam) : CreateGraphics())
             {
                 var bounds = new Rectangle(24, 48, Math.Max(0, ClientSize.Width - 48), Math.Max(0, ClientSize.Height - 72));
-                TextRenderer.DrawText(g, emptyText, Font, bounds, mutedColor,
-                    TextFormatFlags.HorizontalCenter | TextFormatFlags.Top | TextFormatFlags.WordBreak);
+                if (string.IsNullOrEmpty(EmptyGlyph) && emptyHint.Length == 0)
+                    TextRenderer.DrawText(g, emptyText, Font, bounds, mutedColor, TextFormatFlags.HorizontalCenter | TextFormatFlags.Top | TextFormatFlags.WordBreak);
+                else DrawEmpty(g, bounds);
             }
         }
     }

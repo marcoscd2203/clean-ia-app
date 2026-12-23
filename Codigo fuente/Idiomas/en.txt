@@ -8570,3 +8570,21 @@ en> =
 
 es> Volume
 en> =
+
+es> Liberar espacio
+en> Free up space
+
+es> Que ande más rápido
+en> Make it faster
+
+es> La app
+en> The app
+
+es> La cuarentena está vacía
+en> Quarantine is empty
+
+es> Lo que quites desde Sugerencias o Disco espera acá antes de borrarse, por si te arrepentís.
+en> What you remove from Suggestions or Disk waits here before it is deleted, in case you change your mind.
+
+es> Tab
+en> =
