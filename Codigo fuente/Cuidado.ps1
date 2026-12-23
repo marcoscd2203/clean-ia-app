@@ -106,8 +106,11 @@ function Save-CopyPlan($plan) { Write-Json $copyFile $plan }
 
 # Adónde se puede copiar: cualquier unidad fija o externa lista. La serie identifica al disco aunque Windows le cambie la letra.
 function Get-CopyDrives {
+    # Dos unidades pueden ser partes del mismo disco: si se rompe, se pierden las dos.
+    $disks = @{}; try { foreach ($part in @(Get-Partition -ErrorAction Stop)) { if ($part.DriveLetter) { $disks["$($part.DriveLetter):"] = [string]$part.DiskNumber } } } catch { }
+    $main = $disks[$windowsPrefix.Substring(0, 2)]
     foreach ($disk in @(Get-CimInstance Win32_LogicalDisk -ErrorAction Stop | Where-Object { $_.DriveType -in 2, 3 -and $_.Size })) {
-        [pscustomobject]@{ Unidad = "$($disk.DeviceID)\"; Nombre = [string]$disk.VolumeName; Serie = [string]$disk.VolumeSerialNumber; Libre = [long]$disk.FreeSpace }
+        [pscustomobject]@{ Unidad = "$($disk.DeviceID)\"; Nombre = [string]$disk.VolumeName; Serie = [string]$disk.VolumeSerialNumber; Libre = [long]$disk.FreeSpace; MismoDisco = [bool]($main -and $disks[$disk.DeviceID] -eq $main) }
     }
 }
 function Find-CopyDrive($plan, $drives = $null) {
@@ -382,7 +385,9 @@ function Get-SimilarVideos($progress, $roots = $null) {
     foreach ($file in $files) {
         if ($progress) { $progress.Hecho = ++$index; $progress.Texto = "Leyendo $($files.Count) videos…" }
         $stamp = "$($file.Length)|$($file.LastWriteTimeUtc.Ticks)"; $info = $old[$file.FullName]
-        if (-not $info -or $info.Marca -ne $stamp) { try { $info = Get-VideoInfo $file.FullName } catch { $info = @{ Segundos = 0 } }; $info.Marca = $stamp }
+        # El que no se pudo leer se vuelve a probar otro día: quizás instalaste el códec que faltaba.
+        $again = $info -and -not $info.Segundos -and $info.Leido -ne (Get-Date).ToString('yyyy-MM-dd')
+        if (-not $info -or $info.Marca -ne $stamp -or $again) { try { $info = Get-VideoInfo $file.FullName } catch { $info = @{ Segundos = 0; Leido = (Get-Date).ToString('yyyy-MM-dd') } }; $info.Marca = $stamp }
         $saved[$file.FullName] = $info
         # Sin códec, dañado o de menos de 3 segundos: no se compara.
         if ($info.Segundos -ge 3) { $videos += [pscustomobject]@{ Archivo = $file; Segundos = [double]$info.Segundos; Ancho = [int]$info.Ancho; Alto = [int]$info.Alto } } elseif (-not $info.Segundos) { $unread++ }

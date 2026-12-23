@@ -648,18 +648,20 @@ public static class InstallWatch
     private static readonly object gate = new object();
     private static System.Threading.Timer timer;
     private static string[] roots = new string[0], skip = new string[0];
-    private static Scan last, waiting; private static DateTime when; private static bool gap;
+    private static Scan last, waiting; private static DateTime when; private static bool gap, follows;
 
     public static void Start(string[] folders, string[] names)
     {
         lock (gate)
         {
             if (timer != null) return;
-            roots = folders; skip = names; last = null; waiting = null; gap = false;
+            roots = folders; skip = names; last = null; waiting = null; gap = false; follows = false;
             timer = new System.Threading.Timer(delegate { try { Look(); } catch (Exception) { } }, null, 20000, 240000);
         }
     }
     public static void Stop() { lock (gate) { if (timer != null) timer.Dispose(); timer = null; last = null; waiting = null; } }
+    // Viene a relevar a otra copia que miraba hasta recién: lo que haya aparecido en el medio sí cuenta.
+    public static void Continue() { lock (gate) { if (last == null) { follows = true; when = DateTime.UtcNow; } } }
     // Lo último que vio, si cambió algo desde la vez anterior.
     public static Scan Take() { lock (gate) { Scan scan = waiting; waiting = null; return scan; } }
 
@@ -670,7 +672,8 @@ public static class InstallWatch
         {
             if (timer == null) return;
             // Si la PC estuvo suspendida no se sabe cuándo apareció cada cosa: eso no se le anota a nadie.
-            if (last == null || (DateTime.UtcNow - when).TotalMinutes > 12) gap = true;
+            if ((last == null && !follows) || (DateTime.UtcNow - when).TotalMinutes > 12) gap = true;
+            follows = false;
             when = DateTime.UtcNow;
             if (last != null && Same(last.Places, scan.Places) && Same(last.Programs, scan.Programs)) return;
             last = scan; scan.Gap = gap || (waiting != null && waiting.Gap); gap = false; waiting = scan;

@@ -407,8 +407,8 @@ en> I measure free space every 30 minutes, clean when needed and let you know wi
 es> Limpiar también cuando queden menos de
 en> Also clean when there are fewer than
 
-es> GB libres en el disco del sistema
-en> GB free on the system disk
+es> GB en el disco del sistema
+en> GB on the system disk
 
 es> Vaciar de la Papelera lo que tenga más de
 en> Empty from the Recycle Bin anything older than
@@ -7965,8 +7965,8 @@ en> I copy only what's new or changed, and keep the latest version of each file.
 es> Copiar ahora
 en> Copy now
 
-es> No quedó ninguna carpeta para copiar.
-en> There are no folders left to copy.
+es> Listo: sin carpetas elegidas, no copio ni te aviso.
+en> Done: with no folders chosen, I won't copy or remind you.
 
 es> Copiando tus carpetas…
 en> Copying your folders…
@@ -8447,3 +8447,15 @@ en> D:\Videos\Sample recording.mkv
 
 es> NonPublic, Static
 en> =
+
+es> no está conectado
+en> not connected
+
+es> mismo disco que Windows
+en> same disk as Windows
+
+es> El disco de la copia no está conectado. Conectalo y probá de nuevo, o elegí otro.
+en> The copy disk isn't connected. Connect it and try again, or choose another one.
+
+es> La trajiste al frente una vez
+en> You brought it to the front once

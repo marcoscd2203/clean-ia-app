@@ -381,6 +381,9 @@ function Request-PageLayout {
     })
 }
 
+# El globito de un renglón: cada parte se traduce sola, porque lo guardado puede estar en el otro idioma.
+function Join-Tip($parts, [string]$between = "`n") { @($parts | Where-Object { $_ } | ForEach-Object { [Idioma]::T([string]$_) }) -join $between }
+
 # Si los botones de una barra no entran, los secundarios quedan solo con su ícono (y el texto al pasar el mouse).
 function Set-Compact($flow, [int]$room) {
     $buttons = @($flow.Controls | Where-Object { $_ -is [ModernButton] -and $_.Glyph -and -not $_.Accent })
@@ -899,6 +902,8 @@ $updateNow.Add_Click({ Install-Update $true })
 $updateButtons.Controls.AddRange(@($updateNews, $updateLater, $updateNow))
 Set-Banner $updateBanner $G.Download $UI.UpdateTitle $UI.UpdateText $updateButtons
 $UI.UpdateBox.Controls.Add($updateBanner)
+# En la ventana chica el texto ocupa más renglones, y el cartel crece con él.
+$UI.UpdateText.Add_SizeChanged({ $UI.UpdateBox.Height = (S 98) + [Math]::Max(0, $UI.UpdateText.Height - (S 22)) })
 Add-Stack $main @($status, $UI.UpdateBox, $host_)
 
 # Tapa lo que hay y se va aclarando al cambiar de página.
@@ -1839,7 +1844,7 @@ $UI.ChkTray.Add_CheckedChanged({ if (-not $App.Filling) { Set-Autonomy $this.Che
 $trayNote = New-Label 'Mido el espacio libre cada 30 minutos, limpio cuando hace falta y te aviso con una notificación.' $Fonts.Small 'muted'
 $trayNote.Location = New-Object Drawing.Point((S 42), (S 138))
 $autoCard.Controls.AddRange(@($UI.ChkAuto, $UI.ChkTray, $trayNote))
-New-NumberRow $autoCard 174 'Limpiar también cuando queden menos de' 'GB libres en el disco del sistema' 'UmbralGB' 1 2000
+New-NumberRow $autoCard 174 'Limpiar también cuando queden menos de' 'GB en el disco del sistema' 'UmbralGB' 1 2000
 New-NumberRow $autoCard 212 'Vaciar de la Papelera lo que tenga más de' 'días (0 = nunca)' 'DiasPapelera' 0 365
 New-NumberRow $autoCard 250 'Borrar definitivamente de la cuarentena después de' 'días' 'DiasCuarentena' 1 365
 New-NumberRow $autoCard 288 'Sugerir archivos que no usás hace más de' 'días' 'DiasSinUso' 7 3650
@@ -3544,7 +3549,7 @@ function Fill-AppList {
         $item.Group = $groups[$(if ($advise) { 'Rec' } else { $program.Nivel })]
         $item.ToolTipText = (@($program.Nombre, $program.Editor, $(if ($program.Version) { "Versión $($program.Version)" }),
             $(if ($program.Instalada) { "Instalada el $($program.Instalada.ToString('d/M/yyyy'))" }),
-            $(if ($program.Veces) { "La trajiste al frente $($program.Veces) veces" }), $program.Carpeta) | Where-Object { $_ }) -join "`n"
+            $(if ([int]$program.Veces -eq 1) { 'La trajiste al frente una vez' } elseif ($program.Veces) { "La trajiste al frente $($program.Veces) veces" }), $program.Carpeta) | Where-Object { $_ }) -join "`n"
         $cell = Add-Cell $item $UsageNames[$program.Nivel] (100000 * $UsageOrder[$program.Nivel] + [Math]::Min(99999, [int]$program.Veces))
         $cell.ForeColor = switch ($program.Nivel) { 'Mucho' { $App.P.Accent } 'Poco' { $App.P.Warn } 'Normal' { $App.P.Ink } default { $App.P.Muted } }
         $last = if ($program.EnUso) { Get-Date } elseif ($program.UltimoUso) { [DateTime]$program.UltimoUso } else { [DateTime]::MinValue }
@@ -4227,7 +4232,7 @@ function Show-RemoveDialog([object[]]$programs) {
         [void](Add-Cell $row $program.Como)
         [void](Add-Cell $row $(if ($program.Bytes) { Format-Size $program.Bytes } else { '–' }) ([long]$program.Bytes))
         [void](Add-Cell $row $program.Costo)
-        $row.Tag = $program; $row.ToolTipText = "$($program.Costo)`n$(@($program.Piezas | ForEach-Object { $_.Programa } | Where-Object { $_ } | Select-Object -Unique) -join "`n")"
+        $row.Tag = $program; $row.ToolTipText = Join-Tip (@($program.Costo) + @($program.Piezas | ForEach-Object { $_.Programa } | Select-Object -Unique))
         $row.Group = $groups[$(if ($program.Id -in $back) { 'Volvio' } else { $program.Grupo })]
         $row.Checked = $program.Id -in $back
         [void]$list.Items.Add($row)
@@ -4343,7 +4348,7 @@ function Fill-TweakList {
         $item.UseItemStyleForSubItems = $false
         $item.ForeColor = $App.P.Ink; $item.Tag = $tweak
         $item.Group = $groups[$entry.Grupo]
-        $item.ToolTipText = "$($tweak.Nombre)`n$($tweak.Que)`n$($tweak.Costo)"
+        $item.ToolTipText = Join-Tip @($tweak.Nombre, $tweak.Que, $tweak.Costo)
         $cell = Add-Cell $item $tweak.Ahora
         $cell.ForeColor = if ($entry.Grupo -eq 'Recomendado') { $App.P.Warn } elseif ($tweak.Estado -eq 'Bien') { $App.P.Accent } else { $App.P.Muted }
         (Add-Cell $item $tweak.Grupo).ForeColor = $App.P.Muted
@@ -4418,7 +4423,7 @@ function Invoke-SelectedTweaks {
         foreach ($tweak in $tweaks) {
             $row = New-Object Windows.Forms.ListViewItem([string]$tweak.Nombre)
             [void](Add-Cell $row $tweak.Costo)
-            $row.ToolTipText = "$($tweak.Nombre): $($tweak.Costo)"
+            $row.ToolTipText = Join-Tip @($tweak.Nombre, $tweak.Costo) ': '
             [void]$list.Items.Add($row)
         }
     }
@@ -4963,7 +4968,7 @@ function Show-SystemAnalysis($tune) {
     foreach ($item in $plan) {
         $row = New-Object Windows.Forms.ListViewItem([string]$item.Nombre)
         [void](Add-Cell $row $item.Grupo); [void](Add-Cell $row $item.Costo)
-        $row.ToolTipText = "$($item.Nombre): $($item.Costo)"; $row.Tag = $item; $row.Checked = [bool]$item.Marcado
+        $row.ToolTipText = Join-Tip @($item.Nombre, $item.Costo) ': '; $row.Tag = $item; $row.Checked = [bool]$item.Marcado
         [void]$list.Items.Add($row)
     }
     $App.PlanChoice = @($plan | Where-Object { $_.Marcado } | ForEach-Object { $_.Id })
@@ -5181,7 +5186,7 @@ function Show-GamePreparation {
         foreach ($tweak in $tweaks) {
             $row = New-Object Windows.Forms.ListViewItem([string]$tweak.Nombre)
             [void](Add-Cell $row $tweak.Que); [void](Add-Cell $row $tweak.Costo)
-            $row.ToolTipText = "$($tweak.Nombre)`n$($tweak.Que)`n$($tweak.Costo)"; $row.Tag = $tweak; $row.Checked = $true
+            $row.ToolTipText = Join-Tip @($tweak.Nombre, $tweak.Que, $tweak.Costo); $row.Tag = $tweak; $row.Checked = $true
             [void]$list.Items.Add($row)
         }
         $App.PrepChoice = $tweaks
@@ -5611,6 +5616,9 @@ function Show-Copies {
 
 function Show-CopyDialog($plan, $drives) {
     $drives = @($drives | Where-Object { $_ })
+    $current = Find-CopyDrive $plan $drives
+    # El disco elegido no está: se muestra igual, para no cambiarlo por otro sin que te des cuenta.
+    if (-not $current -and ($plan.Serie -or $plan.Unidad)) { $current = [pscustomobject]@{ Unidad = $plan.Unidad; Nombre = ''; Serie = $plan.Serie; Libre = 0L; MismoDisco = $false; Falta = $true }; $drives = @($current) + $drives }
     if (-not $drives.Count) { [void](Show-Dialog 'Copia de tus carpetas' 'Para que la copia sirva tiene que estar en otro disco. Conectá uno externo o un pendrive y volvé a entrar.' 'Entendido'); return }
     $App.CopyPlan = $plan; $App.CopyDrives = $drives
     $panel = New-Box 'None' 0 ''
@@ -5639,8 +5647,10 @@ function Show-CopyDialog($plan, $drives) {
     $where.Location = New-Object Drawing.Point(0, (S 194)); $where.Size = New-Object Drawing.Size((S 190), (S 24))
     $disk = New-Combo 390
     $disk.Location = New-Object Drawing.Point((S 200), (S 188)); $disk.AccessibleName = 'Copiar en'
-    foreach ($drive in $drives) { [void]$disk.Items.Add("$($drive.Unidad.TrimEnd('\')) $($drive.Nombre) · $(Format-Size $drive.Libre) $([Idioma]::T('libres'))") }
-    $current = Find-CopyDrive $plan $drives
+    foreach ($drive in $drives) {
+        $note = if ($drive.Falta) { [Idioma]::T('no está conectado') } else { "$(Format-Size $drive.Libre) $([Idioma]::T('libres'))$(if ($drive.MismoDisco) { " · $([Idioma]::T('mismo disco que Windows'))" })" }
+        [void]$disk.Items.Add("$($drive.Unidad.TrimEnd('\')) $($drive.Nombre) · $note")
+    }
     $disk.SelectedIndex = [Math]::Max(0, [array]::IndexOf($drives, $current))
     $App.CopyDisk = $disk.SelectedIndex
     $disk.Add_SelectedIndexChanged({ $App.CopyDisk = $this.SelectedIndex })
@@ -5655,16 +5665,25 @@ function Show-CopyDialog($plan, $drives) {
     $panel.Controls.AddRange(@($field, $add, $remove, $where, $disk, $often, $each))
     # Al cerrar el diálogo la lista ya no existe: se anota con cada cambio de foco y al apretar el botón.
     $App.CopyFolders = @($plan.Carpetas)
-    $note = { $App.CopyFolders = @($UI.CopyBox.Items | ForEach-Object { [string]$_ }) }
-    $add.Add_Click($note); $remove.Add_Click($note)
+    $keep = { $App.CopyFolders = @($UI.CopyBox.Items | ForEach-Object { [string]$_ }) }
+    $add.Add_Click($keep); $remove.Add_Click($keep)
     $text = 'Copio solo lo nuevo y lo que cambió, y guardo la última versión de cada archivo. Lo que borres del original queda en la copia. No bajo lo que está solo en la nube.'
     $go = Show-Dialog 'Copia de tus carpetas' $text 'Copiar ahora' 'Cerrar' $false $panel 650
     $UI.Remove('CopyBox')
-    if ($captureDir -or -not $go) { return }
-    if (-not $App.CopyFolders.Count) { Set-Status 'No quedó ninguna carpeta para copiar.' 'warn'; return }
+    if ($captureDir) { return }
+    $ready = [bool]($plan.Serie -or $plan.Unidad)
+    # Sin apretar «Copiar ahora» también se guarda, si ya la usabas: es la forma de sacar una carpeta o de no usarla más.
+    if (-not $go -and -not $ready) { return }
+    $plan.Carpetas = @($App.CopyFolders); $plan.Cada = @(7, 15, 30)[$App.CopyEach]
     $chosen = $App.CopyDrives[$App.CopyDisk]
-    $plan.Carpetas = @($App.CopyFolders); $plan.Unidad = $chosen.Unidad; $plan.Serie = $chosen.Serie; $plan.Cada = @(7, 15, 30)[$App.CopyEach]
-    Save-CopyPlan $plan
+    if ($go -and -not $chosen.Falta) { $plan.Unidad = $chosen.Unidad; $plan.Serie = $chosen.Serie }
+    # Sin carpetas la copia queda sin usar: si después solo mirás el diálogo, no se guardan las que propone.
+    if (-not $plan.Carpetas.Count) { $plan.Unidad = ''; $plan.Serie = '' }
+    if ($ready -or $plan.Carpetas.Count) { Save-CopyPlan $plan }
+    $App.DiagTime = [DateTime]::MinValue
+    if (-not $plan.Carpetas.Count) { Set-Status 'Listo: sin carpetas elegidas, no copio ni te aviso.' 'accent'; if ($App.Page -eq 'Diagnóstico') { Start-Diagnosis }; return }
+    if (-not $go) { return }
+    if ($chosen.Falta) { Set-Status 'El disco de la copia no está conectado. Conectalo y probá de nuevo, o elegí otro.' 'warn'; return }
     [void](Start-Work 'Copiando tus carpetas…' 'Invoke-FolderCopy $progress' $null {
         param($r)
         $done = @($r | Where-Object { $_ }); $good = @($done | Where-Object { $_.Ok }); $bad = @($done | Where-Object { -not $_.Ok })
@@ -6653,6 +6672,7 @@ function Restore-Relay {
     $date = { param($text) if ($text) { [DateTime]::Parse($text) } }
     [LeakWatch]::Load([string[]]@($data.Programas))
     foreach ($id in @($data.Avisados)) { if ($id) { $App.LeakTold[[int]$id] = $true } }
+    [InstallWatch]::Continue()
     $App.HealthTime = & $date $data.Salud; $App.UpdateNotice = & $date $data.AvisoVersion; $App.UpdateNext = & $date $data.Buscar; $App.TrayHint = [bool]$data.Pista
     $App.AutoAt = & $date $data.Control
     if ($App.AutoAt) { $UI.AutoTimer.Interval = [int][Math]::Min(30 * 60000, [Math]::Max(60000, ($App.AutoAt - (Get-Date)).TotalMilliseconds)) }

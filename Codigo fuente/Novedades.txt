@@ -1,4 +1,11 @@
 ﻿# Novedades de cada versión. La app las muestra después de actualizarse y salen en el Release de GitHub.
+## 2.17.2
+- Copia de carpetas: si el disco que elegiste no está conectado, te lo digo en vez de proponerte otro. También aviso cuando el elegido es parte del mismo disco que Windows.
+- Ya podés dejar de usar la copia, o sacar una carpeta, sin tener que copiar de nuevo: alcanza con quitarla y cerrar.
+- Un video que no pude leer se vuelve a probar otro día, por si instalaste el códec que faltaba.
+- Lo que instales justo mientras me relevo en la bandeja también queda anotado para encontrar sus restos.
+- En inglés, los globitos de Optimizar ya no muestran partes en español.
+- El cartel de versión nueva ya no se corta en la ventana chica, y un texto de Ajustes entra en su renglón.
 ## 2.17.1
 - En la bandeja ocupo cerca de la mitad de memoria: a los 10 minutos de cerrar la ventana, una copia recién abierta toma mi lugar. Si la volvés a abrir después de eso, analizo de nuevo.
 ## 2.17.0
