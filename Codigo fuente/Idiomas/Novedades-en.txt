@@ -1,4 +1,11 @@
 # What changed in each version, for the app in English. The Spanish list is in Novedades.txt.
+## 2.17.2
+- Folder copy: if the drive you chose isn't connected, I tell you instead of suggesting another one. I also warn you when the chosen one is part of the same disk as Windows.
+- You can now stop using the copy, or take a folder out, without copying again: just remove it and close.
+- A video I couldn't read is tried again another day, in case you installed the missing codec.
+- What you install right while I hand over in the tray is also noted, to find its leftovers.
+- In English, the Optimize tooltips no longer show parts in Spanish.
+- The new version banner is no longer cut off in the small window, and a text in Settings fits on its line.
 ## 2.17.1
 - In the tray I take up about half the memory: 10 minutes after you close the window, a freshly opened copy takes my place. If you open it again after that, I analyze again.
 ## 2.17.0

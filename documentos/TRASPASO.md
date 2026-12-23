@@ -17,7 +17,7 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 
 | Qué | Dónde |
 |---|---|
-| Código al día | `main` en GitHub, con la 2.17.1 |
+| Código al día | `main` en GitHub, con la 2.17.2 |
 | Copia vieja | `D:\Clean App\.claude\worktrees\project-status-check-0de100`: quedó en la 2.8.2, no trabajar ahí |
 | Carpeta principal | `D:\Clean App`: rama `main`. Antes de trabajar ahí, traer lo último de GitHub |
 | GitHub | `https://github.com/marcoscd2203/clean-ia-app` (**público**), rama principal `main` |
@@ -360,6 +360,15 @@ usuarios. No hay forma de frenarlo después.
 - La espera la hace la versión instalada, no la nueva: el arreglo se nota recién en la actualización que sigue a la 2.10.1.
 - GitHub da 60 consultas por hora sin cuenta a cada conexión. Si se agotan, la app espera 15 minutos y vuelve a probar: pasó con la 2.10.1. Al probar, usar `gh` (con cuenta) y no `Invoke-RestMethod` a su API.
 
+### 2.17.2: errores encontrados revisando la 2.17
+
+- **Copia de carpetas (`Show-CopyDialog`):** si faltaba el disco elegido, la lista proponía el primero y al copiar lo cambiaba sin avisar. Ahora figura como «no está conectado». Cerrar el diálogo guarda las carpetas y la frecuencia si la copia ya se usaba; sin carpetas no copia ni avisa. `Get-CopyDrives` marca `MismoDisco` con `Get-Partition`.
+- **Videos (`Get-SimilarVideos`):** el que no se pudo leer quedaba así para siempre; ahora guarda `Leido` y se vuelve a probar otro día.
+- **Relevo:** `[InstallWatch]::Continue()` evita que la copia nueva tome su primera mirada como un hueco y no le anote a nadie lo recién instalado.
+- **Inglés:** `Join-Tip` traduce cada parte de los globitos. Lo guardado al quitar un programa queda en el idioma de ese momento.
+- **Diseño:** `UpdateBox` crece con el texto del cartel.
+- **Al buscar errores en la PC del usuario:** desde la app de Claude se lee una copia vieja de `%LOCALAPPDATA%\LimpiadorIA`; los datos reales se leen desde su terminal. En los reales no hay `errores.log`.
+
 ### 2.17.1: relevo en la bandeja
 
 - **Qué ocupa la memoria, medido:** 78 MB antes de cargar el motor, 154 con la app armada, 234 después de abrir, analizar y cerrar. Destruir la ventana y vaciar las listas no devuelve nada: son restos internos de PowerShell.
@@ -493,6 +502,7 @@ Todo está en `Cuidado.ps1` y se ve en Diagnóstico (`Get-CareDiagnosis`), Suger
 
 | Fecha | Qué |
 |---|---|
+| 23/12/2026 | **2.17.2:** arreglos en la copia de carpetas, videos sin leer, vigilancia de instalaciones en el relevo y cartel de versión nueva |
 | 23/12/2026 | **2.17.1:** relevo en la bandeja: cerca de la mitad de memoria |
 | 23/12/2026 | **2.17.0:** cuidado de la PC, Gemini acompaña, menos consumo, íconos de Aplicaciones, requisitos en el instalador y arreglo del cartel de carga. Reemplaza a la 2.16.1, que no se publicó, y a los PR 36 y 37 |
 | 21/12/2026 | **2.16.0:** app e instalador en inglés, y nueve herramientas nuevas, con las métricas en pantalla (PR 34). Fusionada (con el desplazamiento suave de Ajustes), publicada y firmada el 21/12 |

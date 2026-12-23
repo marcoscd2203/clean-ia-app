@@ -125,6 +125,13 @@ Describe 'Qué dejó cada instalación' {
         Update-InstallWatch (Scan @('C:\P\Viejo', 'C:\P\A', 'C:\P\B') @("HKLM\V`tViejo", "HKLM\A`tA", "HKLM\B`tB")) $t0.AddMinutes(4)
         @(Get-WatchedPlaces 'HKLM\A').Count | Should -Be 0; @(Get-InstallNotes | Where-Object { $_.Varios }).Count | Should -Be 2
     }
+    It 'después de un relevo sigue contando, y al abrir de cero no' {
+        $kind = [InstallWatch]; $flags = [Reflection.BindingFlags]'NonPublic, Static'; $root = New-Folder (Join-Path $TestDrive "relevo-$([guid]::NewGuid().ToString('N'))")
+        foreach ($follow in $true, $false) {
+            [InstallWatch]::Stop(); [InstallWatch]::Start([string[]]@($root), [string[]]@())
+            try { if ($follow) { [InstallWatch]::Continue() }; [void]$kind.GetMethod('Look', $flags).Invoke($null, @()); [InstallWatch]::Take().Gap | Should -Be (-not $follow) } finally { [InstallWatch]::Stop() }
+        }
+    }
     It 'si la PC estuvo apagada no adjudica nada' { Update-InstallWatch (Scan @('C:\P\Viejo', 'C:\P\A') @("HKLM\V`tViejo", "HKLM\A`tA") $true) $t0.AddMinutes(4); @(Get-WatchedPlaces 'HKLM\A').Count | Should -Be 0 }
     It 'guarda lo de un programa quitado 90 días' {
         Update-InstallWatch (Scan @('C:\P\Viejo', 'C:\P\A') @("HKLM\V`tViejo", "HKLM\A`tA")) $t0.AddMinutes(4); Update-InstallWatch (Scan @('C:\P\Viejo') @("HKLM\V`tViejo")) $t0.AddDays(1)
@@ -170,6 +177,15 @@ Describe 'Fotos WebP y videos' {
         try { $read.Width | Should -Be 320; [PhotoIndex]::Similar([PhotoIndex]::Describe($read), [PhotoIndex]::Describe($picture)) | Should -BeTrue } finally { $read.Dispose(); $picture.Dispose() }
     }
     It 'un archivo dañado falla sin romper la búsqueda' { $file = New-Text (Join-Path $TestDrive 'mala.webp') 'no es una foto'; { [WicPhoto]::Load($file, (New-Object PhotoInfo)) } | Should -Throw }
+    It 'un video que no se pudo leer se prueba de nuevo otro día, no en cada búsqueda' {
+        $root = New-Folder (Join-Path $TestDrive 'sin-codec'); [IO.File]::WriteAllBytes("$root\x.mp4", (New-Object byte[] 600KB))
+        Mock Initialize-VideoReader { }; Mock Get-VideoInfo { throw 'sin códec' }
+        (Get-SimilarVideos $null @($root)).SinLeer | Should -Be 1; [void](Get-SimilarVideos $null @($root))
+        Should -Invoke Get-VideoInfo -Times 1 -Exactly
+        $saved = Read-Json $videoFile @{}; $saved["$root\x.mp4"].Leido = '2026-01-01'; Write-Json $videoFile $saved
+        Mock Get-VideoInfo { @{ Segundos = 8; Ancho = 1280; Alto = 720 } }
+        (Get-SimilarVideos $null @($root)).SinLeer | Should -Be 0
+    }
     It 'dos videos son iguales solo si ningún momento contradice' {
         $make = { param($x, $flat) $p = New-Object Drawing.Bitmap(200, 120); $g = [Drawing.Graphics]::FromImage($p); $g.Clear([Drawing.Color]::Black); if (-not $flat) { $g.FillRectangle([Drawing.Brushes]::White, $x, 10, 60, 90); $g.FillEllipse([Drawing.Brushes]::Red, 140 - $x, 40, 50, 50) }; $g.Dispose(); [PhotoIndex]::Describe($p); $p.Dispose() }
         $a = @(0, 30, 60, 90, 120 | ForEach-Object { & $make $_ }); $b = @(0, 30, 60, 90, 120 | ForEach-Object { & $make $_ }); $dark = @(1..5 | ForEach-Object { & $make 0 $true })

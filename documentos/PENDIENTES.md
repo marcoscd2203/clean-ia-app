@@ -22,6 +22,8 @@ La **2.16.0** (21/12, PR 34) está publicada y firmada. Suma la app y el instala
 - [ ] **2.17.0, sin probar de verdad:** crear un punto de restauración (pide permiso), copiar a un disco externo real, un programa instalado con la vigilancia encendida, elegir placa en una PC con dos, y que el instalador baje .NET o instale los códecs en una PC que no los tenga.
 - [ ] El MSI no comprueba los requisitos; el instalador `.exe`, sí.
 - [x] Bajar más la memoria en la bandeja: 2.17.1, con el relevo (de 255 a 123 MB). Destruir la ventana, que era la idea, no devolvía nada.
+- [x] Revisión de errores de la 2.17 (23/12): copia de carpetas con el disco desconectado, videos sin leer, vigilancia durante el relevo, cartel de versión nueva cortado y globitos en español en la app en inglés. Va en la 2.17.2.
+- [ ] Probar la copia de carpetas con un disco externo real, desconectándolo antes de abrir el diálogo.
 - [ ] Ver en la PC del usuario que el relevo corra solo: a los 10 minutos de cerrar la ventana, unos 125 MB privados.
 - [ ] Ver que la PC del usuario se actualice sola a la 2.16.0.
 - [ ] Prueba que falla a veces: «frena el de fondo, no toca el juego…» (`Optimizar.Tests.ps1`, procesos de verdad) dio el juego en `BelowNormal` 3 veces en unas 40 corridas del 21/12, todas en el mismo rato; antes y después pasó 25 seguidas, también con el código de `main`. Ningún cambio de la 2.16 toca prioridades: parece algo de afuera (otro programa o Windows) que en ese momento frenaba procesos nuevos. Si vuelve a pasar, anotar la prioridad del juego antes y después de `Start-GameMode`.
