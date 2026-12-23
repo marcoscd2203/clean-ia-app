@@ -288,6 +288,8 @@ Describe 'Discos virtuales' {
 Describe 'Consumo de recursos' {
     It 'devuelve memoria a Windows y baja la prioridad de un hilo de fondo' {
         [Frugal]::Trim() | Should -BeGreaterThan 0
+        # Es interno de PowerShell: si un día no está, la app sigue, pero hay que enterarse.
+        [scriptblock].GetMethod('ClearScriptBlockCache', [Reflection.BindingFlags]'NonPublic, Static') | Should -Not -BeNullOrEmpty
         $result = [powershell]::Create().AddScript('[Frugal]::BeginBackground(); [Frugal]::EndBackground()').Invoke()
         @($result) | Should -Be @($true, $true)
     }

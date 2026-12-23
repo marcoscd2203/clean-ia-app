@@ -60,12 +60,50 @@ en.Launch=Open {#AppName}
 en.Comment=Cleans caches and frees up space
 en.MsiFound=You already have the MSI version of {#AppName} (formerly "Clean IA App") installed.%n%nTo avoid having two copies, it's best to uninstall it first. Your settings and quarantine are kept.%n%nUninstall it now?
 en.MsiFailed=The MSI version couldn't be uninstalled (code %1). You can remove it from Settings > Apps and open this installer again.
+en.NeedsTitle=What {#AppName} needs
+en.NeedsSub=I checked this PC. What's missing can be installed now.
+en.NeedsNote=Checked items will be installed at the end, from Microsoft Store; by leaving them checked you accept their terms. The app works without the optional ones.
+en.NeedsAll=This PC has everything it needs. There is nothing to install.
+en.NeedOk=Installed
+en.NeedMissing=Missing
+en.NeedOptional=Missing (optional)
+en.NeedWindows=Windows 10 or 11, 64-bit
+en.NeedNet=.NET Framework 4.6 or later
+en.NeedShell=Windows PowerShell 5.1
+en.NeedMedia=Windows media features: to compare videos
+en.NeedWebp=WebP photos: to find similar photos
+en.NeedHeif=HEIC photos, the iPhone ones: to find similar photos
+en.NeedWinget=winget: to update and reinstall programs
+en.NeedNoShell=Windows PowerShell 5.1 is part of Windows, but it's missing or damaged on this PC, and the app can't open without it.%n%nInstall pending Windows updates and open this installer again.
+en.NetDownload=Downloading .NET Framework from Microsoft...
+en.NetFailed=.NET Framework couldn't be installed (%1). Check your internet connection, or download it from dotnet.microsoft.com, and open this installer again.
+en.NeedInstalling=Installing %1...
+en.NeedFailed=I couldn't install this on its own:%n%n%1%nThe app is installed and works anyway. I'll open the Microsoft Store page so you can finish it.
 en.RemoveData=Delete your {#AppName} data too?%n%nThis includes settings, history and quarantine: whatever is there is lost forever.%n%nAnything you quarantined from other drives isn't deleted: it stays in the hidden folder LimpiadorIA.Cuarentena on each of them.%n%nIf you choose No, it stays in %1.
 es.Comment=Limpia cachés y libera espacio
 es.DesktopIcon=Crear un acceso directo en el escritorio
 es.Launch=Abrir {#AppName}
 es.MsiFound=Ya tenés instalada la versión de {#AppName} (antes «Clean IA App») que usa el instalador MSI.%n%nPara no tener dos copias conviene desinstalarla primero. Tus ajustes y la cuarentena se conservan.%n%n¿La desinstalo ahora?
 es.MsiFailed=No se pudo desinstalar la versión MSI (código %1). Podés quitarla desde Configuración > Aplicaciones y volver a abrir este instalador.
+es.NeedsTitle=Lo que necesita {#AppName}
+es.NeedsSub=Revisé esta PC. Lo que falte se puede instalar ahora.
+es.NeedsNote=Lo marcado se instala al final, desde Microsoft Store; al dejarlo marcado aceptás sus condiciones. Sin lo opcional la app funciona igual.
+es.NeedsAll=Esta PC tiene todo lo necesario. No hace falta instalar nada.
+es.NeedOk=Instalado
+es.NeedMissing=Falta
+es.NeedOptional=Falta (opcional)
+es.NeedWindows=Windows 10 u 11 de 64 bits
+es.NeedNet=.NET Framework 4.6 o posterior
+es.NeedShell=Windows PowerShell 5.1
+es.NeedMedia=Funciones multimedia de Windows: para comparar videos
+es.NeedWebp=Fotos WebP: para buscar fotos parecidas
+es.NeedHeif=Fotos HEIC, las del iPhone: para buscar fotos parecidas
+es.NeedWinget=winget: para actualizar y reinstalar programas
+es.NeedNoShell=Windows PowerShell 5.1 es parte de Windows, pero en esta PC falta o está dañado, y sin él la app no puede abrirse.%n%nInstalá las actualizaciones pendientes de Windows y volvé a abrir este instalador.
+es.NetDownload=Bajando .NET Framework de Microsoft...
+es.NetFailed=No se pudo instalar .NET Framework (%1). Revisá la conexión a internet, o bajalo de dotnet.microsoft.com, y volvé a abrir este instalador.
+es.NeedInstalling=Instalando %1...
+es.NeedFailed=No pude instalar esto por mi cuenta:%n%n%1%nLa app quedó instalada y funciona igual. Te abro la página de Microsoft Store para que lo termines.
 es.RemoveData=¿Borrar también tus datos de {#AppName}?%n%nIncluye los ajustes, el historial y la cuarentena: lo que esté ahí se pierde para siempre.%n%nLo que hayas mandado a la cuarentena desde otras unidades no se borra: queda en la carpeta oculta LimpiadorIA.Cuarentena de cada una.%n%nSi elegís No, quedan en %1.
 
 [Tasks]
@@ -127,6 +165,198 @@ begin
     MsgBox(FmtMessage(CustomMessage('MsiFailed'), [IntToStr(Code)]), mbError, MB_OK);
     Result := False;
   end;
+end;
+
+// ---- Lo que la app necesita. Actualizándose sola (en silencio) no pregunta ni baja nada.
+const
+  PackagesKey = 'Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages';
+  NetLink = 'https://go.microsoft.com/fwlink/?LinkId=2085155';
+
+var
+  NeedsPage: TWizardPage;
+  NeedsList: TNewCheckListBox;
+  NetPage: TDownloadWizardPage;
+  WebpRow, HeifRow, WingetRow, MediaRow: Integer;
+
+function HasNet(): Boolean;
+var
+  Release: Cardinal;
+begin
+  Result := RegQueryDWordValue(HKLM64, 'SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full', 'Release', Release) and (Release >= 393295);
+end;
+
+function HasShell(): Boolean;
+var
+  Version: String;
+begin
+  Result := RegQueryStringValue(HKLM64, 'SOFTWARE\Microsoft\PowerShell\3\PowerShellEngine', 'PowerShellVersion', Version)
+    and (Pos('5.1', Version) = 1) and FileExists(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'));
+end;
+
+function HasMedia(): Boolean;
+begin
+  Result := FileExists(ExpandConstant('{sys}\mfplat.dll')) and FileExists(ExpandConstant('{sys}\mfreadwrite.dll'));
+end;
+
+function HasPackage(Name: String): Boolean;
+var
+  Names: TArrayOfString;
+  I: Integer;
+begin
+  Result := False;
+  if RegGetSubkeyNames(HKCU, PackagesKey, Names) then
+    for I := 0 to GetArrayLength(Names) - 1 do
+      if Pos(Lowercase(Name) + '_', Lowercase(Names[I])) = 1 then
+        Result := True;
+end;
+
+// Agrega un renglón. Lo que ya está queda fijo; lo opcional que falta viene marcado y se puede desmarcar.
+function AddNeed(Name: String; Present, Optional: Boolean): Integer;
+var
+  State: String;
+begin
+  if Present then State := CustomMessage('NeedOk')
+  else if Optional then State := CustomMessage('NeedOptional')
+  else State := CustomMessage('NeedMissing');
+  Result := NeedsList.AddCheckBox(CustomMessage(Name), State, 0, True, Optional and not Present, False, True, nil);
+  Log('Requisito ' + Name + ': ' + State);
+end;
+
+procedure InitializeWizard();
+var
+  Note: TNewStaticText;
+begin
+  NetPage := CreateDownloadPage(SetupMessage(msgWizardPreparing), CustomMessage('NetDownload'), nil);
+  NeedsPage := CreateCustomPage(wpSelectTasks, CustomMessage('NeedsTitle'), CustomMessage('NeedsSub'));
+  NeedsList := TNewCheckListBox.Create(NeedsPage);
+  NeedsList.Parent := NeedsPage.Surface;
+  NeedsList.Width := NeedsPage.SurfaceWidth;
+  NeedsList.Height := NeedsPage.SurfaceHeight - ScaleY(52);
+  NeedsList.Anchors := [akLeft, akTop, akRight, akBottom];
+  AddNeed('NeedWindows', True, False);
+  AddNeed('NeedNet', HasNet(), False);
+  AddNeed('NeedShell', HasShell(), False);
+  MediaRow := AddNeed('NeedMedia', HasMedia(), True);
+  WebpRow := AddNeed('NeedWebp', HasPackage('Microsoft.WebpImageExtension'), True);
+  HeifRow := AddNeed('NeedHeif', HasPackage('Microsoft.HEIFImageExtension'), True);
+  WingetRow := AddNeed('NeedWinget', HasPackage('Microsoft.DesktopAppInstaller'), True);
+  Note := TNewStaticText.Create(NeedsPage);
+  Note.Parent := NeedsPage.Surface;
+  Note.AutoSize := False;
+  Note.WordWrap := True;
+  Note.Top := NeedsList.Top + NeedsList.Height + ScaleY(8);
+  Note.Width := NeedsPage.SurfaceWidth;
+  Note.Height := ScaleY(44);
+  Note.Anchors := [akLeft, akRight, akBottom];
+  if HasNet() and HasShell() and not (NeedsList.ItemEnabled[MediaRow] or NeedsList.ItemEnabled[WebpRow] or NeedsList.ItemEnabled[HeifRow] or NeedsList.ItemEnabled[WingetRow]) then
+    Note.Caption := CustomMessage('NeedsAll')
+  else
+    Note.Caption := CustomMessage('NeedsNote');
+end;
+
+// Solo se ejecuta si lo firmó Microsoft.
+function SignedByMicrosoft(FileName: String): Boolean;
+var
+  Code: Integer;
+begin
+  Result := Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'), '-NoProfile -NonInteractive -Command "$s = Get-AuthenticodeSignature -LiteralPath ''' + FileName +
+    '''; if ($s.Status -ne ''Valid'' -or $s.SignerCertificate.Subject -notmatch ''O=Microsoft Corporation(,|$)'') { exit 1 }"', '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0);
+end;
+
+// Lo obligatorio va antes de copiar nada: sin eso la app no abre.
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Code: Integer;
+  Setup: String;
+begin
+  Result := '';
+  if WizardSilent() then
+    Exit;
+  if not HasShell() then
+  begin
+    Result := CustomMessage('NeedNoShell');
+    Exit;
+  end;
+  if HasNet() then
+    Exit;
+  Setup := ExpandConstant('{tmp}\ndp48-web.exe');
+  NetPage.Clear;
+  NetPage.Add(NetLink, 'ndp48-web.exe', '');
+  NetPage.Show;
+  try
+    try
+      NetPage.Download;
+    except
+      Result := FmtMessage(CustomMessage('NetFailed'), [GetExceptionMessage]);
+      Exit;
+    end;
+  finally
+    NetPage.Hide;
+  end;
+  if not SignedByMicrosoft(Setup) then
+    Result := FmtMessage(CustomMessage('NetFailed'), ['Microsoft'])
+  else if not ShellExec('runas', Setup, '/passive /norestart', '', SW_SHOW, ewWaitUntilTerminated, Code) then
+    Result := FmtMessage(CustomMessage('NetFailed'), [SysErrorMessage(Code)])
+  else if (Code = 3010) or (Code = 1641) then
+    NeedsRestart := True
+  else if Code <> 0 then
+    Result := FmtMessage(CustomMessage('NetFailed'), [IntToStr(Code)]);
+end;
+
+function Wanted(Row: Integer): Boolean;
+begin
+  Result := NeedsList.ItemEnabled[Row] and NeedsList.Checked[Row];
+end;
+
+// Con winget, sin ventanas y como la persona que abrió el instalador: los códecs se instalan por usuario.
+function InstallFromStore(Name, Id: String): Boolean;
+var
+  Code: Integer;
+begin
+  WizardForm.StatusLabel.Caption := FmtMessage(CustomMessage('NeedInstalling'), [CustomMessage(Name)]);
+  Result := ExecAsOriginalUser(ExpandConstant('{cmd}'), '/c winget install --id ' + Id + ' --source msstore --accept-source-agreements --accept-package-agreements --disable-interactivity', '',
+    SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0);
+  Log('Instalar ' + Name + ': ' + IntToStr(Code));
+end;
+
+procedure OpenPage(Link: String);
+var
+  Code: Integer;
+begin
+  ShellExecAsOriginalUser('open', Link, '', '', SW_SHOW, ewNoWait, Code);
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Failed, Page: String;
+begin
+  if (CurStep <> ssPostInstall) or WizardSilent() then
+    Exit;
+  Failed := '';
+  Page := '';
+  if Wanted(WebpRow) and not InstallFromStore('NeedWebp', '9PG2DK419DRG') then
+  begin
+    Failed := Failed + '- ' + CustomMessage('NeedWebp') + #13#10;
+    Page := 'ms-windows-store://pdp/?ProductId=9PG2DK419DRG';
+  end;
+  if Wanted(HeifRow) and not InstallFromStore('NeedHeif', '9PMMSR1CGPWG') then
+  begin
+    Failed := Failed + '- ' + CustomMessage('NeedHeif') + #13#10;
+    Page := 'ms-windows-store://pdp/?ProductId=9PMMSR1CGPWG';
+  end;
+  // winget no se puede instalar a sí mismo, y lo multimedia de Windows N se agrega desde Configuración.
+  if Wanted(WingetRow) then
+  begin
+    Failed := Failed + '- ' + CustomMessage('NeedWinget') + #13#10;
+    Page := 'ms-windows-store://pdp/?ProductId=9NBLGGH4NNS1';
+  end;
+  if Failed <> '' then
+  begin
+    MsgBox(FmtMessage(CustomMessage('NeedFailed'), [Failed]), mbInformation, MB_OK);
+    OpenPage(Page);
+  end;
+  if Wanted(MediaRow) then
+    OpenPage('ms-settings:optionalfeatures');
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);

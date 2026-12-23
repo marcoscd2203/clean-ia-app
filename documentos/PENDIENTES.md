@@ -1,6 +1,6 @@
 ﻿# Pendientes de NitroSweep PC Optimizer (antes Clean IA App)
 
-Actualizado el **21/12/2026**. Versión publicada: **2.16.0**. El contexto general está
+Actualizado el **23/12/2026**. Versión publicada: **2.16.0**. El contexto general está
 en [`TRASPASO.md`](TRASPASO.md).
 
 ## 1. Publicación
@@ -18,7 +18,10 @@ La **2.16.0** (21/12, PR 34) está publicada y firmada. Suma la app y el instala
 - [ ] La página web y el README principal siguen en español.
 - [x] Revisión antes de publicar (21/12): suite completa con Pester 5 (636 pasan; fallan las 6 de siempre, las que necesitan permisos o archivos en uso), capturas en los dos idiomas sin textos de la app en español (solo quedan datos del usuario: registro, nombres de programas y archivos) y las herramientas probadas con la PC real y los datos en una carpeta temporal: hardware, «¿Qué me conviene mejorar?», Steam con Counter-Strike 2, ping por región, apps de Windows (solo leer), sensores de NVIDIA y Diagnóstico.
 - [x] Arreglado en esa revisión: si la copia que cuenta los FPS no arrancaba, la tarjeta de Juegos lo daba por bueno para siempre; con la configuración abierta durante una partida, los FPS quedaban en 0; y un error en los renglones nuevos de Diagnóstico tiraba abajo toda la revisión.
-- [ ] **Animaciones nuevas (sin commit, en `claude/optimizar`):** diálogos que aparecen subiendo, mensajes de resultado que se encienden y números de Inicio que cuentan (`Flourish`). Probadas (`Vistas.Tests.ps1`) y con capturas; falta commit, PR, sumarlas a las Novedades de la versión que sigue y verlas en la PC del usuario.
+- [ ] **2.17.0, por ver en la PC del usuario:** que se actualice sola, que el cartel de carga se cierre, los íconos de Aplicaciones y cuánta memoria usa después de una hora en la bandeja (la 2.16.0 usaba 218 MB privados y 122 MB en uso).
+- [ ] **2.17.0, sin probar de verdad:** crear un punto de restauración (pide permiso), copiar a un disco externo real, un programa instalado con la vigilancia encendida, elegir placa en una PC con dos, y que el instalador baje .NET o instale los códecs en una PC que no los tenga.
+- [ ] El MSI no comprueba los requisitos; el instalador `.exe`, sí.
+- [ ] Bajar más la memoria en la bandeja: destruir la ventana al cerrarla y rearmarla al abrirla. Hoy quedan unos 234 MB reservados.
 - [ ] Ver que la PC del usuario se actualice sola a la 2.16.0.
 - [ ] Prueba que falla a veces: «frena el de fondo, no toca el juego…» (`Optimizar.Tests.ps1`, procesos de verdad) dio el juego en `BelowNormal` 3 veces en unas 40 corridas del 21/12, todas en el mismo rato; antes y después pasó 25 seguidas, también con el código de `main`. Ningún cambio de la 2.16 toca prioridades: parece algo de afuera (otro programa o Windows) que en ese momento frenaba procesos nuevos. Si vuelve a pasar, anotar la prioridad del juego antes y después de `Start-GameMode`.
 - [ ] Capturas en un escritorio aparte (con `CreateDesktop` y `CreateProcess`, guion de la sesión, fuera del repo): abriendo el `.exe` directo, termina al instante con código 0 y sin capturas; pasándolo por `cmd /c "<exe>" --captura …` anda. No se averiguó por qué.
@@ -113,24 +116,24 @@ la versión» de la 2.8.2 ven también el principio de las descargas.
 
 Optimizar y Juegos:
 
-- [ ] **Punto de restauración** de Windows antes de aplicar varios cambios que piden permiso.
+- [x] **Punto de restauración** de Windows antes de aplicar varios cambios que piden permiso.
 - [ ] **Antes y después:** medir el arranque de Windows, la memoria libre y el procesador en reposo, y mostrar si cada cambio sirvió.
 - [ ] **Volver a medir tras una actualización de Windows** y avisar qué ajustes volvió a cambiar.
 - [ ] **Defender apagado por un rato:** volver a encenderlo solo después del tiempo elegido.
 - [ ] **Qué demora el arranque:** Windows ya lo anota en su registro de diagnóstico; mostrar los programas que más lo retrasan.
 - [ ] **Quitar apps que vienen con Windows**, de una lista segura y reinstalables desde la Store.
-- [ ] **Modo juego por juego:** elegir la placa de video en portátiles con dos, cerrar los programas que elijas y ver temperatura y cuadros.
+- [x] **Modo juego por juego:** elegir la placa de video en portátiles con dos, cerrar los programas que elijas y ver temperatura y cuadros.
 - [ ] **Programas con pérdida de memoria:** avisar cuando uno crece día tras día sin bajar.
 
 Resto de la aplicación:
 
-- [ ] **Controladores:** avisar si falta alguno o falla, con el enlace al fabricante.
+- [x] **Controladores:** avisar si falta alguno o falla, con el enlace al fabricante.
 - [ ] **Explicar pantallazos y cierres:** leer el visor de eventos y contarlo en palabras simples.
-- [ ] **Informe de la PC** en un archivo, sin datos personales, para pedir ayuda.
-- [ ] **Copia de seguridad** de carpetas importantes a otro disco, con aviso si hace mucho que no se hace.
+- [x] **Informe de la PC** en un archivo, sin datos personales, para pedir ayuda.
+- [x] **Copia de seguridad** de carpetas importantes a otro disco, con aviso si hace mucho que no se hace.
 - [ ] **Qué programa usa internet** y cuánto.
-- [ ] **Buscar archivos grandes** en todas las unidades a la vez.
-- [ ] **Varias PC:** exportar los ajustes de Optimizar y aplicarlos en otra.
+- [x] **Buscar archivos grandes** en todas las unidades a la vez.
+- [x] **Varias PC:** exportar los ajustes de Optimizar y aplicarlos en otra.
 
 ## 2. Pruebas sin hacer
 
@@ -171,7 +174,7 @@ Lo nuevo de la 2.9.0. Las pruebas automáticas aplican y deshacen en una clave d
 - [ ] Arranque: apagar algo de «Todos los usuarios» (pide permiso) y una app de la Store. Lo del usuario está probado en la app.
 - [ ] Copia de datos de una app real de la Store y su restauración. Está probada con una carpeta de mentira.
 - [ ] Deshacer restos de `Archivos de programa`, servicios y tareas programadas con el permiso de Windows de verdad.
-- [ ] Pantallas del asistente de Inno Setup y el aviso que ofrece quitar la versión MSI.
+- [x] Pantallas del asistente de Inno Setup y el aviso que ofrece quitar la versión MSI.
 - [ ] Texto nuevo del desinstalador sobre la cuarentena de otras unidades (compila; no se vio en pantalla).
 - [ ] Actualizar desde la 1.0 (MSI) y actualización automática por MSI: necesitan permisos de administrador.
 - [ ] Piloto automático con el paso del tiempo real. Las reglas (semanal, inactividad, pronóstico) tienen pruebas.
@@ -287,8 +290,8 @@ Prioridad: 🔴 primero, 🟡 conviene, ⚪ cuando haya tiempo.
 - [x] 🟡 **`C:\Windows.old`:** _Hecho en la 2.6.0._ existe en la PC del usuario y no se midió. Su propia pregunta: borrarla impide volver atrás.
 - [x] 🟡 **Cachés de IA en otra unidad:** _Hecho en la 2.7.0 con enlaces («Carpetas de IA», en Disco), no con variables._ `HF_HOME`, `OLLAMA_MODELS` y la caché de pip.
 - [x] ⚪ **CompactOS** _Hecho en la 2.6.0._ (2 a 5 GB, se deshace).
-- [ ] ⚪ **Más programas en el catálogo de cachés:** Adobe, Spotify, Teams, Discord, Unity, Unreal (revisar cuáles faltan).
-- [ ] ⚪ **Archivos grandes sin abrir hace un año**, como sugerencia y nunca marcados.
+- [x] ⚪ **Más programas en el catálogo de cachés:** Adobe, Spotify, Teams, Discord, Unity, Unreal (revisar cuáles faltan).
+- [x] ⚪ **Archivos grandes sin abrir hace un año**, como sugerencia y nunca marcados.
 
 ### 5.3 Confianza y control
 
@@ -301,7 +304,7 @@ Prioridad: 🔴 primero, 🟡 conviene, ⚪ cuando haya tiempo.
 
 - [x] 🟡 **Aviso por tendencia:** _Hecho en la 2.6.0._ «al ritmo actual, C: se llena en 18 días», con los datos del Historial.
 - [x] 🟡 **Qué creció en el disco** _Hecho en la 2.6.0, semanal, en Historial._ desde la medición anterior.
-- [ ] 🟡 **Vigilar instalaciones:** anotar qué crea cada programa nuevo, para encontrar sus restos completos al quitarlo.
+- [x] 🟡 **Vigilar instalaciones:** anotar qué crea cada programa nuevo, para encontrar sus restos completos al quitarlo.
 - [x] 🟡 **Salud del disco (SMART):** _Hecho en la 2.6.0 con el estado que da Windows; desgaste y temperatura solo como administrador._ avisar si un disco empieza a fallar.
 - [x] ⚪ **Resumen semanal** _Hecho en la 2.6.0, opcional._ en la bandeja.
 
@@ -310,12 +313,12 @@ Prioridad: 🔴 primero, 🟡 conviene, ⚪ cuando haya tiempo.
 - [x] 🟡 **Actualizaciones de programas** _Hecho en la 2.6.0._ con `winget upgrade`.
 - [x] 🟡 **Reinstalar desde Restaurar** _Hecho en la 2.7.0._ cuando el programa está en winget (hoy vuelven los datos, no el programa).
 - [x] ⚪ **Programas que piden demasiado:** _Ya se marcaban; la 2.6.0 suma «Apagar los que sobran»._ se abren solos y casi no se usan (Arranque cruzado con uso).
-- [ ] ⚪ **Extensiones de navegadores** sin usar, solo para listar.
+- [x] ⚪ **Extensiones de navegadores** sin usar, solo para listar.
 
 ### 5.6 Archivos y fotos
 
-- [ ] ⚪ **Fotos parecidas con HEIC y WebP.**
-- [ ] ⚪ **Videos parecidos:** el mismo video en otra resolución o recortado.
+- [x] ⚪ **Fotos parecidas con HEIC y WebP.**
+- [x] ⚪ **Videos parecidos:** el mismo video en otra resolución o recortado.
 - [x] ⚪ **Capturas de pantalla viejas** _Hecho en la 2.6.0._ como sugerencia.
 - [x] ⚪ **Descargas ordenadas:** _Instaladores ya existía; la 2.6.0 suma comprimidos ya descomprimidos._ instaladores, comprimidos ya descomprimidos y documentos viejos.
 

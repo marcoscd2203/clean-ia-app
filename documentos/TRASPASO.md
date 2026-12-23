@@ -17,7 +17,7 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 
 | Qué | Dónde |
 |---|---|
-| Código al día | `D:\Clean App\.claude\worktrees\optimizar` (rama `claude/optimizar`): la 2.16.0 publicada, más las animaciones nuevas sin commit |
+| Código al día | `main` en GitHub, con la 2.17.0 |
 | Copia vieja | `D:\Clean App\.claude\worktrees\project-status-check-0de100`: quedó en la 2.8.2, no trabajar ahí |
 | Carpeta principal | `D:\Clean App`: rama `main`. Antes de trabajar ahí, traer lo último de GitHub |
 | GitHub | `https://github.com/marcoscd2203/clean-ia-app` (**público**), rama principal `main` |
@@ -40,6 +40,7 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 | `Asistente.ps1` | Asistente con Gemini: conexión con el servidor, resumen de la PC, acciones que puede proponer. Se carga después de `Optimizar.ps1` |
 | `Diagnostico.ps1` y `Diagnostico.cs` | Página Diagnóstico: momentos lentos, arranque, FPS, internet, temperatura, cuelgues, batería y volver todo como estaba |
 | `Herramientas.ps1` y `Herramientas.cs` | Lo de la 2.16: cambios de Windows al actualizarse, memoria que crece, qué mejorar, apps de Windows, ping por región, «¿corre este juego?», métricas en pantalla y resultado para compartir |
+| `Cuidado.ps1` | Lo de la 2.17: punto de restauración, dispositivos con problemas, copia de carpetas, qué deja cada instalación, extensiones, videos repetidos, archivos grandes, placa por juego e informe para pedir ayuda. Su parte en C# está en `Herramientas.cs`; la de fotos HEIC y WebP (`WicPhoto`), en `Ayudantes.cs` |
 | `Traducir.ps1` e `Idiomas\` | La app en inglés: `en.txt` tiene cada texto y su traducción; `Novedades-en.txt`, las novedades |
 | `..\servidor` | Worker de Cloudflare que guarda la clave de Gemini, las instrucciones y los límites de uso |
 | `Novedades.txt` | Lo que cambió en cada versión: lo muestra la app y sale en el Release |
@@ -359,6 +360,31 @@ usuarios. No hay forma de frenarlo después.
 - La espera la hace la versión instalada, no la nueva: el arreglo se nota recién en la actualización que sigue a la 2.10.1.
 - GitHub da 60 consultas por hora sin cuenta a cada conexión. Si se agotan, la app espera 15 minutos y vuelve a probar: pasó con la 2.10.1. Al probar, usar `gh` (con cuenta) y no `Invoke-RestMethod` a su API.
 
+### 2.17.0: cuidado de la PC
+
+Todo está en `Cuidado.ps1` y se ve en Diagnóstico (`Get-CareDiagnosis`), Sugerencias, Disco, Juegos y Ajustes.
+
+- **Punto de restauración:** `New-SystemPoint` corre dentro del mismo pedido de permiso que los cambios (`Invoke-ElevatedRemoval -point`), solo con dos o más que lo necesiten. No enciende la protección del sistema ni cambia el límite de Windows de uno por día: lo dice y sigue.
+- **Dispositivos:** los `ROOT\` son virtuales y no cuentan como problema. En la PC del usuario hay uno (código 28) y anda todo bien.
+- **Copia de carpetas:** `copias.json`. El disco se reconoce por su número de serie, no por la letra. No borra nada de la copia ni baja lo que está solo en la nube. Compara archivo por archivo después de copiar; si algo faltó, la fecha no avanza. La carpeta `NitroSweep - Copias` no se revisa en busca de duplicados.
+- **Vigilar instalaciones:** `InstallWatch` mira cada 4 minutos (unos 100 ms) y solo si algo cambió trabaja PowerShell. Se le adjudica algo a un programa solo si fue el único instalado en ese rato. En la búsqueda de restos sale siempre sin marcar.
+- **Videos:** Windows los abre con `Windows.Media.Editing`; en PowerShell 5.1 `Clips.Add` no existe y hay que llamarlo por reflexión. Se comparan cinco momentos; con uno que contradiga, no son iguales.
+- **HEIC y WebP:** por WIC, con los códecs de Windows. Pasarle a `WICConvertBitmapSource` un puntero que no sea `IWICBitmapSource` cierra el proceso sin avisar.
+- **Archivos grandes:** un hilo por disco y 90 segundos como mucho; dice qué unidad quedó a medias. En esta PC, E: es lenta.
+- **Menos recursos:** la app llevaba 1,1 h en la bandeja y tenía 218 MB privados y 122 MB en uso. Solo devolvía la memoria al cerrar la ventana; ahora también al terminar cada tarea de fondo. El reloj de 400 ms para mostrar la ventana es ahora una espera (`ShowSignal`), y el modo juego no vuelve a mirar cada 5 s lo que ya sabe que no es un juego. Se probó también cargar el motor aparte del trabajo: no cambia la memoria, quedó como estaba. Al quedar en la bandeja se vacía la caché de scripts de PowerShell (`Clear-ScriptCache`, interna, 16 MB después de abrir la ventana) y se compacta la memoria grande; `Watch-OwnMemory` devuelve lo que otro reloj haya traído. Medido con dos copias aisladas, 4 minutos en la bandeja después de abrir y cerrar la ventana: 2.16.0, 250 MB privados y de 10 a 60 en uso, subiendo; 2.17.0, 234 y casi siempre 8, con subidas a 64. Lo que sigue ocupando son unos 125 MB vivos de PowerShell y la interfaz: bajarlo pide sacar la ventana de la memoria al cerrarla.
+- **Medir la app completa sin tocar la del usuario:** copiar el código a otra carpeta, reemplazar `LimpiadorIA` por otro nombre en los `.ps1` y `.cs`, anular `Set-StartWithWindows`, dejar un `ajustes.json` con el piloto, las actualizaciones y el modo juego apagados, y abrirla en un escritorio invisible. Se cierra con `SC_CLOSE`: con `WM_CLOSE` solo, termina en vez de ir a la bandeja.
+- **Íconos de Aplicaciones:** `LoadIcons` usa un hilo por disco, vuelve a intentar los que fallaron y relee si cambió el origen. Antes uno trabado frenaba a los demás y un fallo quedaba para siempre. No se pudo reproducir el caso del usuario: con los datos de su PC salían los 103.
+- **Instalador:** la página «Lo que necesita» comprueba Windows, .NET 4.6, PowerShell 5.1, multimedia, WebP, HEIC y winget. .NET se baja de Microsoft y se ejecuta solo si está firmado por Microsoft; los códecs, con winget desde la Store. En silencio (actualización automática) no hace nada. El MSI no lo tiene.
+- **Probar en paralelo:** `Aplicaciones.Tests.ps1` y `Optimizar.Tests.ps1` usan una clave de registro compartida: partirlas en procesos a la vez da fallas falsas.
+
+### 2.17.0: Gemini acompaña
+
+- **Qué hace:** sin que la persona escriba, la app le pide consejo a Gemini al terminar el análisis de Optimizar (`Start-GeminiReview 'optimizar' 0.5`), al abrir Optimizar o Juegos (cada 6 horas como mucho) y al terminar una partida de 5 minutos o más (`partida`, siempre). La respuesta sale en una tarjeta arriba de la página (`New-GeminiCard`, `Show-GeminiCard`) con «Ver el plan» (el plan de siempre, con casillas y confirmación), «Seguir en el chat» (la revisión queda en la charla) y «Ocultar».
+- **Juegos pesa más:** `Get-GameContext` suma, antes que lo demás, la partida que terminó (FPS promedio y en los peores momentos, procesador, memoria y programas frenados, que `Add-GameSample` anota cada 5 segundos en `Invoke-GameTick`), el equipo (`Get-UpgradeFacts`), qué conviene mejorar (`Get-UpgradeAdvice`) y los FPS medidos (`Get-FpsTests`). La pregunta pide primero lo que más FPS da. Si no hubo FPS medidos, lo dice, para que no los invente.
+- **Mismo servidor y mismas reglas:** usa `/v2/preguntar` con una pregunta fija (`$assistantReviews`); no hizo falta cambiar el Worker. Gemini sigue sin hacer nada solo: elige códigos y la persona confirma. Cada revisión cuenta para el límite diario (40 por persona).
+- **Permiso:** `$assistantTerms` pasó a 3 y las condiciones cuentan que también le pide consejo solo. Se apaga en Ajustes («Que Gemini me ayude solo…», `GeminiAyuda`). Sin permiso o apagado, no se manda nada. En `--captura` no se pregunta: se muestran tarjetas de ejemplo.
+- **Carteles al cambiar el tamaño de la ventana:** un cartel (`Set-Banner`) que cambia de tamaño mientras se acomoda la página quedaba montado sobre lo de abajo. `Request-PageLayout` vuelve a acomodar la página una vez, al cambiar el tamaño de la ventana o de página. No hacerlo desde los eventos del propio cartel: se arma un bucle y la app se cuelga (pasó al probarlo).
+
 ### 2.11.0: planes de Gemini
 
 - **El modelo no manda órdenes, elige códigos.** `Get-AssistantContext` pone un código entre corchetes a cada cosa que se puede hacer (`c` caché, `s` sugerencias, `r` arranque, `m` ajuste, `j1` modo
@@ -419,6 +445,11 @@ usuarios. No hay forma de frenarlo después.
 - **Volver todo:** `Get-RestoreList` y `Restore-Everything` deshacen ajustes, procesos quitados, modo juego, dormir y lo apagado del arranque. El arranque se anota desde la 2.14.0 (`ArranqueApagado`): lo apagado antes no figura.
 - **Perfil por juego:** `PerfilesJuego`, por carpeta del juego.
 
+### 2.17.0: cartel de carga que no se cerraba
+
+- **Qué pasaba:** `Splash.Open` esperaba 3 segundos a que el cartel se armara y recién ahí lo anotaba. Si tardaba más (la primera vez después de actualizar), nadie lo cerraba y se abría otro.
+- **Ahora:** se anota apenas existe, `Close` cierra todos, no se abre otro mientras el primero se arma y se cierra solo a los 60 segundos. `Splash.SlowStart` simula una PC lenta en las pruebas.
+
 ### 2.16.0: herramientas
 
 - **Después de actualizar Windows:** `Watch-WindowsUpdate` compara la compilación guardada en `windows.json`. Solo cuenta como «lo cambió Windows» lo que quedó distinto justo después de una actualización; lo que cambiaste vos se respeta. Defender, las actualizaciones y el núcleo quedan afuera.
@@ -429,7 +460,7 @@ usuarios. No hay forma de frenarlo después.
 - **Métricas en pantalla (página Juegos):** `GamePanel` es una ventana aparte que deja pasar los clics; no entra en el proceso del juego. `PanelLook` guarda qué se ve y cómo. Los FPS los cuenta un segundo proceso con permiso (`CleanIAApp.exe --fps`), que se comunica por `FrameLink`; el permiso se pide solo cuando el usuario toca algo en la ventana, nunca con una tecla en plena partida.
 - **De dónde salen las mediciones (`Sensors`):** NVIDIA por NVML; AMD e Intel por D3DKMT y los contadores de Windows, que dan las vueltas del ventilador y no el porcentaje. Windows no informa la temperatura del procesador ni los ventiladores del gabinete sin un controlador propio, y la app no instala uno. La del procesador se lee de la memoria compartida de MSI Afterburner o Core Temp, si están abiertos.
 - **Desplazamiento de Ajustes:** `SmoothScrollPanel` (en `Ayudantes.cs`) se desplaza suave, de a lo mismo que Windows por muesca, y sin animación si están apagadas (`Motion.Off`). Toma la rueda con un filtro de mensajes aunque el puntero esté sobre una opción, un número (`ModernNumber`) o una lista desplegable cerrada: antes la página se trababa ahí o cambiaba el número. Las listas con barra propia y una lista desplegable abierta se desplazan solas (`Takes`). `ScrollToControl` no salta al tocar algo que asoma a medias. Sirve para otras páginas largas: hoy solo la usa Ajustes.
-- **Animaciones para lo que arma PowerShell (`Flourish`, en `Ayudantes.cs`; todavía sin publicar):** `Rise` hace que los diálogos de `Show-Dialog` aparezcan subiendo apenas y aclarándose; `Light` enciende desde el color del fondo los mensajes de la barra de abajo que traen resultado o aviso (`Set-Status` con `accent` o `warn`; el progreso cambia directo para no titilar); `Count` hace que los números de Inicio (disco y las cuatro tarjetas) cuenten desde el valor anterior hasta el nuevo y terminen con el texto exacto; `Put` corta la cuenta cuando el texto no es un número («…»). Todas respetan `Motion.Off` y el escritorio remoto.
+- **Animaciones para lo que arma PowerShell (`Flourish`, en `Ayudantes.cs`; desde la 2.17.0):** `Rise` hace que los diálogos de `Show-Dialog` aparezcan subiendo apenas y aclarándose; `Light` enciende desde el color del fondo los mensajes de la barra de abajo que traen resultado o aviso (`Set-Status` con `accent` o `warn`; el progreso cambia directo para no titilar); `Count` hace que los números de Inicio (disco y las cuatro tarjetas) cuenten desde el valor anterior hasta el nuevo y terminen con el texto exacto; `Put` corta la cuenta cuando el texto no es un número («…»). Todas respetan `Motion.Off` y el escritorio remoto.
 - **La copia que cuenta los FPS:** `Test-FrameLink` la da por buena si escribe su latido (`Beat`) o si arrancó hace menos de 10 segundos. Si a los 11 segundos no escribió (por ejemplo, Windows le negó el registro de sucesos), vuelve el botón «Activar FPS» y se avisa. Antes, una copia que fallaba al arrancar pasaba por buena para siempre.
 - **La copia escondida de la configuración** (`Probe`) mide, pero no cambia qué juego mira la copia con permiso: si no, con una partida abierta los dos paneles se pisaban y los FPS quedaban en 0.
 - **Diagnóstico:** los renglones de las herramientas (`Get-ToolDiagnosis`) van en su propio `try`; si fallan, lo demás de la revisión se muestra igual.
@@ -454,6 +485,7 @@ usuarios. No hay forma de frenarlo después.
 
 | Fecha | Qué |
 |---|---|
+| 23/12/2026 | **2.17.0:** cuidado de la PC, Gemini acompaña, menos consumo, íconos de Aplicaciones, requisitos en el instalador y arreglo del cartel de carga. Reemplaza a la 2.16.1, que no se publicó, y a los PR 36 y 37 |
 | 21/12/2026 | **2.16.0:** app e instalador en inglés, y nueve herramientas nuevas, con las métricas en pantalla (PR 34). Fusionada (con el desplazamiento suave de Ajustes), publicada y firmada el 21/12 |
 | 21/12/2026 | Licencia MIT, elegida por el usuario. Página verificada en Google Search Console |
 | 20/12/2026 | **2.15.0 (PR 31):** entrada animada en la pantalla de carga (`AppMark.DrawIntro`; `Splash.Calm` la apaga si «Animaciones» está apagado). Página web en el repo `nitrosweep/nitrosweep.github.io` (GitHub Pages), aparte porque este repo no se puede renombrar; `sitio/` solo redirige |

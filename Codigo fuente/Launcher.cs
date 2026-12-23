@@ -35,7 +35,7 @@ internal static class Launcher
             string prefix = english ? "en-" : "";
             string ui = ReadResource(prefix + "Limpiador-IA.ps1");
             string motor = "";
-            foreach (string part in new[] { "Motor", "Aplicaciones", "Optimizar", "Asistente", "Diagnostico", "Herramientas" })
+            foreach (string part in new[] { "Motor", "Aplicaciones", "Optimizar", "Asistente", "Diagnostico", "Herramientas", "Cuidado" })
                 motor += ReadResource(prefix + part + ".ps1") + "\r\n";
             using (var runspace = RunspaceFactory.CreateRunspace())
             using (var shell = PowerShell.Create())

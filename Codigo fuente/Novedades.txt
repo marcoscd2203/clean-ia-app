@@ -1,4 +1,20 @@
 ﻿# Novedades de cada versión. La app las muestra después de actualizarse y salen en el Release de GitHub.
+## 2.17.0
+- Copia de tus carpetas importantes a otro disco, en Diagnóstico. Copio solo lo que cambió y te aviso si hace mucho que no lo hacés.
+- Te digo si algún dispositivo falla o le falta el controlador, qué le pasa y cuál es la página oficial del fabricante.
+- Antes de varios cambios que piden permiso, creo un punto de restauración de Windows. Se apaga en Ajustes.
+- Anoto qué carpetas y claves aparecen cuando instalás un programa, para encontrar sus restos el día que lo quites.
+- Extensiones de tus navegadores: cuáles tenés y qué puede ver o hacer cada una. No toco ninguna.
+- Encuentro videos repetidos en otra resolución, y comparo también fotos HEIC y WebP.
+- Gemini acompaña: si querés, revisa el análisis de Optimizar, tus juegos y cada partida sin que se lo pidas.
+- Archivos grandes de todas las unidades a la vez, en Disco. También, más cachés para limpiar: Adobe, Unity y Unreal Engine.
+- Elegís qué placa de video usa cada juego, si tu PC tiene dos.
+- Informe para pedir ayuda, sin tu usuario ni el nombre de la PC. Y los ajustes de Optimizar viajan con «Exportar ajustes» para ponerlos en otra PC.
+- En la bandeja peso menos: devuelvo la memoria a Windows después de cada tarea de fondo y me despierto muchas menos veces.
+- Arreglé dos motivos por los que podían faltar íconos en Aplicaciones: un disco lento ya no frena a los demás, y los que fallan se vuelven a buscar.
+- El instalador revisa si la PC tiene todo lo necesario y ofrece instalar lo que falte.
+- Arreglé la pantalla de carga, que a veces quedaba abierta junto a la ventana, sobre todo la primera vez después de actualizar.
+- Animaciones nuevas: los diálogos aparecen de a poco, los mensajes con resultados se encienden y los números de Inicio cuentan hasta su valor. Se apagan en Ajustes, con las demás.
 ## 2.16.0
 - NitroSweep también en inglés. Sigue el idioma de Windows y lo podés elegir en Ajustes. El instalador, igual.
 - Después de cada actualización de Windows reviso si cambió ajustes tuyos, y los dejo como estaban con un clic.

@@ -1031,6 +1031,14 @@ function Find-AppLeftovers($app, $others, $progress) {
     }
     [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($shell)
 
+    # Lo que apareció mientras se instalaba (ver Update-InstallWatch). Nunca viene marcado: pudo coincidir con otra cosa.
+    $why = 'Apareció cuando la instalaste'
+    foreach ($place in @(if (Get-Command Get-WatchedPlaces -ErrorAction SilentlyContinue) { Get-WatchedPlaces $app.Id })) {
+        if ($taken[(ConvertTo-AppToken ([IO.Path]::GetFileName($place)))]) { continue }
+        if ($place -match '^HK(CU|LM)\\') { if ((Test-AppKey $place) -and (Test-Path -LiteralPath ($place -replace '^(HK..)', '$1:'))) { & $add 'Clave' $place '' $false $why $place.StartsWith('HKLM') } }
+        else { & $addPath $place $false $why }
+    }
+
     # 4. Registro: claves con su nombre.
     if ($progress) { $progress.Texto = "Buscando lo que dejó $($app.Corto) en el registro…" }
     $hives = @(@('HKCU', [Microsoft.Win32.Registry]::CurrentUser), @('HKLM', [Microsoft.Win32.Registry]::LocalMachine))
@@ -1221,6 +1229,8 @@ __FUNCTIONS__
 $bytes = [IO.File]::ReadAllBytes(__FILE__)
 $sha = [Security.Cryptography.SHA256]::Create()
 if ([BitConverter]::ToString($sha.ComputeHash($bytes)) -ne __HASH__) { exit 5 }
+$point = ''
+if (__POINT__) { $point = New-SystemPoint __POINT__ }
 $failed = @()
 $results = foreach ($item in (ConvertFrom-Json ([Text.Encoding]::UTF8.GetString($bytes))).Lista) {
     $failure = ''
@@ -1230,12 +1240,13 @@ $results = foreach ($item in (ConvertFrom-Json ([Text.Encoding]::UTF8.GetString(
     } catch { $failure = $_.Exception.Message; $failed += $item.Indice }
     @{ Indice = $item.Indice; Error = $failure }
 }
-[IO.File]::WriteAllText(__RESULT__, (ConvertTo-Json @{ Lista = @($results) } -Depth 4), (New-Object Text.UTF8Encoding($false)))
+[IO.File]::WriteAllText(__RESULT__, (ConvertTo-Json @{ Lista = @($results); Punto = $point } -Depth 4), (New-Object Text.UTF8Encoding($false)))
 '@
 
 # $action: Remove-LeftoverItem, Restore-LeftoverItem, Set-StartupItem, Set-TweakValue, Optimize-Drive, Set-Launcher o Save-FrameTrace.
 # $place: carpeta de trabajo. Lo que queda esperando mucho rato usa la suya, para no cruzarse con otro pedido.
-function Invoke-ElevatedRemoval($items, [string]$action = 'Remove-LeftoverItem', [string]$place = 'desinstalar') {
+# $point: nombre del punto de restauración que se crea antes, con el mismo permiso. Cómo salió queda en $script:lastPoint.
+function Invoke-ElevatedRemoval($items, [string]$action = 'Remove-LeftoverItem', [string]$place = 'desinstalar', [string]$point = '') {
     $folder = Join-Path $dataFolder $place
     [void][IO.Directory]::CreateDirectory($folder)
     $list = Join-Path $folder 'lista.json'; $result = Join-Path $folder 'resultado.json'; $scriptFile = Join-Path $folder 'quitar.ps1'
@@ -1243,8 +1254,8 @@ function Invoke-ElevatedRemoval($items, [string]$action = 'Remove-LeftoverItem',
     $bytes = [Text.Encoding]::UTF8.GetBytes((ConvertTo-Json @{ Lista = @($items) } -Depth 5))
     [IO.File]::WriteAllBytes($list, $bytes)
     $sha = [Security.Cryptography.SHA256]::Create()
-    $functions = @(foreach ($name in @('Test-AppPath', 'Test-AppKey', 'Move-InUse', 'Set-StartupItem', $action | Select-Object -Unique)) { "function $name {`r`n$((Get-Command $name -CommandType Function).Definition)`r`n}" }) -join "`r`n"
-    $script = $elevatedScript.Replace('__FUNCTIONS__', $functions).Replace('__ACTION__', $action).Replace('__FILE__', (ConvertTo-Literal $list)).Replace('__RESULT__', (ConvertTo-Literal $result)).
+    $functions = @(foreach ($name in @('Test-AppPath', 'Test-AppKey', 'Move-InUse', 'Set-StartupItem', $action + $(if ($point) { 'New-SystemPoint' }) | Where-Object { $_ } | Select-Object -Unique)) { "function $name {`r`n$((Get-Command $name -CommandType Function).Definition)`r`n}" }) -join "`r`n"
+    $script = $elevatedScript.Replace('__FUNCTIONS__', $functions).Replace('__ACTION__', $action).Replace('__POINT__', (ConvertTo-Literal $point)).Replace('__FILE__', (ConvertTo-Literal $list)).Replace('__RESULT__', (ConvertTo-Literal $result)).
         Replace('__HASH__', (ConvertTo-Literal ([BitConverter]::ToString($sha.ComputeHash($bytes))))).Replace('__OWNER__', (ConvertTo-Literal ([Security.Principal.WindowsIdentity]::GetCurrent().User.Value)))
     # El script es largo para la línea de comandos: va en un archivo y la línea lleva su huella.
     $body = [Text.Encoding]::UTF8.GetBytes($script)
@@ -1257,6 +1268,7 @@ function Invoke-ElevatedRemoval($items, [string]$action = 'Remove-LeftoverItem',
         $process.WaitForExit()
         $answer = Read-Json $result $null
         if (-not $answer) { throw 'No terminó el trabajo con permisos de administrador.' }
+        $script:lastPoint = [string]$answer.Punto
         return @($answer.Lista)
     } finally {
         foreach ($file in $list, $result, $scriptFile) { try { [IO.File]::Delete($file) } catch { } }

@@ -1,5 +1,5 @@
 ﻿# NitroSweep 2 — interfaz.
-# En el .exe, el launcher define $motorScript (Motor.ps1 + Aplicaciones.ps1 + Optimizar.ps1 + Asistente.ps1 + Diagnostico.ps1 + Herramientas.ps1), $newsText, $launcherArgs, $launcherIcon y $launcherPath.
+# En el .exe, el launcher define $motorScript (Motor.ps1 + Aplicaciones.ps1 + Optimizar.ps1 + Asistente.ps1 + Diagnostico.ps1 + Herramientas.ps1 + Cuidado.ps1), $newsText, $launcherArgs, $launcherIcon y $launcherPath.
 # Para desarrollo se puede ejecutar directo:
 #   powershell -File Limpiador-IA.ps1 [--bandeja | --auto | --captura <carpeta> | --informe <archivo> | --analizar <carpeta>]
 $ErrorActionPreference = 'Stop'
@@ -11,7 +11,7 @@ if (-not (Get-Variable motorScript -ErrorAction SilentlyContinue) -or -not $moto
     if (-not ('FileTools' -as [type])) {
         Add-Type -Path (Join-Path $sourceFolder 'Ayudantes.cs'), (Join-Path $sourceFolder 'Diagnostico.cs'), (Join-Path $sourceFolder 'Herramientas.cs') -ReferencedAssemblies System.Windows.Forms, System.Drawing
     }
-    $motorScript = [IO.File]::ReadAllText((Join-Path $sourceFolder 'Motor.ps1')) + "`r`n" + [IO.File]::ReadAllText((Join-Path $sourceFolder 'Aplicaciones.ps1')) + "`r`n" + [IO.File]::ReadAllText((Join-Path $sourceFolder 'Optimizar.ps1')) + "`r`n" + [IO.File]::ReadAllText((Join-Path $sourceFolder 'Asistente.ps1')) + "`r`n" + [IO.File]::ReadAllText((Join-Path $sourceFolder 'Diagnostico.ps1')) + "`r`n" + [IO.File]::ReadAllText((Join-Path $sourceFolder 'Herramientas.ps1'))
+    $motorScript = [IO.File]::ReadAllText((Join-Path $sourceFolder 'Motor.ps1')) + "`r`n" + [IO.File]::ReadAllText((Join-Path $sourceFolder 'Aplicaciones.ps1')) + "`r`n" + [IO.File]::ReadAllText((Join-Path $sourceFolder 'Optimizar.ps1')) + "`r`n" + [IO.File]::ReadAllText((Join-Path $sourceFolder 'Asistente.ps1')) + "`r`n" + [IO.File]::ReadAllText((Join-Path $sourceFolder 'Diagnostico.ps1')) + "`r`n" + [IO.File]::ReadAllText((Join-Path $sourceFolder 'Herramientas.ps1')) + "`r`n" + [IO.File]::ReadAllText((Join-Path $sourceFolder 'Cuidado.ps1'))
     $newsText = [IO.File]::ReadAllText((Join-Path $sourceFolder 'Novedades.txt'))
     $launcherArgs = $args
     $launcherPath = $null
@@ -63,7 +63,7 @@ if ($reportFile) {
 $App = @{
     Job = $null; Actions = New-Object Collections.Generic.List[object]; CacheRows = @(); Suggestions = @(); Apps = @(); AppsSince = $null; AppSection = 'Programa'; Startup = @(); Tweaks = $null; Security = $null; Tune = $null; Similar = @(); Queue = @(); RemovalLog = @(); AppSort = 'Uso'
     Loaded = $false; Filling = $false; Exiting = $false; ExitAfterJob = $false; TrayHint = $false
-    LeakTold = @{}; FrameLink = $null; FrameLinkAt = [DateTime]::MinValue; GamePanel = $null; GamePanelId = -1; PanelFree = $false; PanelKeys = @()
+    LeakTold = @{}; FrameLink = $null; FrameLinkAt = [DateTime]::MinValue; GeminiAsked = @{}; GeminiReviews = @{}; GameStats = $null; GamePanel = $null; GamePanelId = -1; PanelFree = $false; PanelKeys = @()
     DiskFolder = $null; DiskResult = $null; Page = 'Inicio'; Dark = $false; P = $null; ProgressTotal = -1
 }
 
@@ -364,6 +364,20 @@ function Set-Banner($card, [string]$glyph, $title, $text, $flow) {
     Add-Stack $card @($side, $icon, $body)
 }
 
+# Al cambiar el tamaño de la ventana, un cartel cambia el suyo mientras se acomoda la página (los botones recuperan su texto y el
+# texto ocupa otros renglones) y queda montado sobre lo de abajo. Una sola vez, apenas termina: se vuelve a acomodar la página.
+function Request-PageLayout {
+    if ($App.LayoutPending -or -not $form.IsHandleCreated) { return }
+    $App.LayoutPending = $true
+    [void]$form.BeginInvoke([Action]{
+        $App.LayoutPending = $false
+        $page = $UI.Pages[$App.Page]
+        if (-not $page) { return }
+        foreach ($child in @($page.Controls)) { if ($child.Visible -and $child -is [CardPanel]) { $child.PerformLayout() } }
+        $page.PerformLayout()
+    })
+}
+
 # Si los botones de una barra no entran, los secundarios quedan solo con su ícono (y el texto al pasar el mouse).
 function Set-Compact($flow, [int]$room) {
     $buttons = @($flow.Controls | Where-Object { $_ -is [ModernButton] -and $_.Glyph -and -not $_.Accent })
@@ -416,6 +430,26 @@ function New-PageHeader([string]$title, [string]$subtitle) {
 }
 
 # Abre el asistente con la pregunta de esa página.
+# Lo que Gemini aconsejó solo, arriba de la página. Se oculta hasta que hay algo para mostrar.
+function New-GeminiCard([string]$page) {
+    $card = New-Card 16 'accent'
+    $card.Dock = 'Top'; $card.Height = S 96; $card.Visible = $false
+    $gap = New-Box 'Top' 10; $gap.Visible = $false
+    $title = New-Label '' $Fonts.Strong
+    $text = New-Label '' $Fonts.Body 'muted'
+    $flow = New-Flow 'Right'
+    $hide = New-Button 'Ocultar' '' $false $false
+    $hide.Name = $page; $hide.Add_Click({ Hide-GeminiCard $this.Name })
+    $chat = New-Button 'Seguir en el chat' $G.Chat $false $false
+    $chat.Name = $page; $chat.Add_Click({ Show-Page 'Asistente' })
+    $plan = New-Button 'Ver el plan' $G.Check $true
+    $plan.Name = $page; $plan.Add_Click({ Show-GeminiPlan $this.Name })
+    $flow.Controls.AddRange(@($hide, $chat, $plan))
+    Set-Banner $card $G.Chat $title $text $flow
+    $UI.Gemini[$page] = @{ Card = $card; Gap = $gap; Title = $title; Text = $text; Plan = $plan; Chat = $chat; Flow = $flow }
+    return $card, $gap
+}
+
 function New-AskButton([string]$name) {
     $button = New-Button 'Gemini' $G.Chat $false $false
     $button.Name = $name; $button.AccessibleName = 'Preguntale a Gemini'
@@ -635,6 +669,12 @@ function Complete-Work {
 }
 
 # En la bandeja le devuelvo la memoria a Windows. Espero unos segundos para no cortar avisos ni animaciones.
+# PowerShell guarda cada script que corrió, ya interpretado: con el motor adentro son varios MB por tarea.
+function Clear-ScriptCache {
+    $method = [scriptblock].GetMethod('ClearScriptBlockCache', [Reflection.BindingFlags]'NonPublic, Static')
+    if ($method) { [void]$method.Invoke($null, @()) }
+}
+
 function Request-Trim {
     if ($form.Visible) { return }
     $UI.TrimTimer.Stop()
@@ -770,6 +810,7 @@ $form.Size = New-Object Drawing.Size([Math]::Min($area.Width, [Math]::Max($form.
 if ($startSettings.Ventana -is [hashtable] -and $startSettings.Ventana.Maximizada) { $form.WindowState = 'Maximized' }
 
 $UI = @{}
+$UI.Gemini = @{}
 $UI.Tips = New-Object Windows.Forms.ToolTip
 $App.Menus = New-Object Collections.Generic.List[object]
 
@@ -1100,7 +1141,7 @@ $UI.SuggestList.EmptyText = 'Analizando…'
 $UI.SuggestList.Add_ItemChecked({ if (-not $App.Filling) { Update-SuggestSummary } })
 $UI.SuggestList.Add_SelectedIndexChanged({
     $chosen = $UI.SuggestList.SelectedItems | Select-Object -First 1
-    $compare = [bool]($chosen -and $chosen.Tag.Categoria -in 'duplicados', 'parecidas')
+    $compare = [bool]($chosen -and $chosen.Tag.Categoria -in 'duplicados', 'parecidas', 'videos')
     $UI.SuggestWhy.Text = if ($compare) { 'Comparar' } else { '¿Por qué?' }
     $UI.SuggestWhy.Glyph = if ($compare) { $G.Compare } else { $G.Info }
     $UI.SuggestWhy.Size = $UI.SuggestWhy.GetPreferredSize([Drawing.Size]::Empty)
@@ -1110,8 +1151,10 @@ $photoFlow = New-Flow 'Right'
 $photoFlow.Padding = Pad 0 6 0 0
 $UI.SuggestPhotos = New-Button 'Buscar fotos parecidas' $G.Photo
 $UI.SuggestPhotos.Add_Click({ Invoke-PhotoSearch })
-$photoFlow.Controls.Add($UI.SuggestPhotos)
-$photoNote = New-Label 'La misma foto en otro tamaño o con menos calidad: la busco en Imágenes y en tus carpetas vigiladas.' $Fonts.Small 'muted' $false
+$UI.SuggestVideos = New-Button 'Buscar videos repetidos' $G.Compare
+$UI.SuggestVideos.Add_Click({ Invoke-VideoSearch })
+$photoFlow.Controls.AddRange(@($UI.SuggestPhotos, $UI.SuggestVideos))
+$photoNote = New-Label 'Lo mismo en otro tamaño o con menos calidad: busco en Imágenes, Videos y tus carpetas vigiladas.' $Fonts.Small 'muted' $false
 $photoNote.Dock = 'Fill'; $photoNote.TextAlign = 'MiddleLeft'; $photoNote.AutoEllipsis = $true; $photoNote.Padding = Pad 10 0 8 0
 Add-Stack $photoBar @($photoFlow, $photoNote)
 Add-Stack $card @($photoBar, $UI.SuggestList)
@@ -1351,7 +1394,7 @@ $UI.TweakApplyBox.Width = $UI.TweakApply.Width + (S 16)
 $UI.TweakApply.Location = New-Object Drawing.Point((S 16), (S 10))
 $UI.TweakApplyBox.Controls.Add($UI.TweakApply)
 Add-Stack $tweakCard @($UI.TweakApplyBox, $UI.TweakTitle, $UI.TweakDetail)
-Add-Stack $page @($header.Panel, $tuneCard, (New-Box 'Top' 10), (New-Box 'Bottom' 8), $tweakCard, (New-Box 'Bottom' 10), $card)
+Add-Stack $page (@($header.Panel, $tuneCard, (New-Box 'Top' 10)) + @(New-GeminiCard 'Optimizar') + @((New-Box 'Bottom' 8), $tweakCard, (New-Box 'Bottom' 10), $card))
 
 # ---------------------------------------------------------------- Juegos
 
@@ -1429,7 +1472,7 @@ $UI.GameList.MultiSelect = $false
 $UI.GameList.EmptyText = 'Todavía no encontré juegos. Los voy sumando cuando los abras.'
 $UI.GameList.Add_ItemChecked({ if (-not $App.Filling -and $_.Item.Tag) { Set-GameChoice $_.Item.Tag $_.Item.Checked } })
 $card.Controls.Add($UI.GameList)
-Add-Stack $page @($UI.GameHero, (New-Box 'Top' 12), $meters, (New-Box 'Top' 10), $panelCard, (New-Box 'Top' 8), $gameBar, (New-Box 'Top' 6), (New-Box 'Bottom' 12), $card)
+Add-Stack $page (@($UI.GameHero, (New-Box 'Top' 12)) + @(New-GeminiCard 'Juegos') + @($meters, (New-Box 'Top' 10), $panelCard, (New-Box 'Top' 8), $gameBar, (New-Box 'Top' 6), (New-Box 'Bottom' 12), $card))
 
 # ---------------------------------------------------------------- Diagnóstico
 
@@ -1439,8 +1482,7 @@ $UI.RestoreAll = New-Button 'Volver todo como estaba' $G.Undo $false $false
 $UI.RestoreAll.Add_Click({ Show-RestoreAll })
 $UI.DiagRun = New-Button 'Revisar de nuevo' $G.Refresh $true $false
 $UI.DiagRun.Add_Click({ Start-Diagnosis })
-$diagShare = New-Button 'Compartir' $G.Photo $false $false
-$diagShare.Add_Click({ Show-Share })
+$diagShare = New-MenuButton 'Compartir' $G.Photo @(@('Imagen con lo que ganó mi PC…', { Show-Share }), @('Informe para pedir ayuda…', { Save-HelpReport }))
 $header.Actions.Controls.AddRange(@((New-AskButton 'Diagnóstico'), $diagShare, $UI.RestoreAll, $UI.DiagRun))
 $diagCard = New-Card 14
 $diagCard.Dock = 'Top'; $diagCard.Height = S 76; $diagCard.Padding = Pad 18 13 16 10
@@ -1560,9 +1602,8 @@ $UI.DiskPick.Add_Click({
 })
 $UI.DiskScan = New-Button 'Analizar unidad' $G.Refresh $true
 $UI.DiskScan.Add_Click({ Start-DiskScan ($App.DiskRoots[[Math]::Max(0, $UI.DiskDrive.SelectedIndex)]) })
-$UI.DiskHealth = New-Button 'Salud' $G.Check $false $false
-$UI.DiskHealth.Add_Click({ Show-DiskHealth })
-$UI.Tips.SetToolTip($UI.DiskHealth, 'Salud de los discos, según Windows')
+$UI.DiskHealth = New-MenuButton 'Más' $G.Disk @(@('Salud de los discos', { Show-DiskHealth }), @('Archivos grandes de todas las unidades…', { Start-BigFiles }))
+$UI.Tips.SetToolTip($UI.DiskHealth, 'Salud de los discos y archivos grandes')
 $UI.DiskView = New-Button 'Mapa' $G.ViewGrid $false $false
 $UI.DiskView.Add_Click({ $view = if ($App.DiskMap) { 'Lista' } else { 'Mapa' }; Set-DiskView $view; Update-Setting 'VistaDisco' $view })
 $header.Actions.Controls.AddRange(@((New-AskButton 'Disco'), $UI.DiskDrive, $UI.DiskHealth, $UI.DiskView, $UI.DiskUp, $UI.DiskPick, $UI.DiskScan))
@@ -1787,7 +1828,7 @@ function New-NumberRow($card, [double]$y, [string]$before, [string]$after, [stri
 }
 
 # Modo autónomo.
-$autoCard = New-SettingsCard 'Modo autónomo' 'Qué hago solo, sin preguntarte.' 610
+$autoCard = New-SettingsCard 'Modo autónomo' 'Qué hago solo, sin preguntarte.' 706
 $UI.ChkAuto = New-Check 'Limpiar solo lo que está en nivel Automático, sin preguntar' 22 80
 $UI.ChkAuto.Add_CheckedChanged({ if (-not $App.Filling) { Update-Setting 'AutoLimpieza' $this.Checked; Update-Home } })
 $UI.ChkTray = New-Check 'Quedarme en la bandeja y arrancar con Windows' 22 112
@@ -1816,19 +1857,25 @@ $UI.ChkExplorer.Add_CheckedChanged({
     try { Set-ExplorerMenu $this.Checked $launcherPath; Set-Status $(if ($this.Checked) { 'Listo: hacé clic derecho en una carpeta y elegí «Analizar con NitroSweep». En Windows 11 está en «Mostrar más opciones».' } else { 'Listo: lo quité del clic derecho.' }) 'accent' }
     catch { Show-Error $_.Exception.Message }
 })
-$UI.ChkMotion = New-Check 'Animaciones de la interfaz' 22 528
+$UI.ChkGemini = New-Check 'Que Gemini me ayude solo: al analizar en Optimizar, al abrir Juegos y al terminar una partida' 22 528
+$UI.ChkGemini.Add_CheckedChanged({ if (-not $App.Filling) { Update-Setting 'GeminiAyuda' $this.Checked; if ($this.Checked -and [int](Get-Settings).AsistentePermiso -lt $assistantTerms) { Show-AssistantTerms } } })
+$UI.ChkMotion = New-Check 'Animaciones de la interfaz' 22 560
 $UI.ChkMotion.Add_CheckedChanged({ if (-not $App.Filling) { Update-Setting 'Animaciones' $this.Checked; [Motion]::Off = -not $this.Checked } })
+$UI.ChkPoint = New-Check 'Crear un punto de restauración de Windows antes de varios cambios que piden permiso' 22 592
+$UI.ChkPoint.Add_CheckedChanged({ if (-not $App.Filling) { Update-Setting 'PuntoRestauracion' $this.Checked } })
+$UI.ChkInstalls = New-Check 'Anotar qué deja cada programa que instalo, para quitarlo completo' 22 624
+$UI.ChkInstalls.Add_CheckedChanged({ if (-not $App.Filling) { Update-Setting 'VigilarInstalaciones' $this.Checked; Set-InstallWatch $this.Checked } })
 $languageLabel = New-Label $(if ([Idioma]::English) { 'Language' } else { 'Idioma · Language' }) $Fonts.Body
-$languageLabel.Location = New-Object Drawing.Point((S 22), (S 568))
+$languageLabel.Location = New-Object Drawing.Point((S 22), (S 664))
 $UI.LanguageCombo = New-Combo 200
-$UI.LanguageCombo.Location = New-Object Drawing.Point((S 170), (S 562)); $UI.LanguageCombo.AccessibleName = 'Idioma · Language'
+$UI.LanguageCombo.Location = New-Object Drawing.Point((S 170), (S 658)); $UI.LanguageCombo.AccessibleName = 'Idioma · Language'
 foreach ($name in 'El de Windows', 'Español', 'English') { [void]$UI.LanguageCombo.Items.Add($name) }
 $UI.LanguageCombo.Add_SelectedIndexChanged({
     if ($App.Filling) { return }
     Update-Setting 'Idioma' @('auto', 'es', 'en')[$this.SelectedIndex]
     Set-Status 'Listo: cambio de idioma la próxima vez que me abras. Para que sea ahora, tocá Salir en el ícono de la bandeja y abrime de nuevo.' 'accent'
 })
-$autoCard.Controls.AddRange(@($UI.ChkQuiet, $UI.ChkHotkey, $UI.ChkAdmin, $adminNote, $UI.ChkWeekly, $UI.ChkExplorer, $UI.ChkMotion, $languageLabel, $UI.LanguageCombo))
+$autoCard.Controls.AddRange(@($UI.ChkQuiet, $UI.ChkHotkey, $UI.ChkAdmin, $adminNote, $UI.ChkWeekly, $UI.ChkExplorer, $UI.ChkGemini, $UI.ChkMotion, $UI.ChkPoint, $UI.ChkInstalls, $languageLabel, $UI.LanguageCombo))
 
 # Niveles por categoría.
 $levelCard = New-SettingsCard 'Qué hacer con cada categoría' 'Automático: lo hago solo.  Sugerido: te lo muestro y decidís vos.  Nunca: no lo toco.' (84 + 38 * @($Categories.Keys | Where-Object { -not $Categories[$_].APedido }).Count)
@@ -1956,6 +2003,7 @@ $import.Add_Click({
         Set-Autonomy ([bool]$settings.Bandeja)
         Set-HotKey ([bool]$settings.AtajoGlobal)
         Set-Status 'Listo, importé los ajustes.' 'accent'
+        Start-ImportedTweaks $dialog.FileName
     } catch { Show-Error $_.Exception.Message }
 })
 $dataFlow2.Controls.AddRange(@($monthly, $export, $import))
@@ -2110,7 +2158,7 @@ $UI.TrimTimer = New-Object Windows.Forms.Timer
 $UI.TrimTimer.Interval = 10 * 1000
 $UI.TrimTimer.Add_Tick({
     $UI.TrimTimer.Stop()
-    if (-not $form.Visible -and -not $App.Job) { try { [void][Frugal]::Trim() } catch { } }
+    if (-not $form.Visible -and -not $App.Job -and -not $App.Quiet.Count) { try { Clear-ScriptCache } catch { }; try { [void][Frugal]::Trim() } catch { } }
 })
 $UI.OpenTimer = New-Object Windows.Forms.Timer
 $UI.OpenTimer.Add_Tick({ Complete-Opening })
@@ -2139,10 +2187,11 @@ function Switch-Page([string]$name) {
     if ($name -eq 'Historial') { Update-HistoryPage }
     if ($name -eq 'Aplicaciones') { Update-AppIcons }
     if ($name -eq 'Arranque') { Update-StartupIcons }
-    if ($name -eq 'Optimizar') { Open-TweakPage }
-    if ($name -eq 'Juegos') { Open-GamePage }
+    if ($name -eq 'Optimizar') { Open-TweakPage; [void](Start-GeminiReview 'optimizar') }
+    if ($name -eq 'Juegos') { Open-GamePage; [void](Start-GeminiReview 'juegos') }
     if ($name -eq 'Diagnóstico') { Open-DiagPage }
     if ($name -eq 'Asistente') { Open-AssistantPage }
+    Request-PageLayout
 }
 
 function Update-Views {
@@ -2883,7 +2932,8 @@ function Complete-QuietWork {
         $job.Shell.Dispose(); $job.Runspace.Dispose()
         if ($null -ne $result) { try { & $job.Done $result } catch { } }
     }
-    if (-not $App.Quiet.Count) { $UI.QuietTimer.Stop() }
+    # Cada tarea carga el motor aparte: al terminar la última, esa memoria vuelve a Windows.
+    if (-not $App.Quiet.Count) { $UI.QuietTimer.Stop(); Request-Trim }
 }
 
 # ---- ¿Qué es esto?
@@ -2925,7 +2975,7 @@ function Show-HealthCard {
     }
     # Si todo está bien no ocupa lugar: se consulta con «Salud», arriba.
     Set-Shown $UI.Health ([bool]$bad.Count); Set-Shown $UI.HealthGap ([bool]$bad.Count)
-    $UI.DiskHealth.Glyph = if ($bad.Count) { $G.Warning } else { $G.Check }
+    $UI.DiskHealth.Glyph = if ($bad.Count) { $G.Warning } else { $G.Disk }
     if ($UI.HealthIcon) {
         $UI.HealthIcon.Text = if ($bad.Count) { $G.Warning } else { $G.Check }
         $UI.HealthIcon.Tag = if ($bad.Count) { 'danger' } else { 'accent' }; Set-Colors $UI.HealthIcon
@@ -3281,7 +3331,7 @@ function Show-SuggestionDetail {
     $item = $UI.SuggestList.SelectedItems | Select-Object -First 1
     if (-not $item) { Set-Status 'Elegí una sugerencia de la lista y te cuento por qué aparece.' 'warn'; return }
     $suggestion = $item.Tag
-    if ($suggestion.Categoria -in 'duplicados', 'parecidas') { Show-Comparison $suggestion; return }
+    if ($suggestion.Categoria -in 'duplicados', 'parecidas', 'videos') { Show-Comparison $suggestion; return }
     $lines = @(if ($suggestion.PSObject.Properties['Detalle']) { $suggestion.Detalle } else { "$($suggestion.Motivo)." })
     $lines += "Confianza $($suggestion.Confianza.ToLower()): $($suggestion.Puntaje) de 100. $(if ($suggestion.Confianza -eq 'Alta') { 'Por eso viene marcada.' } else { 'Por eso no viene marcada: decidís vos.' })"
     $paths = @($suggestion.Rutas)
@@ -3308,7 +3358,7 @@ function Get-MediaDetail([IO.FileInfo]$file) {
 
 # Los dos archivos lado a lado. Se elige cuál conservar; el otro va a la cuarentena.
 function Show-Comparison($suggestion) {
-    $similar = $suggestion.Categoria -eq 'parecidas'
+    $video = $suggestion.Categoria -eq 'videos'; $similar = $video -or $suggestion.Categoria -eq 'parecidas'
     $original = [string]$(if ($similar) { $suggestion.Parecida } else { $suggestion.Original }); $copy = [string]$suggestion.Rutas[0]
     foreach ($path in $original, $copy) { if (-not [IO.File]::Exists($path)) { Show-Error "Ya no existe:`n$path`n`nTocá «Analizar» para actualizar la lista."; return } }
     $panel = New-Object Windows.Forms.Panel
@@ -3316,7 +3366,7 @@ function Show-Comparison($suggestion) {
     $App.Keep = ''
     $images = @()
     $x = 0
-    foreach ($side in @(@($(if ($similar) { 'La de más calidad' } else { 'El más antiguo' }), $original), @($(if ($similar) { 'La parecida' } else { 'La copia' }), $copy))) {
+    foreach ($side in @(@($(if ($video) { 'El de más calidad' } elseif ($similar) { 'La de más calidad' } else { 'El más antiguo' }), $original), @($(if ($video) { 'El repetido' } elseif ($similar) { 'La parecida' } else { 'La copia' }), $copy))) {
         $file = [IO.FileInfo]$side[1]
         $caption = New-Label $side[0] $Fonts.Strong 'accent'
         $caption.Location = New-Object Drawing.Point((S $x), 0)
@@ -3338,7 +3388,7 @@ function Show-Comparison($suggestion) {
         $open = New-Button 'Abrir' $G.Folder $false $false
         $open.Location = New-Object Drawing.Point((S $x), (S 342)); $open.Name = $file.FullName
         $open.Add_Click({ Open-Media $this.Name })
-        $keep = New-Button 'Quedarme con esta' $G.Check $false $false
+        $keep = New-Button $(if ($video) { 'Quedarme con este' } else { 'Quedarme con esta' }) $G.Check $false $false
         $keep.Location = New-Object Drawing.Point(($open.Right + (S 8)), (S 342)); $keep.Name = $file.FullName
         $keep.Add_Click({ $App.Keep = $this.Name; $this.FindForm().DialogResult = 'OK' })
         $panel.Controls.AddRange(@($caption, $box, $name, $folder, $detail, $open, $keep))
@@ -3346,7 +3396,8 @@ function Show-Comparison($suggestion) {
     }
     $text = 'Tienen el mismo contenido. Elegí con cuál te quedás: la otra va a la cuarentena y la podés restaurar. Antes de moverla las comparo byte por byte.'
     if ($similar) { $text = 'Parecen la misma foto, pero no son archivos iguales. Miralas bien y elegí con cuál te quedás: la otra va a la cuarentena y la podés restaurar.' }
-    [void](Show-Dialog $(if ($similar) { 'Comparar fotos parecidas' } else { 'Comparar duplicados' }) $text 'Cerrar' '' $false $panel 800)
+    if ($video) { $text = 'Duran lo mismo y coinciden en los momentos que comparé, pero no los vi enteros. Abrilos y elegí con cuál te quedás: el otro va a la cuarentena y lo podés restaurar.' }
+    [void](Show-Dialog $(if ($video) { 'Comparar videos repetidos' } elseif ($similar) { 'Comparar fotos parecidas' } else { 'Comparar duplicados' }) $text 'Cerrar' '' $false $panel 800)
     foreach ($image in $images) { $image.Dispose() }
     if (-not $App.Keep) { return }
     $drop = if ($App.Keep -eq $original) { $copy } else { $original }
@@ -3355,8 +3406,8 @@ function Show-Comparison($suggestion) {
         Bytes = [long]$suggestion.Bytes; Motivo = "Copia idéntica de $($App.Keep)"; Puntaje = $suggestion.Puntaje; Confianza = $suggestion.Confianza; Dias = $suggestion.Dias
     }
     if ($similar) {
-        $choice.Categoria = 'parecidas'; $choice.Original = $null; $choice.Bytes = [long](New-Object IO.FileInfo($drop)).Length
-        $choice.Motivo = "Parecida a $($App.Keep), la que elegiste conservar"
+        $choice.Categoria = $suggestion.Categoria; $choice.Original = $null; $choice.Bytes = [long](New-Object IO.FileInfo($drop)).Length
+        $choice.Motivo = $(if ($video) { "Repetido de $($App.Keep), el que elegiste conservar" } else { "Parecida a $($App.Keep), la que elegiste conservar" })
         $choice | Add-Member NoteProperty Parecida $App.Keep
     }
     [void](Start-Work 'Comparando y moviendo a la cuarentena…' $quarantineWork @{ Items = @($choice); Learn = $true } {
@@ -3377,16 +3428,36 @@ function Invoke-PhotoSearch {
     [void](Start-Work 'Buscando fotos…' 'Get-SimilarPhotos $progress' $null {
         param($r)
         $data = $r | Select-Object -Last 1
-        $App.Similar = @($data.Lista | Where-Object { $_ })
-        $others = @($App.Suggestions | Where-Object { $_.Categoria -ne 'parecidas' })
+        $found = @($data.Lista | Where-Object { $_ })
+        $App.Similar = @(@($App.Similar | Where-Object { $_ -and $_.Categoria -ne 'parecidas' }) + $found)
+        $others = @($App.Suggestions | Where-Object { $_.Categoria -notin 'parecidas', 'videos' })
         $App.Suggestions = @($others + (Get-KnownSimilar $others) | Where-Object { $_ })
         Fill-SuggestionList
         Update-Home
         Update-Badges
-        $count = $App.Similar.Count
+        $count = $found.Count
         Set-Status $(if ($count) { "Comparé $($data.Fotos) fotos y encontré $count $(if ($count -eq 1) { 'parecida' } else { 'parecidas' }) a otra mejor. No las marqué: elegí una y tocá «Comparar»." }
                      else { "Comparé $($data.Fotos) fotos y no encontré ninguna repetida en otro tamaño." }) 'accent'
         $first = @($UI.SuggestList.Items | Where-Object { $_.Tag.Categoria -eq 'parecidas' }) | Select-Object -First 1
+        if ($first) { $first.EnsureVisible() }
+    })
+}
+
+function Invoke-VideoSearch {
+    [void](Start-Work 'Buscando videos…' 'Get-SimilarVideos $progress' $null {
+        param($r)
+        $data = $r | Select-Object -Last 1
+        $found = @($data.Lista | Where-Object { $_ })
+        $App.Similar = @(@($App.Similar | Where-Object { $_ -and $_.Categoria -ne 'videos' }) + $found)
+        $others = @($App.Suggestions | Where-Object { $_.Categoria -notin 'parecidas', 'videos' })
+        $App.Suggestions = @($others + (Get-KnownSimilar $others) | Where-Object { $_ })
+        Fill-SuggestionList
+        Update-Home
+        Update-Badges
+        $text = if ($found.Count) { "Comparé $($data.Videos) videos y encontré $($found.Count) $(if ($found.Count -eq 1) { 'repetido' } else { 'repetidos' }) con menos calidad. No los marqué: elegí uno y tocá «Comparar»." } else { "Comparé $($data.Videos) videos y no encontré ninguno repetido." }
+        if ($data.SinLeer) { $text += " No pude leer $($data.SinLeer): a Windows le falta el códec o están dañados." }
+        Set-Status $text 'accent'
+        $first = @($UI.SuggestList.Items | Where-Object { $_.Tag.Categoria -eq 'videos' }) | Select-Object -First 1
         if ($first) { $first.EnsureVisible() }
     })
 }
@@ -4176,6 +4247,7 @@ function Start-ProgramRemoval([object[]]$chosen) {
         $text = if ($good.Count) { "Quité $(@($good | ForEach-Object { $_.Nombre }) -join ', ')$(if ($bytes -ge 10MB) { " y liberé $(Format-Size $bytes) de memoria" })." } else { 'No pude quitar nada.' }
         if ($open.Count) { $text += " $(@($open | ForEach-Object { $_.Nombre }) -join ', '): sigue abierto hasta que lo cierres o reinicies." }
         if ($bad.Count) { $text += " No pude con $(@($bad | ForEach-Object { "$($_.Nombre) ($($_.Motivo))" }) -join ', ')." }
+        $point = Get-PointText ([string]@($results | ForEach-Object { $_.Punto } | Where-Object { $_ })[0]); if ($point) { $text += " $point" }
         $App.AfterRefreshStatus = $text
         Start-Refresh $true
         Set-Status $text $(if ($bad.Count) { 'warn' } else { 'ok' })
@@ -4315,6 +4387,7 @@ function Format-TweakResults($results, [string]$one, [string]$many) {
     if (@($ok | Where-Object { $_.Reinicio -eq 'equipo' }).Count) { $text += ' Reiniciá la compu para terminar.' }
     elseif (@($ok | Where-Object { $_.Reinicio -eq 'sesion' }).Count) { $text += ' Cerrá la sesión y volvé a entrar para terminar.' }
     if ($failed.Count) { $text += ' No pude con ' + (@($failed | ForEach-Object { "$($_.Nombre) ($($_.Motivo))" }) -join ', ') + '.' }
+    $point = Get-PointText ([string]@($results | ForEach-Object { $_.Punto } | Where-Object { $_ })[0]); if ($point) { $text += " $point" }
     Set-Status $text $(if ($failed.Count) { 'warn' } else { 'accent' })
 }
 
@@ -4483,7 +4556,7 @@ function Complete-Assistant {
 function Open-AssistantPage {
     if ($captureDir) { Update-AssistantControls; Show-Chat; return }
     if (-not $App.Assist.Job) { Set-AssistantState $(if ([int](Get-Settings).AsistentePermiso -ge $assistantTerms) { 'Listo' } else { 'SinPermiso' }) }
-    if ($App.Assist.Estado -eq 'SinPermiso' -and (Get-Settings).AsistenteAcepto) { $UI.AskSetupTitle.Text = 'Cambió lo que mando'; $UI.AskSetupText.Text = 'Ahora preparo planes, y por eso Gemini ve también tus juegos y más detalles. Miralo y, si estás de acuerdo, seguí.' }
+    if ($App.Assist.Estado -eq 'SinPermiso' -and (Get-Settings).AsistenteAcepto) { $UI.AskSetupTitle.Text = 'Cambió lo que mando'; $UI.AskSetupText.Text = 'Ahora Gemini también te ayuda solo: revisa el análisis de Optimizar, tus juegos y cada partida. Miralo y, si estás de acuerdo, seguí.' }
     Show-Chat
     if ($UI.AskText.CanFocus) { [void]$UI.AskText.Focus() }
 }
@@ -4509,7 +4582,7 @@ function Update-AssistantControls {
 # Cuenta qué se manda y a quién. Sin el sí, el asistente no manda nada.
 function Show-AssistantTerms {
     if ($App.Assist.Job) { return }
-    $text = "Con cada pregunta mando lo que escribas, lo último de la charla y el resumen de tu PC que está en «Qué ve»: discos, memoria, ajustes, y nombres de programas y de juegos. Nada de archivos, rutas ni tu usuario.`n`nPuede prepararte un plan para limpiar, optimizar o jugar. No cambia nada hasta que lo revises y lo confirmes.`n`n" +
+    $text = "Con cada pregunta mando lo que escribas, lo último de la charla y el resumen de tu PC que está en «Qué ve»: discos, memoria, ajustes, y nombres de programas y de juegos. Nada de archivos, rutas ni tu usuario.`n`nTambién le pido consejo solo, con ese mismo resumen y el de tu equipo para jugar: al analizar en Optimizar, al abrir Juegos y al terminar una partida, con lo que midió. Lo apagás en Ajustes.`n`nPuede prepararte un plan para limpiar, optimizar o jugar. No cambia nada hasta que lo revises y lo confirmes.`n`n" +
         "Va al servidor de NitroSweep, que se lo pasa a Gemini, de Google. El servidor no guarda lo que preguntás: solo cuenta cuántas hacés por día, con un código que cambia todos los días en lugar de tu dirección de internet.`n`n" +
         "Google puede usarlo para mejorar sus productos y lo pueden leer personas: no escribas datos personales. También pide ser mayor de 18 años."
     if (-not (Show-Dialog 'Antes de usar el asistente' $text 'Acepto, soy mayor de 18' 'Cancelar' $false $null 600)) { return }
@@ -4660,6 +4733,102 @@ function Start-PageQuestion([string]$name) {
     Send-Question $assistantPageQuestions[$name]
 }
 
+# ---- Gemini acompaña: revisa solo al analizar, al abrir Juegos y al terminar una partida
+
+function Test-GeminiHelp {
+    $settings = Get-Settings
+    -not $captureDir -and $settings.GeminiAyuda -ne $false -and [int]$settings.AsistentePermiso -ge $assistantTerms
+}
+
+# Cada revisión cuenta para el límite diario de Gemini: se repite a lo sumo cada $hours horas, salvo la de una partida.
+function Start-GeminiReview([string]$kind, [double]$hours = 6, $session = $null) {
+    if (-not (Test-GeminiHelp) -or -not $App.Loaded -or $App.Exiting) { return $false }
+    $last = $App.GeminiAsked[$kind]
+    if ($last -and ((Get-Date) - $last).TotalHours -lt $hours) { return $false }
+    $page = if ($kind -eq 'optimizar') { 'Optimizar' } else { 'Juegos' }
+    $data = @{ Tipo = $kind; Datos = Get-AssistantData; Sesion = $session }
+    $started = Start-Assistant 'revision' $(if ($kind -eq 'optimizar') { 'Gemini está revisando el análisis…' } else { 'Gemini está buscando cómo mejorar tus juegos…' }) 'Invoke-AssistantReview $entrada.Tipo $entrada.Datos $entrada.Sesion $progress' $data {
+        param($r, $failure)
+        Complete-GeminiReview $App.GeminiKind $App.GeminiSession @($r)[-1] $failure
+    }
+    if (-not $started) { return $false }
+    $App.GeminiAsked[$kind] = Get-Date; $App.GeminiKind = $kind; $App.GeminiSession = $session
+    $title = if ($kind -eq 'partida') { "Gemini está revisando tu partida de $($session.Nombre)…" } elseif ($kind -eq 'juegos') { 'Gemini está buscando cómo mejorar tus juegos…' } else { 'Gemini está revisando el análisis…' }
+    Show-GeminiCard $page $title 'Seguís usando la app mientras tanto. No cambio nada sin que lo confirmes.' $null
+    return $true
+}
+
+function Complete-GeminiReview([string]$kind, $session, $answer, [string]$failure) {
+    $page = if ($kind -eq 'optimizar') { 'Optimizar' } else { 'Juegos' }
+    if ($failure -or -not $answer -or $answer.Cancelado -or -not $answer.Texto) {
+        # Sin la revisión, la página sigue igual. Si se acabó el límite, se vuelve a probar en unas horas.
+        Hide-GeminiCard $page
+        if ($failure) { Set-Status "Gemini no pudo revisar: $failure" }
+        return
+    }
+    $question = $assistantReviews[$kind]
+    $App.Assist.Charla.Add([pscustomobject]@{ Quien = 'vos'; Texto = $question; Accion = ''; Fallo = $false })
+    $App.Assist.Charla.Add([pscustomobject]@{ Quien = 'asistente'; Texto = $answer.Texto; Accion = $answer.Accion; Elementos = @($answer.Elementos); Fallo = $false })
+    if ($App.Page -eq 'Asistente') { Show-Chat }
+    $App.GeminiReviews[$page] = $answer
+    $title = switch ($kind) { 'partida' { "Gemini revisó tu partida de $($session.Nombre)" } 'juegos' { 'Gemini: para que tus juegos anden mejor' } default { 'Gemini revisó el análisis' } }
+    Show-GeminiCard $page $title $answer.Texto $(if ($answer.Accion -eq 'plan' -and @($answer.Elementos).Count) { @($answer.Elementos) })
+    if ($App.Page -ne $page) { Set-Status "$title. Lo ves en $page." 'accent' }
+}
+
+function Show-GeminiCard([string]$page, [string]$title, [string]$text, $plan) {
+    $parts = $UI.Gemini[$page]
+    if (-not $parts) { return }
+    $parts.Title.Text = $title
+    $parts.Text.Text = Limit-Text ($text -replace '\s*\n+\s*', ' ') 420
+    $parts.Plan.Visible = [bool]@($plan).Count
+    $parts.Chat.Visible = -not $App.Assist.Job -or $App.Assist.Tipo -ne 'revision'
+    Set-Shown $parts.Card $true; Set-Shown $parts.Gap $true
+    Request-PageLayout
+}
+
+function Hide-GeminiCard([string]$page) {
+    $parts = $UI.Gemini[$page]
+    if (-not $parts) { return }
+    Set-Shown $parts.Card $false; Set-Shown $parts.Gap $false
+}
+
+function Show-GeminiPlan([string]$page) {
+    $answer = $App.GeminiReviews[$page]
+    if (-not $answer -or -not @($answer.Elementos).Count) { return }
+    if ($App.Job) { Set-Status 'Esperá a que termine lo que estoy haciendo.' 'warn'; return }
+    Start-AssistantPlan @($answer.Elementos)
+}
+
+# Mientras dura la partida se anota cada 5 segundos cómo anda: con eso Gemini revisa la partida al terminar.
+function Add-GameSample {
+    $game = $App.Game
+    if (-not $game) { return }
+    $stats = $App.GameStats
+    if (-not $stats -or $stats.Id -ne $game.Id) { $stats = $App.GameStats = @{ Id = $game.Id; Fps = New-Object Collections.Generic.List[double]; Bajo = 0.0; Cpu = New-Object Collections.Generic.List[int]; Memoria = 0; Frenados = 0 } }
+    if ((Test-FrameLink) -and $App.FrameLink.Fps -gt 0) {
+        $stats.Fps.Add([double]$App.FrameLink.Fps)
+        $low = [double]$App.FrameLink.Low
+        if ($low -gt 0 -and ($stats.Bajo -eq 0 -or $low -lt $stats.Bajo)) { $stats.Bajo = $low }
+    }
+    $stats.Cpu.Add([int][GameBooster]::Cpu())
+    $stats.Memoria = [Math]::Max($stats.Memoria, [int][GameBooster]::Memory())
+    $stats.Frenados = [Math]::Max($stats.Frenados, [int]$game.Frenados)
+}
+
+# Una partida corta no dice mucho: desde 5 minutos, Gemini la revisa.
+function Complete-GameSession($done) {
+    $stats = $App.GameStats; $App.GameStats = $null
+    if (-not $done -or [int]$done.Minutos -lt 5) { return }
+    $session = @{ Nombre = [string]$done.Nombre; Minutos = [int]$done.Minutos; Fps = 0; Bajo = 0; Cpu = 0; Memoria = 0; Frenados = 0 }
+    if ($stats) {
+        if ($stats.Fps.Count) { $session.Fps = [int][Math]::Round(($stats.Fps | Measure-Object -Average).Average); $session.Bajo = [int][Math]::Round($stats.Bajo) }
+        if ($stats.Cpu.Count) { $session.Cpu = [int][Math]::Round(($stats.Cpu | Measure-Object -Average).Average) }
+        $session.Memoria = $stats.Memoria; $session.Frenados = $stats.Frenados
+    }
+    [void](Start-GeminiReview 'partida' 0 $session)
+}
+
 # Los ajustes se miran de nuevo: entre la respuesta y el clic pudo cambiar algo.
 function Start-AssistantPlan($elements) {
     if (-not $App.Loaded) { Set-Status 'Esperá a que termine de analizar la PC.' 'warn'; return }
@@ -4774,7 +4943,7 @@ function Show-AssistantDataDialog([string]$text) {
 function Start-SystemAnalysis {
     if (-not $App.Loaded) { Set-Status 'Esperá a que termine de analizar los programas.' 'warn'; return }
     Hide-TuneBanner
-    [void](Start-Work 'Analizando tu PC…' 'Get-SystemAnalysis $entrada.Arranque $progress' @{ Arranque = @($App.Startup) } { param($r) $App.Tune = @($r)[-1]; $App.Tweaks = @($App.Tune.Ajustes); Fill-TweakList; Update-TuneCard; Show-SystemAnalysis $App.Tune })
+    [void](Start-Work 'Analizando tu PC…' 'Get-SystemAnalysis $entrada.Arranque $progress' @{ Arranque = @($App.Startup) } { param($r) $App.Tune = @($r)[-1]; $App.Tweaks = @($App.Tune.Ajustes); Fill-TweakList; Update-TuneCard; [void](Start-GeminiReview 'optimizar' 0.5); Show-SystemAnalysis $App.Tune })
 }
 
 function Show-SystemAnalysis($tune) {
@@ -4951,14 +5120,20 @@ function Invoke-GameTick {
     if ($App.Quiet['juego'] -or $App.Quiet['fps'] -or $App.Exiting) { return }
     if ($App.Game) {
         if ([GameBooster]::PathOf($App.Game.Id) -ne $App.Game.Ruta) {
-            Start-QuietWork 'juego' 'Stop-GameMode' { param($r) $App.Game = $null; Update-GamePage; $done = @($r)[-1]; if ($done) { Set-Status "Terminó $($done.Nombre): dejé todo como estaba." 'accent' } }
-        } elseif (((Get-Date) - $App.GameSwept).TotalMinutes -ge 2) { Start-GameBoost $App.Game.Id $App.Game.Ruta }
+            Start-QuietWork 'juego' 'Stop-GameMode' { param($r) $App.Game = $null; Update-GamePage; $done = @($r)[-1]; if ($done) { Set-Status "Terminó $($done.Nombre): dejé todo como estaba." 'accent' }; Complete-GameSession $done }
+            return
+        }
+        Add-GameSample
+        if (((Get-Date) - $App.GameSwept).TotalMinutes -ge 2) { Start-GameBoost $App.Game.Id $App.Game.Ruta }
         return
     }
     $front = [GameBooster]::Foreground()
     if (-not $front.Path -or $front.Id -eq $PID) { $App.GameSeen = 0; return }
+    # Si adelante sigue lo mismo que recién no era un juego, no hace falta mirarlo de nuevo cada cinco segundos.
+    $same = "$($front.Id)|$($front.Path)|$($front.FullScreen)"
+    if ($App.NotGame -eq $same -and ((Get-Date) - $App.NotGameTime).TotalSeconds -lt 60) { return }
     if ($null -eq $App.KnownGames -or ((Get-Date) - $App.KnownGamesTime).TotalMinutes -ge 10) { $App.KnownGames = @(Get-KnownGames); $App.KnownGamesTime = Get-Date }
-    if (-not (Test-IsGame $front.Path $front.FullScreen (Get-Settings) $App.KnownGames)) { $App.GameSeen = 0; return }
+    if (-not (Test-IsGame $front.Path $front.FullScreen (Get-Settings) $App.KnownGames)) { $App.GameSeen = 0; $App.NotGame = $same; $App.NotGameTime = Get-Date; return }
     # Dos veces seguidas: una pantalla de presentación no cuenta.
     if ($App.GameSeen -ne $front.Id) { $App.GameSeen = $front.Id; return }
     Start-GameBoost $front.Id $front.Path
@@ -5121,7 +5296,7 @@ function Start-Diagnosis {
     $UI.DiagRun.Enabled = $false
     if (-not $App.Diagnosis) { $UI.DiagHead.Text = 'Revisando tu PC…' }
     # Si fallan los renglones de las herramientas, lo demás de la revisión se muestra igual.
-    Start-QuietWork 'diagnostico' 'try { $main = @(Get-Diagnosis $entrada) } catch { return @{ Falla = $_.Exception.Message } }; $main; try { @(Get-ToolDiagnosis) } catch { }' {
+    Start-QuietWork 'diagnostico' 'try { $main = @(Get-Diagnosis $entrada) } catch { return @{ Falla = $_.Exception.Message } }; $main; try { @(Get-ToolDiagnosis) } catch { }; try { @(Get-CareDiagnosis) } catch { }' {
         param($r)
         $UI.DiagRun.Enabled = $true
         $rows = @($r | Where-Object { $_.Id })
@@ -5176,6 +5351,10 @@ function Invoke-DiagAction {
         'windows' { Show-WindowsDrift $row.Datos }
         'fuga' { Show-Leaks @($row.Datos) }
         'mejorar' { Show-UpgradeAdvice @($row.Datos) }
+        'dispositivos' { Show-Devices @($row.Datos) }
+        'copias' { Show-Copies }
+        'extensiones' { Show-Extensions @($row.Datos) }
+        'instalaciones' { Show-InstallNotes @($row.Datos) }
     }
 }
 
@@ -5284,6 +5463,10 @@ function Stop-FpsTest {
 $UI.SpikeTimer = New-Object Windows.Forms.Timer
 $UI.SpikeTimer.Interval = 60 * 1000
 $UI.SpikeTimer.Add_Tick({ try { Save-Spikes; Send-HeatWarning; Send-LeakWarning } catch { } })
+$UI.InstallTimer = New-Object Windows.Forms.Timer
+$UI.InstallTimer.Interval = 60 * 1000
+$UI.InstallTimer.Add_Tick({ if (-not $App.Quiet['instalaciones']) { $scan = [InstallWatch]::Take(); if ($scan) { Start-QuietWork 'instalaciones' 'Update-InstallWatch $entrada' { param($r) } $scan } } })
+function Set-InstallWatch([bool]$on) { if ($on) { [InstallWatch]::Start([string[]]@(Get-WatchRoots), [string[]]$watchSkip); $UI.InstallTimer.Start() } else { [InstallWatch]::Stop(); $UI.InstallTimer.Stop() } }
 
 # La placa de video se mira solo con algo a pantalla completa: preguntarle seguido no la dejaría descansar.
 function Save-Spikes {
@@ -5343,10 +5526,10 @@ function Show-GameProfile {
     $names = @(@($own.Cerrar) + @($own.Dejar) | Where-Object { $_ })
     $programs = @(@(Get-GameCloseChoices) + @($names | ForEach-Object { [pscustomobject]@{ Proceso = $_; Nombre = $_; Bytes = 0L } }) | Where-Object { $_ } | Group-Object Proceso | ForEach-Object { $_.Group[0] } |
         Sort-Object @{ Expression = { $_.Proceso -in $names }; Descending = $true }, @{ Expression = 'Bytes'; Descending = $true } | Select-Object -First 8)
-    Show-GameProfileDialog $game $own $programs
+    Show-GameProfileDialog $game $own $programs $(if (Test-TwoCards) { Get-GpuChoice $game.Ruta })
 }
 
-function Show-GameProfileDialog($game, $own, $programs) {
+function Show-GameProfileDialog($game, $own, $programs, $gpu = $null) {
     $programs = @($programs | Where-Object { $_ })
     $panel = New-Box 'None' 0 ''
     $panel.Dock = 'None'; $panel.Size = New-Object Drawing.Size((S 560), (S (40 * $programs.Count + 40)))
@@ -5363,6 +5546,18 @@ function Show-GameProfileDialog($game, $own, $programs) {
         $combo.Add_SelectedIndexChanged({ $App.ProfileChoice.Programas[$this.Name] = $this.SelectedIndex })
         $panel.Controls.AddRange(@($name, $combo))
     }
+    $App.ProfileChoice.Placa = -1
+    if ($null -ne $gpu) {
+        $panel.Height = $panel.Height + (S 44); $App.ProfileChoice.Placa = $gpu
+        $label = New-Label 'Placa de video para este juego' $Fonts.Body '' $false
+        $label.Location = New-Object Drawing.Point(0, (S (40 * $programs.Count + 50))); $label.Size = New-Object Drawing.Size((S 340), (S 24))
+        $combo = New-Combo 200
+        $combo.Location = New-Object Drawing.Point((S 360), (S (40 * $programs.Count + 44))); $combo.AccessibleName = $label.Text
+        foreach ($option in 'La que elija Windows', 'La que gasta menos', 'La más potente') { [void]$combo.Items.Add($option) }
+        $combo.SelectedIndex = $gpu
+        $combo.Add_SelectedIndexChanged({ $App.ProfileChoice.Placa = $this.SelectedIndex })
+        $panel.Controls.AddRange(@($label, $combo))
+    }
     $check = New-Check 'Poner Windows en Alto rendimiento mientras juego' 0 (40 * $programs.Count + 8)
     $check.Checked = [bool]$own.Plan
     $check.Add_CheckedChanged({ $App.ProfileChoice.Plan = $this.Checked })
@@ -5372,7 +5567,201 @@ function Show-GameProfileDialog($game, $own, $programs) {
     $chosen = $App.ProfileChoice.Programas
     $close = @($chosen.Keys | Where-Object { $chosen[$_] -eq 1 } | Sort-Object); $leave = @($chosen.Keys | Where-Object { $chosen[$_] -eq 2 } | Sort-Object)
     Save-GameProfile $game.Ruta $close $leave $App.ProfileChoice.Plan
+    if ($App.ProfileChoice.Placa -ge 0) { Set-GpuChoice $game.Ruta $App.ProfileChoice.Placa }
     Set-Status $(if ($close.Count -or $leave.Count -or -not $App.ProfileChoice.Plan) { "Listo: guardé el perfil de $($game.Nombre)." } else { "Listo: $($game.Nombre) usa lo mismo que los demás juegos." }) 'accent'
+}
+
+# ---- Dispositivos con problemas
+
+function Show-Devices($devices) {
+    $devices = @($devices | Where-Object { $_ })
+    if (-not $devices.Count) { return }
+    $list = New-DialogList @(@('Dispositivo', 270), @('Qué le pasa', 540)) 1 ([Math]::Min(7, $devices.Count) * 2) 860
+    $list.DetailColumn = 1; $list.MultiSelect = $false; $list.SmallImageList.ImageSize = New-Object Drawing.Size(1, (S 46))
+    foreach ($device in $devices) {
+        $row = New-Object Windows.Forms.ListViewItem([string]$device.Nombre)
+        [void](Add-Cell $row $device.Motivo); $row.ToolTipText = "$($device.Motivo)`n$($device.Id)"; $row.Tag = $device; [void]$list.Items.Add($row)
+    }
+    # Se lee al cerrar: al destruir el diálogo la lista se vacía.
+    $App.DeviceChoice = @($devices | Where-Object { $_.Pagina })[0]
+    $list.Add_SelectedIndexChanged({ if ($this.SelectedItems.Count) { $App.DeviceChoice = $this.SelectedItems[0].Tag } })
+    $text = 'Es lo que avisa el Administrador de dispositivos. Elegí uno y te abro la página oficial del fabricante. Antes probá Windows Update: en «Actualizaciones opcionales» suele estar el controlador.'
+    if (-not (Show-Dialog 'Dispositivos y controladores' $text $(if ($App.DeviceChoice) { 'Abrir la página oficial' } else { 'Abrir Windows Update' }) 'Cerrar' $false $list 910)) { return }
+    $page = [string]$App.DeviceChoice.Pagina
+    if ($page -like 'https://*') { Start-Process $page } else { Start-Process 'ms-settings:windowsupdate-optionalupdates' }
+}
+
+# ---- Copia de carpetas
+
+function Send-CopyReminder {
+    $due = Test-CopyReminder
+    if ($due) { Show-Balloon 'Conviene copiar tus carpetas' $(if ($due.Dias -lt 0) { 'Las elegiste, pero todavía no hiciste ninguna copia. Tocá para hacerla.' } else { "La última copia es de hace $($due.Dias) días. Tocá para hacer una nueva." }) 'Diagnóstico' }
+}
+
+function Show-Copies {
+    $plan = Get-CopyPlan
+    # La primera vez propone las de siempre; se guardan recién si elegís un disco.
+    if (-not $plan.Carpetas.Count) { $plan.Carpetas = @('MyDocuments', 'Desktop', 'MyPictures' | ForEach-Object { [Environment]::GetFolderPath($_) } | Where-Object { $_ -and [IO.Directory]::Exists($_) }) }
+    $system = [IO.Path]::GetPathRoot($windowsPrefix)
+    Show-CopyDialog $plan @(Get-CopyDrives | Where-Object { $_.Unidad -ne $system -or $plan.Unidad -eq $system })
+}
+
+function Show-CopyDialog($plan, $drives) {
+    $drives = @($drives | Where-Object { $_ })
+    if (-not $drives.Count) { [void](Show-Dialog 'Copia de tus carpetas' 'Para que la copia sirva tiene que estar en otro disco. Conectá uno externo o un pendrive y volvé a entrar.' 'Entendido'); return }
+    $App.CopyPlan = $plan; $App.CopyDrives = $drives
+    $panel = New-Box 'None' 0 ''
+    $panel.Dock = 'None'; $panel.Size = New-Object Drawing.Size((S 600), (S 268))
+    $box = New-Object Windows.Forms.ListBox
+    $box.Font = $Fonts.Body; $box.IntegralHeight = $false; $box.AccessibleName = 'Carpetas para copiar'
+    foreach ($folder in $plan.Carpetas) { [void]$box.Items.Add($folder) }
+    $UI.CopyBox = $box
+    $field = New-Field $box 8 8
+    $field.Dock = 'None'; $field.Location = New-Object Drawing.Point(0, 0); $field.Size = New-Object Drawing.Size((S 600), (S 130))
+    $add = New-Button 'Agregar' $G.Add $false $false
+    $add.Location = New-Object Drawing.Point(0, (S 140))
+    $add.Add_Click({
+        $dialog = New-Object Windows.Forms.FolderBrowserDialog
+        $dialog.Description = 'Elegí una carpeta'
+        if ($dialog.ShowDialog($this.FindForm()) -eq 'OK' -and -not $UI.CopyBox.Items.Contains($dialog.SelectedPath)) {
+            $block = Get-CopyBlock $dialog.SelectedPath ''
+            if ($block) { [void][Windows.Forms.MessageBox]::Show($this.FindForm(), "No puedo copiar esa carpeta: $block.", 'NitroSweep') } else { [void]$UI.CopyBox.Items.Add($dialog.SelectedPath) }
+        }
+        $dialog.Dispose()
+    })
+    $remove = New-Button 'Quitar' $G.Remove $false $false
+    $remove.Location = New-Object Drawing.Point(($add.Right + (S 8)), (S 140))
+    $remove.Add_Click({ if ($UI.CopyBox.SelectedIndex -ge 0) { $UI.CopyBox.Items.RemoveAt($UI.CopyBox.SelectedIndex) } })
+    $where = New-Label 'Copiar en' $Fonts.Body '' $false
+    $where.Location = New-Object Drawing.Point(0, (S 194)); $where.Size = New-Object Drawing.Size((S 190), (S 24))
+    $disk = New-Combo 390
+    $disk.Location = New-Object Drawing.Point((S 200), (S 188)); $disk.AccessibleName = 'Copiar en'
+    foreach ($drive in $drives) { [void]$disk.Items.Add("$($drive.Unidad.TrimEnd('\')) $($drive.Nombre) · $(Format-Size $drive.Libre) $([Idioma]::T('libres'))") }
+    $current = Find-CopyDrive $plan $drives
+    $disk.SelectedIndex = [Math]::Max(0, [array]::IndexOf($drives, $current))
+    $App.CopyDisk = $disk.SelectedIndex
+    $disk.Add_SelectedIndexChanged({ $App.CopyDisk = $this.SelectedIndex })
+    $often = New-Label 'Avisarme si pasaron' $Fonts.Body '' $false
+    $often.Location = New-Object Drawing.Point(0, (S 238)); $often.Size = New-Object Drawing.Size((S 190), (S 24))
+    $each = New-Combo 200
+    $each.Location = New-Object Drawing.Point((S 200), (S 232)); $each.AccessibleName = 'Avisarme si pasaron'
+    foreach ($option in '7 días', '15 días', '30 días') { [void]$each.Items.Add([Idioma]::T($option)) }
+    $each.SelectedIndex = [Math]::Max(0, [array]::IndexOf(@(7, 15, 30), [int]$plan.Cada))
+    $App.CopyEach = $each.SelectedIndex
+    $each.Add_SelectedIndexChanged({ $App.CopyEach = $this.SelectedIndex })
+    $panel.Controls.AddRange(@($field, $add, $remove, $where, $disk, $often, $each))
+    # Al cerrar el diálogo la lista ya no existe: se anota con cada cambio de foco y al apretar el botón.
+    $App.CopyFolders = @($plan.Carpetas)
+    $note = { $App.CopyFolders = @($UI.CopyBox.Items | ForEach-Object { [string]$_ }) }
+    $add.Add_Click($note); $remove.Add_Click($note)
+    $text = 'Copio solo lo nuevo y lo que cambió, y guardo la última versión de cada archivo. Lo que borres del original queda en la copia. No bajo lo que está solo en la nube.'
+    $go = Show-Dialog 'Copia de tus carpetas' $text 'Copiar ahora' 'Cerrar' $false $panel 650
+    $UI.Remove('CopyBox')
+    if ($captureDir -or -not $go) { return }
+    if (-not $App.CopyFolders.Count) { Set-Status 'No quedó ninguna carpeta para copiar.' 'warn'; return }
+    $chosen = $App.CopyDrives[$App.CopyDisk]
+    $plan.Carpetas = @($App.CopyFolders); $plan.Unidad = $chosen.Unidad; $plan.Serie = $chosen.Serie; $plan.Cada = @(7, 15, 30)[$App.CopyEach]
+    Save-CopyPlan $plan
+    [void](Start-Work 'Copiando tus carpetas…' 'Invoke-FolderCopy $progress' $null {
+        param($r)
+        $done = @($r | Where-Object { $_ }); $good = @($done | Where-Object { $_.Ok }); $bad = @($done | Where-Object { -not $_.Ok })
+        $files = [int]($done | Measure-Object Archivos -Sum).Sum; $bytes = [long]($done | Measure-Object Bytes -Sum).Sum; $cloud = [int]($done | Measure-Object Nube -Sum).Sum
+        $text = if ($files) { "Copié $files archivos ($(Format-Size $bytes))." } elseif ($good.Count) { 'La copia ya estaba al día.' } else { 'No copié nada.' }
+        if ($cloud) { $text += " $cloud están solo en la nube y no los bajé." }
+        if ($bad.Count) { $text += " Con problemas: $(@($bad | ForEach-Object { "$($_.Carpeta) ($($_.Motivo))" }) -join '; ')." }
+        Set-Status $text $(if ($bad.Count) { 'warn' } else { 'accent' })
+        $App.DiagTime = [DateTime]::MinValue
+        if ($App.Page -eq 'Diagnóstico') { Start-Diagnosis }
+    })
+}
+
+# ---- Extensiones y qué dejó cada instalación
+
+function Show-Extensions($extensions) {
+    $extensions = @($extensions | Where-Object { $_ })
+    if (-not $extensions.Count) { return }
+    $list = New-DialogList @(@('Extensión', 260), @('Navegador', 100), @('Estado', 90), @('Qué puede hacer', 440)) 3 ([Math]::Min(9, $extensions.Count) + 2) 930
+    $list.DetailColumn = 3; $list.SmallImageList.ImageSize = New-Object Drawing.Size(1, (S 42))
+    foreach ($extension in $extensions) {
+        $row = New-Object Windows.Forms.ListViewItem([string]$extension.Nombre)
+        $row.UseItemStyleForSubItems = $false; $row.ForeColor = $App.P.Ink
+        (Add-Cell $row $extension.Navegador).ForeColor = $App.P.Muted
+        (Add-Cell $row $(if ($extension.Activa) { 'Activa' } else { 'Apagada' })).ForeColor = if ($extension.Activa) { $App.P.Accent } else { $App.P.Muted }
+        (Add-Cell $row $extension.Puede).ForeColor = if ($extension.Activa -and $extension.Amplia) { $App.P.Warn } else { $App.P.Muted }
+        $row.ToolTipText = "$($extension.Nombre) $($extension.Version) · $($extension.Perfil)`n$($extension.Puede)"
+        [void]$list.Items.Add($row)
+    }
+    [void](Show-Dialog 'Extensiones del navegador' 'Muchas necesitan ver las páginas para funcionar, como un bloqueador de anuncios: no es malo por sí solo. Desconfiá de las que no recuerdes haber puesto. Para quitar una, abrí el menú de extensiones del navegador.' 'Entendido' '' $false $list 980)
+}
+
+function Show-InstallNotes($notes) {
+    $notes = @($notes | Where-Object { $_ })
+    if (-not $notes.Count) { return }
+    $list = New-DialogList @(@('Programa', 260), @('Instalado', 100, $true), @('Qué apareció', 450)) 2 ([Math]::Min(9, $notes.Count) + 2) 860
+    $list.DetailColumn = 2; $list.SmallImageList.ImageSize = New-Object Drawing.Size(1, (S 42))
+    foreach ($entry in $notes) {
+        $row = New-Object Windows.Forms.ListViewItem([string]$entry.Nombre)
+        [void](Add-Cell $row $entry.Fecha.ToString('d/M/yyyy') $entry.Fecha.Ticks)
+        [void](Add-Cell $row $(if ($entry.Varios) { 'Se instaló junto con otro: no sé qué es de cada uno' } elseif ($entry.Lugares.Count) { $entry.Lugares -join '; ' } else { 'Nada nuevo a la vista' }))
+        $row.ToolTipText = if ($entry.Lugares.Count) { $entry.Lugares -join "`n" } else { $entry.Nombre }
+        [void]$list.Items.Add($row)
+    }
+    [void](Show-Dialog 'Qué dejó cada instalación' 'Cuando quites uno desde Aplicaciones, esto se suma a la búsqueda de restos. Aparece sin marcar, para que lo revises.' 'Entendido' '' $false $list 910)
+}
+
+# ---- Archivos grandes de todas las unidades
+
+function Start-BigFiles { [void](Start-Work 'Buscando archivos grandes en todas las unidades…' 'Get-BigFiles $progress' $null { param($r) $found = @($r)[-1]; Show-BigFiles @($found.Lista | Where-Object { $_ }) @($found.Faltan | Where-Object { $_ }) }) }
+
+function Show-BigFiles($files, $late = @()) {
+    $files = @($files); $slow = if (@($late).Count) { " No llegué a revisar completo $(@($late) -join ', ') porque es lento o tiene muchísimos archivos." } else { '' }
+    if (-not $files.Count) { [void](Show-Dialog 'Archivos grandes' "No encontré archivos de más de 500 MB fuera de Windows.$slow" 'Entendido'); return }
+    $list = New-DialogList @(@('Archivo', 280), @('Tamaño', 100, $true), @('Último uso', 110, $true), @('Dónde está', 360)) 3 11 900
+    $list.MultiSelect = $false
+    foreach ($file in $files) {
+        $row = New-Object Windows.Forms.ListViewItem([IO.Path]::GetFileName($file.Ruta))
+        $row.UseItemStyleForSubItems = $false; $row.ForeColor = $App.P.Ink
+        (Add-Cell $row (Format-Size $file.Bytes) $file.Bytes).ForeColor = $App.P.Ink
+        (Add-Cell $row $file.Usado.ToString('d/M/yyyy') $file.Usado.Ticks).ForeColor = if ($file.Viejo) { $App.P.Warn } else { $App.P.Muted }
+        (Add-Cell $row ([IO.Path]::GetDirectoryName($file.Ruta))).ForeColor = $App.P.Muted
+        $row.Tag = $file.Ruta; $row.ToolTipText = $file.Ruta; [void]$list.Items.Add($row)
+    }
+    $App.BigChoice = [string]$files[0].Ruta
+    $list.Add_SelectedIndexChanged({ if ($this.SelectedItems.Count) { $App.BigChoice = [string]$this.SelectedItems[0].Tag } })
+    $list.Add_DoubleClick({ if ($this.SelectedItems.Count) { Open-Location ([string]$this.SelectedItems[0].Tag) } })
+    $old = @($files | Where-Object { $_.Viejo })
+    $text = "Los $($files.Count) más grandes suman $(Format-Size ([long]($files | Measure-Object Bytes -Sum).Sum)).$(if ($old.Count) { " Sin usar hace más de un año: $($old.Count), con la fecha resaltada." }) No borro nada: elegí uno y te abro su carpeta. Los de un juego o un programa se quitan desinstalándolo.$slow"
+    if (Show-Dialog 'Archivos grandes' $text 'Abrir su carpeta' 'Cerrar' $false $list 950) { Open-Location $App.BigChoice }
+}
+
+# ---- Informe para pedir ayuda y ajustes traídos de otra PC
+
+function Save-HelpReport {
+    if (-not $App.Diagnosis) { Set-Status 'Esperá a que termine la revisión.' 'warn'; return }
+    $dialog = New-Object Windows.Forms.SaveFileDialog
+    $dialog.Filter = 'Texto (*.txt)|*.txt'; $dialog.FileName = 'Informe de la PC.txt'
+    $path = if ($dialog.ShowDialog($form) -eq 'OK') { $dialog.FileName }
+    $dialog.Dispose()
+    if (-not $path) { return }
+    $App.ReportPath = $path
+    [void](Start-Work 'Armando el informe…' '[IO.File]::WriteAllText($entrada.Ruta, (Get-HelpReport $entrada.Version $entrada.Filas), (New-Object Text.UTF8Encoding($true)))' @{ Ruta = $path; Version = $appVersion; Filas = @($App.Diagnosis) } {
+        param($r)
+        Set-Status 'Guardé el informe. Saqué tu usuario y el nombre de la PC; dale una leída antes de mandarlo.' 'accent'
+        Open-Location $App.ReportPath
+    })
+}
+
+function Start-ImportedTweaks([string]$path) {
+    [void](Start-Work 'Mirando los ajustes de Optimizar del archivo…' 'Get-ImportedTweaks $entrada.Ruta' @{ Ruta = $path } {
+        param($r)
+        $tweaks = @($r | Where-Object { $_ -and $_.Id })
+        if (-not $tweaks.Count) { Set-Status 'Listo, importé los ajustes.' 'accent'; return }
+        $list = New-DialogList @(@('Ajuste', 260), @('Qué se pierde', 530)) 0 ([Math]::Min(8, $tweaks.Count) + 3) 820
+        $list.DetailColumn = 1; $list.SmallImageList.ImageSize = New-Object Drawing.Size(1, (S 42))
+        foreach ($tweak in $tweaks) { $row = New-Object Windows.Forms.ListViewItem([string]$tweak.Nombre); [void](Add-Cell $row $tweak.Costo); $row.ToolTipText = $tweak.Costo; [void]$list.Items.Add($row) }
+        if (-not (Show-Dialog 'Ajustes de Optimizar de la otra PC' 'El archivo trae estos ajustes de Windows, que acá todavía no están. Los podés deshacer después desde Optimizar.' 'Aplicarlos' 'Ahora no' $false $list 870)) { Set-Status 'Listo, importé los ajustes. Los de Optimizar quedaron como estaban.' 'accent'; return }
+        [void](Start-Work 'Cambiando los ajustes…' '$done = @(Invoke-Tweaks $entrada.Ids $progress); @{ Resultados = $done; Ajustes = @(Get-Tweaks) }' @{ Ids = @($tweaks | ForEach-Object { $_.Id }) } { param($r) Complete-Tweaks $r 'apliqué' 'apliqué' })
+    })
 }
 
 # ---- Después de una actualización de Windows
@@ -5852,6 +6241,9 @@ function Sync-SettingsPage {
     $UI.ChkAdmin.Checked = [bool]$settings.Administrador
     $UI.ChkWeekly.Checked = [bool]$settings.ResumenSemanal
     $UI.ChkMotion.Checked = [bool]$settings.Animaciones
+    $UI.ChkPoint.Checked = [bool]$settings.PuntoRestauracion
+    $UI.ChkInstalls.Checked = [bool]$settings.VigilarInstalaciones
+    $UI.ChkGemini.Checked = $settings.GeminiAyuda -ne $false
     $UI.LanguageCombo.SelectedIndex = [Math]::Max(0, [array]::IndexOf(@('auto', 'es', 'en'), [string]$settings.Idioma))
     Update-ExplorerLabel $launcherPath
     $UI.ChkExplorer.Checked = Test-ExplorerMenu
@@ -5959,6 +6351,7 @@ function Invoke-AutonomyTick {
     Send-WeeklySummary $settings
     Start-OffWatch
     Start-WindowsWatch
+    Send-CopyReminder
     if (Test-GrowthDue) { Start-QuietWork 'crecimiento' 'Save-GrowthSnapshot $null' { param($r) } }
     if (-not $App.HealthTime -or ((Get-Date) - $App.HealthTime).TotalHours -ge 24) { Update-HealthCard $true }
     $idle = -1
@@ -6136,7 +6529,7 @@ function Exit-App {
     try { Stop-Sleeper } catch { }
     try { Close-GamePanel; Stop-FrameLink } catch { }
     if ($App.Game -or $App.Quiet['juego']) { try { [void](Stop-GameMode) } catch { } }
-    $UI.AutoTimer.Stop(); $UI.ShowTimer.Stop(); $UI.OpenTimer.Stop(); $UI.UpdateTimer.Stop(); $UI.NoteTimer.Stop(); $UI.TrimTimer.Stop()
+    $UI.AutoTimer.Stop(); [ShowSignal]::Stop(); $UI.OpenTimer.Stop(); $UI.UpdateTimer.Stop(); $UI.NoteTimer.Stop(); $UI.TrimTimer.Stop()
     Set-HotKey $false
     [void](Set-PanelKeys $false)
     $UI.Tray.Visible = $false
@@ -6167,6 +6560,7 @@ $form.Add_FormClosing({
     Save-WindowState
 })
 $form.Add_FormClosed({ if (-not $App.Exiting) { Exit-App } })
+$form.Add_SizeChanged({ Request-PageLayout })
 $form.Add_KeyDown({ if ($_.KeyCode -eq 'F5') { if ($App.Page -eq 'Disco') { $UI.DiskScan.PerformClick() } else { Start-Refresh } } })
 $form.Add_Shown({
     [WindowAppearance]::SetDarkTitleBar($form.Handle, $App.Dark)
@@ -6183,7 +6577,15 @@ $form.Add_Shown({
 
 $UI.UpdateTimer = New-Object Windows.Forms.Timer
 $UI.UpdateTimer.Interval = 60 * 1000
-$UI.UpdateTimer.Add_Tick({ Invoke-UpdateTick })
+$UI.UpdateTimer.Add_Tick({ Watch-OwnMemory; Invoke-UpdateTick })
+
+# En la bandeja cualquier reloj puede volver a traer la memoria: se mira cada minuto y se devuelve cada 5, como mucho.
+function Watch-OwnMemory {
+    if ($form.Visible -or $UI.TrimTimer.Enabled -or [Environment]::WorkingSet -lt 80MB) { return }
+    if ($App.TrimNext -and (Get-Date) -lt $App.TrimNext) { return }
+    $App.TrimNext = (Get-Date).AddMinutes(5)
+    Request-Trim
+}
 
 function Invoke-UpdateTick {
     if ($App.Update) { Complete-UpdateCheck; return }
@@ -6371,9 +6773,6 @@ function Show-PendingNotes {
     if (Show-Dialog "Qué trae la versión $($update.Version)" $text 'Actualizar ahora' 'Cerrar' $false $null 620) { Install-Update $true }
 }
 
-$UI.ShowTimer = New-Object Windows.Forms.Timer
-$UI.ShowTimer.Interval = 400
-$UI.ShowTimer.Add_Tick({ if ($App.ShowEvent -and $App.ShowEvent.WaitOne(0)) { Show-Main } })
 
 # ---------------------------------------------------------------- Inicio de la app
 
@@ -6439,7 +6838,9 @@ if ($captureDir) {
         @('arranque', 'Arranque', 'Bien', 'Tranquila en 38 s', 'La última vez, Windows quedó tranquilo 38 segundos después de mostrar el escritorio.', 'Ver qué demora'), @('fps', 'FPS antes y después', 'Info', 'Juego de ejemplo: 71 → 84 FPS', 'Juego de ejemplo: 71 FPS sin modo juego y 84 con él.', 'Medir un juego'),
         @('internet', 'Internet', 'Bien', 'Responde en 18 ms, sin perder datos', 'Al módem: 2 ms. Afuera: 18 ms.', 'Probar de nuevo'), @('calor', 'Temperatura', 'Bien', 'Placa de video a 52 °C', 'Windows no está frenando el procesador. Los grados del procesador solo se leen instalando un controlador, y no lo hago.', ''),
         @('video', 'Controlador de video', 'Mirar', 'Tiene 19 meses', 'Placa de ejemplo, versión 30.0. Bajá el nuevo de la página oficial: suele mejorar juegos y arreglar cuelgues.', 'Abrir la página oficial'), @('cuelgues', 'Cuelgues y pantallas azules', 'Mal', '1 pantalla azul', 'Lo más importante de los últimos 30 días: Código 0x116. La placa de video dejó de responder.', 'Ver el detalle'),
-        @('bateria', 'Batería', 'Bien', 'Guarda el 88 % de cuando era nueva', 'Tuvo 210 cargas completas. Lo que más la gasta es el brillo y los programas que trabajan de fondo.', 'Ver qué la gasta') | ForEach-Object { [pscustomobject]@{ Id = $_[0]; Nombre = $_[1]; Estado = $_[2]; Resultado = $_[3]; Detalle = $_[4]; Boton = $_[5]; Datos = $null } })
+        @('bateria', 'Batería', 'Bien', 'Guarda el 88 % de cuando era nueva', 'Tuvo 210 cargas completas. Lo que más la gasta es el brillo y los programas que trabajan de fondo.', 'Ver qué la gasta'),
+        @('dispositivos', 'Dispositivos y controladores', 'Mirar', 'Placa de red de ejemplo no anda bien', 'Placa de red de ejemplo: Le falta el controlador: Windows no sabe usarlo.', 'Ver y arreglar'), @('copias', 'Copia de tus carpetas', 'Mirar', 'La última es de hace 12 días', 'Copio solo lo nuevo y lo que cambió. Lo que borres del original queda en la copia.', 'Copiar o cambiar'),
+        @('extensiones', 'Extensiones del navegador', 'Info', '6 activas; 2 ven todas las páginas', 'Una extensión que ve todas las páginas también ve lo que escribís en ellas. Quitá las que no uses o no reconozcas, desde el navegador.', 'Ver la lista'), @('instalaciones', 'Qué deja cada instalación', 'Info', '3 programas anotados', 'Cuando instalás un programa anoto qué carpetas y claves aparecen, para encontrar sus restos el día que lo quites. Solo cuento mientras estoy abierto.', 'Ver lo anotado') | ForEach-Object { [pscustomobject]@{ Id = $_[0]; Nombre = $_[1]; Estado = $_[2]; Resultado = $_[3]; Detalle = $_[4]; Boton = $_[5]; Datos = $null } })
     $App.DiskResult = [DriveUsage]::ScanAsync((Get-DownloadsFolder)).GetAwaiter().GetResult()
     $App.DiskFolder = $App.DiskResult.Folder
     $issues = New-Object Collections.Generic.List[string]
@@ -6464,6 +6865,8 @@ if ($captureDir) {
                 }
                 $App.Game = if ($theme -and $name -eq 'Juegos') { [pscustomobject]@{ Nombre = 'Juego de ejemplo'; Frenados = 23; Plan = $true; Antes = 14.2; Despues = 3.1; Cerrados = 0 } } else { $null }
                 Show-Page $name
+                if ($name -eq 'Optimizar') { Show-GeminiCard 'Optimizar' 'Gemini revisó el análisis' 'Lo que más la frena son los 12 programas que se abren solos y la grabación de juegos de fondo. Te armé el plan: primero el arranque y después los ajustes de Windows.' @(1) }
+                if ($name -eq 'Juegos') { Show-GeminiCard 'Juegos' 'Gemini revisó tu partida de Juego de ejemplo' 'Promediaste 87 FPS, pero en los peores momentos bajaste a 51 con la memoria casi llena. Dormir lo que no usás y apagar la grabación de fondo es lo que más se va a notar.' @(1) }
                 Set-Status 'Vista previa de captura.'
                 if ($notices) {
                     $UI.UpdateTitle.Text = 'Hay una versión nueva: 9.9.9'; $UI.UpdateText.Text = 'Me cierro, la instalo y vuelvo. Windows te pide permiso.'
@@ -6598,8 +7001,13 @@ if ($captureDir) {
         $samplePc = @{ Procesador = 'Intel Core i5-9400F'; PuntosProcesador = 9600; Placa = 'NVIDIA GeForce GTX 1650'; PuntosPlaca = 7800; Ram = 16; Libre = 220GB; Windows = 26200 }
         $sampleRows = @(Compare-Requirements $samplePc @{ Procesador = 'Intel Core i5-8400 or AMD Ryzen 3 3300X'; Placa = 'NVIDIA GeForce GTX 1060 3 GB'; Memoria = '12 GB RAM'; Disco = '60 GB'; Windows = 'Windows 10' } @{ Procesador = 'Intel Core i7-8700K'; Placa = 'NVIDIA GeForce GTX 1070'; Memoria = '16 GB RAM'; Disco = '60 GB'; Windows = 'Windows 10/11' })
         Show-GameCheck ([pscustomobject]@{ Nombre = 'Juego de ejemplo'; Filas = $sampleRows; Veredicto = Get-GameVerdict $sampleRows $true })
+        $App.Shot.Nombre = "dialogo-$tone-dispositivos"; Show-Devices @(Get-DeviceProblems @([pscustomobject]@{ Name = 'Placa de red de ejemplo'; DeviceID = 'PCI\VEN_10EC&DEV_1'; ConfigManagerErrorCode = 28 }, [pscustomobject]@{ Name = 'Pantalla virtual de ejemplo'; DeviceID = 'ROOT\DISPLAY\0'; ConfigManagerErrorCode = 28 }) 'ASUS')
+        $App.Shot.Nombre = "dialogo-$tone-copias"; Show-CopyDialog @{ Carpetas = @('C:\Users\Ejemplo\Documentos', 'C:\Users\Ejemplo\Fotos'); Unidad = 'E:\'; Serie = 'X'; Cada = 15; Ultima = $null; Aviso = $null } @([pscustomobject]@{ Unidad = 'E:\'; Nombre = 'Disco externo'; Serie = 'X'; Libre = 480GB })
+        $App.Shot.Nombre = "dialogo-$tone-extensiones"; Show-Extensions @((ConvertTo-ExtensionInfo 'Chrome' 'Bloqueador de ejemplo' '1.4' $true @('<all_urls>', 'webRequest') 'Default'), (ConvertTo-ExtensionInfo 'Edge' 'Notas de ejemplo' '2.0' $true @('bookmarks') 'Default'), (ConvertTo-ExtensionInfo 'Firefox' 'Traductor de ejemplo' '3.1' $false @() 'x'))
+        $App.Shot.Nombre = "dialogo-$tone-instalaciones"; Show-InstallNotes @([pscustomobject]@{ Nombre = 'Programa de ejemplo'; Fecha = $now.AddDays(-2); Varios = $false; Lugares = @('C:\Program Files\Ejemplo', 'C:\ProgramData\Ejemplo', 'HKCU\SOFTWARE\Ejemplo') }, [pscustomobject]@{ Nombre = 'Otro de ejemplo'; Fecha = $now.AddDays(-5); Varios = $true; Lugares = @() })
+        $App.Shot.Nombre = "dialogo-$tone-grandes"; Show-BigFiles @([pscustomobject]@{ Ruta = 'D:\Videos\Grabación de ejemplo.mkv'; Bytes = 48GB; Usado = $now.AddDays(-500); Viejo = $true }, [pscustomobject]@{ Ruta = 'E:\Juegos\Ejemplo\datos.pak'; Bytes = 31GB; Usado = $now.AddDays(-3); Viejo = $false }) @('E:')
         $App.Shot.Nombre = "dialogo-$tone-panel"; Show-PanelDialog
-        $App.Shot.Nombre = "dialogo-$tone-perfil"; Show-GameProfileDialog $App.GameSample[0] @{ Cerrar = @('a'); Dejar = @('b'); Plan = $true } @([pscustomobject]@{ Proceso = 'a'; Nombre = 'Navegador de ejemplo' }, [pscustomobject]@{ Proceso = 'b'; Nombre = 'Grabador de ejemplo' }, [pscustomobject]@{ Proceso = 'c'; Nombre = 'Editor de ejemplo' })
+        $App.Shot.Nombre = "dialogo-$tone-perfil"; Show-GameProfileDialog $App.GameSample[0] @{ Cerrar = @('a'); Dejar = @('b'); Plan = $true } @([pscustomobject]@{ Proceso = 'a'; Nombre = 'Navegador de ejemplo' }, [pscustomobject]@{ Proceso = 'b'; Nombre = 'Grabador de ejemplo' }, [pscustomobject]@{ Proceso = 'c'; Nombre = 'Editor de ejemplo' }) 2
         Set-TweakView 'Facil'
         $App.Shot.Nombre = "dialogo-$tone-quitar"
         Show-RemoveDialog @([pscustomobject]@{ Id = 'a'; Nombre = 'Actualizador de ejemplo'; Como = 'Servicio, Tarea'; Bytes = 48MB; Grupo = 'Programa'; Costo = 'Deja de actualizarse solo: hacelo vos cada tanto.'; Piezas = @() }
@@ -6636,6 +7044,7 @@ if ($settings.ModoJuego) { $UI.GameTimer.Start() } elseif ($App.Game) { [void](S
 if ($settings.AtajoGlobal -and -not $captureDir) { Set-HotKey $true }
 [void](Set-PanelKeys $true)
 if ($settings.MirarPicos) { [SlowWatch]::Start(); [LeakWatch]::Start(); $UI.SpikeTimer.Start() }
+if ($settings.VigilarInstalaciones -and -not $captureDir) { Set-InstallWatch $true }
 if ($modeTray) { Start-QuietWork 'arranque' 'Measure-Startup' { param($r) } }
 try {
     $recovered = Repair-Quarantine
@@ -6659,7 +7068,7 @@ if ($outcome) {
 }
 $UI.UpdateTimer.Start()
 Invoke-UpdateTick
-$UI.ShowTimer.Start()
+if ($App.ShowEvent) { [ShowSignal]::Start($App.ShowEvent, [Action]{ try { Show-Main } catch { } }) }
 $App.Context = New-Object Windows.Forms.ApplicationContext
 if (-not $modeTray) { Open-Window } else { Request-Trim }
 [Windows.Forms.Application]::Run($App.Context)

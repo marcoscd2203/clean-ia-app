@@ -1,0 +1,233 @@
+﻿# Pruebas de lo nuevo de la 2.17 (Pester 5, Windows PowerShell 5.1). No abren ventanas ni piden permisos.
+
+BeforeAll {
+    $source = Split-Path -Parent $PSScriptRoot
+    if (-not ('LeakWatch' -as [type])) {
+        Add-Type -Path (Join-Path $source 'Ayudantes.cs'), (Join-Path $source 'Diagnostico.cs'), (Join-Path $source 'Herramientas.cs') -ReferencedAssemblies System.Windows.Forms, System.Drawing
+    }
+    foreach ($file in 'Motor', 'Aplicaciones', 'Optimizar', 'Asistente', 'Diagnostico', 'Herramientas', 'Cuidado') { . (Join-Path $source "$file.ps1") }
+    $dataFolder = Join-Path $TestDrive 'datos'; [void][IO.Directory]::CreateDirectory($dataFolder)
+    $settingsFile = Join-Path $dataFolder 'ajustes.json'; $tweaksFile = Join-Path $dataFolder 'optimizar.json'; $optimizerFile = Join-Path $dataFolder 'optimizador.json'; $offFile = Join-Path $dataFolder 'apagados.json'
+    $gameFile = Join-Path $dataFolder 'juego.json'; $gameLogFile = Join-Path $dataFolder 'partidas.json'
+    $logFile = Join-Path $dataFolder 'registro-limpieza.log'; $historyFile = Join-Path $dataFolder 'historial.json'; $usageFile = Join-Path $dataFolder 'uso.json'; $backupFolder = Join-Path $dataFolder 'respaldos'; $healthFile = Join-Path $dataFolder 'salud.json'; $growthFile = Join-Path $dataFolder 'crecimiento.json'; $sleepFile = Join-Path $dataFolder 'dormidos.txt'; $learningFile = Join-Path $dataFolder 'aprendizaje.json'
+    $spikeFile = Join-Path $dataFolder 'picos.json'; $bootFile = Join-Path $dataFolder 'arranques.json'; $fpsFile = Join-Path $dataFolder 'fps.json'; $fpsFolder = Join-Path $dataFolder 'fps'
+    $buildFile = Join-Path $dataFolder 'windows.json'; $bundledFile = Join-Path $dataFolder 'apps-windows.json'
+    $quarantineFile = Join-Path $dataFolder 'cuarentena.json'
+    function New-Use([string]$name, [long]$memory, $born) { $use = New-Object ProgramUse; $use.Id = 5; $use.Name = $name; $use.Memory = $memory; $use.Path = "C:\Ejemplo\$name.exe"; $use }
+    $copyFile = Join-Path $dataFolder 'copias.json'; $installFile = Join-Path $dataFolder 'instalaciones.json'; $videoFile = Join-Path $dataFolder 'videos.json'
+    $learningFile = Join-Path $dataFolder 'aprendizaje.json'
+    function New-Folder([string]$path) { [void][IO.Directory]::CreateDirectory($path); $path }
+    function New-Text([string]$path, [string]$text = 'hola') { [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($path)); [IO.File]::WriteAllText($path, $text); $path }
+}
+
+Describe 'Punto de restauración' {
+    It 'solo con dos cambios o más, y si no lo apagaste' {
+        Get-PointName 1 | Should -Be ''; Get-PointName 2 | Should -Not -BeNullOrEmpty
+        Mock Get-Settings { @{ PuntoRestauracion = $false } }; Get-PointName 5 | Should -Be ''
+    }
+    It 'no depende de otras funciones de la app: corre solo, como administrador' {
+        $tree = (Get-Command New-SystemPoint).ScriptBlock.Ast
+        $own = @(Get-ChildItem $source -Filter *.ps1 | ForEach-Object { $e = $null; $t = $null; ([Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$t, [ref]$e)).FindAll({ param($x) $x -is [Management.Automation.Language.FunctionDefinitionAst] }, $true) } | ForEach-Object Name)
+        @($tree.FindAll({ param($x) $x -is [Management.Automation.Language.CommandAst] }, $true) | ForEach-Object { $_.GetCommandName() } | Where-Object { $_ -in $own }).Count | Should -Be 0
+    }
+    It 'dice «<Punto>» con su texto' -ForEach @{ Punto = 'creado' }, @{ Punto = 'reciente' }, @{ Punto = 'apagado' }, @{ Punto = 'error' } { Get-PointText $Punto | Should -Not -BeNullOrEmpty }
+    It 'sin punto no dice nada' { Get-PointText '' | Should -BeNullOrEmpty }
+    It 'le pasa el nombre al pedido de permiso' {
+        Mock Invoke-ElevatedRemoval { param($items, $action, $place, $point) $script:seen = $point; foreach ($item in $items) { @{ Indice = $item.Indice; Error = '' } } }
+        $items = foreach ($i in 1, 2) { @{ Tweak = "t$i"; Indice = $i; Ruta = 'HKLM\SOFTWARE\NitroSweepPrueba'; Nombre = 'x'; Valor = 1; Tipo = 'DWord'; Admin = $true } }
+        [void](Write-TweakValues $items 'Punto de prueba'); $script:seen | Should -Be 'Punto de prueba'
+    }
+}
+
+Describe 'Dispositivos con problemas' {
+    BeforeAll { function New-Device($name, $id, $code) { [pscustomobject]@{ Name = $name; DeviceID = $id; ConfigManagerErrorCode = $code } } }
+    It 'explica el que no tiene controlador y manda a la página oficial' {
+        $r = @(Get-DeviceProblems @(New-Device $null 'PCI\VEN_10EC&DEV_8168' 28) 'Gigabyte Technology')
+        $r.Count | Should -Be 1; $r[0].Marca | Should -Be 'Realtek'; $r[0].Pagina | Should -BeLike 'https://*realtek*'; $r[0].Nombre | Should -Be 'Dispositivo sin nombre'; $r[0].Motivo | Should -BeLike '*controlador*'
+    }
+    It 'si no conoce la pieza, va a la página de la marca de la PC' { @(Get-DeviceProblems @(New-Device 'X' 'ACPI\ABC' 10) 'Micro-Star International')[0].Marca | Should -Be 'MSI' }
+    It 'no cuenta lo que apagaste o desconectaste: código <_>' -ForEach 0, 22, 24, 45, 47 { @(Get-DeviceProblems @(New-Device 'X' 'USB\X' $_) 'x').Count | Should -Be 0 }
+    It 'un dispositivo virtual no es una pieza rota' { $r = @(Get-DeviceProblems @(New-Device 'Pantalla' 'ROOT\DISPLAY\0000' 28) 'x')[0]; $r.Virtual | Should -BeTrue; $r.Pagina | Should -Be '' }
+    It 'un código que no conoce también lo cuenta' { @(Get-DeviceProblems @(New-Device 'X' 'USB\X' 99) 'x')[0].Motivo | Should -BeLike '*99*' }
+    It 'sin problemas no devuelve nada' { @(Get-DeviceProblems @() 'x').Count | Should -Be 0 }
+}
+
+Describe 'Copia de carpetas' {
+    BeforeEach {
+        $origin = New-Folder (Join-Path $TestDrive "origen-$([guid]::NewGuid().ToString('N'))"); $disk = New-Folder (Join-Path $TestDrive "disco-$([guid]::NewGuid().ToString('N'))")
+        [void](New-Text "$origin\a.txt" 'uno'); [void](New-Text "$origin\sub\b.txt" 'dos')
+        # El disco de prueba es una carpeta: acá solo se simula en qué unidad está.
+        $drive = [pscustomobject]@{ Unidad = "$disk\"; Nombre = 'Prueba'; Serie = 'ABCD1234'; Libre = 100GB }
+        Mock Get-CopyDrives { $drive }; Mock Get-CopyBlock { }; Mock Write-CleanupLog { }
+        Save-CopyPlan @{ Carpetas = @($origin); Unidad = "$disk\"; Serie = 'ABCD1234'; Cada = 7; Ultima = $null; Aviso = $null }
+    }
+    It 'copia todo, y la segunda vez no tiene nada que copiar' {
+        $r = @(Invoke-FolderCopy $null); $r[0].Ok | Should -BeTrue; $r[0].Archivos | Should -Be 2
+        [IO.File]::ReadAllText((Join-Path (Get-CopyTarget $origin "$disk\") 'sub\b.txt')) | Should -Be 'dos'
+        (Get-CopyPlan).Ultima | Should -Not -BeNullOrEmpty
+        @(Invoke-FolderCopy $null)[0].Archivos | Should -Be 0
+    }
+    It 'lleva los cambios y conserva lo que borraste del original' {
+        [void](Invoke-FolderCopy $null); [void](New-Text "$origin\a.txt" 'uno cambiado'); [IO.File]::Delete("$origin\sub\b.txt")
+        $r = @(Invoke-FolderCopy $null); $r[0].Archivos | Should -Be 1
+        $target = Get-CopyTarget $origin "$disk\"; [IO.File]::ReadAllText("$target\a.txt") | Should -Be 'uno cambiado'; [IO.File]::Exists("$target\sub\b.txt") | Should -BeTrue
+    }
+    It 'si un archivo está en uso lo dice y la fecha no avanza' {
+        $lock = [IO.File]::Open("$origin\a.txt", 'Open', 'ReadWrite', 'None')
+        try { $r = @(Invoke-FolderCopy $null) } finally { $lock.Dispose() }
+        $r[0].Ok | Should -BeFalse; $r[0].Motivo | Should -BeLike '*a.txt*'; (Get-CopyPlan).Ultima | Should -BeNullOrEmpty
+    }
+    It 'sin lugar no copia nada' { $drive.Libre = 1MB; { Invoke-FolderCopy $null } | Should -Throw '*no hay lugar*'; @([IO.Directory]::GetFileSystemEntries($disk)).Count | Should -Be 0 }
+    It 'sin el disco avisa' { Mock Get-CopyDrives { }; { Invoke-FolderCopy $null } | Should -Throw '*No encuentro el disco*' }
+    It 'encuentra el disco aunque le cambie la letra, y no lo confunde con otro' {
+        (Find-CopyDrive (Get-CopyPlan) @([pscustomobject]@{ Unidad = 'Z:\'; Serie = 'ABCD1234' })).Unidad | Should -Be 'Z:\'
+        Find-CopyDrive (Get-CopyPlan) @([pscustomobject]@{ Unidad = "$disk\"; Serie = 'OTRA' }) | Should -BeNullOrEmpty
+    }
+    It 'avisa si está vencida, y no insiste antes de tres días' {
+        (Test-CopyReminder).Dias | Should -Be -1; Test-CopyReminder | Should -BeNullOrEmpty
+        $plan = Get-CopyPlan; $plan.Aviso = (Get-Date).AddDays(-4).ToString('o'); $plan.Ultima = (Get-Date).AddDays(-8).ToString('o'); Save-CopyPlan $plan; (Test-CopyReminder).Dias | Should -Be 8
+        $plan.Ultima = (Get-Date).AddDays(-2).ToString('o'); Save-CopyPlan $plan; Test-CopyReminder | Should -BeNullOrEmpty
+    }
+}
+
+Describe 'Qué se puede copiar' {
+    It 'rechaza <_>' -ForEach 'C:\', 'C:\Windows', 'C:\Windows\System32', 'C:\no-existe-nunca', '\\otra\carpeta', '' { Get-CopyBlock $_ 'Z:\' | Should -Not -BeNullOrEmpty }
+    It 'rechaza el mismo disco y una copia anterior' {
+        $folder = New-Folder (Join-Path $TestDrive 'mia'); Get-CopyBlock $folder ([IO.Path]::GetPathRoot($folder)) | Should -Not -BeNullOrEmpty; Get-CopyBlock $folder 'Z:\' | Should -BeNullOrEmpty
+        Get-CopyBlock (New-Folder (Join-Path $TestDrive 'NitroSweep - Copias\PC\x')) 'Z:\' | Should -Not -BeNullOrEmpty
+    }
+    It 'dos carpetas con el mismo nombre no se mezclan' { Get-CopyTarget 'C:\a\Fotos' 'Z:\' | Should -Not -Be (Get-CopyTarget 'C:\b\Fotos' 'Z:\') }
+    It 'la copia no aparece como archivos repetidos' {
+        $root = New-Folder (Join-Path $TestDrive 'vigilada'); [void](New-Text "$root\x.txt"); [void](New-Text "$root\NitroSweep - Copias\PC\x.txt")
+        @(Get-WatchedFiles @{ CarpetasVigiladas = @($root); Exclusiones = @() } 1).Count | Should -Be 1
+    }
+}
+
+Describe 'Qué dejó cada instalación' {
+    BeforeEach {
+        [IO.File]::Delete($installFile); $t0 = [DateTime]'2026-01-01T10:00:00'
+        function Scan($places, $programs, $gap = $false) { $s = New-Object InstallWatch+Scan; $s.Places = [string[]]$places; $s.Programs = [string[]]$programs; $s.Gap = $gap; $s }
+        Update-InstallWatch (Scan @('C:\P\Viejo') @("HKLM\V`tViejo")) $t0
+    }
+    It 'la primera vez no le adjudica nada a nadie' { @(Get-InstallNotes | Where-Object { $_ }).Count | Should -Be 0 }
+    It 'anota lo que apareció junto con el programa, también si apareció un rato antes' {
+        Update-InstallWatch (Scan @('C:\P\Viejo', 'C:\P\Nuevo') @("HKLM\V`tViejo")) $t0.AddMinutes(4)
+        Update-InstallWatch (Scan @('C:\P\Viejo', 'C:\P\Nuevo', 'C:\P\Nuevo\bin', 'HKCU\SOFTWARE\Nuevo') @("HKLM\V`tViejo", "HKLM\N`tNuevo")) $t0.AddMinutes(8)
+        @(Get-WatchedPlaces 'HKLM\N') | Sort-Object | Should -Be @('C:\P\Nuevo', 'HKCU\SOFTWARE\Nuevo')
+        # Lo que crea al abrirse por primera vez.
+        Update-InstallWatch (Scan @('C:\P\Viejo', 'C:\P\Nuevo', 'C:\P\Nuevo\bin', 'HKCU\SOFTWARE\Nuevo', 'C:\D\Nuevo') @("HKLM\V`tViejo", "HKLM\N`tNuevo")) $t0.AddMinutes(12)
+        @(Get-WatchedPlaces 'HKLM\N') | Should -Contain 'C:\D\Nuevo'
+        # Una hora después ya no.
+        Update-InstallWatch (Scan @('C:\P\Viejo', 'C:\P\Nuevo', 'C:\P\Nuevo\bin', 'HKCU\SOFTWARE\Nuevo', 'C:\D\Nuevo', 'C:\D\Ajeno') @("HKLM\V`tViejo", "HKLM\N`tNuevo")) $t0.AddMinutes(75)
+        @(Get-WatchedPlaces 'HKLM\N') | Should -Not -Contain 'C:\D\Ajeno'
+    }
+    It 'con dos programas a la vez no adivina' {
+        Update-InstallWatch (Scan @('C:\P\Viejo', 'C:\P\A', 'C:\P\B') @("HKLM\V`tViejo", "HKLM\A`tA", "HKLM\B`tB")) $t0.AddMinutes(4)
+        @(Get-WatchedPlaces 'HKLM\A').Count | Should -Be 0; @(Get-InstallNotes | Where-Object { $_.Varios }).Count | Should -Be 2
+    }
+    It 'si la PC estuvo apagada no adjudica nada' { Update-InstallWatch (Scan @('C:\P\Viejo', 'C:\P\A') @("HKLM\V`tViejo", "HKLM\A`tA") $true) $t0.AddMinutes(4); @(Get-WatchedPlaces 'HKLM\A').Count | Should -Be 0 }
+    It 'guarda lo de un programa quitado 90 días' {
+        Update-InstallWatch (Scan @('C:\P\Viejo', 'C:\P\A') @("HKLM\V`tViejo", "HKLM\A`tA")) $t0.AddMinutes(4); Update-InstallWatch (Scan @('C:\P\Viejo') @("HKLM\V`tViejo")) $t0.AddDays(1)
+        @(Get-InstallNotes)[0].Quitado | Should -BeTrue; Update-InstallWatch (Scan @('C:\P\Viejo') @("HKLM\V`tViejo")) $t0.AddDays(95); @(Get-InstallNotes | Where-Object { $_ }).Count | Should -Be 0
+    }
+    It 'mira dos niveles y saltea lo compartido' {
+        $root = New-Folder (Join-Path $TestDrive 'programas'); foreach ($p in 'Empresa\App\bin', 'Microsoft\X') { [void](New-Folder "$root\$p") }
+        [InstallWatch]::Places([string[]]@($root), [string[]]@('Microsoft'), $false) | Should -Be @("$root\Empresa", "$root\Empresa\App")
+    }
+    It 'usa el mismo id que la lista de aplicaciones' {
+        $watched = @([InstallWatch]::Programs() | ForEach-Object { ($_ -split "`t")[0] }); $apps = @(Get-InstalledApps | Where-Object { $_.Id -match '^HK' } | ForEach-Object { $_.Id })
+        if (-not $apps.Count) { Set-ItResult -Skipped -Because 'no hay aplicaciones'; return }
+        @($apps | Where-Object { $_ -in $watched }).Count | Should -BeGreaterThan ($apps.Count * 0.8)
+    }
+}
+
+Describe 'Extensiones del navegador' {
+    BeforeAll {
+        $local = New-Folder (Join-Path $TestDrive 'local'); $roaming = New-Folder (Join-Path $TestDrive 'roaming'); $profile_ = "$local\Google\Chrome\User Data\Default"
+        $a = 'a' * 32; $b = 'b' * 32; $c = 'c' * 32; $d = 'd' * 32
+        [void](New-Text "$profile_\Extensions\$a\1.9_0\manifest.json" '{"name":"Vieja","version":"1.9"}')
+        [void](New-Text "$profile_\Extensions\$a\1.10_0\manifest.json" '{"name":"__MSG_appName__","default_locale":"en","version":"1.10","permissions":["cookies"],"host_permissions":["<all_urls>"]}')
+        [void](New-Text "$profile_\Extensions\$a\1.10_0\_locales\en\messages.json" '{"AppName":{"message":"Bloqueador"}}')
+        [void](New-Text "$profile_\Extensions\$b\1.0_0\manifest.json" '{"name":"Simple","version":"1.0","permissions":["storage"]}')
+        [void](New-Text "$profile_\Extensions\$c\1.0_0\manifest.json" '{"name":"Del navegador","version":"1.0"}')
+        [void](New-Text "$profile_\Extensions\$d\1.0_0\manifest.json" '{"name":"Resto","version":"1.0"}')
+        [void](New-Text "$profile_\Preferences" "{`"extensions`":{`"settings`":{`"$a`":{`"location`":1},`"$b`":{`"location`":1,`"disable_reasons`":[1]},`"$c`":{`"location`":5}}}}")
+        [void](New-Text "$roaming\Mozilla\Firefox\Profiles\x.default\extensions.json" '{"addons":[{"type":"extension","location":"app-profile","active":true,"version":"2","defaultLocale":{"name":"Zorro"},"userPermissions":{"permissions":["history"],"origins":["*://*/*"]}},{"type":"extension","location":"app-builtin","active":true,"defaultLocale":{"name":"Interna"}}]}')
+        $all = @(Get-BrowserExtensions $local $roaming)
+    }
+    It 'encuentra las tuyas y saltea las del navegador y los restos' { ($all.Nombre | Sort-Object) -join ',' | Should -Be 'Bloqueador,Simple,Zorro' }
+    It 'lee la versión más nueva y sus permisos' { $x = $all | Where-Object Nombre -eq 'Bloqueador'; $x.Version | Should -Be '1.10'; $x.Amplia | Should -BeTrue; $x.Activa | Should -BeTrue; $x.Puede | Should -BeLike '*sesiones*' }
+    It 'distingue la apagada y la que no pide nada' { $x = $all | Where-Object Nombre -eq 'Simple'; $x.Activa | Should -BeFalse; $x.Amplia | Should -BeFalse; $x.Puede | Should -Be 'nada delicado' }
+    It 'lee Firefox' { $x = $all | Where-Object Nombre -eq 'Zorro'; $x.Amplia | Should -BeTrue; $x.Puede | Should -BeLike '*historial*' }
+    It 'sin navegadores no falla' { @(Get-BrowserExtensions (Join-Path $TestDrive 'nada') (Join-Path $TestDrive 'nada')).Count | Should -Be 0 }
+}
+
+Describe 'Fotos WebP y videos' {
+    It 'reconoce qué abre con los códecs de Windows' { [WicPhoto]::Handles('a.HEIC') | Should -BeTrue; [WicPhoto]::Handles('a.webp') | Should -BeTrue; [WicPhoto]::Handles('a.jpg') | Should -BeFalse }
+    It 'lee una foto igual que .NET' {
+        $file = Join-Path $TestDrive 'foto.png'; $picture = New-Object Drawing.Bitmap(320, 200); $g = [Drawing.Graphics]::FromImage($picture); $g.Clear([Drawing.Color]::Navy); $g.FillEllipse([Drawing.Brushes]::Orange, 30, 20, 150, 120); $g.FillRectangle([Drawing.Brushes]::White, 200, 90, 90, 80); $g.Dispose(); $picture.Save($file)
+        $info = New-Object PhotoInfo; $read = [WicPhoto]::Load($file, $info)
+        try { $read.Width | Should -Be 320; [PhotoIndex]::Similar([PhotoIndex]::Describe($read), [PhotoIndex]::Describe($picture)) | Should -BeTrue } finally { $read.Dispose(); $picture.Dispose() }
+    }
+    It 'un archivo dañado falla sin romper la búsqueda' { $file = New-Text (Join-Path $TestDrive 'mala.webp') 'no es una foto'; { [WicPhoto]::Load($file, (New-Object PhotoInfo)) } | Should -Throw }
+    It 'dos videos son iguales solo si ningún momento contradice' {
+        $make = { param($x, $flat) $p = New-Object Drawing.Bitmap(200, 120); $g = [Drawing.Graphics]::FromImage($p); $g.Clear([Drawing.Color]::Black); if (-not $flat) { $g.FillRectangle([Drawing.Brushes]::White, $x, 10, 60, 90); $g.FillEllipse([Drawing.Brushes]::Red, 140 - $x, 40, 50, 50) }; $g.Dispose(); [PhotoIndex]::Describe($p); $p.Dispose() }
+        $a = @(0, 30, 60, 90, 120 | ForEach-Object { & $make $_ }); $b = @(0, 30, 60, 90, 120 | ForEach-Object { & $make $_ }); $dark = @(1..5 | ForEach-Object { & $make 0 $true })
+        Test-SameVideo $a $b | Should -BeTrue; $c = @($b); $c[4] = & $make 0; Test-SameVideo $a $c | Should -BeFalse
+        Test-SameVideo $dark $dark | Should -BeFalse; Test-SameVideo $a $a[0..2] | Should -BeFalse
+    }
+}
+
+Describe 'Archivos grandes, placa de video e informe' {
+    It 'ordena por tamaño y saltea lo cerrado' {
+        $root = New-Folder (Join-Path $TestDrive 'grandes'); foreach ($x in @('chico.bin', 10), @('medio.bin', 3000), @('sub\grande.bin', 9000), @('Cerrada\otro.bin', 9999)) { $f = New-Text "$root\$($x[0])" ('x' * $x[1]) }
+        @([BigFiles]::Find([string[]]@($root), 1000, 10, [string[]]@('Cerrada'), 30) | ForEach-Object { [IO.Path]::GetFileName($_.Path) }) | Should -Be @('grande.bin', 'medio.bin')
+    }
+    It 'no espera para siempre a un disco lento, y dice cuál faltó' {
+        $root = New-Folder (Join-Path $TestDrive 'grandes'); [void][BigFiles]::Find([string[]]@($root), 1, 10, [string[]]@(), -1); [BigFiles]::Unfinished | Should -Be $root
+        [void][BigFiles]::Find([string[]]@($root), 1, 10, [string[]]@(), 30); @([BigFiles]::Unfinished).Count | Should -Be 0
+    }
+    It 'guarda la placa elegida sin pisar lo demás y vuelve a dejarlo como estaba' {
+        $gpuKey = "HKCU:\Software\NitroSweepPrueba-$PID"
+        try {
+            [void](New-Item $gpuKey -Force); [void](New-ItemProperty $gpuKey 'C:\j.exe' -Value 'SwapEffectUpgradeEnable=1;')
+            Set-GpuChoice 'C:\j.exe' 2; Get-GpuChoice 'C:\j.exe' | Should -Be 2; (Get-ItemProperty $gpuKey).'C:\j.exe' | Should -BeLike '*SwapEffectUpgradeEnable=1;*'
+            Set-GpuChoice 'C:\j.exe' 0; (Get-ItemProperty $gpuKey).'C:\j.exe' | Should -Be 'SwapEffectUpgradeEnable=1;'
+        } finally { Remove-Item $gpuKey -Recurse -Force }
+    }
+    It 'pide elegir placa solo si hay dos' { Test-TwoCards @([pscustomobject]@{ PNPDeviceID = 'PCI\VEN_10DE&X' }) | Should -BeFalse; Test-TwoCards @([pscustomobject]@{ PNPDeviceID = 'PCI\VEN_10DE&X' }, [pscustomobject]@{ PNPDeviceID = 'PCI\VEN_8086&X' }) | Should -BeTrue; Test-TwoCards @([pscustomobject]@{ PNPDeviceID = 'PCI\VEN_10DE&X' }, [pscustomobject]@{ PNPDeviceID = 'ROOT\DISPLAY' }) | Should -BeFalse }
+    It 'el informe no lleva tu usuario ni el nombre de la PC' {
+        $rows = [pscustomobject]@{ Id = 'x'; Nombre = 'Prueba'; Estado = 'Mal'; Resultado = "En $userProfile\cosas"; Detalle = "La PC $env:COMPUTERNAME" }, [pscustomobject]@{ Id = 'extensiones'; Nombre = 'Privado'; Estado = 'Info'; Resultado = 'x'; Detalle = '' }
+        $text = Get-HelpReport '9.9' $rows @{ Procesador = 'P'; Placa = 'G'; Ram = 16 }
+        $text | Should -Not -Match ([regex]::Escape($userProfile)); $text | Should -Not -Match "\b$([regex]::Escape($env:COMPUTERNAME))\b"; $text | Should -Match 'Prueba'; $text | Should -Not -Match 'Privado'
+    }
+    It 'del archivo de otra PC solo toma ajustes que conoce y que acá faltan' {
+        Mock Get-Tweaks { [pscustomobject]@{ Id = 'uno'; Pendientes = @(1) }, [pscustomobject]@{ Id = 'dos'; Pendientes = @() } }
+        $file = New-Text (Join-Path $TestDrive 'ajustes.json') '{"Optimizar":["uno","dos","inventado",{"Id":"uno"}]}'
+        @(Get-ImportedTweaks $file).Id | Should -Be 'uno'; @(Get-ImportedTweaks (New-Text (Join-Path $TestDrive 'mal.json') 'no')).Count | Should -Be 0
+    }
+}
+
+Describe 'Íconos de la lista de aplicaciones' {
+    BeforeAll {
+        function Wait-Icons($list, [int]$count) { $w = [Diagnostics.Stopwatch]::StartNew(); while ($list.IconCount -lt $count -and $w.ElapsedMilliseconds -lt 5000) { [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 10 }; [Windows.Forms.Application]::DoEvents() }
+        function Get-Icon($list, $key) { $field = [AppList].GetField('icons', [Reflection.BindingFlags]'NonPublic,Instance'); $all = $field.GetValue($list); if ($all.ContainsKey($key)) { $all[$key] } }
+        $explorer = "$env:SystemRoot\explorer.exe|0"
+    }
+    BeforeEach { $list = New-Object AppList; $list.CreateControl(); [void]$list.Handle; [AppList]::RetrySeconds = 0 }
+    AfterEach { [AppList]::RetrySeconds = 20; $list.Dispose() }
+    It 'trae los de varios discos aunque uno no exista' {
+        $list.LoadIcons(@('a', 'b', 'c'), @($explorer, 'Q:\nada\x.exe|0', ''), $false); Wait-Icons $list 3
+        Get-Icon $list 'a' | Should -Not -BeNullOrEmpty; Get-Icon $list 'b' | Should -BeNullOrEmpty; $list.IconCount | Should -Be 3
+    }
+    It 'vuelve a intentar el que no encontró' {
+        $file = Join-Path $TestDrive 'tarde.exe'; $list.LoadIcons(@('a'), @("$file|0"), $true); Get-Icon $list 'a' | Should -BeNullOrEmpty
+        [IO.File]::Copy("$env:SystemRoot\explorer.exe", $file); $list.LoadIcons(@('a'), @("$file|0"), $true); Get-Icon $list 'a' | Should -Not -BeNullOrEmpty
+    }
+    It 'si el programa cambia de ícono lo relee, y si falla conserva el que tenía' {
+        $list.LoadIcons(@('a'), @(''), $true); Get-Icon $list 'a' | Should -BeNullOrEmpty
+        $list.LoadIcons(@('a'), @($explorer), $true); Get-Icon $list 'a' | Should -Not -BeNullOrEmpty
+        $list.LoadIcons(@('a'), @('Q:\nada.exe|0'), $true); Get-Icon $list 'a' | Should -Not -BeNullOrEmpty
+    }
+    It 'no relee lo que ya tiene' { $list.LoadIcons(@('a'), @($explorer), $true); $one = Get-Icon $list 'a'; $list.LoadIcons(@('a'), @($explorer), $true); [object]::ReferenceEquals($one, (Get-Icon $list 'a')) | Should -BeTrue }
+}

@@ -1,4 +1,20 @@
 # What changed in each version, for the app in English. The Spanish list is in Novedades.txt.
+## 2.17.0
+- Copy your important folders to another drive, in Diagnostics. I only copy what changed and remind you if it's been a while.
+- I tell you if a device is failing or missing its driver, what's wrong and where the manufacturer's official page is.
+- Before several changes that need permission, I create a Windows restore point. You can turn it off in Settings.
+- I note which folders and keys appear when you install a program, to find its leftovers the day you remove it.
+- Your browser extensions: which ones you have and what each can see or do. I don't touch any of them.
+- I find repeated videos at another resolution, and also compare HEIC and WebP photos.
+- Gemini comes along: if you want, it reviews the Optimize check, your games and each session without being asked.
+- Large files on all drives at once, in Disk. Also, more caches to clean: Adobe, Unity and Unreal Engine.
+- Choose which graphics card each game uses, if your PC has two.
+- A report to ask for help, without your user name or the PC's name. And the Optimize settings travel with "Export settings" so you can put them on another PC.
+- I'm lighter in the tray: I give memory back to Windows after each background task, and wake up far less often.
+- Fixed two reasons why icons could be missing in Apps: a slow disk no longer holds up the others, and the ones that fail are looked up again.
+- The installer checks whether the PC has everything it needs and offers to install what's missing.
+- Fixed the loading screen, which sometimes stayed open next to the window, mostly the first time after an update.
+- New animations: dialogs fade in, result messages light up and the numbers on Home count up to their value. You can turn them off in Settings, along with the rest.
 ## 2.16.0
 - NitroSweep now speaks English. It follows your Windows language, and you can choose it in Settings. The installer does too.
 - After a Windows update I check whether it reverted your settings, and put them back with one click.

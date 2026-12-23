@@ -35,6 +35,7 @@ $Categories = [ordered]@{
     'duplicados'   = @{ Nombre = 'Archivos duplicados';        Tipo = 'sugerencia'; Nivel = 'Sugerido' }
     # A pedido, con un botón: nunca entra en la limpieza automática ni tiene nivel propio.
     'parecidas'    = @{ Nombre = 'Fotos parecidas';            Tipo = 'sugerencia'; Nivel = 'Sugerido'; APedido = $true }
+    'videos'       = @{ Nombre = 'Videos repetidos';           Tipo = 'sugerencia'; Nivel = 'Sugerido'; APedido = $true }
     'modelos-dup'  = @{ Nombre = 'Modelos repetidos';          Tipo = 'sugerencia'; Nivel = 'Sugerido' }
     'modelos-comfy' = @{ Nombre = 'Modelos de ComfyUI sin usar'; Tipo = 'sugerencia'; Nivel = 'Sugerido'; SoloPreguntar = $true }
     'entornos'     = @{ Nombre = 'Entornos de Python sin usar'; Tipo = 'sugerencia'; Nivel = 'Sugerido' }
@@ -141,6 +142,8 @@ function Get-Settings {
         OptimizarSolo = $false
         Usos = @('juegos', 'internet', 'oficina')
         ModoJuego = $false
+        PuntoRestauracion = $true
+        VigilarInstalaciones = $true
         DormirFondo = $false
         DormirSi = @()
         DormirNo = @()
@@ -154,6 +157,7 @@ function Get-Settings {
         UltimoAvisoOptimizar = $null
         AsistenteAcepto = $false
         AsistentePermiso = 0
+        GeminiAyuda = $true
         PanelJuego = $false
         PanelEsquina = 'arriba-derecha'
         PanelDatos = @('fps', 'gpu-uso', 'gpu-temp', 'gpu-vent', 'cpu-uso', 'cpu-temp', 'ram-uso')
@@ -553,6 +557,11 @@ function Get-CacheCatalog($settings) {
     Add-CatalogPath $table 'dev:pnpm' 'pnpm' 'desarrollo' $null "$localAppData\pnpm-cache" 14
     Add-CatalogPath $table 'dev:nuget' 'NuGet (descargas)' 'desarrollo' $null "$localAppData\NuGet\v3-cache" 14
     Add-CatalogPath $table 'dev:gradle' 'Gradle (descargas)' 'desarrollo' $null "$userProfile\.gradle\caches\modules-2\files-2.1" 30
+
+    # Creación: vistas previas y paquetes que cada programa vuelve a armar o a bajar.
+    foreach ($name in 'Media Cache Files', 'Media Cache') { Add-CatalogPath $table 'app:adobe' 'Adobe · vistas previas' 'apps' '^(adobe premiere|afterfx|adobe media encoder|adobe audition)' "$roamingAppData\Adobe\Common\$name" 30 }
+    Add-CatalogPath $table 'dev:unity' 'Unity · paquetes' 'desarrollo' '^unity' "$localAppData\Unity\cache\packages" 30
+    Add-CatalogPath $table 'dev:unreal' 'Unreal Engine · datos compilados' 'desarrollo' '^(ue4|unreal)editor' "$localAppData\UnrealEngine\Common\DerivedDataCache" 30
 
     # Temporales del usuario, como el Sensor de almacenamiento.
     $temp = [IO.Path]::GetTempPath().TrimEnd('\')
@@ -966,7 +975,7 @@ function Get-LastUse($path) {
 function New-Suggestion($category, $name, $paths, [long]$bytes, $lastUse, $reason, [int]$base, $learning) {
     $days = if ($lastUse) { [int]((Get-Date) - $lastUse).TotalDays } else { 0 }
     # Cuanto más tiempo pasó desde el umbral de la categoría, más seguro es sugerirlo.
-    $threshold = switch ($category) { 'comprimidos' { 14 } 'instaladores' { 30 } 'emuladores' { 7 } 'duplicados' { 0 } 'parecidas' { 0 } 'modelos-dup' { 0 } 'modelos-comfy' { $script:unusedDays } 'restos' { 0 } default { $script:unusedDays } }
+    $threshold = switch ($category) { 'comprimidos' { 14 } 'instaladores' { 30 } 'emuladores' { 7 } 'duplicados' { 0 } 'parecidas' { 0 } 'videos' { 0 } 'modelos-dup' { 0 } 'modelos-comfy' { $script:unusedDays } 'restos' { 0 } default { $script:unusedDays } }
     $score = $base + [Math]::Min(20, [Math]::Max(0, ($days - $threshold) / 6))
     if ($bytes -ge 1GB) { $score += 5 }
     $accepted = [int]$learning.Aceptaciones[$category]
@@ -1041,7 +1050,7 @@ function Test-ProjectFolder($path) {
 }
 
 # Archivos de las carpetas vigiladas, sin entrar en proyectos ni carpetas protegidas.
-$mediaExtensions = '.jpg', '.jpeg', '.png', '.heic', '.webp', '.bmp', '.gif', '.tif', '.tiff', '.raw', '.cr2', '.nef', '.arw', '.dng',
+$mediaExtensions = '.jpg', '.jpeg', '.png', '.heic', '.heif', '.webp', '.bmp', '.gif', '.tif', '.tiff', '.raw', '.cr2', '.nef', '.arw', '.dng',
     '.mp4', '.mov', '.mkv', '.avi', '.webm', '.m4v', '.wmv', '.mpg', '.mpeg', '.3gp', '.mts', '.m2ts'
 
 function Get-WatchedFiles($settings, [long]$minBytes) {
@@ -1057,6 +1066,8 @@ function Get-WatchedFiles($settings, [long]$minBytes) {
             foreach ($child in $children) {
                 if (($child.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
                 if ($child -is [IO.DirectoryInfo]) {
+                    # La copia de tus carpetas no son duplicados para borrar.
+                    if ($child.Name -eq 'NitroSweep - Copias') { continue }
                     if (-not (Test-ProjectFolder $child.FullName)) { $pending.Push($child.FullName) }
                 } elseif ($child.Length -ge $minBytes -and ($child.Attributes -band [IO.FileAttributes]::System) -eq 0) {
                     $files.Add($child)
@@ -1486,6 +1497,8 @@ function Get-ModelFiles($roots, $settings) {
             foreach ($child in $children) {
                 if (($child.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
                 if ($child -is [IO.DirectoryInfo]) {
+                    # La copia de tus carpetas no son duplicados para borrar.
+                    if ($child.Name -eq 'NitroSweep - Copias') { continue }
                     if (-not (Test-ProjectFolder $child.FullName)) { $pending.Push($child.FullName) }
                 } elseif ($child.Length -ge 100MB -and $modelExtensions -contains $child.Extension.ToLowerInvariant()) {
                     $files.Add($child)
@@ -1779,7 +1792,7 @@ function Get-SimilarPhotos($progress) {
     if ($pictures -and $pictures -notin $roots -and -not (Test-InsideAny $pictures $roots)) { $roots = @($roots | Where-Object { -not (Test-InsideAny $_ @($pictures)) }) + $pictures }
     if ($progress) { $progress.Texto = 'Buscando fotos…' }
     $files = @((Get-WatchedFiles @{ CarpetasVigiladas = $roots; Exclusiones = $settings.Exclusiones } 30KB) |
-        Where-Object { $_.Extension -in '.jpg', '.jpeg', '.png', '.bmp', '.tif', '.tiff' } | ForEach-Object { $_.FullName } | Select-Object -Unique)
+        Where-Object { $_.Extension -in '.jpg', '.jpeg', '.png', '.bmp', '.tif', '.tiff', '.heic', '.heif', '.webp' -and ([int]$_.Attributes -band 0x441000) -eq 0 } | ForEach-Object { $_.FullName } | Select-Object -Unique)
     if ($progress) { $progress.Texto = "Comparando $($files.Count) fotos…" }
     $list = @(foreach ($pair in [PhotoIndex]::FindSimilar([string[]]$files, (Join-Path $dataFolder 'fotos.txt'), $progress)) {
         $copy = [IO.FileInfo]$pair.Copy.Path
@@ -1989,7 +2002,7 @@ function Move-ToQuarantine($suggestion, $settings, [string]$origin = 'Manual') {
         if (-not (Test-SafePath $path)) { throw "Ruta no permitida: $path" }
         if (Test-Excluded $settings $path) { throw "Ruta excluida: $path" }
     }
-    if ($suggestion.Parecida -and -not [IO.File]::Exists($suggestion.Parecida)) { throw 'La otra foto ya no existe, así que esta no la toco.' }
+    if ($suggestion.Parecida -and -not [IO.File]::Exists($suggestion.Parecida)) { throw 'El otro archivo ya no existe, así que este no lo toco.' }
     if ($suggestion.Original -and -not [IO.File]::Exists($suggestion.Original)) { throw 'El original del duplicado ya no existe.' }
     if ($suggestion.Original -and -not [FileTools]::SameContent($suggestion.Original, $suggestion.Rutas[0])) { throw 'El archivo ya no es idéntico al original.' }
 
@@ -2757,7 +2770,9 @@ function Export-AppSettings([string]$path) {
     $settings = Get-Settings
     foreach ($name in $machineSettings) { $settings.Remove($name) }
     # «Programa» conserva el nombre viejo: así los ajustes se importan igual en cualquier versión.
-    $package = [ordered]@{ Programa = 'Clean IA App'; Formato = 1; Fecha = (Get-Date).ToString('o'); Ajustes = $settings; Aprendizaje = (Get-Learning) }
+    $package = [ordered]@{ Programa = 'Clean IA App'; Formato = 1; Fecha = (Get-Date).ToString('o'); Ajustes = $settings; Aprendizaje = (Get-Learning)
+        # Qué ajustes de Optimizar están puestos: solo sus nombres internos.
+        Optimizar = @(if ([IO.File]::Exists($tweaksFile)) { Get-TweakChanges | ForEach-Object { [string]$_.Id } }) }
     Write-Json $path $package
 }
 
