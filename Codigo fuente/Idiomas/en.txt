@@ -1967,11 +1967,11 @@ en> Go to Startup
 es> Cambió lo que mando
 en> What I send has changed
 
-es> Ahora preparo planes, y por eso Gemini ve también tus juegos y más detalles. Miralo y, si estás de acuerdo, seguí.
-en> I now prepare plans, so Gemini also sees your games and more details. Take a look and, if you agree, continue.
+es> Ahora Gemini también te ayuda solo: revisa el análisis de Optimizar, tus juegos y cada partida. Miralo y, si estás de acuerdo, seguí.
+en> Gemini now also helps on its own: it reviews the Optimize analysis, your games and each game session. Take a look and, if you agree, continue.
 
-es> Con cada pregunta mando lo que escribas, lo último de la charla y el resumen de tu PC que está en «Qué ve»: discos, memoria, ajustes, y nombres de programas y de juegos. Nada de archivos, rutas ni tu usuario.\n\nPuede prepararte un plan para limpiar, optimizar o jugar. No cambia nada hasta que lo revises y lo confirmes.\n\n
-en> With each question I send what you type, the latest part of the chat and the summary of your PC shown in 'What it sees': disks, memory, settings, and names of programs and games. No files, paths or your user name.\n\nIt can prepare a plan to clean, optimize or play. It changes nothing until you review and confirm it.\n\n
+es> Con cada pregunta mando lo que escribas, lo último de la charla y el resumen de tu PC que está en «Qué ve»: discos, memoria, ajustes, y nombres de programas y de juegos. Nada de archivos, rutas ni tu usuario.\n\nTambién le pido consejo solo, con ese mismo resumen y el de tu equipo para jugar: al analizar en Optimizar, al abrir Juegos y al terminar una partida, con lo que midió. Lo apagás en Ajustes.\n\nPuede prepararte un plan para limpiar, optimizar o jugar. No cambia nada hasta que lo revises y lo confirmes.\n\n
+en> With each question I send what you type, the latest part of the chat and the summary of your PC shown in 'What it sees': disks, memory, settings, and names of programs and games. No files, paths or your user name.\n\nI also ask it for advice on my own, with that same summary and the one of your gaming hardware: when you analyze in Optimize, when you open Games and when a game session ends, with what I measured. You can turn it off in Settings.\n\nIt can prepare a plan to clean, optimize or play. It changes nothing until you review and confirm it.\n\n
 
 es> Va al servidor de NitroSweep, que se lo pasa a Gemini, de Google. El servidor no guarda lo que preguntás: solo cuenta cuántas hacés por día, con un código que cambia todos los días en lugar de tu dirección de internet.\n\n
 en> It goes to the NitroSweep server, which passes it to Google's Gemini. The server doesn't store what you ask: it only counts how many questions you ask per day, with a code that changes daily instead of your internet address.\n\n
@@ -7760,3 +7760,84 @@ igual> Temp ; Opera Software ; Local Storage ; Session Storage ; User Data ; pow
 igual> compact vdisk ; detach vdisk ; Clean IA App ; System ; Software ; Plan ; Microsoft Compatibility Appraiser ; Cortana ; Warn ; Memory Compression ; Xbox ; Epic Games ; Auto ; Intel ; Application ; Application Error ; Application Hang ; Video ; Microsoft To Do
 igual> Power Automate ; Family Safety ; Segoe MDL2 Assets ; Left, Right ; Top, Left, Right ; IgnoreCase, IgnoreNonSpace ; Intel Core i5-9400F ; NVIDIA GeForce GTX 1650 ; Intel Core i5-8400 or AMD Ryzen 3 3300X ; Intel Core i7-8700K ; NVIDIA GeForce GTX 1070
 igual> Program Files (x86) ; Vivaldi\User Data ; Service Worker\CacheStorage ; Java (Maven) ; Hugging Face · $name ; $root`Program Files ; $root`Program Files (x86) ; *\Program Files* ; Ctrl ; Alt ; Shift ; ram-gb ; Color
+
+es> Seguir en el chat
+en> Continue in the chat
+
+es> Que Gemini me ayude solo: al analizar en Optimizar, al abrir Juegos y al terminar una partida
+en> Let Gemini help on its own: when analyzing in Optimize, when opening Games and when a game session ends
+
+es> Gemini está revisando el análisis…
+en> Gemini is reviewing the analysis…
+
+es> Gemini está buscando cómo mejorar tus juegos…
+en> Gemini is looking for ways to improve your games…
+
+es> Gemini está revisando tu partida de $($session.Nombre)…
+en> Gemini is reviewing your $($session.Nombre) session…
+
+es> Seguís usando la app mientras tanto. No cambio nada sin que lo confirmes.
+en> You can keep using the app meanwhile. I change nothing until you confirm.
+
+es> Gemini no pudo revisar: $failure
+en> Gemini couldn't review: $failure
+
+es> Gemini revisó tu partida de $($session.Nombre)
+en> Gemini reviewed your $($session.Nombre) session
+
+es> Gemini: para que tus juegos anden mejor
+en> Gemini: to make your games run better
+
+es> Gemini revisó el análisis
+en> Gemini reviewed the analysis
+
+es> $title. Lo ves en $page.
+en> $title. You'll find it in $page.
+
+es> NitroSweep acaba de analizar la velocidad de mi PC. En 2 o 3 frases cortas decime qué es lo que más la frena y armá el plan con lo que más velocidad le da, primero lo que más se nota. No propongas lo que ya está hecho.
+en> NitroSweep just analyzed my PC's speed. In 2 or 3 short sentences tell me what slows it down the most and build the plan with what speeds it up the most, most noticeable first. Don't propose what's already done.
+
+es> Quiero el mejor rendimiento posible en juegos: más FPS, menos tirones y menos demora. Con los datos de mi PC, de la placa de video y de mis juegos, decime en 3 o 4 frases cortas qué limita más el rendimiento al jugar y armá el plan con todo lo que ayude, primero lo que más se nota en los juegos: el modo juego, dormir lo que no se usa, los ajustes de Windows para jugar y sacar del arranque lo que pesa. No propongas lo que ya está hecho.
+en> I want the best possible gaming performance: more FPS, less stutter and less lag. With the data about my PC, graphics card and games, tell me in 3 or 4 short sentences what limits gaming performance the most and build the plan with everything that helps, what's most noticeable in games first: game mode, putting unused programs to sleep, the Windows settings for gaming and removing heavy programs from startup. Don't propose what's already done.
+
+es> Terminé de jugar. Con lo que midió NitroSweep en la partida, decime en 3 o 4 frases cortas qué limitó el rendimiento y armá el plan para que la próxima partida ande mejor, primero lo que más FPS da. No propongas lo que ya está hecho.
+en> I just finished playing. With what NitroSweep measured during the session, tell me in 3 or 4 short sentences what limited performance and build the plan so the next session runs better, what gives the most FPS first. Don't propose what's already done.
+
+es> . FPS en promedio: $($session.Fps); en los peores momentos: $($session.Bajo)
+en> . Average FPS: $($session.Fps); at the worst moments: $($session.Bajo)
+
+es> . No se midieron los FPS: en Juegos se activan con «Activar FPS»
+en> . FPS weren't measured: in Games they're turned on with "Turn on FPS"
+
+es> . Frené $($session.Frenados) programas de fondo mientras jugaba
+en> . I slowed down $($session.Frenados) background programs while playing
+
+es> Partida recién terminada: $($session.Nombre), $($session.Minutos) minutos con el modo juego$measured. Procesador en promedio al $($session.Cpu) %, memoria hasta el $($session.Memoria) %{0}.
+en> Game session just ended: $($session.Nombre), $($session.Minutos) minutes with game mode$measured. Processor at $($session.Cpu) % on average, memory up to $($session.Memoria) %{0}.
+
+es> sin datos
+en> no data
+
+es> , es una portátil
+en> , it's a laptop
+
+es> Equipo para jugar: procesador $($hardware.Procesador), placa de video {0}, $($hardware.Ram) GB de memoria en $($hardware.Modulos) módulos{1}{2}.
+en> Gaming hardware: processor $($hardware.Procesador), graphics card {0}, $($hardware.Ram) GB of memory in $($hardware.Modulos) modules{1}{2}.
+
+es> Qué conviene mejorar del equipo: {0}.
+en> What's worth upgrading: {0}.
+
+es> FPS medidos con y sin modo juego: $(@($tests | ForEach-Object { Format-FpsResult $_ }) -join ' ')
+en> FPS measured with and without game mode: $(@($tests | ForEach-Object { Format-FpsResult $_ }) -join ' ')
+
+es> No sé qué revisar.
+en> I don't know what to review.
+
+es> Lo que más la frena son los 12 programas que se abren solos y la grabación de juegos de fondo. Te armé el plan: primero el arranque y después los ajustes de Windows.
+en> What slows it down the most are the 12 programs that open on their own and background game recording. I built you the plan: startup first, then the Windows settings.
+
+es> Gemini revisó tu partida de Juego de ejemplo
+en> Gemini reviewed your Sample game session
+
+es> Promediaste 87 FPS, pero en los peores momentos bajaste a 51 con la memoria casi llena. Dormir lo que no usás y apagar la grabación de fondo es lo que más se va a notar.
+en> You averaged 87 FPS, but at the worst moments you dropped to 51 with memory almost full. Putting what you don't use to sleep and turning off background recording is what you'll notice most.

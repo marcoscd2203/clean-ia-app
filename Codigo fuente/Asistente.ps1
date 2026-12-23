@@ -25,7 +25,7 @@ $assistantActions = [ordered]@{
 $assistantServer = 'https://clean-ia-app.davidconde36.workers.dev'
 # Lo mismo que acepta el servidor (MAXIMO, en index.js), con un poco de aire.
 # Versión de lo que se le cuenta a la persona antes de empezar. Si cambia qué se manda, se sube y se vuelve a pedir permiso.
-$assistantTerms = 2
+$assistantTerms = 3
 $assistantMaxContext = 11900; $assistantMaxInput = 11900
 
 function Limit-Text([string]$text, [int]$most) { if ($text.Length -le $most) { $text } else { $text.Substring(0, $most - 1) + '…' } }
@@ -115,6 +115,8 @@ function Get-AssistantContext($data, $facts, $load, $memory, $background) {
         return " [$id]"
     }
     $sum = { param($items) [long](($items | Measure-Object Bytes -Sum).Sum) }
+    # Lo que trae una revisión (juegos, partida) va primero: si el texto es muy largo, se corta lo de abajo.
+    foreach ($line in @($data.Extra)) { if ($line) { $lines.Add([string]$line) } }
     if ($facts) {
         $lines.Add("PC: $($facts.Windows), $(Format-Size $facts.Ram) de memoria ($(Format-Size $facts.RamLibre) libres), procesador de $($facts.Nucleos) hilos al $($facts.Procesador) %, Windows en $(if ($facts.Disco) { $facts.Disco } else { 'un disco' }).")
         $lines.Add("Encendida hace $($facts.Encendida) días sin reiniciar.")
@@ -171,6 +173,41 @@ function Get-FreshContext($data) {
     if (-not $data.Ajustes) { try { $data.Ajustes = @(Get-Tweaks) } catch { } }
     try { $background = @(Get-ProcessReport 1 | Where-Object { $_.Estado -eq 'Sin usar' -and $_.Decision.Dormir }) } catch { }
     Get-AssistantContext $data $facts $load $memory $background
+}
+
+# ---------------------------------------------------------------- Revisiones: Gemini acompaña a las funciones de la app
+
+# Lo que la app le pregunta sola al terminar un análisis, al abrir Juegos y al terminar una partida. Gemini no cambia nada:
+# a lo sumo arma un plan con los códigos de siempre, y la persona lo revisa y lo confirma.
+$assistantReviews = @{
+    optimizar = 'NitroSweep acaba de analizar la velocidad de mi PC. En 2 o 3 frases cortas decime qué es lo que más la frena y armá el plan con lo que más velocidad le da, primero lo que más se nota. No propongas lo que ya está hecho.'
+    juegos    = 'Quiero el mejor rendimiento posible en juegos: más FPS, menos tirones y menos demora. Con los datos de mi PC, de la placa de video y de mis juegos, decime en 3 o 4 frases cortas qué limita más el rendimiento al jugar y armá el plan con todo lo que ayude, primero lo que más se nota en los juegos: el modo juego, dormir lo que no se usa, los ajustes de Windows para jugar y sacar del arranque lo que pesa. No propongas lo que ya está hecho.'
+    partida   = 'Terminé de jugar. Con lo que midió NitroSweep en la partida, decime en 3 o 4 frases cortas qué limitó el rendimiento y armá el plan para que la próxima partida ande mejor, primero lo que más FPS da. No propongas lo que ya está hecho.'
+}
+
+# Más datos para jugar: el equipo, qué conviene mejorar, los FPS medidos y la partida que terminó.
+function Get-GameContext($session) {
+    $lines = New-Object Collections.Generic.List[string]
+    if ($session) {
+        $measured = if ($session.Fps) { ". FPS en promedio: $($session.Fps); en los peores momentos: $($session.Bajo)" } else { '. No se midieron los FPS: en Juegos se activan con «Activar FPS»' }
+        $lines.Add("Partida recién terminada: $($session.Nombre), $($session.Minutos) minutos con el modo juego$measured. Procesador en promedio al $($session.Cpu) %, memoria hasta el $($session.Memoria) %$(if ($session.Frenados) { ". Frené $($session.Frenados) programas de fondo mientras jugaba" }).")
+    }
+    try {
+        $hardware = Get-UpgradeFacts
+        $lines.Add("Equipo para jugar: procesador $($hardware.Procesador), placa de video $(if ($hardware.Placa) { $hardware.Placa } else { 'sin datos' }), $($hardware.Ram) GB de memoria en $($hardware.Modulos) módulos$(if ($hardware.Ranuras) { " ($($hardware.Ranuras) ranuras)" })$(if ($hardware.Portatil) { ', es una portátil' }).")
+        $lines.Add("Qué conviene mejorar del equipo: $(@(Get-UpgradeAdvice $hardware | ForEach-Object { "$($_.Pieza): $($_.Estado) ($(([string]$_.Que).TrimEnd('.')))" }) -join '; ').")
+    } catch { }
+    try {
+        $tests = @(Get-FpsTests | Select-Object -First 3)
+        if ($tests.Count) { $lines.Add("FPS medidos con y sin modo juego: $(@($tests | ForEach-Object { Format-FpsResult $_ }) -join ' ')") }
+    } catch { }
+    $lines.ToArray()
+}
+
+function Invoke-AssistantReview([string]$kind, $data, $session, $progress) {
+    if (-not $assistantReviews.ContainsKey($kind)) { throw 'No sé qué revisar.' }
+    $data.Extra = if ($kind -eq 'optimizar') { @() } else { @(Get-GameContext $session) }
+    Invoke-Assistant $assistantReviews[$kind] @() $data $progress
 }
 
 # ---------------------------------------------------------------- Preguntar

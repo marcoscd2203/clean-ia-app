@@ -154,6 +154,7 @@ function Get-Settings {
         UltimoAvisoOptimizar = $null
         AsistenteAcepto = $false
         AsistentePermiso = 0
+        GeminiAyuda = $true
         PanelJuego = $false
         PanelEsquina = 'arriba-derecha'
         PanelDatos = @('fps', 'gpu-uso', 'gpu-temp', 'gpu-vent', 'cpu-uso', 'cpu-temp', 'ram-uso')
