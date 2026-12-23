@@ -6577,7 +6577,15 @@ $form.Add_Shown({
 
 $UI.UpdateTimer = New-Object Windows.Forms.Timer
 $UI.UpdateTimer.Interval = 60 * 1000
-$UI.UpdateTimer.Add_Tick({ Invoke-UpdateTick })
+$UI.UpdateTimer.Add_Tick({ Watch-OwnMemory; Invoke-UpdateTick })
+
+# En la bandeja cualquier reloj puede volver a traer la memoria: se mira cada minuto y se devuelve cada 5, como mucho.
+function Watch-OwnMemory {
+    if ($form.Visible -or $UI.TrimTimer.Enabled -or [Environment]::WorkingSet -lt 80MB) { return }
+    if ($App.TrimNext -and (Get-Date) -lt $App.TrimNext) { return }
+    $App.TrimNext = (Get-Date).AddMinutes(5)
+    Request-Trim
+}
 
 function Invoke-UpdateTick {
     if ($App.Update) { Complete-UpdateCheck; return }

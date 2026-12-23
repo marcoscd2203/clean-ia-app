@@ -10,8 +10,8 @@
 - Archivos grandes de todas las unidades a la vez, en Disco. También, más cachés para limpiar: Adobe, Unity y Unreal Engine.
 - Elegís qué placa de video usa cada juego, si tu PC tiene dos.
 - Informe para pedir ayuda, sin tu usuario ni el nombre de la PC. Y los ajustes de Optimizar viajan con «Exportar ajustes» para ponerlos en otra PC.
-- Uso menos memoria: la devuelvo a Windows después de cada tarea de fondo, y me despierto muchas menos veces.
-- Arreglé los íconos que faltaban en Aplicaciones: un disco lento ya no frena a los demás, y los que fallan se vuelven a buscar.
+- En la bandeja peso menos: devuelvo la memoria a Windows después de cada tarea de fondo y me despierto muchas menos veces.
+- Arreglé dos motivos por los que podían faltar íconos en Aplicaciones: un disco lento ya no frena a los demás, y los que fallan se vuelven a buscar.
 - El instalador revisa si la PC tiene todo lo necesario y ofrece instalar lo que falte.
 - Arreglé la pantalla de carga, que a veces quedaba abierta junto a la ventana, sobre todo la primera vez después de actualizar.
 - Animaciones nuevas: los diálogos aparecen de a poco, los mensajes con resultados se encienden y los números de Inicio cuentan hasta su valor. Se apagan en Ajustes, con las demás.

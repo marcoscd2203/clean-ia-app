@@ -10,8 +10,8 @@
 - Large files on all drives at once, in Disk. Also, more caches to clean: Adobe, Unity and Unreal Engine.
 - Choose which graphics card each game uses, if your PC has two.
 - A report to ask for help, without your user name or the PC's name. And the Optimize settings travel with "Export settings" so you can put them on another PC.
-- I use less memory: I give it back to Windows after each background task, and wake up far less often.
-- Fixed the icons missing in Apps: a slow drive no longer holds up the others, and failed ones are looked up again.
+- I'm lighter in the tray: I give memory back to Windows after each background task, and wake up far less often.
+- Fixed two reasons why icons could be missing in Apps: a slow disk no longer holds up the others, and the ones that fail are looked up again.
 - The installer checks whether the PC has everything it needs and offers to install what's missing.
 - Fixed the loading screen, which sometimes stayed open next to the window, mostly the first time after an update.
 - New animations: dialogs fade in, result messages light up and the numbers on Home count up to their value. You can turn them off in Settings, along with the rest.
