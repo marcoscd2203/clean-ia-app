@@ -1,6 +1,6 @@
 ﻿# Pendientes de NitroSweep PC Optimizer (antes Clean IA App)
 
-Actualizado el **21/12/2026**. Versión publicada: **2.16.0**. El contexto general está
+Actualizado el **23/12/2026**. Versión publicada: **2.16.0**. El contexto general está
 en [`TRASPASO.md`](TRASPASO.md).
 
 ## 1. Publicación
@@ -18,7 +18,8 @@ La **2.16.0** (21/12, PR 34) está publicada y firmada. Suma la app y el instala
 - [ ] La página web y el README principal siguen en español.
 - [x] Revisión antes de publicar (21/12): suite completa con Pester 5 (636 pasan; fallan las 6 de siempre, las que necesitan permisos o archivos en uso), capturas en los dos idiomas sin textos de la app en español (solo quedan datos del usuario: registro, nombres de programas y archivos) y las herramientas probadas con la PC real y los datos en una carpeta temporal: hardware, «¿Qué me conviene mejorar?», Steam con Counter-Strike 2, ping por región, apps de Windows (solo leer), sensores de NVIDIA y Diagnóstico.
 - [x] Arreglado en esa revisión: si la copia que cuenta los FPS no arrancaba, la tarjeta de Juegos lo daba por bueno para siempre; con la configuración abierta durante una partida, los FPS quedaban en 0; y un error en los renglones nuevos de Diagnóstico tiraba abajo toda la revisión.
-- [ ] **Animaciones nuevas (sin commit, en `claude/optimizar`):** diálogos que aparecen subiendo, mensajes de resultado que se encienden y números de Inicio que cuentan (`Flourish`). Probadas (`Vistas.Tests.ps1`) y con capturas; falta commit, PR, sumarlas a las Novedades de la versión que sigue y verlas en la PC del usuario.
+- [ ] **2.16.1, preparada y sin publicar:** el arreglo del cartel de carga que quedaba en pantalla (sacado del PR 36) y las animaciones del PR 35. Falta fusionar, etiquetar, firmar y ver las dos cosas en la PC del usuario.
+- [ ] **Para la 2.17.0:** «Gemini acompaña» (PR 36). Antes hay que probarlo con Gemini real y en una partida, y traer `main` a esa rama: el arreglo del cartel ya va en la 2.16.1.
 - [ ] Ver que la PC del usuario se actualice sola a la 2.16.0.
 - [ ] Prueba que falla a veces: «frena el de fondo, no toca el juego…» (`Optimizar.Tests.ps1`, procesos de verdad) dio el juego en `BelowNormal` 3 veces en unas 40 corridas del 21/12, todas en el mismo rato; antes y después pasó 25 seguidas, también con el código de `main`. Ningún cambio de la 2.16 toca prioridades: parece algo de afuera (otro programa o Windows) que en ese momento frenaba procesos nuevos. Si vuelve a pasar, anotar la prioridad del juego antes y después de `Start-GameMode`.
 - [ ] Capturas en un escritorio aparte (con `CreateDesktop` y `CreateProcess`, guion de la sesión, fuera del repo): abriendo el `.exe` directo, termina al instante con código 0 y sin capturas; pasándolo por `cmd /c "<exe>" --captura …` anda. No se averiguó por qué.

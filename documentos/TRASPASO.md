@@ -17,7 +17,7 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 
 | Qué | Dónde |
 |---|---|
-| Código al día | `D:\Clean App\.claude\worktrees\optimizar` (rama `claude/optimizar`): la 2.16.0 publicada, más las animaciones nuevas sin commit |
+| Código al día | `main` en GitHub: la 2.16.0 publicada y las animaciones. La 2.16.1 está en la rama `claude/version-2.16.1` |
 | Copia vieja | `D:\Clean App\.claude\worktrees\project-status-check-0de100`: quedó en la 2.8.2, no trabajar ahí |
 | Carpeta principal | `D:\Clean App`: rama `main`. Antes de trabajar ahí, traer lo último de GitHub |
 | GitHub | `https://github.com/marcoscd2203/clean-ia-app` (**público**), rama principal `main` |
@@ -419,6 +419,11 @@ usuarios. No hay forma de frenarlo después.
 - **Volver todo:** `Get-RestoreList` y `Restore-Everything` deshacen ajustes, procesos quitados, modo juego, dormir y lo apagado del arranque. El arranque se anota desde la 2.14.0 (`ArranqueApagado`): lo apagado antes no figura.
 - **Perfil por juego:** `PerfilesJuego`, por carpeta del juego.
 
+### 2.16.1: cartel de carga que no se cerraba (preparada, sin publicar)
+
+- **Qué pasaba:** `Splash.Open` esperaba 3 segundos a que el cartel se armara y recién ahí lo anotaba. Si tardaba más (la primera vez después de actualizar), nadie lo cerraba y se abría otro.
+- **Ahora:** se anota apenas existe, `Close` cierra todos, no se abre otro mientras el primero se arma y se cierra solo a los 60 segundos. `Splash.SlowStart` simula una PC lenta en las pruebas.
+
 ### 2.16.0: herramientas
 
 - **Después de actualizar Windows:** `Watch-WindowsUpdate` compara la compilación guardada en `windows.json`. Solo cuenta como «lo cambió Windows» lo que quedó distinto justo después de una actualización; lo que cambiaste vos se respeta. Defender, las actualizaciones y el núcleo quedan afuera.
@@ -429,7 +434,7 @@ usuarios. No hay forma de frenarlo después.
 - **Métricas en pantalla (página Juegos):** `GamePanel` es una ventana aparte que deja pasar los clics; no entra en el proceso del juego. `PanelLook` guarda qué se ve y cómo. Los FPS los cuenta un segundo proceso con permiso (`CleanIAApp.exe --fps`), que se comunica por `FrameLink`; el permiso se pide solo cuando el usuario toca algo en la ventana, nunca con una tecla en plena partida.
 - **De dónde salen las mediciones (`Sensors`):** NVIDIA por NVML; AMD e Intel por D3DKMT y los contadores de Windows, que dan las vueltas del ventilador y no el porcentaje. Windows no informa la temperatura del procesador ni los ventiladores del gabinete sin un controlador propio, y la app no instala uno. La del procesador se lee de la memoria compartida de MSI Afterburner o Core Temp, si están abiertos.
 - **Desplazamiento de Ajustes:** `SmoothScrollPanel` (en `Ayudantes.cs`) se desplaza suave, de a lo mismo que Windows por muesca, y sin animación si están apagadas (`Motion.Off`). Toma la rueda con un filtro de mensajes aunque el puntero esté sobre una opción, un número (`ModernNumber`) o una lista desplegable cerrada: antes la página se trababa ahí o cambiaba el número. Las listas con barra propia y una lista desplegable abierta se desplazan solas (`Takes`). `ScrollToControl` no salta al tocar algo que asoma a medias. Sirve para otras páginas largas: hoy solo la usa Ajustes.
-- **Animaciones para lo que arma PowerShell (`Flourish`, en `Ayudantes.cs`; todavía sin publicar):** `Rise` hace que los diálogos de `Show-Dialog` aparezcan subiendo apenas y aclarándose; `Light` enciende desde el color del fondo los mensajes de la barra de abajo que traen resultado o aviso (`Set-Status` con `accent` o `warn`; el progreso cambia directo para no titilar); `Count` hace que los números de Inicio (disco y las cuatro tarjetas) cuenten desde el valor anterior hasta el nuevo y terminen con el texto exacto; `Put` corta la cuenta cuando el texto no es un número («…»). Todas respetan `Motion.Off` y el escritorio remoto.
+- **Animaciones para lo que arma PowerShell (`Flourish`, en `Ayudantes.cs`; va en la 2.16.1):** `Rise` hace que los diálogos de `Show-Dialog` aparezcan subiendo apenas y aclarándose; `Light` enciende desde el color del fondo los mensajes de la barra de abajo que traen resultado o aviso (`Set-Status` con `accent` o `warn`; el progreso cambia directo para no titilar); `Count` hace que los números de Inicio (disco y las cuatro tarjetas) cuenten desde el valor anterior hasta el nuevo y terminen con el texto exacto; `Put` corta la cuenta cuando el texto no es un número («…»). Todas respetan `Motion.Off` y el escritorio remoto.
 - **La copia que cuenta los FPS:** `Test-FrameLink` la da por buena si escribe su latido (`Beat`) o si arrancó hace menos de 10 segundos. Si a los 11 segundos no escribió (por ejemplo, Windows le negó el registro de sucesos), vuelve el botón «Activar FPS» y se avisa. Antes, una copia que fallaba al arrancar pasaba por buena para siempre.
 - **La copia escondida de la configuración** (`Probe`) mide, pero no cambia qué juego mira la copia con permiso: si no, con una partida abierta los dos paneles se pisaban y los FPS quedaban en 0.
 - **Diagnóstico:** los renglones de las herramientas (`Get-ToolDiagnosis`) van en su propio `try`; si fallan, lo demás de la revisión se muestra igual.

@@ -1,4 +1,7 @@
 ﻿# Novedades de cada versión. La app las muestra después de actualizarse y salen en el Release de GitHub.
+## 2.16.1
+- Arreglé la pantalla de carga, que a veces quedaba abierta junto a la ventana, sobre todo la primera vez después de actualizar.
+- Animaciones nuevas: los diálogos aparecen de a poco, los mensajes con resultados se encienden y los números de Inicio cuentan hasta su valor. Se apagan en Ajustes, con las demás.
 ## 2.16.0
 - NitroSweep también en inglés. Sigue el idioma de Windows y lo podés elegir en Ajustes. El instalador, igual.
 - Después de cada actualización de Windows reviso si cambió ajustes tuyos, y los dejo como estaban con un clic.

@@ -1,4 +1,7 @@
 # What changed in each version, for the app in English. The Spanish list is in Novedades.txt.
+## 2.16.1
+- Fixed the loading screen, which sometimes stayed open next to the window, mostly the first time after an update.
+- New animations: dialogs fade in, result messages light up and the numbers on Home count up to their value. You can turn them off in Settings, along with the rest.
 ## 2.16.0
 - NitroSweep now speaks English. It follows your Windows language, and you can choose it in Settings. The installer does too.
 - After a Windows update I check whether it reverted your settings, and put them back with one click.
