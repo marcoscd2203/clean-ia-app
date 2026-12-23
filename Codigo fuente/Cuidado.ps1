@@ -502,3 +502,27 @@ function Get-CareDiagnosis {
         if ((Get-Settings).VigilarInstalaciones) { & $row 'instalaciones' 'Qué deja cada instalación' 'Info' $(if ($notes.Count -eq 1) { '1 programa anotado' } elseif ($notes.Count) { "$($notes.Count) programas anotados" } else { 'Vigilando desde ahora' }) 'Cuando instalás un programa anoto qué carpetas y claves aparecen, para encontrar sus restos el día que lo quites. Solo cuento mientras estoy abierto.' $(if ($notes.Count) { 'Ver lo anotado' } else { '' }) $notes }
     } catch { }
 }
+
+# ---- Relevo en la bandeja
+
+$relayFile = Join-Path $dataFolder 'relevo.json'
+
+# PowerShell no devuelve lo que usó para trabajar, y destruir la ventana tampoco ayuda: en la bandeja, una copia recién
+# abierta toma el lugar de esta. Solo si nadie la usa hace rato, no hay nada en marcha y de verdad se gana algo.
+function Test-RelayDue($state) {
+    if ($state.Visible -or $state.Ocupada -or $state.Bytes -lt 190MB) { return $false }
+    # Con una charla abierta espera más: vive solo en la memoria.
+    if ($state.Oculta -lt $(if ($state.Charla) { 120 } else { 10 })) { return $false }
+    # Si no se abrió la ventana, no más de una vez cada dos horas.
+    return [bool]($state.SeAbrio -or $state.Viva -ge 120)
+}
+
+# Lo que la otra copia no puede volver a averiguar. Vale por pocos minutos y se lee una sola vez.
+function Save-Relay($data) { $data.Fecha = (Get-Date).ToString('o'); Write-Json $relayFile $data }
+function Read-Relay([DateTime]$now = (Get-Date)) {
+    if (-not [IO.File]::Exists($relayFile)) { return @{} }
+    $data = Read-Json $relayFile @{}
+    try { [IO.File]::Delete($relayFile) } catch { }
+    try { if ([Math]::Abs(($now - [DateTime]::Parse($data.Fecha)).TotalMinutes) -le 5) { return $data } } catch { }
+    return @{}
+}

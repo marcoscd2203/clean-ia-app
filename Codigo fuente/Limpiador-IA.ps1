@@ -29,6 +29,7 @@ if (-not (Get-Variable motorScript -ErrorAction SilentlyContinue) -or -not $moto
 $argList = @($launcherArgs | ForEach-Object { [string]$_ })
 $modeAuto = $argList -contains '--auto'
 $modeTray = $argList -contains '--bandeja'
+$modeRelay = $modeTray -and $argList -contains '--relevo'
 $captureDir = $null
 $captureIndex = [Array]::FindIndex([string[]]$argList, [Predicate[string]]{ param($a) $a -eq '--captura' })
 if ($captureIndex -ge 0 -and $captureIndex + 1 -lt $argList.Count) { $captureDir = $argList[$captureIndex + 1] }
@@ -76,7 +77,9 @@ if (-not $captureDir) {
     $App.Instance = New-SharedMutex 'Local\LimpiadorIA.Instancia'
     $owned = $false
     # Al reabrirse como administrador espera a que la anterior termine de cerrarse.
-    $patience = if ($argList -contains '--administrador') { 15000 } else { 0 }
+    # Lo mismo la que viene a relevar a otra en la bandeja: antes le avisa que ya está lista.
+    $patience = if ($argList -contains '--administrador') { 15000 } elseif ($modeRelay) { 60000 } else { 0 }
+    if ($modeRelay) { $ready = New-SharedEvent 'Local\LimpiadorIA.Relevo'; [void]$ready.Set(); $ready.Dispose() }
     try { $owned = $App.Instance.WaitOne($patience) } catch [Threading.AbandonedMutexException] { $owned = $true }
     $App.ShowEvent = New-SharedEvent 'Local\LimpiadorIA.Mostrar'
     if (-not $owned) {
@@ -6338,7 +6341,7 @@ $UI.AutoTimer.Interval = 2 * 60 * 1000
 $UI.AutoTimer.Add_Tick({ Invoke-AutonomyTick })
 
 function Invoke-AutonomyTick {
-    $UI.AutoTimer.Interval = 30 * 60 * 1000
+    $UI.AutoTimer.Interval = 30 * 60 * 1000; $App.AutoAt = (Get-Date).AddMinutes(30)
     if ($App.Job) { return }
     $settings = Get-Settings
     try { Add-FreeSpaceSample } catch { }
@@ -6577,7 +6580,7 @@ $form.Add_Shown({
 
 $UI.UpdateTimer = New-Object Windows.Forms.Timer
 $UI.UpdateTimer.Interval = 60 * 1000
-$UI.UpdateTimer.Add_Tick({ Watch-OwnMemory; Invoke-UpdateTick })
+$UI.UpdateTimer.Add_Tick({ Watch-OwnMemory; Start-Relay; Invoke-UpdateTick })
 
 # En la bandeja cualquier reloj puede volver a traer la memoria: se mira cada minuto y se devuelve cada 5, como mucho.
 function Watch-OwnMemory {
@@ -6585,6 +6588,74 @@ function Watch-OwnMemory {
     if ($App.TrimNext -and (Get-Date) -lt $App.TrimNext) { return }
     $App.TrimNext = (Get-Date).AddMinutes(5)
     Request-Trim
+}
+
+# ---- Relevo: una copia recién abierta toma el lugar de esta y la memoria vuelve toda a Windows.
+
+$App.Born = Get-Date
+$form.Add_VisibleChanged({ if ($form.Visible) { $App.WasOpen = $true; $App.HiddenAt = $null } else { $App.HiddenAt = Get-Date } })
+
+function Test-RelayBusy {
+    [bool]($App.Job -or $App.Quiet.Count -or $App.Opening -or $App.Exiting -or $App.Relay -or $App.Game -or $App.FpsFolder -or $App.GamePanel -or $App.FrameLink -or
+        $App.Update -or $App.PendingUpdate -or $App.Probe -or $App.PendingScan -or $App.UpdateNote -or $App.Assist.Job -or @($App.Queue).Count -or
+        [Windows.Forms.Application]::OpenForms.Count -gt 1)
+}
+
+function Start-Relay {
+    if ($form.Visible -or -not $launcherPath -or -not ($modeTray -or (Get-Settings).Bandeja) -or (Test-RelayBusy)) { return }
+    $self = [Diagnostics.Process]::GetCurrentProcess()
+    $since = if ($App.HiddenAt) { $App.HiddenAt } else { $App.Born }
+    $due = Test-RelayDue @{
+        Visible = $form.Visible; Ocupada = $false; Bytes = $self.PrivateMemorySize64; Oculta = ((Get-Date) - $since).TotalMinutes
+        Viva = ((Get-Date) - $App.Born).TotalMinutes; SeAbrio = [bool]$App.WasOpen; Charla = $App.Assist.Charla.Count -gt 0
+    }
+    if (-not $due -or (Test-DoNotDisturb)) { return }
+    if ($App.RelayFailed -and ((Get-Date) - $App.RelayFailed).TotalHours -lt 6) { return }
+    $ready = $null
+    try {
+        $ready = New-SharedEvent 'Local\LimpiadorIA.Relevo'; [void]$ready.Reset()
+        $App.Relay = @{ Ready = $ready; Since = Get-Date; Process = Start-Process -FilePath $launcherPath -ArgumentList '--bandeja', '--relevo' -PassThru }
+        $UI.RelayTimer.Start()
+    } catch { if ($ready) { $ready.Dispose() }; $App.Relay = $null; $App.RelayFailed = Get-Date }
+}
+
+$UI.RelayTimer = New-Object Windows.Forms.Timer
+$UI.RelayTimer.Interval = 500
+$UI.RelayTimer.Add_Tick({ Complete-Relay })
+
+# La nueva ya cargó y espera: recién ahora se va esta. Si te adelantaste a abrirla, o la nueva no arranca, sigue la de siempre.
+function Complete-Relay {
+    $relay = $App.Relay
+    if (-not $relay) { $UI.RelayTimer.Stop(); return }
+    $ready = $relay.Ready.WaitOne(0)
+    $late = $relay.Process.HasExited -or ((Get-Date) - $relay.Since).TotalSeconds -gt 45
+    if (-not $ready -and -not $late -and -not $form.Visible -and -not $App.Opening) { return }
+    $UI.RelayTimer.Stop(); $App.Relay = $null; $relay.Ready.Dispose()
+    if (-not $ready -or $form.Visible -or (Test-RelayBusy)) {
+        try { if (-not $relay.Process.HasExited) { $relay.Process.Kill() } } catch { }
+        if (-not $ready -and $late) { $App.RelayFailed = Get-Date }
+        return
+    }
+    try {
+        Save-Spikes
+        $stamp = { param($date) if ($date) { ([DateTime]$date).ToString('o') } }
+        Save-Relay @{
+            Programas = @([LeakWatch]::Save()); Avisados = @($App.LeakTold.Keys | ForEach-Object { [string]$_ }); Salud = & $stamp $App.HealthTime
+            AvisoVersion = & $stamp $App.UpdateNotice; Buscar = & $stamp $App.UpdateNext; Control = & $stamp $App.AutoAt; Pista = [bool]$App.TrayHint
+        }
+    } catch { }
+    Exit-App
+}
+
+function Restore-Relay {
+    $data = Read-Relay
+    if (-not $data.Fecha) { return }
+    $date = { param($text) if ($text) { [DateTime]::Parse($text) } }
+    [LeakWatch]::Load([string[]]@($data.Programas))
+    foreach ($id in @($data.Avisados)) { if ($id) { $App.LeakTold[[int]$id] = $true } }
+    $App.HealthTime = & $date $data.Salud; $App.UpdateNotice = & $date $data.AvisoVersion; $App.UpdateNext = & $date $data.Buscar; $App.TrayHint = [bool]$data.Pista
+    $App.AutoAt = & $date $data.Control
+    if ($App.AutoAt) { $UI.AutoTimer.Interval = [int][Math]::Min(30 * 60000, [Math]::Max(60000, ($App.AutoAt - (Get-Date)).TotalMilliseconds)) }
 }
 
 function Invoke-UpdateTick {
@@ -7045,7 +7116,8 @@ if ($settings.AtajoGlobal -and -not $captureDir) { Set-HotKey $true }
 [void](Set-PanelKeys $true)
 if ($settings.MirarPicos) { [SlowWatch]::Start(); [LeakWatch]::Start(); $UI.SpikeTimer.Start() }
 if ($settings.VigilarInstalaciones -and -not $captureDir) { Set-InstallWatch $true }
-if ($modeTray) { Start-QuietWork 'arranque' 'Measure-Startup' { param($r) } }
+if ($modeRelay) { try { Restore-Relay } catch { } }
+if ($modeTray -and -not $modeRelay) { Start-QuietWork 'arranque' 'Measure-Startup' { param($r) } }
 try {
     $recovered = Repair-Quarantine
     if ($recovered) { $App.AfterRefreshStatus = "Encontré $recovered $(if ($recovered -eq 1) { 'elemento' } else { 'elementos' }) en la cuarentena que no figuraban en la lista. Ya los podés restaurar." }

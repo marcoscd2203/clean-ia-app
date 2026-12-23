@@ -14,7 +14,7 @@ BeforeAll {
     $buildFile = Join-Path $dataFolder 'windows.json'; $bundledFile = Join-Path $dataFolder 'apps-windows.json'
     $quarantineFile = Join-Path $dataFolder 'cuarentena.json'
     function New-Use([string]$name, [long]$memory, $born) { $use = New-Object ProgramUse; $use.Id = 5; $use.Name = $name; $use.Memory = $memory; $use.Path = "C:\Ejemplo\$name.exe"; $use }
-    $copyFile = Join-Path $dataFolder 'copias.json'; $installFile = Join-Path $dataFolder 'instalaciones.json'; $videoFile = Join-Path $dataFolder 'videos.json'
+    $copyFile = Join-Path $dataFolder 'copias.json'; $installFile = Join-Path $dataFolder 'instalaciones.json'; $videoFile = Join-Path $dataFolder 'videos.json'; $relayFile = Join-Path $dataFolder 'relevo.json'
     $learningFile = Join-Path $dataFolder 'aprendizaje.json'
     function New-Folder([string]$path) { [void][IO.Directory]::CreateDirectory($path); $path }
     function New-Text([string]$path, [string]$text = 'hola') { [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($path)); [IO.File]::WriteAllText($path, $text); $path }
@@ -230,4 +230,34 @@ Describe 'Íconos de la lista de aplicaciones' {
         $list.LoadIcons(@('a'), @('Q:\nada.exe|0'), $true); Get-Icon $list 'a' | Should -Not -BeNullOrEmpty
     }
     It 'no relee lo que ya tiene' { $list.LoadIcons(@('a'), @($explorer), $true); $one = Get-Icon $list 'a'; $list.LoadIcons(@('a'), @($explorer), $true); [object]::ReferenceEquals($one, (Get-Icon $list 'a')) | Should -BeTrue }
+}
+
+Describe 'Relevo en la bandeja' {
+    BeforeEach { $state = @{ Visible = $false; Ocupada = $false; Bytes = 230MB; Oculta = 11; Viva = 30; SeAbrio = $true; Charla = $false } }
+    It 'releva cuando la cerraste hace rato y ocupa de más' { Test-RelayDue $state | Should -BeTrue }
+    It 'no releva si <Caso>' -ForEach @(
+        @{ Caso = 'está a la vista'; Cambio = @{ Visible = $true } }, @{ Caso = 'está trabajando'; Cambio = @{ Ocupada = $true } }
+        @{ Caso = 'ocupa poco'; Cambio = @{ Bytes = 150MB } }, @{ Caso = 'recién la cerraste'; Cambio = @{ Oculta = 5 } }
+        @{ Caso = 'hay una charla de hace poco'; Cambio = @{ Charla = $true; Oculta = 60 } }, @{ Caso = 'nunca se abrió y lleva poco'; Cambio = @{ SeAbrio = $false } }
+    ) { foreach ($key in $Cambio.Keys) { $state[$key] = $Cambio[$key] }; Test-RelayDue $state | Should -BeFalse }
+    It 'sin abrirse, releva cada dos horas; con charla, también' {
+        $state.SeAbrio = $false; $state.Viva = 121; Test-RelayDue $state | Should -BeTrue
+        $state.Charla = $true; $state.Oculta = 121; Test-RelayDue $state | Should -BeTrue
+    }
+    It 'lo anotado se lee una sola vez, y viejo no vale' {
+        Save-Relay @{ Pista = $true; Avisados = @('5') }
+        $data = Read-Relay; $data.Pista | Should -BeTrue; @($data.Avisados) | Should -Be @('5')
+        (Read-Relay).Count | Should -Be 0
+        Save-Relay @{ Pista = $true }; (Read-Relay (Get-Date).AddMinutes(6)).Count | Should -Be 0
+    }
+    It 'el seguimiento de la memoria sigue donde estaba' {
+        [LeakWatch]::Reset(); $born = Get-Date
+        try {
+            foreach ($gb in 1, 1.5, 2, 2.6) { foreach ($i in 1..[LeakWatch]::PerHour) { $all = New-Object 'Collections.Generic.Dictionary[int,ProgramUse]'; $all[5] = New-Use 'crece' ($gb * 1GB) $born; [LeakWatch]::Add($all) } }
+            $saved = [LeakWatch]::Save(); [LeakWatch]::Reset(); [LeakWatch]::Current().Count | Should -Be 0
+            [LeakWatch]::Load($saved + 'roto' + $null)
+            foreach ($i in 1..[LeakWatch]::PerHour) { $all = New-Object 'Collections.Generic.Dictionary[int,ProgramUse]'; $all[5] = New-Use 'crece' 3.3GB $born; [LeakWatch]::Add($all) }
+            [LeakWatch]::Current().Count | Should -Be 1; [LeakWatch]::Current()[0].Hours | Should -Be 4
+        } finally { [LeakWatch]::Reset() }
+    }
 }
