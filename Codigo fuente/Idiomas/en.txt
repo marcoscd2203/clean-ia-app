@@ -8588,3 +8588,273 @@ en> What you remove from Suggestions or Disk waits here before it is deleted, in
 
 es> Tab
 en> =
+
+es> Buscar (Ctrl+K)
+en> Search (Ctrl+K)
+
+es> ¿Por qué ese número?
+en> Why that number?
+
+es> $($App.Score.Texto): $($App.Score.Puntaje) de 100
+en> $($App.Score.Texto): $($App.Score.Puntaje) out of 100
+
+es> No encontré nada para mirar. El número sale de Diagnóstico y del espacio en el disco.
+en> I found nothing to look at. The number comes from Diagnostics and disk space.
+
+es> Qué encontré
+en> What I found
+
+es> Resta
+en> Points off
+
+es> Empiezo en 100 y resto por cada cosa para mirar. Elegí una para ver qué hacer.
+en> I start at 100 and take points off for each thing to look at. Pick one to see what to do.
+
+es> Ver qué hacer
+en> See what to do
+
+es> liberar espacio basura temporales cache clean junk
+en> free up space junk temporary cache clean
+
+es> previa preview
+en> preview
+
+es> Registro de limpiezas
+en> Cleanup log
+
+es> log borrado
+en> deleted history
+
+es> Qué creció en el disco
+en> What grew on the disk
+
+es> lleno espacio carpetas growth
+en> full space folders growth
+
+es> Archivos grandes de todas las unidades
+en> Large files on all drives
+
+es> pesados ocupan big large files
+en> big heavy files
+
+es> smart ssd desgaste health
+en> smart ssd wear health
+
+es> restauracion hibernacion windows.old compresion
+en> restore hibernation windows.old compression
+
+es> recycle bin basura
+en> recycle bin trash
+
+es> imagenes repetidas duplicadas photos
+en> duplicate images pictures
+
+es> Actualizar programas
+en> Update programs
+
+es> winget versiones update upgrade
+en> winget versions upgrade
+
+es> Quitar apps que vienen con Windows
+en> Remove apps that come with Windows
+
+es> bloatware preinstaladas
+en> bloatware preinstalled
+
+es> segundo plano fondo cerrar
+en> background close
+
+es> Volver a activar programas
+en> Turn programs back on
+
+es> restaurar procesos
+en> restore processes
+
+es> procesos cpu administrador de tareas
+en> processes cpu task manager
+
+es> ram lenta
+en> ram slow
+
+es> desfragmentar trim
+en> defrag trim
+
+es> Defender y actualizaciones de Windows
+en> Defender and Windows updates
+
+es> antivirus seguridad windows update
+en> antivirus security windows update
+
+es> Excluir una carpeta de Defender
+en> Exclude a folder from Defender
+
+es> antivirus exclusion
+en> =
+
+es> fps rendimiento modo juego
+en> fps performance game mode
+
+es> fps temperatura overlay panel
+en> fps temperature overlay panel
+
+es> requisitos steam
+en> requirements steam
+
+es> lag latencia servidores
+en> lag latency servers
+
+es> Cerrar programas al jugar
+en> Close programs while gaming
+
+es> Probar la conexión a internet
+en> Test the internet connection
+
+es> wifi lenta dns cortes velocidad
+en> wifi slow dns drops speed
+
+es> backup respaldo seguridad
+en> backup safety
+
+es> deshacer restaurar undo
+en> undo restore
+
+es> Informe para pedir ayuda
+en> Report to ask for help
+
+es> reporte soporte
+en> support
+
+es> Compartir lo que ganó mi PC
+en> Share what my PC gained
+
+es> imagen resultados
+en> image results
+
+es> Por qué ese puntaje
+en> Why that score
+
+es> estado numero score
+en> status number health
+
+es> Novedades de esta versión
+en> What's new in this version
+
+es> changelog version
+en> =
+
+es> Página
+en> Page
+
+es> No encontré nada con esas palabras.
+en> I found nothing with those words.
+
+es> Una función, un ajuste o un programa
+en> A feature, a setting or a program
+
+es> Down
+en> =
+
+es> Buscar en NitroSweep
+en> Search NitroSweep
+
+es> Escribí qué querés hacer o encontrar.
+en> Type what you want to do or find.
+
+es> Ir
+en> Go
+
+es> Mes
+en> Month
+
+es> Lo habitual
+en> Usual
+
+es> Lo más alto
+en> Highest
+
+es> Días jugados
+en> Days played
+
+es> Miro la placa de video mientras jugás, desde el {0}. Con tres días de juego recientes y cinco de hace dos meses o más, te digo si calienta más que antes.
+en> I have been watching the graphics card while you play since {0}. With three recent days of play and five from two or more months ago, I can tell you if it runs hotter than before.
+
+es> En las últimas dos semanas calienta $($report.Subio) °C más que hace unos meses. Suele ser polvo en los ventiladores o pasta térmica gastada. También sube si jugás a algo más pesado.
+en> In the last two weeks it runs $($report.Subio) °C hotter than a few months ago. It is usually dust in the fans or worn thermal paste. It also rises if you play something heavier.
+
+es> Calienta más o menos lo mismo que hace unos meses.
+en> It runs about as hot as a few months ago.
+
+es> Temperatura al jugar
+en> Temperature while gaming
+
+es> Usada
+en> =
+
+es> Reposo
+en> =
+
+es> Recién prendida, usa $gap menos de memoria.
+en> Right after starting, it uses $gap less memory.
+
+es> Recién prendida, usa $gap más de memoria.
+en> Right after starting, it uses $gap more memory.
+
+es> La memoria que usa recién prendida no cambió.
+en> The memory it uses right after starting has not changed.
+
+es> El procesador en reposo pasó de $('{0:0.#}' -f $effect.Reposo.Antes) % a $('{0:0.#}' -f $effect.Reposo.Ahora) %.
+en> The idle processor went from $('{0:0.#}' -f $effect.Reposo.Antes)% to $('{0:0.#}' -f $effect.Reposo.Ahora)%.
+
+es> Quedan $(Format-Size $free) libres
+en> $(Format-Size $free) free
+
+es> Tu PC está muy bien
+en> Your PC is in great shape
+
+es> Tu PC está bien
+en> Your PC is in good shape
+
+es> Hay cosas para mejorar
+en> There are things to improve
+
+es> Necesita atención
+en> It needs attention
+
+es> Usa $(Format-Size ([long]($effect.Memoria.Antes - $effect.Memoria.Ahora))) menos de memoria
+en> It uses $(Format-Size ([long]($effect.Memoria.Antes - $effect.Memoria.Ahora))) less memory
+
+es> Comparé los arranques de antes y de después de $what. El arranque tarda lo mismo: $($effect.Ahora) s.
+en> I compared the startups before and after $what. Startup takes the same time: $($effect.Ahora) s.
+
+es> Al jugar calienta $rise °C más que antes
+en> Runs $rise °C hotter while gaming
+
+es> Suele ser polvo en los ventiladores o pasta térmica gastada. 
+en> It is usually dust in the fans or worn thermal paste. 
+
+es> Ver la historia
+en> See the history
+
+es> Defender
+en> =
+
+es> Antivirus
+en> =
+
+es> Defender te está cuidando
+en> Defender is protecting you
+
+es> La protección en tiempo real de Windows está encendida.
+en> Windows real-time protection is on.
+
+es> Te cuida $($others[0].displayName)
+en> $($others[0].displayName) is protecting you
+
+es> Te cuida otro antivirus
+en> Another antivirus is protecting you
+
+es> Con otro antivirus a cargo, Defender se apaga solo. Es lo normal.
+en> With another antivirus in charge, Defender turns itself off. That is normal.
+
+es> La PC está sin antivirus. Encendelo apenas termines lo que estabas haciendo.
+en> The PC has no antivirus. Turn it on as soon as you finish what you were doing.

@@ -17,7 +17,7 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 
 | Qué | Dónde |
 |---|---|
-| Código al día | `main` en GitHub, con la 2.19.0 |
+| Código al día | `main` en GitHub, con la 2.20.0 |
 | Copia vieja | `D:\Clean App\.claude\worktrees\project-status-check-0de100`: quedó en la 2.8.2, no trabajar ahí |
 | Carpeta principal | `D:\Clean App`: rama `main`. Antes de trabajar ahí, traer lo último de GitHub |
 | GitHub | `https://github.com/marcoscd2203/clean-ia-app` (**público**), rama principal `main` |
@@ -360,6 +360,17 @@ usuarios. No hay forma de frenarlo después.
 - La espera la hace la versión instalada, no la nueva: el arreglo se nota recién en la actualización que sigue a la 2.10.1.
 - GitHub da 60 consultas por hora sin cuenta a cada conexión. Si se agotan, la app espera 15 minutos y vuelve a probar: pasó con la 2.10.1. Al probar, usar `gh` (con cuenta) y no `Invoke-RestMethod` a su API.
 
+### 2.20.0: puntaje, buscador, calor y barras
+
+- **Puntaje de Inicio:** `Get-PcScore` (`Diagnostico.ps1`) empieza en 100 y resta por los renglones «Mal» y «Mirar» de Diagnóstico y por el disco. Sin antivirus resta 25, «Mal» 18, «Mirar» 7 y lo que solo conviene (copias, piezas, efecto) 3. Con la ventana abierta, Diagnóstico corre solo una vez después de cargar; en la bandeja, no.
+- **Renglón «Antivirus»** (`Get-CareDiagnosis`): Defender, u otro antivirus **encendido** según `root/SecurityCenter2` (bit 0x1000 de `productState`). Si no se puede saber, no aparece.
+- **Buscador (Ctrl+K o la lupa):** `$searchActions` tiene las funciones, con otras palabras para encontrarlas; las páginas, los renglones de Diagnóstico, los ajustes, los programas, el arranque y las casillas de Ajustes se suman solos (`Get-SearchIndex`). Una función nueva se agrega a `$searchActions`. El orden lo da `Find-Entries` (`Cuidado.ps1`).
+- **Memoria y reposo:** `Measure-Startup` guarda `Usada` y `Reposo` cuando la PC quedó tranquila. `Compare-Boots` pide 3 arranques de cada lado con esos datos; los anteriores a la 2.20 no los tienen.
+- **Calor:** `calor.json`, un renglón por día con la placa de video **mientras se juega** (sale de `Send-HeatWarning`, una vez por minuto). `Get-HeatReport` compara los últimos 15 días con lo de hace 60 o más: 3 y 5 días como mínimo, de 10 minutos cada uno. Avisa desde 6 °C. El procesador sigue afuera: pide un controlador.
+- **`SlimScroll` (`Ayudantes.cs`):** barra propia encima de la de Windows, que sigue mandando. Escucha los mensajes del control; para saber si se ocultó usa `WM_WINDOWPOSCHANGED`, porque `WM_SHOWWINDOW` llega antes. `Set-Colors` la agrega a listas, paneles con `AutoScroll` y la charla. En las capturas hace falta `DrawOver`: `DrawToBitmap` dibuja al revés lo superpuesto.
+- **Primer relevo a los 20 minutos** (`Test-RelayDue`, `Primera`): con 160 MB o más y aunque no se haya abierto la ventana. Medido en una copia aislada con la espera acortada a 4 minutos: 185 MB antes, 126 a 130 después; la copia nueva no repite los trabajos del día. Los siguientes esperan 2 horas, como antes.
+- **Dónde se pide el puntaje (`Update-Diagnosis`):** al cargar los datos, al aparecer la ventana y al abrirla desde la bandeja. Hacen falta los tres: los datos suelen llegar detrás del cartel de carga, con la ventana escondida.
+
 ### 2.19.0: interfaz
 
 - Menú por grupos: el tercer valor de `$navItems` abre un grupo con ese título. `Update-NavTitles` los esconde (alto 0) si la ventana es baja: en la mínima entran justo las trece páginas.
@@ -524,6 +535,7 @@ Todo está en `Cuidado.ps1` y se ve en Diagnóstico (`Get-CareDiagnosis`), Suger
 |---|---|
 | 23/12/2026 | **2.18.0:** si sirvieron los cambios (arranque antes y después), aviso si Defender quedó apagado y unos 30 MB menos en la bandeja |
 | 23/12/2026 | **2.19.0:** menú por grupos, número en Diagnóstico, listas vacías con explicación y atajos de teclado |
+| 23/12/2026 | **2.20.0:** puntaje de la PC, buscador con Ctrl+K, memoria y reposo antes y después, historia de temperaturas, barras propias y primer relevo a los 20 minutos |
 | 23/12/2026 | **2.17.2:** arreglos en la copia de carpetas, videos sin leer, vigilancia de instalaciones en el relevo y cartel de versión nueva |
 | 23/12/2026 | **2.17.1:** relevo en la bandeja: cerca de la mitad de memoria |
 | 23/12/2026 | **2.17.0:** cuidado de la PC, Gemini acompaña, menos consumo, íconos de Aplicaciones, requisitos en el instalador y arreglo del cartel de carga. Reemplaza a la 2.16.1, que no se publicó, y a los PR 36 y 37 |

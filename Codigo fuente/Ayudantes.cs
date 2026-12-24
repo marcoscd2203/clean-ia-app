@@ -1435,6 +1435,188 @@ public static class Flourish
 }
 
 // Tapa la página que se abre con el color de fondo y se va aclarando: la página nueva aparece de a poco.
+// Barra de desplazamiento propia, encima de la de Windows: la oscura de Windows es más negra que las tarjetas y se ve como una franja.
+// La de Windows sigue abajo y manda; esta solo copia su posición y le pasa los movimientos.
+public sealed class SlimScroll : Control
+{
+    [StructLayout(LayoutKind.Sequential)] private struct Info { public int Size; public uint Mask; public int Min, Max; public uint Page; public int Pos, Track; }
+    [StructLayout(LayoutKind.Sequential)] private struct Area { public int Left, Top, Right, Bottom; }
+    [StructLayout(LayoutKind.Sequential)] private struct Bar { public int Size; public Area Box; public int Line, ThumbTop, ThumbBottom, Reserved; public int S0, S1, S2, S3, S4, S5; }
+    [StructLayout(LayoutKind.Sequential)] private struct Spot { public int X, Y; }
+    [DllImport("user32.dll")] private static extern bool GetScrollInfo(IntPtr window, int bar, ref Info info);
+    [DllImport("user32.dll")] private static extern bool GetScrollBarInfo(IntPtr window, int part, ref Bar info);
+    [DllImport("user32.dll")] private static extern int GetWindowLong(IntPtr window, int index);
+    [DllImport("user32.dll")] private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr w, IntPtr l);
+    [DllImport("user32.dll", EntryPoint = "SendMessage")] private static extern IntPtr SendSpot(IntPtr window, int message, IntPtr w, ref Spot spot);
+
+    private sealed class Hook : NativeWindow
+    {
+        private readonly SlimScroll owner;
+        public Hook(SlimScroll owner) { this.owner = owner; }
+        protected override void WndProc(ref Message m)
+        {
+            base.WndProc(ref m);
+            switch (m.Msg)
+            {
+                // Dibujo, tamaño, posición, estilo, desplazamiento, rueda y teclas. 0x47 llega cuando ya se mostró u ocultó; 0x18, antes.
+                case 0x000F: case 0x0085: case 0x0005: case 0x0003: case 0x0047: case 0x007D: case 0x0115: case 0x020A: case 0x0100: case 0x1014: owner.Sync(); break;
+            }
+        }
+    }
+
+    private static readonly Dictionary<Control, SlimScroll> all = new Dictionary<Control, SlimScroll>();
+    private readonly Control target;
+    private readonly Hook hook;
+    private readonly MotionValue over;
+    private Info info;
+    private Color thumb = Color.Gray;
+    private bool shown, syncing, dragging;
+    private int dragFrom, dragPos;
+
+    // Se puede llamar cada vez que cambia el tema: la barra es una sola por control.
+    public static void Attach(Control target, Color thumb)
+    {
+        // Una tabla o una fila acomodan todo lo que tienen adentro: ahí la barra ocuparía un lugar.
+        if (target.Parent == null || target.Parent is TableLayoutPanel || target.Parent is FlowLayoutPanel) return;
+        SlimScroll bar;
+        if (!all.TryGetValue(target, out bar)) { bar = new SlimScroll(target); all[target] = bar; }
+        bar.thumb = thumb; bar.Sync(); bar.Invalidate();
+    }
+
+    private SlimScroll(Control target)
+    {
+        this.target = target; hook = new Hook(this); over = new MotionValue(this);
+        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);
+        SetStyle(ControlStyles.Selectable, false);
+        TabStop = false; Visible = false; AccessibleRole = AccessibleRole.None;
+        Place(true);
+        target.HandleCreated += (s, e) => { hook.AssignHandle(target.Handle); Sync(); };
+        target.VisibleChanged += (s, e) => Sync();
+        target.HandleDestroyed += (s, e) => hook.ReleaseHandle();
+        target.Disposed += (s, e) => { all.Remove(target); hook.ReleaseHandle(); Dispose(); };
+        if (target.IsHandleCreated) hook.AssignHandle(target.Handle);
+    }
+
+    // Justo por encima de su control: ni tapa lo que va arriba ni queda abajo.
+    private void Place(bool first)
+    {
+        Control home = target.Parent;
+        home.SuspendLayout();
+        try
+        {
+            if (Parent != home) home.Controls.Add(this);
+            int mine = home.Controls.GetChildIndex(this), his = home.Controls.GetChildIndex(target);
+            if (mine > his) home.Controls.SetChildIndex(this, his);
+        }
+        finally { home.ResumeLayout(false); }
+    }
+
+    private void Sync()
+    {
+        if (syncing || IsDisposed || target.IsDisposed || !target.IsHandleCreated || target.Parent == null) return;
+        syncing = true;
+        try
+        {
+            const int visible = 0x10000000, vertical = 0x00200000;
+            int style = GetWindowLong(target.Handle, -16);
+            var now = new Info { Size = Marshal.SizeOf(typeof(Info)), Mask = 0x17 };
+            var bar = new Bar { Size = Marshal.SizeOf(typeof(Bar)) };
+            bool show = (style & visible) != 0 && (style & vertical) != 0 && GetScrollInfo(target.Handle, 1, ref now) && now.Max - now.Min + 1 > now.Page && GetScrollBarInfo(target.Handle, unchecked((int)0xFFFFFFFB), ref bar) && bar.Box.Right > bar.Box.Left;
+            if (show)
+            {
+                Rectangle box = target.Parent.RectangleToClient(Rectangle.FromLTRB(bar.Box.Left, bar.Box.Top, bar.Box.Right, bar.Box.Bottom));
+                target.Parent.SuspendLayout();
+                try { if (Bounds != box) Bounds = box; } finally { target.Parent.ResumeLayout(false); }
+                if (BackColor != target.BackColor) BackColor = target.BackColor;
+                Place(false);
+            }
+            if (show != shown) { shown = show; target.Parent.SuspendLayout(); try { Visible = show; } finally { target.Parent.ResumeLayout(false); } }
+            if (now.Pos != info.Pos || now.Max != info.Max || now.Min != info.Min || now.Page != info.Page) { info = now; Invalidate(); }
+        }
+        finally { syncing = false; }
+    }
+
+    private Rectangle Thumb()
+    {
+        int total = info.Max - info.Min + 1, gap = Math.Max(3, Width / 5), room = Height - 2 * gap;
+        if (total <= info.Page || room < 8) return Rectangle.Empty;
+        int size = Math.Min(room, Math.Max(Width * 2, (int)((long)room * info.Page / total)));
+        int top = gap + (int)((long)(room - size) * (info.Pos - info.Min) / Math.Max(1, total - (int)info.Page));
+        return new Rectangle(0, top, Width, size);
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        e.Graphics.Clear(BackColor);
+        Rectangle place = Thumb();
+        if (place.IsEmpty) return;
+        e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        float wide = Width * (0.24f + 0.2f * over.Now);
+        var box = new RectangleF((Width - wide) / 2f, place.Y, wide, place.Height);
+        using (var path = Shapes.Rounded(box, wide / 2f))
+        using (var fill = new SolidBrush(Motion.Mix(Motion.Mix(BackColor, thumb, 0.55f), thumb, over.Now)))
+            e.Graphics.FillPath(fill, path);
+    }
+
+    protected override void OnMouseEnter(EventArgs e) { over.Go(1f, 120); base.OnMouseEnter(e); }
+    protected override void OnMouseLeave(EventArgs e) { if (!dragging) over.Go(0f, 180); base.OnMouseLeave(e); }
+    protected override void OnMouseDown(MouseEventArgs e)
+    {
+        base.OnMouseDown(e);
+        if (e.Button != MouseButtons.Left) return;
+        Rectangle place = Thumb();
+        if (place.IsEmpty) return;
+        if (e.Y >= place.Top && e.Y < place.Bottom) { dragging = true; dragFrom = e.Y; dragPos = info.Pos; Capture = true; }
+        else ScrollTo(info.Pos + (e.Y < place.Top ? -1 : 1) * (int)info.Page);
+    }
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+        if (!dragging) return;
+        int room = Height - 2 * Math.Max(3, Width / 5) - Thumb().Height;
+        if (room > 0) ScrollTo(dragPos + (int)Math.Round((double)(e.Y - dragFrom) * (info.Max - info.Min + 1 - (int)info.Page) / room));
+    }
+    protected override void OnMouseUp(MouseEventArgs e) { dragging = false; if (!ClientRectangle.Contains(e.Location)) over.Go(0f, 180); base.OnMouseUp(e); }
+    protected override void OnMouseCaptureChanged(EventArgs e) { if (!Capture) dragging = false; base.OnMouseCaptureChanged(e); }
+    protected override void WndProc(ref Message m)
+    {
+        // La rueda sobre la barra mueve la lista.
+        if (m.Msg == 0x020A && target.IsHandleCreated) { m.Result = SendMessage(target.Handle, m.Msg, m.WParam, m.LParam); return; }
+        base.WndProc(ref m);
+    }
+
+    public void ScrollTo(int position)
+    {
+        Sync();
+        position = Math.Max(info.Min, Math.Min(info.Max + 1 - (int)info.Page, position));
+        if (position == info.Pos) return;
+        var list = target as ListView; var panel = target as ScrollableControl; var text = target as RichTextBox;
+        if (list != null)
+        {
+            // En una lista sin grupos Windows cuenta renglones; con grupos o con íconos, puntos.
+            int step = list.View == View.Details && !(list.ShowGroups && list.Groups.Count > 0) && list.Items.Count > 0 ? list.GetItemRect(0).Height : 1;
+            SendMessage(list.Handle, 0x1014, IntPtr.Zero, (IntPtr)((position - info.Pos) * step));
+        }
+        else if (text != null) { var spot = new Spot(); SendSpot(text.Handle, 0x04DD, IntPtr.Zero, ref spot); spot.Y = position; SendSpot(text.Handle, 0x04DE, IntPtr.Zero, ref spot); }
+        else if (panel != null) panel.AutoScrollPosition = new Point(-panel.AutoScrollPosition.X, position);
+        Sync();
+    }
+    public static SlimScroll Of(Control target) { SlimScroll bar; return all.TryGetValue(target, out bar) ? bar : null; }
+    // Para las capturas: DrawToBitmap dibuja al revés lo que está uno encima de otro y taparía la barra. En pantalla no pasa.
+    public static void DrawOver(Bitmap picture, Control window, Point origin)
+    {
+        foreach (SlimScroll bar in all.Values)
+        {
+            if (!bar.Visible || bar.TopLevelControl != window) continue;
+            Point at = bar.PointToScreen(Point.Empty);
+            using (var mine = new Bitmap(bar.Width, bar.Height))
+            using (Graphics g = Graphics.FromImage(picture)) { bar.DrawToBitmap(mine, bar.ClientRectangle); g.DrawImageUnscaled(mine, at.X - origin.X, at.Y - origin.Y); }
+        }
+    }
+    public bool Showing { get { return shown; } }
+    public int Position { get { return info.Pos; } }
+}
+
 public sealed class PageFade : Control
 {
     private readonly MotionValue veil;

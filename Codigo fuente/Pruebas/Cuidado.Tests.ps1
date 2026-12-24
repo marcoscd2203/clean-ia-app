@@ -323,3 +323,24 @@ Describe 'Atajos de teclado' {
         Get-ShortcutPage @('A', 'B', 'C') 'A' ([Windows.Forms.Keys]::D2) $false $false $false | Should -BeNullOrEmpty
     }
 }
+
+Describe 'Primer relevo después de prender' {
+    BeforeEach { $state = @{ Visible = $false; Ocupada = $false; Bytes = 180MB; Oculta = 25; Viva = 25; SeAbrio = $false; Charla = $false; Primera = $true } }
+    It 'a los veinte minutos, aunque nadie la haya abierto' { Test-RelayDue $state | Should -BeTrue }
+    It 'una sola vez: la copia que quedó espera dos horas' { $state.Primera = $false; Test-RelayDue $state | Should -BeFalse }
+    It 'no si es temprano o no hay nada que ganar' {
+        $state.Viva = 12; Test-RelayDue $state | Should -BeFalse
+        $state.Viva = 25; $state.Bytes = 130MB; Test-RelayDue $state | Should -BeFalse
+    }
+}
+
+Describe 'Buscador' {
+    BeforeAll {
+        $entries = @(@{ Nombre = 'Qué usa la memoria'; Claves = 'ram' }, @{ Nombre = 'Papelera'; Claves = 'basura' }, @{ Nombre = 'Memoria virtual'; Claves = '' }, @{ Nombre = 'Notepad++'; Claves = '' })
+    }
+    It 'no le importan las tildes ni las mayúsculas' { @(Find-Entries $entries 'QUE USA').Nombre | Should -Be @('Qué usa la memoria') }
+    It 'primero lo que empieza con lo escrito' { @(Find-Entries $entries 'memoria').Nombre | Should -Be @('Memoria virtual', 'Qué usa la memoria') }
+    It 'encuentra por las claves y por partes de palabras' { @(Find-Entries $entries 'ram').Nombre | Should -Be @('Qué usa la memoria'); @(Find-Entries $entries 'peler').Nombre | Should -Be @('Papelera') }
+    It 'pide todas las palabras' { @(Find-Entries $entries 'memoria papelera').Count | Should -Be 0; @(Find-Entries $entries 'notepad++').Count | Should -Be 1 }
+    It 'sin texto muestra el principio de la lista' { @(Find-Entries $entries '  ' 2).Count | Should -Be 2 }
+}

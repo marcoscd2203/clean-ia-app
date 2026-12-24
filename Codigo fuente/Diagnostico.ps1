@@ -5,6 +5,7 @@
 $spikeFile = Join-Path $dataFolder 'picos.json'
 $bootFile = Join-Path $dataFolder 'arranques.json'
 $fpsFile = Join-Path $dataFolder 'fps.json'
+$heatFile = Join-Path $dataFolder 'calor.json'
 $fpsFolder = Join-Path $dataFolder 'fps'
 
 function Get-FileTitle([string]$path, [string]$name) {
@@ -63,10 +64,11 @@ function Measure-Startup([int]$limit = 240) {
     $start = $shell.StartTime
     $records = @((Read-Json $bootFile @{}).Arranques | Where-Object { $_ })
     if (((Get-Date) - $start).TotalSeconds -gt $limit -or @($records | Where-Object { [Math]::Abs(([DateTime]::Parse($_.Fecha) - $start).TotalSeconds) -lt 5 }).Count) { return }
-    $meter = New-Object LoadMeter; [void][SlowWatch]::DiskBusy(); $calm = 0; $ready = $null
+    $meter = New-Object LoadMeter; [void][SlowWatch]::DiskBusy(); $calm = 0; $ready = $null; $rest = @()
     while (((Get-Date) - $start).TotalSeconds -lt $limit) {
         Start-Sleep -Seconds 2
-        if ($meter.Cpu() -lt 25 -and [SlowWatch]::DiskBusy() -lt 50) { $calm++; if ($calm -eq 1) { $ready = ((Get-Date) - $start).TotalSeconds - 2 } } else { $calm = 0; $ready = $null }
+        $load = $meter.Cpu()
+        if ($load -lt 25 -and [SlowWatch]::DiskBusy() -lt 50) { $calm++; $rest += $load; if ($calm -eq 1) { $ready = ((Get-Date) - $start).TotalSeconds - 2 } } else { $calm = 0; $ready = $null; $rest = @() }
         if ($calm -ge 5) { break }
     }
     $seconds = if ($null -ne $ready) { [int]$ready } else { $limit }
@@ -76,7 +78,13 @@ function Measure-Startup([int]$limit = 240) {
             @{ Proceso = $_.Name; Nombre = Get-FileTitle $path $_.Name; Cpu = [Math]::Round(($_.Group | Measure-Object Seconds -Sum).Sum, 1); Leido = [long]($_.Group | Measure-Object Read -Sum).Sum; A = [int]($first.Started - $start).TotalSeconds }
         }
     } | Sort-Object { $_.Cpu } -Descending | Select-Object -First 15)
-    Write-Json $bootFile @{ Arranques = @(@($records) + @{ Fecha = $start.ToString('o'); Segundos = $seconds; Programas = $programs } | Select-Object -Last 60) }
+    $record = @{ Fecha = $start.ToString('o'); Segundos = $seconds; Programas = $programs }
+    # Ya tranquila y sin nada abierto por la persona: el momento parejo para comparar la memoria y el reposo de un día con otro.
+    if ($calm -ge 5) {
+        $record.Reposo = [Math]::Round(($rest | Measure-Object -Average).Average, 1)
+        try { $os = Get-CimInstance Win32_OperatingSystem -ErrorAction Stop; $record.Usada = ([long]$os.TotalVisibleMemorySize - [long]$os.FreePhysicalMemory) * 1KB } catch { }
+    }
+    Write-Json $bootFile @{ Arranques = @(@($records) + $record | Select-Object -Last 60) }
 }
 
 # Último arranque medido y, con seis o más, cómo cambió: los tres primeros contra los tres últimos, por la mediana.
@@ -104,9 +112,9 @@ function Get-DatedChanges {
 # arranques van juntos: no hay forma de separarlos. Hacen falta tres arranques de cada lado; con menos, dice cuántos faltan.
 function Get-ChangeEffect($changes = @(Get-DatedChanges)) {
     $changes = @($changes | Where-Object { $_ } | Sort-Object Fecha)
-    $boots = @((Read-Json $bootFile @{}).Arranques | Where-Object { $_ } | ForEach-Object { [pscustomobject]@{ Fecha = [DateTime]::Parse($_.Fecha); Segundos = [int]$_.Segundos } } | Sort-Object Fecha)
+    $boots = @((Read-Json $bootFile @{}).Arranques | Where-Object { $_ } | ForEach-Object { [pscustomobject]@{ Fecha = [DateTime]::Parse($_.Fecha); Segundos = [int]$_.Segundos; Usada = $_.Usada; Reposo = $_.Reposo } } | Sort-Object Fecha)
     if (-not $changes.Count) { return }
-    $middle = { param($list) $sorted = @($list | ForEach-Object { $_.Segundos } | Sort-Object); $half = [int][Math]::Floor($sorted.Count / 2); if ($sorted.Count % 2) { $sorted[$half] } else { [int][Math]::Round(($sorted[$half - 1] + $sorted[$half]) / 2) } }
+    $middle = { param($list) [int][Math]::Round((Get-Middle @($list | ForEach-Object { $_.Segundos }))) }
     $groups = @($changes | Group-Object { $when = $_.Fecha; @($boots | Where-Object { $_.Fecha -le $when }).Count } | Sort-Object { [int]$_.Name })
     $spans = @(for ($i = $groups.Count - 1; $i -ge 0; $i--) {
         $start = if ($i) { [int]$groups[$i - 1].Name } else { 0 }; $end = if ($i -lt $groups.Count - 1) { [int]$groups[$i + 1].Name } else { $boots.Count }
@@ -120,11 +128,77 @@ function Get-ChangeEffect($changes = @(Get-DatedChanges)) {
         $old = & $middle $before; $new = & $middle $after; $gap = $old - $new
         # Menos de 3 segundos o del 10 % cambia solo de un día a otro.
         $verdict = if ([Math]::Abs($gap) -lt [Math]::Max(3, $old * 0.1)) { 'Igual' } elseif ($gap -gt 0) { 'Mejor' } else { 'Peor' }
-        return [pscustomobject]@{ Veredicto = $verdict; Antes = $old; Ahora = $new; Cambios = @($span.Cambios); Faltan = 0 }
+        return [pscustomobject]@{ Veredicto = $verdict; Antes = $old; Ahora = $new; Cambios = @($span.Cambios); Faltan = 0
+            Memoria = Compare-Boots $before $after 'Usada' 200MB 0.05; Reposo = Compare-Boots $before $after 'Reposo' 2 0 }
     }
     $last = $spans[-1]
     # Sin arranques medidos antes del cambio ya no hay con qué comparar.
-    [pscustomobject]@{ Veredicto = $(if ($last.Corte -lt 3) { 'SinAntes' } else { 'Falta' }); Antes = $null; Ahora = $null; Cambios = @($changes); Faltan = [Math]::Max(0, 3 - ($last.Hasta - $last.Sigue)) }
+    [pscustomobject]@{ Veredicto = $(if ($last.Corte -lt 3) { 'SinAntes' } else { 'Falta' }); Antes = $null; Ahora = $null; Cambios = @($changes); Faltan = [Math]::Max(0, 3 - ($last.Hasta - $last.Sigue)); Memoria = $null; Reposo = $null }
+}
+
+function Get-Middle([double[]]$values) {
+    $sorted = @($values | Sort-Object); $half = [int][Math]::Floor($sorted.Count / 2)
+    if ($sorted.Count % 2) { $sorted[$half] } else { ($sorted[$half - 1] + $sorted[$half]) / 2 }
+}
+
+# Un dato del arranque, antes y después. Los arranques de versiones viejas no lo tienen: sin tres de cada lado, nada. Más es peor.
+function Compare-Boots($before, $after, [string]$what, [double]$least, [double]$share) {
+    $old = @($before | Where-Object { $null -ne $_.$what } | ForEach-Object { [double]$_.$what }); $new = @($after | Where-Object { $null -ne $_.$what } | ForEach-Object { [double]$_.$what })
+    if ($old.Count -lt 3 -or $new.Count -lt 3) { return }
+    $was = Get-Middle $old; $is = Get-Middle $new
+    [pscustomobject]@{ Antes = $was; Ahora = $is; Veredicto = $(if ([Math]::Abs($was - $is) -lt [Math]::Max($least, $was * $share)) { 'Igual' } elseif ($is -lt $was) { 'Mejor' } else { 'Peor' }) }
+}
+
+# Lo que pasó con la memoria y el procesador en reposo, en palabras.
+function Format-EffectExtras($effect) {
+    if ($effect.Memoria) {
+        $gap = Format-Size ([long][Math]::Abs($effect.Memoria.Antes - $effect.Memoria.Ahora))
+        switch ($effect.Memoria.Veredicto) { 'Mejor' { "Recién prendida, usa $gap menos de memoria." } 'Peor' { "Recién prendida, usa $gap más de memoria." } default { 'La memoria que usa recién prendida no cambió.' } }
+    }
+    if ($effect.Reposo -and $effect.Reposo.Veredicto -ne 'Igual') { "El procesador en reposo pasó de $('{0:0.#}' -f $effect.Reposo.Antes) % a $('{0:0.#}' -f $effect.Reposo.Ahora) %." }
+}
+
+# ---------------------------------------------------------------- Historia del calor
+
+# La placa de video mientras jugás, un renglón por día: cuántas veces la miré, la suma y lo más alto. Queda solo en esta PC.
+function Add-HeatSample([double]$celsius, [DateTime]$now = (Get-Date)) {
+    if ($celsius -lt 10 -or $celsius -gt 130) { return }
+    $day = $now.ToString('yyyy-MM-dd'); $days = @((Read-Json $heatFile @{}).Dias | Where-Object { $_ })
+    $today = @($days | Where-Object { $_.Dia -eq $day })[0]
+    if ($today) { $today.Suma = [double]$today.Suma + $celsius; $today.Veces = [int]$today.Veces + 1; $today.Max = [Math]::Max([double]$today.Max, $celsius) }
+    else { $days += @{ Dia = $day; Suma = $celsius; Veces = 1; Max = $celsius } }
+    Write-Json $heatFile @{ Dias = @($days | Select-Object -Last 400) }
+}
+
+# ¿Calienta más que hace unos meses? Las dos últimas semanas contra lo de hace dos meses o más, por la mediana de los días jugados.
+# Los días con menos de diez minutos de juego no cuentan: la placa ni llega a calentarse.
+function Get-HeatReport([DateTime]$now = (Get-Date)) {
+    $days = @((Read-Json $heatFile @{}).Dias | Where-Object { $_ -and [int]$_.Veces -ge 10 } | ForEach-Object {
+        [pscustomobject]@{ Dia = [DateTime]::ParseExact($_.Dia, 'yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture); Grados = [double]$_.Suma / [int]$_.Veces; Max = [double]$_.Max } } | Sort-Object Dia)
+    if (-not $days.Count) { return }
+    $recent = @($days | Where-Object { ($now - $_.Dia).TotalDays -le 15 }); $old = @($days | Where-Object { ($now - $_.Dia).TotalDays -ge 60 })
+    $rise = if ($recent.Count -ge 3 -and $old.Count -ge 5) { [int][Math]::Round((Get-Middle @($recent.Grados)) - (Get-Middle @($old.Grados))) }
+    $months = @($days | Group-Object { $_.Dia.ToString('yyyy-MM') } | Sort-Object Name -Descending | ForEach-Object {
+        [pscustomobject]@{ Mes = $_.Group[0].Dia; Dias = $_.Count; Grados = [int][Math]::Round((Get-Middle @($_.Group.Grados))); Max = [int]($_.Group | Measure-Object Max -Maximum).Maximum } })
+    [pscustomobject]@{ Subio = $rise; Desde = $days[0].Dia; Meses = $months }
+}
+
+# ---------------------------------------------------------------- Estado de la PC
+
+# De 0 a 100, restando por cada cosa que encontró Diagnóstico y por el disco. Cada resta se muestra: el número no es un misterio.
+# Lo que solo conviene (una copia vieja, una pieza para cambiar) resta poco: la PC anda igual.
+function Get-PcScore($rows, [long]$free, [long]$total, [long]$low) {
+    $soft = 'copias', 'mejorar', 'efecto'
+    $reasons = @(foreach ($row in @($rows | Where-Object { $_ -and $_.Estado -in 'Mal', 'Mirar' })) {
+        $points = if ($row.Id -eq 'antivirus') { 25 } elseif ($row.Estado -eq 'Mal') { 18 } elseif ($row.Id -in $soft) { 3 } else { 7 }
+        [pscustomobject]@{ Id = [string]$row.Id; Nombre = [string]$row.Nombre; Resultado = [string]$row.Resultado; Resta = $points; Pagina = 'Diagnóstico' }
+    })
+    if ($total -gt 0 -and ($free -lt $low -or $free -lt 0.1 * $total)) {
+        $reasons += [pscustomobject]@{ Id = 'disco'; Nombre = 'Disco del sistema'; Resultado = "Quedan $(Format-Size $free) libres"; Resta = $(if ($free -lt $low) { 15 } else { 8 }); Pagina = 'Limpieza' }
+    }
+    $score = [Math]::Max(5, 100 - [int]($reasons | Measure-Object Resta -Sum).Sum)
+    [pscustomobject]@{ Puntaje = $score; Motivos = @($reasons | Sort-Object @{ Expression = 'Resta'; Descending = $true }, Nombre)
+        Texto = $(if ($score -ge 90) { 'Tu PC está muy bien' } elseif ($score -ge 75) { 'Tu PC está bien' } elseif ($score -ge 55) { 'Hay cosas para mejorar' } else { 'Necesita atención' }) }
 }
 
 # ---------------------------------------------------------------- Internet
@@ -430,7 +504,11 @@ function Get-Diagnosis($internet = $null) {
             'Peor' { "Comparé los arranques de antes y de después de $what. Puede ser por eso o por algo que instalaste en esos días: mirá qué demora en «Arranque»." }
             default { "Comparé los arranques de antes y de después de $what. En esos días pudieron cambiar otras cosas, como una actualización de Windows." }
         }
-        & $row 'efecto' '¿Sirvieron los cambios?' $(switch ($effect.Veredicto) { 'Mejor' { 'Bien' } 'Peor' { 'Mirar' } default { 'Info' } }) $result $detail 'Ver los cambios' $effect
+        $state = switch ($effect.Veredicto) { 'Mejor' { 'Bien' } 'Peor' { 'Mirar' } default { 'Info' } }
+        # El arranque no cambió pero la memoria sí: eso es lo que hay para contar.
+        if ($effect.Veredicto -eq 'Igual' -and $effect.Memoria -and $effect.Memoria.Veredicto -eq 'Mejor') { $state = 'Bien'; $result = "Usa $(Format-Size ([long]($effect.Memoria.Antes - $effect.Memoria.Ahora))) menos de memoria"; $detail = "Comparé los arranques de antes y de después de $what. El arranque tarda lo mismo: $($effect.Ahora) s." }
+        $extras = @(Format-EffectExtras $effect)
+        & $row 'efecto' '¿Sirvieron los cambios?' $state $result (@($detail) + $extras -join ' ') 'Ver los cambios' $effect
     }
 
     $tests = @(Get-FpsTests)
@@ -443,11 +521,13 @@ function Get-Diagnosis($internet = $null) {
     } else { & $row 'internet' 'Internet' 'Info' 'Tocá para probar' 'Mido la respuesta del módem y de internet, comparo servidores DNS y te muestro los cortes y qué programas usaron la conexión.' 'Probar la conexión' $null }
 
     $cards = @([HeatProbe]::Cards()); $limit = [HeatProbe]::CpuLimit(); $hot = @($cards | Sort-Object Celsius -Descending)[0]; $past = @($spikes | Where-Object { $_.Que -eq 'Calor' })
-    $state = if (($hot -and $hot.Celsius -ge 88) -or $past.Count) { 'Mirar' } else { 'Bien' }
-    $result = if ($hot) { "Placa de video a $([int]$hot.Celsius) °C" } elseif ($limit -lt 90) { "Procesador frenado al $limit %" } else { 'Sin frenos por calor' }
+    $heat = Get-HeatReport; $rise = if ($heat) { [int]$heat.Subio } else { 0 }
+    $state = if (($hot -and $hot.Celsius -ge 88) -or $past.Count -or $rise -ge 6) { 'Mirar' } else { 'Bien' }
+    $result = if ($rise -ge 6) { "Al jugar calienta $rise °C más que antes" } elseif ($hot) { "Placa de video a $([int]$hot.Celsius) °C" } elseif ($limit -lt 90) { "Procesador frenado al $limit %" } else { 'Sin frenos por calor' }
     $detail = $(if ($limit -lt 90) { "Ahora Windows deja el procesador al $limit % de su velocidad: puede ser calor, batería o el plan de energía. " } else { 'Windows no está frenando el procesador. ' }) +
-        $(if ($past.Count) { "La placa de video pasó los 88 °C $($past.Count) $(if ($past.Count -eq 1) { 'vez' } else { 'veces' }) en 7 días: limpiá los ventiladores y dejale aire. " }) + 'Los grados del procesador solo se leen instalando un controlador, y no lo hago.'
-    & $row 'calor' 'Temperatura' $state $result $detail '' $null
+        $(if ($past.Count) { "La placa de video pasó los 88 °C $($past.Count) $(if ($past.Count -eq 1) { 'vez' } else { 'veces' }) en 7 días: limpiá los ventiladores y dejale aire. " }) +
+        $(if ($rise -ge 6) { 'Suele ser polvo en los ventiladores o pasta térmica gastada. ' }) + 'Los grados del procesador solo se leen instalando un controlador, y no lo hago.'
+    & $row 'calor' 'Temperatura' $state $result $detail $(if ($heat) { 'Ver la historia' } else { '' }) $heat
 
     $video = @(Get-VideoCards); $old = @($video | Where-Object { $_.Viejo })[0]; $first = @($video)[0]
     if ($old) { & $row 'video' 'Controlador de video' 'Mirar' $(if ($old.Basico) { 'Falta el controlador de la placa' } else { "Tiene $([int]($old.Dias / 30)) meses" }) "$($old.Nombre), versión $($old.Version). Bajá el nuevo de la página oficial de $($old.Marca): suele mejorar juegos y arreglar cuelgues." 'Abrir la página oficial' $old }

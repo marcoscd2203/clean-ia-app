@@ -486,6 +486,13 @@ function Get-CareDiagnosis {
     $row = { param($id, $name, $state, $result, $detail, $button, $data) [pscustomobject]@{ Id = $id; Nombre = $name; Estado = $state; Resultado = $result; Detalle = $detail; Boton = $button; Datos = $data } }
     # Cada parte por su lado: si una falla, las otras salen igual.
     try {
+        $defender = Get-DefenderStatus
+        $others = @(if (-not $defender.Activo) { Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntivirusProduct -ErrorAction SilentlyContinue | Where-Object { $_.displayName -notmatch 'Defender' -and ([int]$_.productState -band 0x1000) } })
+        if ($defender.Activo) { & $row 'antivirus' 'Antivirus' 'Bien' 'Defender te está cuidando' 'La protección en tiempo real de Windows está encendida.' '' $null }
+        elseif ($defender.Otro -or $others.Count) { & $row 'antivirus' 'Antivirus' 'Bien' $(if ($others.Count) { "Te cuida $($others[0].displayName)" } else { 'Te cuida otro antivirus' }) 'Con otro antivirus a cargo, Defender se apaga solo. Es lo normal.' '' $null }
+        elseif ($defender.Activo -eq $false) { & $row 'antivirus' 'Antivirus' 'Mal' 'Defender está apagado' 'La PC está sin antivirus. Encendelo apenas termines lo que estabas haciendo.' 'Encender' $null }
+    } catch { }
+    try {
         $devices = @(Get-DeviceProblems); $real = @($devices | Where-Object { -not $_.Virtual })
         if ($real.Count) { & $row 'dispositivos' 'Dispositivos y controladores' 'Mirar' $(if ($real.Count -eq 1) { "$($real[0].Nombre) no anda bien" } else { "$($real.Count) dispositivos no andan bien" }) "$($real[0].Nombre): $($real[0].Motivo)" 'Ver y arreglar' $devices }
         else { & $row 'dispositivos' 'Dispositivos y controladores' 'Bien' 'Todos andan bien' 'Windows no avisa de ningún controlador faltante ni de piezas que fallen.' $(if ($devices.Count) { 'Ver el detalle' } else { '' }) $devices }
@@ -521,6 +528,24 @@ function Get-ShortcutPage([string[]]$pages, [string]$current, $key, [bool]$contr
     $pages[($at + $(if ($shift) { $pages.Count - 1 } else { 1 })) % $pages.Count]
 }
 
+# Buscador: todas las palabras tienen que estar en el nombre o en las claves, sin importar tildes ni mayúsculas. Primero lo que
+# empieza con lo escrito, después lo que tiene una palabra que empieza así, y al final el resto. Con igual puntaje, el orden de la lista.
+function ConvertTo-PlainText([string]$text) { (($text.Normalize([Text.NormalizationForm]::FormD) -replace '\p{Mn}', '').ToLowerInvariant() -replace '[^\p{L}\p{N}+]+', ' ').Trim() }
+function Find-Entries($entries, [string]$text, [int]$limit = 40) {
+    $wanted = ConvertTo-PlainText $text
+    if (-not $wanted) { return @($entries | Select-Object -First $limit) }
+    $words = $wanted.Split(' '); $at = 0
+    $found = foreach ($entry in $entries) {
+        $at++
+        if (-not $entry.Plano) { $entry.Plano = " $(ConvertTo-PlainText "$([Idioma]::T([string]$entry.Nombre)) $($entry.Nombre)")"; $entry.Todo = "$($entry.Plano) $(ConvertTo-PlainText ([string]$entry.Claves))" }
+        $all = $true; foreach ($word in $words) { if (-not $entry.Todo.Contains($word)) { $all = $false; break } }
+        if (-not $all) { continue }
+        $rank = if ($entry.Plano.StartsWith(" $wanted")) { 0 } elseif ($entry.Plano.Contains(" $wanted")) { 1 } elseif ($entry.Todo.Contains(" $($words[0])")) { 2 } else { 3 }
+        [pscustomobject]@{ Rango = $rank; Orden = $at; Entrada = $entry }
+    }
+    @($found | Sort-Object Rango, Orden | Select-Object -First $limit | ForEach-Object { $_.Entrada })
+}
+
 # ¿Puede empezar otro trabajo callado? Con la ventana abierta, siempre. En la bandeja espera a que termine el anterior, salvo que lleve
 # más de dos minutos: uno trabado no puede frenar a los demás.
 function Test-QuietTurn([bool]$visible, $running, [DateTime]$now = (Get-Date)) {
@@ -530,11 +555,12 @@ function Test-QuietTurn([bool]$visible, $running, [DateTime]$now = (Get-Date)) {
 # PowerShell no devuelve lo que usó para trabajar, y destruir la ventana tampoco ayuda: en la bandeja, una copia recién
 # abierta toma el lugar de esta. Solo si nadie la usa hace rato, no hay nada en marcha y de verdad se gana algo.
 function Test-RelayDue($state) {
-    if ($state.Visible -or $state.Ocupada -or $state.Bytes -lt 190MB) { return $false }
+    if ($state.Visible -or $state.Ocupada -or $state.Bytes -lt $(if ($state.Primera) { 160MB } else { 190MB })) { return $false }
     # Con una charla abierta espera más: vive solo en la memoria.
     if ($state.Oculta -lt $(if ($state.Charla) { 120 } else { 10 })) { return $false }
-    # Si no se abrió la ventana, no más de una vez cada dos horas.
-    return [bool]($state.SeAbrio -or $state.Viva -ge 120)
+    # Recién prendida la PC, el primer pase del piloto deja la memoria inflada: a los veinte minutos la releva una copia, que ya no lo repite.
+    # Después, si no se abrió la ventana, no más de una vez cada dos horas.
+    return [bool]($state.SeAbrio -or $state.Viva -ge 120 -or ($state.Primera -and $state.Viva -ge 20))
 }
 
 # Lo que la otra copia no puede volver a averiguar. Vale por pocos minutos y se lee una sola vez.

@@ -255,3 +255,54 @@ Describe 'Todo junto' {
         Should -Invoke Get-InternetReport -Times 0
     }
 }
+
+Describe 'Memoria y reposo antes y después' {
+    BeforeEach {
+        $day = (Get-Date).Date.AddDays(-20)
+        $boot = { param($i, $used, $rest) @{ Fecha = $day.AddDays($i).ToString('o'); Segundos = 40; Usada = $used; Reposo = $rest; Programas = @() } }
+        $change = @([pscustomobject]@{ Nombre = 'Widgets'; Fecha = $day.AddDays(4.5) })
+    }
+    It 'cuenta la memoria y el reposo que cambiaron' {
+        Write-Json $bootFile @{ Arranques = @(foreach ($i in 1..8) { if ($i -le 4) { & $boot $i ([long]4GB) 9 } else { & $boot $i ([long]3GB) 3 } }) }
+        $effect = Get-ChangeEffect $change
+        $effect.Veredicto | Should -Be 'Igual'; $effect.Memoria.Veredicto | Should -Be 'Mejor'; $effect.Reposo.Veredicto | Should -Be 'Mejor'
+        @(Format-EffectExtras $effect).Count | Should -Be 2; @(Format-EffectExtras $effect)[0] | Should -BeLike '*1?0 GB menos*'
+    }
+    It 'una diferencia chica no cuenta y sin esos datos no inventa' {
+        Write-Json $bootFile @{ Arranques = @(foreach ($i in 1..8) { & $boot $i ([long]4GB + $i * 10MB) 3 }) }
+        (Get-ChangeEffect $change).Memoria.Veredicto | Should -Be 'Igual'
+        Write-Json $bootFile @{ Arranques = @(foreach ($i in 1..8) { @{ Fecha = $day.AddDays($i).ToString('o'); Segundos = 40; Programas = @() } }) }
+        (Get-ChangeEffect $change).Memoria | Should -BeNullOrEmpty
+    }
+}
+
+Describe 'Historia del calor' {
+    BeforeEach { if ([IO.File]::Exists($heatFile)) { [IO.File]::Delete($heatFile) }; $now = Get-Date '2026-12-20 20:00' }
+    It 'junta lo de un día en un solo renglón y descarta lo imposible' {
+        Add-HeatSample 70 $now; Add-HeatSample 80 $now; Add-HeatSample 500 $now
+        $days = @((Read-Json $heatFile @{}).Dias); $days.Count | Should -Be 1; [int]$days[0].Veces | Should -Be 2; [double]$days[0].Max | Should -Be 80
+        Get-HeatReport $now | Should -BeNullOrEmpty -Because 'dos minutos de juego no alcanzan'
+    }
+    It 'avisa cuánto subió contra hace unos meses' {
+        $make = { param($ago, $heat) @{ Dia = $now.AddDays(-$ago).ToString('yyyy-MM-dd'); Suma = 20 * $heat; Veces = 20; Max = $heat + 4 } }
+        Write-Json $heatFile @{ Dias = @(foreach ($i in 100, 95, 90, 85, 80) { & $make $i 68 }) + @(foreach ($i in 5, 3, 1) { & $make $i 77 }) }
+        $report = Get-HeatReport $now; $report.Subio | Should -Be 9; $report.Meses.Count | Should -BeGreaterThan 1; $report.Meses[0].Max | Should -Be 81
+    }
+    It 'con pocos meses no compara' {
+        Write-Json $heatFile @{ Dias = @(foreach ($i in 9, 6, 3, 1) { @{ Dia = $now.AddDays(-$i).ToString('yyyy-MM-dd'); Suma = 1400; Veces = 20; Max = 75 } }) }
+        $report = Get-HeatReport $now; $report.Subio | Should -BeNullOrEmpty; $report.Meses[0].Grados | Should -Be 70
+    }
+}
+
+Describe 'Estado de la PC' {
+    BeforeAll { function New-Row($id, $state) { [pscustomobject]@{ Id = $id; Nombre = $id; Estado = $state; Resultado = 'algo' } } }
+    It 'sin problemas da 100' { $score = Get-PcScore @((New-Row 'video' 'Bien'), (New-Row 'fps' 'Info')) 100GB 200GB 20GB; $score.Puntaje | Should -Be 100; $score.Motivos.Count | Should -Be 0 }
+    It 'resta más lo grave y lo pone primero' {
+        $score = Get-PcScore @((New-Row 'video' 'Mirar'), (New-Row 'copias' 'Mirar'), (New-Row 'antivirus' 'Mal')) 100GB 200GB 20GB
+        $score.Puntaje | Should -Be 65; $score.Motivos[0].Id | Should -Be 'antivirus'; $score.Motivos[-1].Id | Should -Be 'copias'
+    }
+    It 'el disco lleno resta y nunca baja de 5' {
+        (Get-PcScore @() 5GB 200GB 20GB).Puntaje | Should -Be 85
+        (Get-PcScore @(foreach ($i in 1..9) { New-Row "r$i" 'Mal' }) 5GB 200GB 20GB).Puntaje | Should -Be 5
+    }
+}
