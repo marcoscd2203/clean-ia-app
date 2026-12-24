@@ -17,7 +17,7 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 
 | Qué | Dónde |
 |---|---|
-| Código al día | `main` en GitHub, con la 2.22.0 |
+| Código al día | `main` en GitHub, con la 2.23.0 |
 | Copia vieja | `D:\Clean App\.claude\worktrees\project-status-check-0de100`: quedó en la 2.8.2, no trabajar ahí |
 | Carpeta principal | `D:\Clean App`: rama `main`. Antes de trabajar ahí, traer lo último de GitHub |
 | GitHub | `https://github.com/marcoscd2203/clean-ia-app` (**público**), rama principal `main` |
@@ -41,6 +41,7 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 | `Diagnostico.ps1` y `Diagnostico.cs` | Página Diagnóstico: momentos lentos, arranque, FPS, internet, temperatura, cuelgues, batería y volver todo como estaba |
 | `Herramientas.ps1` y `Herramientas.cs` | Lo de la 2.16: cambios de Windows al actualizarse, memoria que crece, qué mejorar, apps de Windows, ping por región, «¿corre este juego?», métricas en pantalla y resultado para compartir |
 | `Cuidado.ps1` | Lo de la 2.17: punto de restauración, dispositivos con problemas, copia de carpetas, qué deja cada instalación, extensiones, videos repetidos, archivos grandes, placa por juego e informe para pedir ayuda. Su parte en C# está en `Herramientas.cs`; la de fotos HEIC y WebP (`WicPhoto`), en `Ayudantes.cs` |
+| `Utiles.ps1` | Lo de la 2.23 (página Herramientas): historial por juego, copia de partidas, mover juegos, prueba de velocidad, modo trabajo, límites, permisos, controladores viejos, borrado seguro, ordenar carpetas, tareas programadas e informe mensual. `SpeedTest` y `SecureErase` están en `Herramientas.cs`; las pruebas, en `Pruebas\Utiles.Tests.ps1` |
 | `Traducir.ps1` e `Idiomas\` | La app en inglés: `en.txt` tiene cada texto y su traducción; `Novedades-en.txt`, las novedades |
 | `..\servidor` | Worker de Cloudflare que guarda la clave de Gemini, las instrucciones y los límites de uso |
 | `Novedades.txt` | Lo que cambió en cada versión: lo muestra la app y sale en el Release |
@@ -360,6 +361,19 @@ usuarios. No hay forma de frenarlo después.
 - La espera la hace la versión instalada, no la nueva: el arreglo se nota recién en la actualización que sigue a la 2.10.1.
 - GitHub da 60 consultas por hora sin cuenta a cada conexión. Si se agotan, la app espera 15 minutos y vuelve a probar: pasó con la 2.10.1. Al probar, usar `gh` (con cuenta) y no `Invoke-RestMethod` a su API.
 
+### 2.23.0: Herramientas
+
+- **`$toolCatalog` (`Limpiador-IA.ps1`)** manda en todo: la lista de la página, el botón, el buscador y `Open-Tool`. Una herramienta nueva se agrega ahí, y su estado en `Get-ToolStates`.
+- **Diálogos:** `New-PickCombo`, `New-PickCheck`, `Set-PickList` y `Set-ChoiceList` anotan lo elegido en `$App.Pick`, `$App.Picked` y `$App.Choice` al momento, porque al cerrarse el diálogo el control ya no existe.
+- **`$UI.ToolTimer` (20 s)** corre solo si hay límites, modo trabajo o tareas (`Sync-ToolTimer`). Las tareas esperan si estás jugando o si hay otro trabajo.
+- **Partidas (`guardados.json`):** `Copy-SavePlace` copia a una carpeta `.copiando` y le cambia el nombre recién cuando `CopyState` dice que está completa. Quedan 5 versiones (2 si pesa más de 500 MB). Restaurar guarda antes lo de ahora y nunca saca la versión elegida (`$protect`).
+- **Historial:** las partidas van en `partidas.json`, dentro de cada juego; `Stop-GameMode` las conserva. Compara la mediana de las tres últimas con las anteriores.
+- **Modo trabajo (`trabajo.json`):** guarda qué frenó y cómo estaban los avisos de Windows. Si la PC se apaga en el medio, se deshace al abrir. No convive con el modo juego y frena el relevo de la bandeja.
+- **Permisos:** a los programas de escritorio Windows solo les quita el acceso a todos juntos (`NonPackaged`). No se puede de a uno: no prometerlo.
+- **Borrado seguro:** `Get-EraseBlock` rechaza Windows, programas, carpetas personales enteras y enlaces. No entra en enlaces. En SSD y en discos que no reconoce avisa que pueden quedar restos: no sacar ese texto.
+- **Apagar:** cuenta regresiva de 60 segundos; Enter y la barra espaciadora cancelan. Usa `shutdown /s /t 0`, porque con más de 0 Windows fuerza el cierre de lo que tenga cambios sin guardar.
+- **Diálogos en pantallas chicas:** `Set-DialogFit` achica la lista y suma desplazamiento si el diálogo no entra.
+
 ### 2.22.0: actualizarse sin permiso y Gemini una sola vez
 
 - **El último permiso (`Test-UpdateMoves`):** instalada para todos los usuarios y con Windows pidiendo permiso, la actualización pasa la app a la cuenta (`Mudar`) y las siguientes son silenciosas. Solo si `Test-OnlyUser`: no hay otra persona con carpeta de usuario; las cuentas ocultas (`SpecialAccounts\UserList`, como las que crea Codex) no cuentan y ante la duda dice que no. Tampoco si la vez anterior falló, si es volver a una versión anterior o si es el MSI.
@@ -554,6 +568,7 @@ Todo está en `Cuidado.ps1` y se ve en Diagnóstico (`Get-CareDiagnosis`), Suger
 | 23/12/2026 | **2.18.0:** si sirvieron los cambios (arranque antes y después), aviso si Defender quedó apagado y unos 30 MB menos en la bandeja |
 | 23/12/2026 | **2.19.0:** menú por grupos, número en Diagnóstico, listas vacías con explicación y atajos de teclado |
 | 23/12/2026 | **2.22.0:** actualizaciones sin permiso después de una última vez, y la aceptación de Gemini solo en la primera ejecución |
+| 24/12/2026 | **2.23.0:** página Herramientas con las doce funciones que pidió el usuario, y diálogos que entran en pantallas chicas |
 | 23/12/2026 | **2.21.0:** más animaciones, registro de errores y arreglos para otras escalas de pantalla |
 | 23/12/2026 | **2.20.0:** puntaje de la PC, buscador con Ctrl+K, memoria y reposo antes y después, historia de temperaturas, barras propias y primer relevo a los 20 minutos |
 | 23/12/2026 | **2.17.2:** arreglos en la copia de carpetas, videos sin leer, vigilancia de instalaciones en el relevo y cartel de versión nueva |

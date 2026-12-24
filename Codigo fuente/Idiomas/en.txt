@@ -8494,7 +8494,7 @@ es> Ver los cambios
 en> See the changes
 
 es> Igual
-en> =
+en> Same
 
 es> Mejor
 en> =
@@ -8873,3 +8873,1052 @@ en> Version $($update.Version) is ready. Click to see what's new and install it.
 
 es> Me cierro, la instalo y vuelvo. Windows te pide permiso por última vez: después me actualizo sola.
 en> I close, install it and come back. Windows asks for permission one last time: after that I update on my own.
+
+# ---- Herramientas (2.23)
+
+es> Prueba de velocidad…
+en> Speed test…
+
+es> Límite por programa…
+en> Limit per program…
+
+es> Historial por juego…
+en> History per game…
+
+es> Copia de partidas…
+en> Saved game copies…
+
+es> Mover juegos entre discos…
+en> Move games between drives…
+
+es> Cosas que hacés vos cuando las necesitás. Elegí una y abajo te cuento qué hace.
+en> Things you do yourself when you need them. Pick one and I'll explain it below.
+
+es> Herramienta
+en> Tool
+
+es> Para
+en> For
+
+es> $($worse.Nombre) anda peor que antes
+en> $($worse.Nombre) runs worse than before
+
+es> $($worse.Texto). Tocá para ver el historial.
+en> $($worse.Texto). Click to see the history.
+
+es> Historial por juego
+en> History per game
+
+es> horas jugadas fps temperatura rendimiento partida
+en> hours played fps temperature performance session
+
+es> Cuánto jugaste, a cuántos FPS y con qué temperatura. Te avisa si un juego empieza a andar peor que antes. Los FPS se anotan si activás «Métricas en pantalla».
+en> How long you played, at how many FPS and how hot it ran. It tells you if a game starts running worse than before. FPS are recorded if you turn on “On-screen metrics”.
+
+es> Copia de partidas
+en> Saved game copies
+
+es> Elegir y copiar
+en> Choose and copy
+
+es> guardados saves backup respaldo savegame
+en> saves backup savegame saved games
+
+es> Encuentra las partidas guardadas de tus juegos y las copia a otro disco, solas al terminar de jugar. Guarda las últimas cinco versiones de cada juego.
+en> Finds your saved games and copies them to another drive, on its own when you finish playing. Keeps the last five versions of each game.
+
+es> Recuperar una partida
+en> Recover a saved game
+
+es> Elegir la partida
+en> Choose the save
+
+es> restaurar guardado perdido saves
+en> restore lost saves saved game
+
+es> Vuelve a una copia anterior de un juego. Antes guarda la partida de ahora, así también podés arrepentirte.
+en> Goes back to an earlier copy of a game. It saves the current one first, so you can change your mind.
+
+es> Mover juegos entre discos
+en> Move games between drives
+
+es> Ver mis juegos
+en> See my games
+
+es> ssd pasar carga lento steam
+en> ssd transfer loading slow steam
+
+es> Muestra cuánto pesa cada juego y en qué disco está, y lo lleva a otro. La tienda lo sigue encontrando donde estaba y se puede traer de vuelta.
+en> Shows how big each game is and which drive it's on, and takes it to another one. The store still finds it where it was, and you can bring it back.
+
+es> Rendimiento
+en> Performance
+
+es> Prueba de velocidad
+en> Speed test
+
+es> Abrir la prueba
+en> Open the test
+
+es> benchmark medir rapidez procesador memoria disco
+en> benchmark measure speed processor memory disk
+
+es> Mide el procesador, la memoria y el disco en menos de un minuto, y compara con antes de los cambios que hiciste.
+en> Measures the processor, memory and disk in under a minute, and compares with before the changes you made.
+
+es> Modo trabajo
+en> Work mode
+
+es> Elegir programas
+en> Choose programs
+
+es> concentracion estudiar editar video render silencio avisos
+en> focus study edit video render silence notifications
+
+es> Como el modo juego, para editar, estudiar o generar imágenes: tus programas van primero, los demás esperan y los avisos se callan. No cierra nada.
+en> Like game mode, for editing, studying or generating images: your programs go first, the others wait and notifications go quiet. It doesn't close anything.
+
+es> Límite por programa
+en> Limit per program
+
+es> prioridad baja consume cpu frenar
+en> low priority uses cpu slow down
+
+es> El programa que elijas trabaja siempre con prioridad baja y no le saca lugar a los demás. Vale mientras NitroSweep esté abierto o en la bandeja.
+en> The program you choose always works at low priority and doesn't take room from the others. It applies while NitroSweep is open or in the tray.
+
+es> Cámara, micrófono y ubicación
+en> Camera, microphone and location
+
+es> Ver quién los usa
+en> See who uses them
+
+es> permisos privacidad espiar acceso
+en> permissions privacy spy access
+
+es> Qué programas usaron tu cámara, tu micrófono o tu ubicación, y cuándo. Les podés quitar el acceso y devolvérselo.
+en> Which programs used your camera, microphone or location, and when. You can take away their access and give it back.
+
+es> Controladores con problemas
+en> Drivers with problems
+
+es> Revisar ahora
+en> Check now
+
+es> drivers viejos dispositivos actualizar
+en> old drivers devices update
+
+es> Qué piezas fallan y cuáles tienen un controlador de hace años, con el enlace a la página oficial. No instalo nada.
+en> Which parts fail and which have a driver that's years old, with a link to the official page. I don't install anything.
+
+es> Borrado seguro
+en> Secure delete
+
+es> Elegir qué borrar
+en> Choose what to delete
+
+es> triturar destruir archivos definitivo wipe shred
+en> shred destroy files permanent wipe erase
+
+es> Escribe encima de los archivos antes de borrarlos, para que sea mucho más difícil recuperarlos. En un SSD no se puede asegurar.
+en> Writes over the files before deleting them, so they're much harder to recover. On an SSD it can't be guaranteed.
+
+es> Uso diario
+en> Everyday use
+
+es> Ordenar Descargas y Escritorio
+en> Tidy up Downloads and Desktop
+
+es> Elegir la carpeta
+en> Choose the folder
+
+es> organizar archivos carpetas tipo fecha
+en> organize files folders type date
+
+es> Agrupa los archivos sueltos por tipo o por mes. Ves todo antes de mover nada, y después se puede deshacer.
+en> Groups loose files by type or by month. You see everything before anything moves, and you can undo it afterwards.
+
+es> Programar tareas
+en> Schedule tasks
+
+es> Ver y agregar
+en> See and add
+
+es> horario apagar suspender automatico hora
+en> schedule shut down sleep automatic time
+
+es> Limpiar, revisar, copiar las partidas, suspender o apagar la PC a la hora que elijas.
+en> Clean, check, copy your saved games, sleep or shut down the PC at the time you choose.
+
+es> Informe mensual
+en> Monthly report
+
+es> Guardar el informe
+en> Save the report
+
+es> resumen reporte html pdf mes
+en> summary report html pdf month
+
+es> Una página con el espacio liberado, el arranque, las temperaturas, la salud de los discos y tus juegos, para guardar o imprimir.
+en> A page with the space freed, startup, temperatures, drive health and your games, to save or print.
+
+es> 4 juegos, la última copia es de hoy
+en> 4 games, last copy today
+
+es> 1 programa limitado
+en> 1 program limited
+
+es> Limpiar, el 28/12 a las 22:30
+en> Clean, 28/12 at 22:30
+
+es> Se arma solo cuando jugás con el modo juego
+en> Fills up on its own when you play with game mode
+
+es> No pude copiar $($plan.Error)
+en> I couldn't copy $($plan.Error)
+
+es> $($plan.Lugares.Count) juegos, la última copia es de $(Format-Age ([DateTime]::Parse($plan.Ultima)))
+en> $($plan.Lugares.Count) games, last copy: $(Format-Age ([DateTime]::Parse($plan.Ultima)))
+
+es> La última es de $(Format-Age ([DateTime]::Parse($tests[-1].Fecha)))
+en> The last one: $(Format-Age ([DateTime]::Parse($tests[-1].Fecha)))
+
+es> Activo: $($App.Work.Frenados) programas frenados
+en> On: $($App.Work.Frenados) programs slowed down
+
+es> $limits programas limitados
+en> $limits programs limited
+
+es> Ninguno
+en> None
+
+es> $([Idioma]::T($taskNames[[string]$next.Que])), el $($next.Cuando.ToString('d/M')) a las {0}
+en> $([Idioma]::T($taskNames[[string]$next.Que])), $($next.Cuando.ToString('d/M')) at {0}
+
+es> Ninguna
+en> None
+
+es> La última vez fue $(Format-Age ([DateTime]::Parse($tidy.Fecha)))
+en> Last time: $(Format-Age ([DateTime]::Parse($tidy.Fecha)))
+
+es> Terminar
+en> Finish
+
+es> Todavía no hay partidas anotadas. Activá el modo juego en la página Juegos: desde la próxima partida anoto cuánto jugás, los FPS y la temperatura.
+en> No sessions recorded yet. Turn on game mode on the Games page: from your next session I'll record how long you play, the FPS and the temperature.
+
+es> Jugado
+en> Played
+
+es> Partidas
+en> Sessions
+
+es> Cómo anda
+en> How it runs
+
+es> $($game.Fps) (mínimo $($game.Bajo))
+en> $($game.Fps) (lowest $($game.Bajo))
+
+es> FPS y temperatura son el promedio de las últimas diez partidas. Comparo las tres últimas con las de antes. Si un juego anda peor puede ser una actualización suya, el controlador de video, calor o que subiste la calidad.
+en> FPS and temperature are the average of the last ten sessions. I compare the last three with the ones before. If a game runs worse, it can be one of its updates, the video driver, heat, or that you raised the quality.
+
+es> Buscando las partidas guardadas…
+en> Looking for your saved games…
+
+es> No encontré partidas guardadas en esta PC. Si jugás a algo que guarda en otro lado, sumá esa carpeta desde «Copia de tus carpetas», en Diagnóstico.
+en> I found no saved games on this PC. If you play something that saves elsewhere, add that folder from “Copy of your folders”, in Diagnostics.
+
+es> Encontré tus partidas, pero para que la copia sirva tiene que estar en otro disco. Conectá uno externo o un pendrive y volvé a entrar.
+en> I found your saved games, but for the copy to be useful it has to be on another drive. Connect an external one or a USB stick and come back in.
+
+es> Copiar solas al terminar de jugar y una vez por día
+en> Copy on its own when you finish playing and once a day
+
+es> Copio solo cuando algo cambió y guardo las últimas cinco versiones de cada juego. Los originales no se tocan. Los juegos nuevos se suman solos.
+en> I copy only when something changed and keep the last five versions of each game. The originals aren't touched. New games are added on their own.
+
+es> Listo: sin juegos elegidos, no copio nada.
+en> Done: with no games chosen, I don't copy anything.
+
+es> Copiando tus partidas…
+en> Copying your saved games…
+
+es> Copié las partidas de $($fresh.Count) {0} ($(Format-Size ([long]($fresh | Measure-Object Bytes -Sum).Sum))).
+en> I copied the saves of $($fresh.Count) {0} ($(Format-Size ([long]($fresh | Measure-Object Bytes -Sum).Sum))).
+
+es> La copia de tus partidas ya estaba al día.
+en> The copy of your saved games was already up to date.
+
+es> Copié las partidas de $(@($done | Select-Object -First 3 | ForEach-Object { $_.Nombre }) -join ', ').
+en> I copied the saves of $(@($done | Select-Object -First 3 | ForEach-Object { $_.Nombre }) -join ', ').
+
+es> Primero hay que tener copias: elegí tus juegos en «Copia de partidas».
+en> You need copies first: choose your games in “Saved game copies”.
+
+es> Buscando las copias…
+en> Looking for the copies…
+
+es> El disco de la copia no está conectado. Conectalo y probá de nuevo.
+en> The copy drive isn't connected. Connect it and try again.
+
+es> Todavía no hay ninguna copia. Se hace sola al terminar de jugar, o desde «Copia de partidas».
+en> There are no copies yet. They're made on their own when you finish playing, or from “Saved game copies”.
+
+es> Copia del
+en> Copy from
+
+es> Cerrá el juego antes. Guardo primero la partida de ahora y después pongo la que elijas. Si el juego usa la nube de su tienda, puede preguntarte cuál querés: elegí la de esta PC.
+en> Close the game first. I save the current one and then put back the one you choose. If the game uses its store's cloud, it may ask which one you want: choose the one on this PC.
+
+es> Recuperar
+en> Recover
+
+es> Cerrá el juego antes de recuperar una partida.
+en> Close the game before recovering a save.
+
+es> Recuperando la partida…
+en> Recovering the save…
+
+es> Listo: $($done.Nombre) volvió a la partida elegida.
+en> Done: $($done.Nombre) is back to the save you chose.
+
+es> Midiendo tus juegos…
+en> Measuring your games…
+
+es> No encontré juegos que se puedan mover. Los de Xbox se mueven desde Configuración de Windows, en Aplicaciones.
+en> I found no games that can be moved. Xbox games are moved from Windows Settings, in Apps.
+
+es> Está en
+en> It's on
+
+es> Consejo
+en> Advice
+
+es> Conviene pasarlo al SSD
+en> Better on the SSD
+
+es> Ya está en un SSD
+en> Already on an SSD
+
+es> {0}Cerrá el juego y su tienda antes. Para traerlo de vuelta, andá a Disco.
+en> {0}Close the game and its store first. To bring it back, go to Disk.
+
+es> Mido el procesador, la memoria y el disco en menos de un minuto. Para que sirva, no uses la PC mientras tanto. Conviene hacer una antes de optimizar y otra después.
+en> I measure the processor, memory and disk in under a minute. For it to be useful, don't use the PC meanwhile. It's best to do one before optimizing and another one after.
+
+es> Antes
+en> Before
+
+es> Cambio
+en> Change
+
+es> Es tu primera prueba: con la próxima te muestro qué cambió.
+en> This is your first test: with the next one I'll show you what changed.
+
+es> Comparo con la prueba del {0}, la última antes de los cambios que hiciste con la app.
+en> Compared with the test from {0}, the last one before the changes you made with the app.
+
+es> Comparo con tu primera prueba, del {0}.
+en> Compared with your first test, from {0}.
+
+es> Medir de nuevo
+en> Measure again
+
+es> Cerrá el juego antes de medir: se llevaría toda la PC.
+en> Close the game before measuring: it would take up the whole PC.
+
+es> Midiendo la velocidad…
+en> Measuring the speed…
+
+es> Listo: medí la velocidad de tu PC.
+en> Done: I measured your PC's speed.
+
+es> Ahora está el modo juego: cerrá el juego primero.
+en> Game mode is on now: close the game first.
+
+es> Abrí primero los programas con los que vas a trabajar y volvé acá.
+en> Open the programs you're going to work with first and come back here.
+
+es> Durante
+en> For
+
+es> 1 hora
+en> 1 hour
+
+es> 2 horas
+en> 2 hours
+
+es> 4 horas
+en> 4 hours
+
+es> 8 horas
+en> 8 hours
+
+es> Hasta que lo apague
+en> Until I turn it off
+
+es> Silenciar los avisos de Windows
+en> Silence Windows notifications
+
+es> Marcá los programas que vas a usar. Los demás esperan su turno sin cerrarse, y al terminar vuelve todo a como estaba. La música o una llamada pueden cortarse si no las marcás.
+en> Check the programs you're going to use. The others wait their turn without closing, and when you finish everything goes back to how it was. Music or a call can stutter if you don't check them.
+
+es> No marcaste ningún programa: no cambié nada.
+en> You didn't check any program: I changed nothing.
+
+es> Empezando el modo trabajo…
+en> Starting work mode…
+
+es> Modo trabajo: frené $($App.Work.Frenados) programas{0}. Lo terminás desde Herramientas.
+en> Work mode: I slowed down $($App.Work.Frenados) programs{0}. You end it from Tools.
+
+es> Terminó el modo trabajo: dejé todo como estaba.
+en> Work mode ended: I left everything as it was.
+
+es> Procesador usado
+en> Processor used
+
+es> Los marcados trabajan siempre con prioridad baja: usan lo que sobra. No los marques si reproducen música o video. Para que valga siempre, dejame en la bandeja.
+en> The checked ones always work at low priority: they use what's left over. Don't check them if they play music or video. For it to always apply, keep me in the tray.
+
+es> Listo: 1 programa va con prioridad baja.
+en> Done: 1 program runs at low priority.
+
+es> Listo: $count programas van con prioridad baja.
+en> Done: $count programs run at low priority.
+
+es> Listo: ningún programa tiene límite.
+en> Done: no program has a limit.
+
+es> Mirando quién usó la cámara, el micrófono y la ubicación…
+en> Checking who used the camera, microphone and location…
+
+es> Windows no anotó que algún programa los haya usado.
+en> Windows has no record of any program using them.
+
+es> Qué usa
+en> What it uses
+
+es> Acceso
+en> Access
+
+es> Ahora mismo
+en> Right now
+
+es> Permitido (de escritorio)
+en> Allowed (desktop)
+
+es> Elegí uno para quitarle el acceso o devolvérselo. A los programas de escritorio, como un navegador, Windows solo se lo quita a todos juntos.
+en> Choose one to take away its access or give it back. For desktop programs, such as a browser, Windows only takes it away from all of them together.
+
+es> Cambiar el acceso
+en> Change access
+
+es> Vuelven a poder usarlo todos los programas de escritorio ($what).
+en> All desktop programs can use it again ($what).
+
+es> Ningún programa de escritorio va a poder usarlo ($what): tampoco el navegador, ni los de videollamadas o de voz de los juegos. Se devuelve desde acá mismo.
+en> No desktop program will be able to use it ($what): not the browser, nor video call or game voice programs. You can give it back from right here.
+
+es> Devolver el acceso a todos
+en> Give access back to all
+
+es> Quitar el acceso a todos
+en> Take access away from all
+
+es> Devolver
+en> Give back
+
+es> Listo: devolví el acceso ($what).
+en> Done: I gave the access back ($what).
+
+es> Listo: quité el acceso ($what). Si el programa está abierto, cerralo y abrilo de nuevo.
+en> Done: I took the access away ($what). If the program is open, close it and open it again.
+
+es> Revisando los controladores…
+en> Checking the drivers…
+
+es> Todas las piezas andan bien y ningún controlador importante tiene más de cuatro años.
+en> All parts work well and no important driver is more than four years old.
+
+es> Qué borrar
+en> What to delete
+
+es> Archivos sueltos
+en> Loose files
+
+es> Una carpeta entera
+en> A whole folder
+
+es> Escribo encima del contenido y recién ahí lo borro. No pasa por la Papelera ni por la cuarentena: no hay vuelta atrás.
+en> I write over the contents and only then delete it. It doesn't go through the Recycle Bin or quarantine: there's no going back.
+
+es> Elegir…
+en> Choose…
+
+es> Elegí qué borrar para siempre
+en> Choose what to delete forever
+
+es> No puedo borrar «$([IO.Path]::GetFileName($path))»: $block.
+en> I can't delete “$([IO.Path]::GetFileName($path))”: $block.
+
+es> Contando los archivos…
+en> Counting the files…
+
+es> La carpeta está vacía.
+en> The folder is empty.
+
+es> Voy a borrar $($files.Count) {0} ($(Format-Size $bytes)) y no se van a poder recuperar.{1}
+en> I'm going to delete $($files.Count) {0} ($(Format-Size $bytes)) and they can't be recovered.{1}
+
+es> \n\nEstán en un SSD o en un disco que no reconozco: ahí el propio disco decide dónde escribe y pueden quedar restos. Si es algo muy delicado, lo que de verdad protege es cifrar el disco.
+en> \n\nThey're on an SSD or a drive I don't recognize: there the drive itself decides where it writes, and traces can remain. If it's something very sensitive, what really protects it is encrypting the drive.
+
+es> ¿Borrar para siempre?
+en> Delete forever?
+
+es> Borrar para siempre
+en> Delete forever
+
+es> Borrando…
+en> Deleting…
+
+es> Borré $($done.Borrados) {0} ($(Format-Size $done.Bytes)).
+en> I deleted $($done.Borrados) {0} ($(Format-Size $done.Bytes)).
+
+es> Escritorio
+en> Desktop
+
+es> Ordenar Descargas
+en> Tidy up Downloads
+
+es> Ordenar el Escritorio
+en> Tidy up the Desktop
+
+es> Deshacer lo último:
+en> Undo the last one:
+
+es> Qué hacer
+en> What to do
+
+es> Agrupar
+en> Group
+
+es> Por tipo
+en> By type
+
+es> Por tipo y mes
+en> By type and month
+
+es> Ordenar una carpeta
+en> Tidy up a folder
+
+es> Junto los archivos sueltos en carpetas: Imágenes, Videos, Documentos… Los accesos directos, las carpetas y lo que se está bajando quedan donde están.
+en> I gather loose files into folders: Pictures, Videos, Documents… Shortcuts, folders and anything still downloading stay where they are.
+
+es> Seguir
+en> Continue
+
+es> Volviendo cada archivo a su lugar…
+en> Putting each file back in its place…
+
+es> Listo: $($done.Vueltos) archivos volvieron a su lugar.{0}{1}
+en> Done: $($done.Vueltos) files are back in their place.{0}{1}
+
+es> Esa carpeta ya está ordenada: no hay archivos sueltos para mover.
+en> That folder is already tidy: there are no loose files to move.
+
+es> Va a
+en> Goes to
+
+es> Esto es lo que movería
+en> This is what I'd move
+
+es> Son $($plan.Count) {0} de $folder. Desmarcá lo que quieras dejar. Se deshace desde acá mismo.
+en> $($plan.Count) {0} from $folder. Uncheck whatever you want to leave. You can undo it from right here.
+
+es> Ordenar
+en> Tidy up
+
+es> Ordenando…
+en> Tidying up…
+
+es> Listo: ordené $($done.Movidos) archivos.{0}
+en> Done: I tidied up $($done.Movidos) files.{0}
+
+es> Todos los días
+en> Every day
+
+es> De lunes a viernes
+en> Monday to Friday
+
+es> Lunes
+en> Monday
+
+es> Martes
+en> Tuesday
+
+es> Miércoles
+en> Wednesday
+
+es> Jueves
+en> Thursday
+
+es> Viernes
+en> Friday
+
+es> Sábado
+en> Saturday
+
+es> Domingo
+en> Sunday
+
+es> Hoy, una sola vez
+en> Today, just once
+
+es> Mañana, una sola vez
+en> Tomorrow, just once
+
+es> A las
+en> At
+
+es> Minutos
+en> Minutes
+
+es> Quitar la elegida
+en> Remove the selected one
+
+es> Próxima vez
+en> Next time
+
+es> Todavía no hay tareas.
+en> There are no tasks yet.
+
+es> Funcionan mientras esté abierta o en la bandeja. Antes de apagar o suspender te aviso un minuto antes, para que puedas cancelarlo; si estás jugando, no lo hago.
+en> They work while I'm open or in the tray. Before shutting down or sleeping I warn you a minute ahead, so you can cancel it; if you're playing, I don't do it.
+
+es> Listo: quité esa tarea.
+en> Done: I removed that task.
+
+es> Esa hora de hoy ya pasó. Elegí otra, o «Mañana, una sola vez».
+en> That time has already passed today. Choose another, or “Tomorrow, just once”.
+
+es> Primero elegí los juegos y el disco en «Copia de partidas».
+en> First choose the games and the drive in “Saved game copies”.
+
+es> Listo: tarea agregada.
+en> Done: task added.
+
+es> Limpieza programada…
+en> Scheduled cleanup…
+
+es> Limpieza programada
+en> Scheduled cleanup
+
+es> Revisé tu PC
+en> I checked your PC
+
+es> No veo problemas.
+en> I see no problems.
+
+es> Hay $($watch.Count) {0} para mirar: $($watch[0].Nombre). Tocá para ver el detalle.
+en> There's $($watch.Count) {0} to look at: $($watch[0].Nombre). Click to see the details.
+
+es> Voy a apagar la PC
+en> I'm about to shut down the PC
+
+es> Voy a suspender la PC
+en> I'm about to put the PC to sleep
+
+es> Es la tarea que programaste. Guardá lo que tengas abierto. Segundos que faltan:
+en> It's the task you scheduled. Save anything you have open. Seconds left:
+
+es> Es la tarea que programaste. Segundos que faltan:
+en> It's the task you scheduled. Seconds left:
+
+es> Apagar ahora
+en> Shut down now
+
+es> Suspender ahora
+en> Sleep now
+
+es> No apago la PC.
+en> I won't shut down the PC.
+
+es> No suspendo la PC.
+en> I won't put the PC to sleep.
+
+es> Página web (*.html)|*.html
+en> Web page (*.html)|*.html
+
+es> Informe de la PC
+en> PC report
+
+es> Guardé el informe y te lo abro. Desde el navegador lo podés imprimir o guardar como PDF.
+en> I saved the report and I'm opening it. From the browser you can print it or save it as PDF.
+
+es> Terminó el modo trabajo
+en> Work mode ended
+
+es> Dejé todo como estaba.
+en> I left everything as it was.
+
+es> de 90 bajó a 72 FPS
+en> dropped from 90 to 72 FPS
+
+es> Otro juego de ejemplo
+en> Another sample game
+
+es> anda como siempre
+en> runs as always
+
+es> Programa de ejemplo $_
+en> Sample program $_
+
+es> Otro programa de ejemplo
+en> Another sample program
+
+es> App de ejemplo
+en> Sample app
+
+es> Foto de ejemplo.jpg
+en> Sample photo.jpg
+
+es> Imágenes\2026-05
+en> Pictures\2026-05
+
+es> Instalador de ejemplo.exe
+en> Sample installer.exe
+
+es> Texto de ejemplo.pdf
+en> Sample text.pdf
+
+es> bajó de $($trend.Antes) a $($trend.Ahora) FPS
+en> dropped from $($trend.Antes) to $($trend.Ahora) FPS
+
+es> calienta $($trend.Subio) °C más que antes
+en> runs $($trend.Subio) °C hotter than before
+
+es> subió de $($trend.Antes) a $($trend.Ahora) FPS
+en> went up from $($trend.Antes) to $($trend.Ahora) FPS
+
+es> faltan partidas para comparar
+en> not enough sessions to compare
+
+es> no hay lugar en $($drive.Unidad)
+en> there's no room on $($drive.Unidad)
+
+es> algún archivo está en uso
+en> some file is in use
+
+es> Copiando las partidas de $($place.Nombre)…
+en> Copying the saves of $($place.Nombre)…
+
+es> Esa copia ya no está.
+en> That copy is no longer there.
+
+es> No pude guardar antes las partidas de ahora ($($now.Motivo)). Cerrá el juego y probá de nuevo; no cambié nada.
+en> I couldn't save the current ones first ($($now.Motivo)). Close the game and try again; I changed nothing.
+
+es> Volviendo a las partidas de $name…
+en> Going back to the saves of $name…
+
+es> Quedaron $($state.Pending) archivos sin restaurar: el juego puede estar abierto. Cerralo y probá de nuevo.
+en> $($state.Pending) files weren't restored: the game may be open. Close it and try again.
+
+es> Partidas restauradas
+en> Saves restored
+
+es> Midiendo $($game.Nombre)…
+en> Measuring $($game.Nombre)…
+
+es> Midiendo el procesador, un núcleo…
+en> Measuring the processor, one core…
+
+es> Midiendo el procesador, todos los núcleos…
+en> Measuring the processor, all cores…
+
+es> Midiendo la memoria…
+en> Measuring the memory…
+
+es> Midiendo el disco…
+en> Measuring the disk…
+
+es> Procesador, un núcleo
+en> Processor, one core
+
+es> Procesador, todos los núcleos
+en> Processor, all cores
+
+es> Disco, lectura
+en> Disk, read
+
+es> Disco, escritura
+en> Disk, write
+
+es> Disco, archivos chicos
+en> Disk, small files
+
+es> por segundo
+en> per second
+
+es> Cámara
+en> Camera
+
+es> Micrófono
+en> Microphone
+
+es> No conozco ese permiso.
+en> I don't know that permission.
+
+es> Ese programa ya no está en la lista de Windows.
+en> That program is no longer on Windows' list.
+
+es> Red
+en> Network
+
+es> Sonido
+en> Sound
+
+es> $([Idioma]::T($part)): su controlador es del $(([DateTime]$driver.DriverDate).Year), versión $($driver.DriverVersion). Si anda bien, no hace falta cambiarlo.
+en> $([Idioma]::T($part)): its driver is from $(([DateTime]$driver.DriverDate).Year), version $($driver.DriverVersion). If it works well, there's no need to change it.
+
+es> es de Windows o está detrás de un enlace
+en> it belongs to Windows or is behind a link
+
+es> es una carpeta de Windows o una de las tuyas entera: elegí una de adentro
+en> it's a Windows folder or one of your whole folders: choose one inside it
+
+es> es de un programa: desinstalalo desde Aplicaciones
+en> it belongs to a program: uninstall it from Apps
+
+es> Borrando $([IO.Path]::GetFileName($file))…
+en> Deleting $([IO.Path]::GetFileName($file))…
+
+es> Imágenes
+en> Pictures
+
+es> Videos
+en> Videos
+
+es> Música
+en> Music
+
+es> Documentos
+en> Documents
+
+es> Instaladores
+en> Installers
+
+es> Comprimidos
+en> Archives
+
+es> Esa carpeta no se puede ordenar.
+en> That folder can't be tidied up.
+
+es> Ordenando $($move.Nombre)…
+en> Tidying up $($move.Nombre)…
+
+es> No encuentro ese orden en la lista.
+en> I can't find that one on the list.
+
+es> Revisar la PC
+en> Check the PC
+
+es> Copiar las partidas
+en> Copy saved games
+
+es> Suspender la PC
+en> Put the PC to sleep
+
+es> Apagar la PC
+en> Shut down the PC
+
+es> Espacio liberado
+en> Space freed
+
+es> Libre
+en> Free
+
+es> Total
+en> Total
+
+es> El último arranque medido fue el {0}: la PC quedó tranquila en $($data.Arranque.Segundos) segundos.
+en> The last measured startup was on {0}: the PC settled down in $($data.Arranque.Segundos) seconds.
+
+es> Desgaste
+en> Wear
+
+es> Informe de la PC: {0}
+en> PC report: {0}
+
+es> Cómo andan tus juegos
+en> How your games run
+
+es> $($worse[0].Nombre) anda peor que antes
+en> $($worse[0].Nombre) runs worse than before
+
+es> $($worse[0].Nombre): $($worse[0].Texto). Puede ser una actualización del juego, el controlador de video, calor o que subiste la calidad.
+en> $($worse[0].Nombre): $($worse[0].Texto). It can be a game update, the video driver, heat, or that you raised the quality.
+
+es> Ninguno anda peor que antes
+en> None runs worse than before
+
+es> Comparo las últimas partidas de cada juego con las anteriores.
+en> I compare each game's latest sessions with the earlier ones.
+
+es> La última copia no salió completa
+en> The last copy didn't finish properly
+
+es> Ver y copiar
+en> See and copy
+
+es> La última es de $(Format-Age ([DateTime]::Parse($plan.Ultima)))
+en> The last one: $(Format-Age ([DateTime]::Parse($plan.Ultima)))
+
+es> Copio las partidas guardadas de tus juegos a otro disco cuando cambian.
+en> I copy your saved games to another drive when they change.
+
+es> En un SSD los juegos cargan mucho más rápido; los FPS casi no cambian. 
+en> On an SSD games load much faster; FPS barely change. 
+
+es> Sirve para hacer lugar en el disco de Windows. 
+en> Useful to make room on the Windows drive. 
+
+es>  Las diferencias chicas son normales de una vez a otra. Optimizar libera a la PC de trabajo de fondo: no hace más rápidas las piezas.
+en>  Small differences are normal from one time to the next. Optimizing frees the PC from background work: it doesn't make the parts faster.
+
+es>  Una de las pruebas se hizo a batería, y así Windows frena el procesador.
+en>  One of the tests was done on battery, and Windows slows the processor down that way.
+
+es>  hasta las {0}
+en>  until {0}
+
+es>  Muestro los primeros 200.
+en>  Showing the first 200.
+
+es>  Quedaron $($bad.Count) sin borrar: $([IO.Path]::GetFileName($bad[0].Ruta)), $($bad[0].Motivo).
+en>  $($bad.Count) weren't deleted: $([IO.Path]::GetFileName($bad[0].Ruta)), $($bad[0].Motivo).
+
+es>  $($done.Faltan) ya no estaban.
+en>  $($done.Faltan) were no longer there.
+
+es>  $($done.Fallidos) están en uso: probá de nuevo.
+en>  $($done.Fallidos) are in use: try again.
+
+es>  $($done.Fallidos) están en uso y quedaron donde estaban.
+en>  $($done.Fallidos) are in use and stayed where they were.
+
+es>  Los primeros que medí tardaban $($data.Arranque.Antes) s y los últimos, $($data.Arranque.Ahora) s.
+en>  The first ones I measured took $($data.Arranque.Antes) s and the latest ones, $($data.Arranque.Ahora) s.
+
+es> historial por juego
+en> =
+
+es> Solo
+en> =
+
+es> $plan = Get-SavePlan; $drive = Find-CopyDrive $plan; @{ Disco = [bool]$drive; Copias = @(if ($drive) { foreach ($place in $plan.Lugares) { foreach ($version in @(Get-SaveVersions (Get-SaveFolder $place.Nombre $drive.Unidad))) { [pscustomobject]@{ Nombre = $place.Nombre; Ruta = $version.Ruta; Fecha = $version.Fecha; Bytes = [long][FileTools]::Measure($version.Ruta, 0).Bytes } } } }) }
+en> =
+
+es> Horas
+en> =
+
+es> Callar
+en> =
+
+es> Limitados
+en> =
+
+es> Ultima
+en> =
+
+es> Orden
+en> =
+
+es> Que
+en> =
+
+es> Cuando
+en> =
+
+es> Minuto
+en> =
+
+es> Suspend
+en> =
+
+es> Tareas
+en> =
+
+es> Fps
+en> =
+
+es> Grados
+en> =
+
+es> Minecraft
+en> =
+
+es> Rockstar Games
+en> =
+
+es> Larian Studios
+en> =
+
+es> Ubisoft Connect
+en> =
+
+es> Nucleo
+en> =
+
+es> Todos
+en> =
+
+es> Lectura
+en> =
+
+es> Escritura
+en> =
+
+es> Sueltas
+en> =
+
+es> {0:0.0} GB/s
+en> =
+
+es> {0:N0} MB/s
+en> =
+
+es> sin valor
+en> =
+
+es> Limitado
+en> =
+
+es> Segundos
+en> =
+
+es> Value
+en> =
+
+es> Deny
+en> =
+
+es> Bluetooth
+en> =
+
+es> Hidden, System
+en> =
+
+es> Suspender
+en> =
+
+es> <div class=bar><span>{0}</span><i style=`"width:$([int](55 * $_.Bytes / $top))%`"></i><b>$(& $safe (Format-Size $_.Bytes))</b></div>
+en> =
+
+es> puntos
+en> points
+
+es> 2 juegos, 14,5 h
+en> 2 games, 14.5 h

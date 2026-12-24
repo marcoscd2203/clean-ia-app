@@ -109,6 +109,19 @@ También arma una **imagen para compartir** con lo que ganó tu PC, y quita las 
 
 **Volver todo como estaba** deshace de una vez los cambios que hizo la app en Windows.
 
+### 🧰 Herramientas
+
+- **Historial por juego:** horas, FPS y temperatura de cada uno, y aviso si alguno empieza a andar peor.
+- **Copia de partidas:** encuentra las partidas guardadas y las copia solas a otro disco. Guarda cinco versiones y vuelve a la que elijas.
+- **Mover juegos entre discos:** muestra cuáles están en un disco lento y los lleva a otro; la tienda los sigue encontrando.
+- **Prueba de velocidad:** procesador, memoria y disco en menos de un minuto, comparados con antes de tus cambios.
+- **Modo trabajo** y **límite por programa:** lo tuyo va primero, lo demás espera sin cerrarse, y todo vuelve a como estaba.
+- **Cámara, micrófono y ubicación:** quién los usó, cuándo, y un botón para quitarle el acceso.
+- **Controladores con problemas:** lo que falla o quedó viejo, con el enlace oficial.
+- **Borrado seguro:** escribe encima antes de borrar. En un SSD no se puede asegurar, y la app lo dice.
+- **Ordenar Descargas y Escritorio:** por tipo o por mes, viendo todo antes y con deshacer.
+- **Programar tareas** (limpiar, revisar, copiar, suspender o apagar) e **informe mensual** para guardar o imprimir.
+
 ### 💬 Asistente (opcional)
 
 Preguntale en palabras qué conviene limpiar o por qué anda lenta la PC, o pedile que limpie, que optimice, que ordene el arranque o que la prepare para jugar. Contesta Gemini, de Google, por internet. No hace falta ninguna clave ni cuenta: la primera vez te cuenta qué manda y te pide permiso. Google pide ser mayor de 18 años.

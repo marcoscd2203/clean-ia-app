@@ -357,7 +357,7 @@ Describe 'Seguridad y actualizaciones' {
     # Defender revisa los tres archivos juntos, como los arma Launcher.cs: por separado puede no decir nada.
     It 'el motor completo carga sin que el antivirus lo bloquee' {
         $source = Split-Path $PSScriptRoot
-        $text = @('Motor.ps1', 'Aplicaciones.ps1', 'Optimizar.ps1', 'Asistente.ps1', 'Diagnostico.ps1', 'Herramientas.ps1', 'Cuidado.ps1' | ForEach-Object { [IO.File]::ReadAllText("$source\$_") }) -join "`r`n"
+        $text = @('Motor.ps1', 'Aplicaciones.ps1', 'Optimizar.ps1', 'Asistente.ps1', 'Diagnostico.ps1', 'Herramientas.ps1', 'Cuidado.ps1', 'Utiles.ps1' | ForEach-Object { [IO.File]::ReadAllText("$source\$_") }) -join "`r`n"
         $shell = [PowerShell]::Create()
         try { { $shell.AddScript($text).Invoke() } | Should -Not -Throw } finally { $shell.Dispose() }
     }

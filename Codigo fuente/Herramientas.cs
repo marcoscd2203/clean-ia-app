@@ -847,3 +847,133 @@ public static class ShowSignal
     }
     public static void Stop() { if (waiting != null) waiting.Unregister(null); waiting = null; }
 }
+
+// Prueba de velocidad: procesador, memoria y disco. El disco se mide sin la caché de Windows, con un archivo propio que se borra solo al cerrarlo.
+public static class SpeedTest
+{
+    public sealed class DiskResult { public double Write, Read, Random; public long Bytes; }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFileW(string path, uint access, uint share, IntPtr security, uint mode, uint flags, IntPtr template);
+    [DllImport("kernel32.dll", SetLastError = true)] private static extern bool WriteFile(Microsoft.Win32.SafeHandles.SafeFileHandle file, IntPtr buffer, int size, out int done, IntPtr overlapped);
+    [DllImport("kernel32.dll", SetLastError = true)] private static extern bool ReadFile(Microsoft.Win32.SafeHandles.SafeFileHandle file, IntPtr buffer, int size, out int done, IntPtr overlapped);
+    [DllImport("kernel32.dll", SetLastError = true)] private static extern bool SetFilePointerEx(Microsoft.Win32.SafeHandles.SafeFileHandle file, long distance, IntPtr place, uint from);
+
+    private static double sink;
+
+    private static long Spin(int milliseconds)
+    {
+        var watch = Stopwatch.StartNew(); long rounds = 0; ulong seed = 88172645463325252UL; double sum = 0; var table = new uint[4096];
+        while (watch.ElapsedMilliseconds < milliseconds)
+        {
+            for (int i = 0; i < 10000; i++)
+            {
+                seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17;
+                int at = (int)(seed & 4095); table[at] += (uint)seed; sum += Math.Sqrt(table[at] + 1.0);
+            }
+            rounds++;
+        }
+        lock (typeof(SpeedTest)) sink += sum;
+        return rounds;
+    }
+
+    // Millones de cuentas por segundo, entre todos los hilos.
+    public static double Cpu(int threads, int milliseconds)
+    {
+        var rounds = new long[threads]; var workers = new Thread[threads];
+        for (int i = 0; i < threads; i++) { int mine = i; workers[i] = new Thread(delegate() { rounds[mine] = Spin(milliseconds); }); workers[i].IsBackground = true; }
+        foreach (var worker in workers) worker.Start();
+        foreach (var worker in workers) worker.Join();
+        long total = 0; foreach (long value in rounds) total += value;
+        return total * 10000.0 / 1e6 / (milliseconds / 1000.0);
+    }
+
+    // Gigabytes por segundo copiando bloques que no entran en la caché del procesador.
+    public static double Memory(int milliseconds)
+    {
+        const int size = 96 * 1024 * 1024;
+        byte[] from = new byte[size], to = new byte[size];
+        for (int i = 0; i < size; i += 4096) from[i] = (byte)(i >> 12);
+        Buffer.BlockCopy(from, 0, to, 0, size);
+        var watch = Stopwatch.StartNew(); long moved = 0;
+        while (watch.ElapsedMilliseconds < milliseconds) { Buffer.BlockCopy(from, 0, to, 0, size); moved += size; }
+        return moved / 1073741824.0 / watch.Elapsed.TotalSeconds;
+    }
+
+    // Megabytes por segundo de corrido, y lecturas por segundo de pedacitos sueltos, que es lo que más se nota al usar la PC.
+    public static DiskResult Disk(string path, int megabytes, int milliseconds)
+    {
+        const int block = 1048576, small = 4096;
+        var result = new DiskResult();
+        // Sin caché, sin demora al escribir, y se borra sola aunque la app se corte.
+        using (var file = CreateFileW(path, 0xC0000000, 0, IntPtr.Zero, 1, 0x20000000 | 0x80000000 | 0x04000000, IntPtr.Zero))
+        {
+            if (file.IsInvalid) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+            IntPtr memory = Marshal.AllocHGlobal(block + small);
+            try
+            {
+                var buffer = new IntPtr((memory.ToInt64() + small - 1) / small * small);
+                var noise = new byte[block]; new Random(7).NextBytes(noise); Marshal.Copy(noise, 0, buffer, block);
+                int done; var watch = Stopwatch.StartNew();
+                while (result.Bytes < megabytes * (long)block && watch.ElapsedMilliseconds < milliseconds)
+                {
+                    if (!WriteFile(file, buffer, block, out done, IntPtr.Zero) || done != block) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+                    result.Bytes += block;
+                }
+                result.Write = result.Bytes / (double)block / watch.Elapsed.TotalSeconds;
+                SetFilePointerEx(file, 0, IntPtr.Zero, 0); long read = 0; watch.Restart();
+                while (read < result.Bytes && watch.ElapsedMilliseconds < milliseconds)
+                {
+                    if (!ReadFile(file, buffer, block, out done, IntPtr.Zero) || done == 0) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+                    read += done;
+                }
+                result.Read = read / (double)block / watch.Elapsed.TotalSeconds;
+                var random = new Random(11); long pages = result.Bytes / small; int count = 0; watch.Restart();
+                while (watch.ElapsedMilliseconds < milliseconds / 3)
+                {
+                    SetFilePointerEx(file, (long)(random.NextDouble() * pages) * small, IntPtr.Zero, 0);
+                    if (!ReadFile(file, buffer, small, out done, IntPtr.Zero)) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+                    count++;
+                }
+                result.Random = count / watch.Elapsed.TotalSeconds;
+            }
+            finally { Marshal.FreeHGlobal(memory); }
+        }
+        return result;
+    }
+}
+
+// Escribe encima de un archivo antes de borrarlo. Solo entra en archivos comunes: un enlace o un archivo con dos nombres dañaría otra cosa.
+public static class SecureErase
+{
+    [StructLayout(LayoutKind.Sequential, Pack = 4)] private struct FileInformation { public uint Attributes; public long Created, Accessed, Written; public uint Volume, SizeHigh, SizeLow, Links, IndexHigh, IndexLow; }
+    [DllImport("kernel32.dll", SetLastError = true)] private static extern bool GetFileInformationByHandle(Microsoft.Win32.SafeHandles.SafeFileHandle file, out FileInformation data);
+
+    // Vacío si se borró; si no, por qué no.
+    public static string Erase(string path)
+    {
+        try
+        {
+            var kind = System.IO.File.GetAttributes(path);
+            if ((kind & System.IO.FileAttributes.Directory) != 0) return "es una carpeta";
+            if ((kind & System.IO.FileAttributes.ReparsePoint) != 0 || CopyState.InCloud(kind)) return "es un enlace o está en la nube";
+            if ((kind & System.IO.FileAttributes.ReadOnly) != 0) System.IO.File.SetAttributes(path, kind & ~System.IO.FileAttributes.ReadOnly);
+            using (var file = new System.IO.FileStream(path, System.IO.FileMode.Open, System.IO.FileAccess.ReadWrite, System.IO.FileShare.None, 4096, System.IO.FileOptions.WriteThrough))
+            {
+                FileInformation data;
+                if (!GetFileInformationByHandle(file.SafeFileHandle, out data)) return "Windows no me dejó mirarlo";
+                if (data.Links > 1) return "tiene otro nombre en otra carpeta";
+                var noise = new byte[1048576]; long left = file.Length;
+                using (var random = System.Security.Cryptography.RandomNumberGenerator.Create())
+                    while (left > 0) { random.GetBytes(noise); int part = (int)Math.Min(left, noise.Length); file.Write(noise, 0, part); left -= part; }
+                file.Flush(true);
+            }
+            // El nombre también dice algo: se cambia antes de borrar.
+            string hidden = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(path), Guid.NewGuid().ToString("N"));
+            System.IO.File.Move(path, hidden); System.IO.File.Delete(hidden);
+            return "";
+        }
+        catch (UnauthorizedAccessException) { return "Windows no me dejó"; }
+        catch (System.IO.FileNotFoundException) { return "ya no está"; }
+        catch (System.IO.IOException) { return "algún programa lo está usando"; }
+    }
+}

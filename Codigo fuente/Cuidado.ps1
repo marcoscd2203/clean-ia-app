@@ -134,6 +134,12 @@ function Get-CopyTarget([string]$folder, [string]$root) {
     [IO.Path]::Combine($root, $copyFolderName, $env:COMPUTERNAME, ($folder.TrimEnd('\') -replace ':', ''))
 }
 
+# Sin seguir enlaces (/XJ) ni bajar lo que está solo en la nube (/XA:O). No devuelve si salió bien: eso lo dice CopyState, archivo por archivo.
+function Invoke-TreeCopy([string]$from, [string]$to) {
+    $process = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\robocopy.exe') -ArgumentList @("`"$($from.TrimEnd('\'))`"", "`"$($to.TrimEnd('\'))`"", '/E', '/COPY:DAT', '/DCOPY:T', '/XJ', '/XA:O', '/FFT', '/R:1', '/W:1', '/NFL', '/NDL', '/NP', '/NJH', '/NJS') -WindowStyle Hidden -Wait -PassThru
+    [void]$process.ExitCode
+}
+
 # Copia lo nuevo y lo que cambió. Nunca borra nada de la copia, aunque lo hayas borrado del original.
 function Invoke-FolderCopy($progress) {
     $plan = Get-CopyPlan
@@ -155,9 +161,7 @@ function Invoke-FolderCopy($progress) {
         $after = $job.Antes
         if ($job.Antes.Pending) {
             [void][IO.Directory]::CreateDirectory($job.Destino)
-            # Sin seguir enlaces (/XJ) ni bajar lo que está solo en la nube (/XA:O).
-            $process = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\robocopy.exe') -ArgumentList @("`"$($job.Carpeta)`"", "`"$($job.Destino)`"", '/E', '/COPY:DAT', '/DCOPY:T', '/XJ', '/XA:O', '/FFT', '/R:1', '/W:1', '/NFL', '/NDL', '/NP', '/NJH', '/NJS') -WindowStyle Hidden -Wait -PassThru
-            [void]$process.ExitCode
+            Invoke-TreeCopy $job.Carpeta $job.Destino
             # No le creo al código de salida: comparo otra vez archivo por archivo.
             $after = [CopyState]::Compare($job.Carpeta, $job.Destino)
         }
@@ -501,7 +505,7 @@ function Get-HelpReport([string]$version, $rows, $pc = $null) {
     foreach ($drive in [IO.DriveInfo]::GetDrives()) { if ($drive.IsReady -and $drive.DriveType -eq 'Fixed') { $lines += "Disco $($drive.Name.TrimEnd('\')) $(Format-Size $drive.AvailableFreeSpace) libres de $(Format-Size $drive.TotalSize)" } }
     $lines += ''
     $words = @{ Bien = 'Bien'; Mirar = 'Para mirar'; Mal = 'Atención'; Info = 'Dato' }
-    foreach ($level in 'Mal', 'Mirar', 'Info', 'Bien') { foreach ($row in @($rows | Where-Object { $_ -and $_.Estado -eq $level -and $_.Id -notin 'extensiones', 'instalaciones', 'copias' })) { $lines += "[$([Idioma]::T($words[$level]))] $($row.Nombre): $($row.Resultado)"; if ($level -in 'Mal', 'Mirar') { $lines += "    $($row.Detalle)" } } }
+    foreach ($level in 'Mal', 'Mirar', 'Info', 'Bien') { foreach ($row in @($rows | Where-Object { $_ -and $_.Estado -eq $level -and $_.Id -notin 'extensiones', 'instalaciones', 'copias', 'juegos', 'partidas' })) { $lines += "[$([Idioma]::T($words[$level]))] $($row.Nombre): $($row.Resultado)"; if ($level -in 'Mal', 'Mirar') { $lines += "    $($row.Detalle)" } } }
     $errors = @(Get-ErrorLog)
     if ($errors.Count) { $lines += '', 'Errores de la app:'; $lines += $errors }
     Hide-Personal ($lines -join "`r`n")

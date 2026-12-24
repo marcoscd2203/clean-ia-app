@@ -1,4 +1,11 @@
 ﻿# Novedades de cada versión. La app las muestra después de actualizarse y salen en el Release de GitHub.
+## 2.23.0
+- Página nueva, «Herramientas», con trece cosas para usar cuando las necesités.
+- Juegos: historial de horas, FPS y temperatura de cada uno, con aviso si alguno anda peor que antes; copia automática de tus partidas guardadas a otro disco, con vuelta a una anterior; y mover juegos de un disco a otro.
+- Rendimiento: prueba de velocidad que compara antes y después de optimizar, modo trabajo para que tus programas vayan primero y se callen los avisos, y límite para los programas que consumen mucho.
+- Seguridad: qué programas usaron la cámara, el micrófono y la ubicación, con botón para quitarles el acceso; controladores que fallan o quedaron viejos; y borrado seguro, que te avisa cuándo no se puede asegurar.
+- Uso diario: ordenar Descargas y el Escritorio viendo todo antes y con deshacer, programar tareas (limpiar, revisar, copiar, suspender o apagar) e informe mensual para guardar o imprimir.
+- Las ventanas de la app entran enteras en pantallas chicas y con Windows al 200 %.
 ## 2.22.0
 - Las actualizaciones se instalan solas y sin permisos: si Windows te lo pide en cada versión y sos la única persona que usa la PC, la próxima es la última vez. Paso a tu cuenta, con los mismos ajustes. Si me tenías fijada en la barra de tareas, fijame de nuevo.
 - Lo de Gemini se pregunta una sola vez, la primera vez que me abrís, y no vuelve después de actualizar. Si más adelante manda algo nuevo, arranca apagado y lo prendés en Ajustes.

@@ -295,7 +295,7 @@ Describe 'Discos sin el módulo de Windows' {
     }
     It 'las unidades para optimizar no incluyen las USB' { $drives = @(Get-FixedDrives); $drives.Letra | Should -Be 'C', 'D'; $drives.Tipo | Should -Be 'SSD', 'Disco rígido' }
     It 'el código no vuelve a cargar ese módulo, que no se puede descargar' {
-        foreach ($file in 'Motor', 'Aplicaciones', 'Optimizar', 'Asistente', 'Diagnostico', 'Herramientas', 'Cuidado', 'Limpiador-IA') {
+        foreach ($file in 'Motor', 'Aplicaciones', 'Optimizar', 'Asistente', 'Diagnostico', 'Herramientas', 'Cuidado', 'Utiles', 'Limpiador-IA') {
             $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $source "$file.ps1"), [ref]$null, [ref]$null)
             @($ast.FindAll({ param($node) $node -is [Management.Automation.Language.CommandAst] -and $node.GetCommandName() -in 'Get-PhysicalDisk', 'Get-Partition', 'Get-Volume', 'Get-Disk', 'Get-StorageReliabilityCounter' }, $true)).Count | Should -Be 0 -Because $file
         }

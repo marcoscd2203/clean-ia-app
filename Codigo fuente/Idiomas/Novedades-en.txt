@@ -1,4 +1,11 @@
 # What changed in each version, for the app in English. The Spanish list is in Novedades.txt.
+## 2.23.0
+- A new page, "Tools", with thirteen things to use when you need them.
+- Games: history of hours, FPS and temperature for each one, with a warning if any runs worse than before; automatic copies of your saved games to another drive, with a way back to an earlier one; and moving games from one drive to another.
+- Performance: a speed test that compares before and after optimizing, work mode so your programs go first and notifications go quiet, and a limit for programs that use too much.
+- Security: which programs used the camera, microphone and location, with a button to take away their access; drivers that fail or got old; and secure delete, which tells you when it can't be guaranteed.
+- Everyday use: tidy up Downloads and the Desktop seeing everything first and with undo, schedule tasks (clean, check, copy, sleep or shut down) and a monthly report to save or print.
+- The app's windows fit whole on small screens and with Windows at 200%.
 ## 2.22.0
 - Updates install on their own, without permissions: if Windows asks for it on every version and you are the only person using the PC, the next time is the last. I move to your account, with the same settings. If you had me pinned to the taskbar, pin me again.
 - The Gemini question is asked only once, the first time you open me, and does not come back after updating. If it sends something new later on, that starts turned off and you turn it on in Settings.

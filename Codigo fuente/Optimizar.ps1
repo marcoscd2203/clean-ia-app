@@ -1264,9 +1264,10 @@ function Stop-GameMode {
     $folder = (Get-GameFolder $state.Ruta).ToLowerInvariant()
     $old = $log[$folder]
     $log[$folder] = @{ Nombre = $state.Nombre; Ruta = $state.Ruta; Ultima = (Get-Date).ToString('o'); Minutos = $minutes + $(if ($old) { [int]$old.Minutos } else { 0 }) }
+    if ($old) { $log[$folder].Partidas = @($old.Partidas | Where-Object { $_ }); $log[$folder].Avisado = $old.Avisado }
     Write-Json $gameLogFile $log
     [IO.File]::Delete($gameFile)
-    return [pscustomobject]@{ Nombre = $state.Nombre; Minutos = $minutes }
+    return [pscustomobject]@{ Nombre = $state.Nombre; Minutos = $minutes; Ruta = $state.Ruta }
 }
 
 # Si la app se cerró en medio de una partida: sigue si el juego sigue abierto; si no, deja todo como estaba.
