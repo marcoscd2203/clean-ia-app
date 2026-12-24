@@ -1,6 +1,6 @@
 ﻿# Traspaso del proyecto NitroSweep PC Optimizer (antes «Clean IA App» y «Limpiador de IA»)
 
-Estado al **21/12/2026**. Documento para seguir el trabajo desde otra cuenta u otra sesión de Claude sin perder
+Estado al **24/12/2026**. Documento para seguir el trabajo desde otra cuenta u otra sesión de Claude sin perder
 nada. Leelo entero antes de tocar algo; después, [`PENDIENTES.md`](PENDIENTES.md) (bugs, pruebas sin hacer y plan)
 y [`README.md`](../README.md) (qué hace la app, para el usuario final).
 
@@ -22,7 +22,7 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 | Carpeta principal | `D:\Clean App`: rama `main`. Antes de trabajar ahí, traer lo último de GitHub |
 | GitHub | `https://github.com/marcoscd2203/clean-ia-app` (**público**), rama principal `main` |
 | Nombres viejos del repo | `shana2203/limpiador-ia` y `marcoscd2203/limpiador-ia` (redirigen) |
-| App instalada | `C:\Program Files\Clean IA App` (2.15.0 el 21/12; se actualiza sola desde la bandeja; instalador Inno, para todos los usuarios) |
+| App instalada | `C:\Program Files\Clean IA App` (2.25.0 el 24/12 a las 04:08, antes de publicarse la 2.26.0; se actualiza sola desde la bandeja; instalador Inno, para todos los usuarios) |
 | Datos reales del usuario | `%LOCALAPPDATA%\LimpiadorIA` (ajustes, historial, índice de cuarentena, registro, IA) |
 | Cuarentena | Unidad del sistema: `%LOCALAPPDATA%\LimpiadorIA\Cuarentena`. Otras unidades: `X:\LimpiadorIA.Cuarentena` (oculta) |
 | Inno Setup 6 | `%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe` |
@@ -368,6 +368,8 @@ usuarios. No hay forma de frenarlo después.
 - **`Clear-GameMemory`:** desde 80 % de memoria usada, `EmptyWorkingSet` a los frenados, una vez a cada uno por partida.
 - **Repaso** cada 30 segundos en vez de 2 minutos.
 - Un programa que se usa en otro monitor durante la partida también queda en esos núcleos; para excluirlo está «Dejar» en el perfil del juego.
+- **Cómo repetir la medición:** un programa C# aparte que hace de juego (hilos que se esperan en cada cuadro y leen memoria y disco) y otro que hace de fondo. Comparar solo, `Quiet`, `Quiet` + disco, `Quiet` + núcleos y todo, rotando el orden y con varias cargas. Con una sola carga engaña: con fondo al 40 % los núcleos no sumaban. No correrlo a la vez que las pruebas.
+- **Pruebas:** `GameBooster.Shape` devuelve disco, placa, núcleos y prioridad de un proceso; la placa da -1 si el programa no la usa. `PickSpare` recibe los datos de Windows, así se prueban procesadores que no están a mano.
 - Avisos de Windows: no se tocan, porque Windows ya los calla solo con un juego a pantalla completa.
 
 ### 2.25.0: datos más seguros

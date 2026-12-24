@@ -7,7 +7,9 @@ en [`TRASPASO.md`](TRASPASO.md).
 
 La **2.26.0** (24/12) hace más efectivo el modo juego. Cómo está hecha y lo medido: TRASPASO, «2.26.0».
 
-- [ ] Medir con un juego de verdad («FPS antes y después»), sobre todo la prioridad de la placa de video, que no se pudo medir con el juego simulado, y un video en otro monitor mientras se juega.
+- [ ] Medir con un juego de verdad («FPS antes y después»), incluido uno con antitrampas: sobre todo la prioridad de la placa de video, que no se pudo medir con el juego simulado, y un video en otro monitor mientras se juega.
+- [ ] Ver la memoria que se libera durante una partida con la PC casi llena: probado con un proceso chico.
+- [ ] Probar los núcleos aparte en un procesador con núcleos de bajo consumo: probado con datos armados.
 
 La **2.25.0** (24/12) cuida mejor los datos cuando un archivo está ocupado y abre la ventana donde quedó. Cómo está hecha: TRASPASO, «2.25.0».
 
