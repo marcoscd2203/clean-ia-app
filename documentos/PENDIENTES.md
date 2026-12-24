@@ -1,6 +1,6 @@
 ﻿# Pendientes de NitroSweep PC Optimizer (antes Clean IA App)
 
-Actualizado el **23/12/2026**. Versión publicada: **2.21.0**. El contexto general está
+Actualizado el **23/12/2026**. Versión publicada: **2.22.0**. El contexto general está
 en [`TRASPASO.md`](TRASPASO.md).
 
 ## 1. Publicación
@@ -174,8 +174,8 @@ Lo nuevo de la 2.9.0. Las pruebas automáticas aplican y deshacen en una clave d
   contra una carpeta de mentira.
 - [ ] «Abrirme siempre como administrador» con el permiso de Windows de verdad, y que las apps que cierro vuelvan a abrirse sin
   ese permiso. Probado sin permisos, incluida la forma de abrir desde el escritorio.
-- [ ] «Actualizarme sin pedir permiso» (2.5.1): pasar de «todos los usuarios» a la cuenta. Necesita el permiso de Windows, así que solo
-  se revisó el script.
+- [x] «Actualizarme sin pedir permiso» (2.5.1): desde la 2.22.0 GitHub la prueba con el instalador real en cada PR.
+- [ ] La misma mudanza en una PC donde Windows muestre la pregunta, diciendo que sí y diciendo que no.
 - [ ] Interfaz con otras escalas de pantalla (100 %, 150 %): las capturas se hicieron en la escala de esta PC.
 - [ ] Comparador de duplicados con videos reales (con fotos se probó entero).
 - [ ] Arranque: apagar algo de «Todos los usuarios» (pide permiso) y una app de la Store. Lo del usuario está probado en la app.

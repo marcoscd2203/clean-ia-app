@@ -17,7 +17,7 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 
 | Qué | Dónde |
 |---|---|
-| Código al día | `main` en GitHub, con la 2.21.0 |
+| Código al día | `main` en GitHub, con la 2.22.0 |
 | Copia vieja | `D:\Clean App\.claude\worktrees\project-status-check-0de100`: quedó en la 2.8.2, no trabajar ahí |
 | Carpeta principal | `D:\Clean App`: rama `main`. Antes de trabajar ahí, traer lo último de GitHub |
 | GitHub | `https://github.com/marcoscd2203/clean-ia-app` (**público**), rama principal `main` |
@@ -360,6 +360,14 @@ usuarios. No hay forma de frenarlo después.
 - La espera la hace la versión instalada, no la nueva: el arreglo se nota recién en la actualización que sigue a la 2.10.1.
 - GitHub da 60 consultas por hora sin cuenta a cada conexión. Si se agotan, la app espera 15 minutos y vuelve a probar: pasó con la 2.10.1. Al probar, usar `gh` (con cuenta) y no `Invoke-RestMethod` a su API.
 
+### 2.22.0: actualizarse sin permiso y Gemini una sola vez
+
+- **El último permiso (`Test-UpdateMoves`):** instalada para todos los usuarios y con Windows pidiendo permiso, la actualización pasa la app a la cuenta (`Mudar`) y las siguientes son silenciosas. Solo si `Test-OnlyUser`: no hay otra persona con carpeta de usuario; las cuentas ocultas (`SpecialAccounts\UserList`, como las que crea Codex) no cuentan y ante la duda dice que no. Tampoco si la vez anterior falló, si es volver a una versión anterior o si es el MSI.
+- **Por qué no una tarea programada con permisos altos:** dejaría en la PC algo que instala como administrador sin preguntar. La carpeta de la cuenta no necesita permisos.
+- **La PC del usuario ya se actualizaba sola:** tiene `ConsentPromptBehaviorAdmin = 0`, Windows no pregunta, y sigue instalada para todos.
+- **`Pruebas\Mudar-Instalacion.ps1`:** instala, falla a propósito, vuelve atrás y se muda, con el instalador real. Solo en GitHub (trabajo `mudanza`, en cada PR).
+- **Gemini:** se pregunta en la primera ejecución (`Show-NewsIfUpdated`, sin ajustes previos) y nunca más. `$assistantTerms` ya no bloquea la charla: `Test-AssistantAccepted` pide 2 o más y `Test-AssistantAlone`, 3. Lo que se mande de más en el futuro necesita su propio número y arranca apagado para quien aceptó antes; se prende en Ajustes, donde sí se cuenta.
+
 ### 2.21.0: animaciones, errores y escalas
 
 - **Reloj de las animaciones (`Motion`/`MotionValue`):** el tiempo corre desde el primer cuadro, y un cuadro lento cuenta 60 ms como mucho. Antes, abrir Aplicaciones trababa 370 ms en la primera pintada y se comía la animación entera.
@@ -450,7 +458,7 @@ Todo está en `Cuidado.ps1` y se ve en Diagnóstico (`Get-CareDiagnosis`), Suger
   `Get-AssistantPlan`, muestra el diálogo con casillas y recién con el sí usa las funciones de siempre.
 - **Sin código, a propósito:** limpieza que pide administrador, sugerencias que no son de confianza alta, arranque marcado «Cuidado», ajustes del grupo Seguridad, Defender, actualizaciones y desinstalar. No sumarlos.
 - **Servidor con dos versiones:** `/v1/preguntar` para las 2.10 (instrucciones y formato sin tocar) y `/v2/preguntar` desde la 2.11. Comparten límites. Publicar primero el Worker y después la app.
-- **Permiso:** `$assistantTerms` es el número de las condiciones aceptadas (`AsistentePermiso`). Si cambia lo que se manda, subirlo: la app vuelve a pedir permiso antes de mandar nada.
+- **Permiso:** `$assistantTerms` es el número de las condiciones aceptadas (`AsistentePermiso`). Desde la 2.22.0 subirlo no vuelve a preguntar: lo nuevo queda apagado hasta que la persona lo prenda (ver 2.22.0).
 - **PowerShell 5.1:** `@($lista)` falla con «Los tipos de argumentos no coinciden» si `$lista` es un `List[object]` con objetos adentro: usar `.ToArray()`.
 - `Set-Banner` hace crecer el cartel si el texto ocupa más renglones en la ventana chica.
 
@@ -545,6 +553,7 @@ Todo está en `Cuidado.ps1` y se ve en Diagnóstico (`Get-CareDiagnosis`), Suger
 |---|---|
 | 23/12/2026 | **2.18.0:** si sirvieron los cambios (arranque antes y después), aviso si Defender quedó apagado y unos 30 MB menos en la bandeja |
 | 23/12/2026 | **2.19.0:** menú por grupos, número en Diagnóstico, listas vacías con explicación y atajos de teclado |
+| 23/12/2026 | **2.22.0:** actualizaciones sin permiso después de una última vez, y la aceptación de Gemini solo en la primera ejecución |
 | 23/12/2026 | **2.21.0:** más animaciones, registro de errores y arreglos para otras escalas de pantalla |
 | 23/12/2026 | **2.20.0:** puntaje de la PC, buscador con Ctrl+K, memoria y reposo antes y después, historia de temperaturas, barras propias y primer relevo a los 20 minutos |
 | 23/12/2026 | **2.17.2:** arreglos en la copia de carpetas, videos sin leer, vigilancia de instalaciones en el relevo y cartel de versión nueva |

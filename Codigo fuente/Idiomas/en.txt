@@ -1964,12 +1964,6 @@ en> $(Format-Size $use.Libre) free of $(Format-Size $use.Total). $advice I don't
 es> Ir a Arranque
 en> Go to Startup
 
-es> Cambió lo que mando
-en> What I send has changed
-
-es> Ahora Gemini también te ayuda solo: revisa el análisis de Optimizar, tus juegos y cada partida. Miralo y, si estás de acuerdo, seguí.
-en> Gemini now also helps on its own: it reviews the Optimize analysis, your games and each game session. Take a look and, if you agree, continue.
-
 es> Con cada pregunta mando lo que escribas, lo último de la charla y el resumen de tu PC que está en «Qué ve»: discos, memoria, ajustes, y nombres de programas y de juegos. Nada de archivos, rutas ni tu usuario.\n\nTambién le pido consejo solo, con ese mismo resumen y el de tu equipo para jugar: al analizar en Optimizar, al abrir Juegos y al terminar una partida, con lo que midió. Lo apagás en Ajustes.\n\nPuede prepararte un plan para limpiar, optimizar o jugar. No cambia nada hasta que lo revises y lo confirmes.\n\n
 en> With each question I send what you type, the latest part of the chat and the summary of your PC shown in 'What it sees': disks, memory, settings, and names of programs and games. No files, paths or your user name.\n\nI also ask it for advice on my own, with that same summary and the one of your gaming hardware: when you analyze in Optimize, when you open Games and when a game session ends, with what I measured. You can turn it off in Settings.\n\nIt can prepare a plan to clean, optimize or play. It changes nothing until you review and confirm it.\n\n
 
@@ -8873,3 +8867,9 @@ en> App errors:
 
 es> Algo falló recién y quedó anotado. Si se repite, mandá el informe desde Diagnóstico.
 en> Something just failed and was noted. If it happens again, send the report from Diagnostics.
+
+es> La versión $($update.Version) está lista. Tocá para ver qué trae e instalarla. Windows te pide permiso por última vez: después me actualizo sola.
+en> Version $($update.Version) is ready. Click to see what's new and install it. Windows asks for permission one last time: after that I update on my own.
+
+es> Me cierro, la instalo y vuelvo. Windows te pide permiso por última vez: después me actualizo sola.
+en> I close, install it and come back. Windows asks for permission one last time: after that I update on my own.

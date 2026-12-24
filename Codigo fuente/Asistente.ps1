@@ -24,8 +24,12 @@ $assistantActions = [ordered]@{
 # Un Worker de Cloudflare. Tiene la clave de Gemini, las instrucciones y los límites: acá no hay ninguna clave.
 $assistantServer = 'https://clean-ia-app.davidconde36.workers.dev'
 # Lo mismo que acepta el servidor (MAXIMO, en index.js), con un poco de aire.
-# Versión de lo que se le cuenta a la persona antes de empezar. Si cambia qué se manda, se sube y se vuelve a pedir permiso.
+# Versión de lo que se le cuenta a la persona antes de empezar. Se acepta una sola vez, en la primera ejecución: subirla no vuelve a
+# preguntar. Lo que una versión mande de más arranca apagado para quien aceptó antes, y se prende en Ajustes, que ahí sí lo cuenta.
+# 2: la charla y los planes. 3: además, la ayuda sola en Optimizar, Juegos y cada partida.
 $assistantTerms = 3
+function Test-AssistantAccepted($settings) { return [int]$settings.AsistentePermiso -ge 2 }
+function Test-AssistantAlone($settings) { return ($settings.GeminiAyuda -ne $false -and [int]$settings.AsistentePermiso -ge 3) }
 $assistantMaxContext = 11900; $assistantMaxInput = 11900
 
 function Limit-Text([string]$text, [int]$most) { if ($text.Length -le $most) { $text } else { $text.Substring(0, $most - 1) + '…' } }

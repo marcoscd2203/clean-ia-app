@@ -1,4 +1,7 @@
 ﻿# Novedades de cada versión. La app las muestra después de actualizarse y salen en el Release de GitHub.
+## 2.22.0
+- Las actualizaciones se instalan solas y sin permisos: si Windows te lo pide en cada versión y sos la única persona que usa la PC, la próxima es la última vez. Paso a tu cuenta, con los mismos ajustes. Si me tenías fijada en la barra de tareas, fijame de nuevo.
+- Lo de Gemini se pregunta una sola vez, la primera vez que me abrís, y no vuelve después de actualizar. Si más adelante manda algo nuevo, arranca apagado y lo prendés en Ajustes.
 ## 2.21.0
 - Las animaciones ya no se saltean en las páginas que tardan en abrir.
 - Más animaciones: las filas aparecen en cascada, los gráficos crecen, la marca del menú viaja hasta la página que elegís y el tema cambia con un fundido. Cuando liberás espacio, un destello recorre la barra del disco. Se apagan en Ajustes.

@@ -1925,7 +1925,7 @@ $UI.ChkExplorer.Add_CheckedChanged({
     catch { Show-Error $_.Exception.Message }
 })
 $UI.ChkGemini = New-Check 'Que Gemini me ayude solo: al analizar en Optimizar, al abrir Juegos y al terminar una partida' 22 528
-$UI.ChkGemini.Add_CheckedChanged({ if (-not $App.Filling) { Update-Setting 'GeminiAyuda' $this.Checked; if ($this.Checked -and [int](Get-Settings).AsistentePermiso -lt $assistantTerms) { Show-AssistantTerms } } })
+$UI.ChkGemini.Add_CheckedChanged({ if (-not $App.Filling) { Update-Setting 'GeminiAyuda' $this.Checked; if ($this.Checked -and -not (Test-AssistantAlone (Get-Settings))) { Show-AssistantTerms; Sync-SettingsPage } } })
 $UI.ChkMotion = New-Check 'Animaciones de la interfaz' 22 560
 $UI.ChkMotion.Add_CheckedChanged({ if (-not $App.Filling) { Update-Setting 'Animaciones' $this.Checked; [Motion]::Off = -not $this.Checked } })
 $UI.ChkPoint = New-Check 'Crear un punto de restauración de Windows antes de varios cambios que piden permiso' 22 592
@@ -4786,8 +4786,7 @@ function Complete-Assistant {
 
 function Open-AssistantPage {
     if ($captureDir) { Update-AssistantControls; Show-Chat; return }
-    if (-not $App.Assist.Job) { Set-AssistantState $(if ([int](Get-Settings).AsistentePermiso -ge $assistantTerms) { 'Listo' } else { 'SinPermiso' }) }
-    if ($App.Assist.Estado -eq 'SinPermiso' -and (Get-Settings).AsistenteAcepto) { $UI.AskSetupTitle.Text = 'Cambió lo que mando'; $UI.AskSetupText.Text = 'Ahora Gemini también te ayuda solo: revisa el análisis de Optimizar, tus juegos y cada partida. Miralo y, si estás de acuerdo, seguí.' }
+    if (-not $App.Assist.Job) { Set-AssistantState $(if (Test-AssistantAccepted (Get-Settings)) { 'Listo' } else { 'SinPermiso' }) }
     Show-Chat
     if ($UI.AskText.CanFocus) { [void]$UI.AskText.Focus() }
 }
@@ -4816,7 +4815,7 @@ function Show-AssistantTerms {
     $text = "Con cada pregunta mando lo que escribas, lo último de la charla y el resumen de tu PC que está en «Qué ve»: discos, memoria, ajustes, y nombres de programas y de juegos. Nada de archivos, rutas ni tu usuario.`n`nTambién le pido consejo solo, con ese mismo resumen y el de tu equipo para jugar: al analizar en Optimizar, al abrir Juegos y al terminar una partida, con lo que midió. Lo apagás en Ajustes.`n`nPuede prepararte un plan para limpiar, optimizar o jugar. No cambia nada hasta que lo revises y lo confirmes.`n`n" +
         "Va al servidor de NitroSweep, que se lo pasa a Gemini, de Google. El servidor no guarda lo que preguntás: solo cuenta cuántas hacés por día, con un código que cambia todos los días en lugar de tu dirección de internet.`n`n" +
         "Google puede usarlo para mejorar sus productos y lo pueden leer personas: no escribas datos personales. También pide ser mayor de 18 años."
-    if (-not (Show-Dialog 'Antes de usar el asistente' $text 'Acepto, soy mayor de 18' 'Cancelar' $false $null 600)) { return }
+    if (-not (Show-Dialog 'Antes de usar el asistente' $text 'Acepto, soy mayor de 18' 'Ahora no' $false $null 600)) { return }
     Update-Setting 'AsistenteAcepto' $true; Update-Setting 'AsistentePermiso' $assistantTerms
     Set-AssistantState 'Listo'; Set-Status 'Listo: ya podés preguntar.' 'accent'
     if ($UI.AskText.CanFocus) { [void]$UI.AskText.Focus() }
@@ -4967,8 +4966,7 @@ function Start-PageQuestion([string]$name) {
 # ---- Gemini acompaña: revisa solo al analizar, al abrir Juegos y al terminar una partida
 
 function Test-GeminiHelp {
-    $settings = Get-Settings
-    -not $captureDir -and $settings.GeminiAyuda -ne $false -and [int]$settings.AsistentePermiso -ge $assistantTerms
+    return (-not $captureDir -and (Test-AssistantAlone (Get-Settings)))
 }
 
 # Cada revisión cuenta para el límite diario de Gemini: se repite a lo sumo cada $hours horas, salvo la de una partida.
@@ -6508,8 +6506,9 @@ function Show-NewsIfUpdated {
     $seen = [string](Get-Settings).UltimaVersionVista
     if ($seen -eq $appVersion) { return }
     Update-Setting 'UltimaVersionVista' $appVersion
-    # Recién instalada no hay novedades que contar. Las versiones hasta la 2.1.2 no anotaban la suya.
-    if (-not $App.HadSettings) { return }
+    # Recién instalada no hay novedades que contar: es el momento de preguntar por Gemini, una sola vez. Si dice que no, queda en Asistente.
+    # Las versiones hasta la 2.1.2 no anotaban la suya.
+    if (-not $App.HadSettings) { if (-not (Test-AssistantAccepted (Get-Settings))) { Show-AssistantTerms }; return }
     Show-News $(if ($seen) { $seen } else { '2.1.2' })
 }
 
@@ -6528,7 +6527,7 @@ function Sync-SettingsPage {
     $UI.ChkMotion.Checked = [bool]$settings.Animaciones
     $UI.ChkPoint.Checked = [bool]$settings.PuntoRestauracion
     $UI.ChkInstalls.Checked = [bool]$settings.VigilarInstalaciones
-    $UI.ChkGemini.Checked = $settings.GeminiAyuda -ne $false
+    $UI.ChkGemini.Checked = [bool]$captureDir -or (Test-AssistantAlone $settings)
     $UI.LanguageCombo.SelectedIndex = [Math]::Max(0, [array]::IndexOf(@('auto', 'es', 'en'), [string]$settings.Idioma))
     Update-ExplorerLabel $launcherPath
     $UI.ChkExplorer.Checked = Test-ExplorerMenu
@@ -7070,6 +7069,14 @@ function Complete-UpdateCheck {
 # 5 segundos. Desde la bandeja es inmediato, salvo que Windows tenga que pedir permiso: ahí aviso y espero.
 function Test-UpdateNeedsAdmin($update) { return (($update.Todos -or $update.Tipo -eq 'Msi') -and (Test-ElevationPrompt)) }
 
+# Instalada para todos, Windows pide permiso en cada versión. Si nadie más usa la PC, ese permiso se aprovecha para pasarme a tu cuenta:
+# es el último, y desde ahí me actualizo sola. Si la vez anterior falló, va por el camino de siempre.
+function Test-UpdateMoves($update) {
+    if ($update.Tipo -ne 'Inno' -or -not $update.Todos -or $update.Anterior) { return $false }
+    $settings = Get-Settings
+    return ([bool]$settings.ActualizarSolo -and -not $settings.ActualizacionFallida -and (Test-UpdateNeedsAdmin $update) -and (Test-OnlyUser))
+}
+
 # Me estás usando si hay un diálogo abierto, o si mi ventana está adelante y tocaste el teclado o el mouse hace menos de un minuto.
 function Test-AppInUse {
     if (@([Windows.Forms.Application]::OpenForms | Where-Object { $_.Modal }).Count) { return $true }
@@ -7100,7 +7107,8 @@ function Install-Update([bool]$asked) {
             Stop-UpdateCount
             if (-not $App.UpdateNotice -or ((Get-Date) - $App.UpdateNotice).TotalHours -ge 24) {
                 $App.UpdateNotice = Get-Date
-                Show-Balloon 'Hay una versión nueva' "La versión $($update.Version) está lista. Tocá para ver qué trae e instalarla."
+                Show-Balloon 'Hay una versión nueva' $(if (Test-UpdateMoves $update) { "La versión $($update.Version) está lista. Tocá para ver qué trae e instalarla. Windows te pide permiso por última vez: después me actualizo sola." }
+                    else { "La versión $($update.Version) está lista. Tocá para ver qué trae e instalarla." })
             }
             return
         }
@@ -7109,6 +7117,7 @@ function Install-Update([bool]$asked) {
     $App.PendingUpdate = $null
     Stop-UpdateCount
     $reopen = if ($form.Visible -or $App.Opening) { '' } else { '--bandeja' }
+    if (Test-UpdateMoves $update) { $update.Mudar = $true }
     try { Start-UpdateInstall $update $launcherPath $reopen $PID $asked }
     catch { Update-UpdateBanner; Set-Status "No pude instalar la versión $($update.Version): $($_.Exception.Message)" 'warn'; return }
     Exit-App
@@ -7127,7 +7136,7 @@ function Update-UpdateBanner {
 # $left: segundos que faltan para instalarla sola; 0 si no hay cuenta.
 function Update-UpdateText([int]$left) {
     $update = $App.PendingUpdate
-    $text = if (Test-UpdateNeedsAdmin $update) { 'Me cierro, la instalo y vuelvo. Windows te pide permiso.' } else { 'Me cierro, la instalo y vuelvo. Tarda unos segundos.' }
+    $text = if (Test-UpdateMoves $update) { 'Me cierro, la instalo y vuelvo. Windows te pide permiso por última vez: después me actualizo sola.' } elseif (Test-UpdateNeedsAdmin $update) { 'Me cierro, la instalo y vuelvo. Windows te pide permiso.' } else { 'Me cierro, la instalo y vuelvo. Tarda unos segundos.' }
     $UI.UpdateText.Text = if ($left) { "Empiezo en $left s. $text" } elseif ($App.UpdateLater -or -not (Get-Settings).ActualizarSolo) { $text } else { "Apenas dejes de usarme la instalo sola. $text" }
 }
 

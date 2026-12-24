@@ -87,3 +87,26 @@ jobs:
           if ($LASTEXITCODE) { gh release create $tag @files --draft --title "NitroSweep PC Optimizer $version" --notes-file $notes }
           else { gh release upload $tag @files --clobber }
           if ($LASTEXITCODE) { throw 'No se pudo publicar el Release.' }
+
+  # Con el instalador de verdad: de «para todos los usuarios» a «solo para mi cuenta», que es como dejan de pedir permiso las actualizaciones.
+  mudanza:
+    if: github.event_name == 'pull_request'
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: powershell
+        working-directory: Codigo fuente
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar Inno Setup
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+      - name: Compilar
+        run: |
+          .\Compilar.ps1
+          .\Compilar-Setup.ps1
+      - name: Mudar de verdad
+        timeout-minutes: 12
+        run: .\Pruebas\Mudar-Instalacion.ps1 -Setup "..\Setup-Clean-IA-App-$((Get-Content version.txt -Raw).Trim()).exe"

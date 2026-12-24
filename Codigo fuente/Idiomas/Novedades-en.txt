@@ -1,4 +1,7 @@
 # What changed in each version, for the app in English. The Spanish list is in Novedades.txt.
+## 2.22.0
+- Updates install on their own, without permissions: if Windows asks for it on every version and you are the only person using the PC, the next time is the last. I move to your account, with the same settings. If you had me pinned to the taskbar, pin me again.
+- The Gemini question is asked only once, the first time you open me, and does not come back after updating. If it sends something new later on, that starts turned off and you turn it on in Settings.
 ## 2.21.0
 - Animations are no longer skipped on pages that take a while to open.
 - More animations: rows appear in a cascade, charts grow, the menu marker travels to the page you pick and the theme changes with a fade. When you free up space, a glint runs along the disk bar. You can turn them off in Settings.
