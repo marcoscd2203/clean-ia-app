@@ -177,6 +177,53 @@ Describe 'Animaciones' {
             Get-Light 7 | Should -Be $full
         } finally { $own.Dispose() }
     }
+    It 'botones, listas, desplegables, cartel y puntaje: se mueven y terminan como sin animación' {
+        [Motion]::Off = $false
+        $own = New-Object Windows.Forms.Form; $own.StartPosition = 'Manual'; $own.Location = New-Object Drawing.Point(-9000, -9000); $own.ShowInTaskbar = $false; $own.Size = New-Object Drawing.Size(700, 500)
+        function Get-Look($control) {
+            $pic = New-Object Drawing.Bitmap $control.Width, $control.Height
+            try { $control.DrawToBitmap($pic, (New-Object Drawing.Rectangle(0, 0, $control.Width, $control.Height))); $text = New-Object Text.StringBuilder
+                for ($y = 1; $y -lt $pic.Height; $y += 3) { for ($x = 1; $x -lt $pic.Width; $x += 3) { [void]$text.Append($pic.GetPixel($x, $y).ToArgb()) } }; "$text" } finally { $pic.Dispose() }
+        }
+        function Send-Call($control, [string]$name, $data) { [void]$control.GetType().GetMethod($name, [Reflection.BindingFlags]'Instance, NonPublic').Invoke($control, [object[]]@($data.psobject.BaseObject)) }
+        try {
+            $button = New-Object ModernButton; $button.Text = 'Probar'; $button.Accent = $true; $button.Size = New-Object Drawing.Size(200, 40)
+            $rows = New-Object ModernList; $rows.CheckBoxes = $true; $rows.Top = 50; $rows.Size = New-Object Drawing.Size(200, 150); [void]$rows.Columns.Add('a', 180); foreach ($i in 1..3) { [void]$rows.Items.Add("$i") }
+            $hero = New-Object GameHero; $hero.Location = New-Object Drawing.Point(220, 0); $hero.Size = New-Object Drawing.Size(400, 140); $hero.HeadingFont = $hero.Font
+            $ring = New-Object ScoreRing; $ring.Location = New-Object Drawing.Point(220, 150); $ring.Size = New-Object Drawing.Size(90, 90); $ring.ForeColor = 'SeaGreen'; $ring.Score = 40
+            $combo = New-Object ModernCombo; $combo.Top = 220; [void]$combo.Items.Add('uno'); $combo.SelectedIndex = 0
+            $own.Controls.AddRange(@($button, $rows, $hero, $ring, $combo)); $own.Show(); Wait-Motion
+            $mouse = New-Object Windows.Forms.MouseEventArgs('Left', 1, 60, 20, 0)
+            $rest = Get-Look $button
+            Send-Call $button 'OnMouseDown' $mouse; Start-Sleep -Milliseconds 40; [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 60; [Windows.Forms.Application]::DoEvents()
+            Get-Look $button | Should -Not -Be $rest
+            Send-Call $button 'OnMouseUp' $mouse; Wait-Motion; Get-Look $button | Should -Be $rest
+            $at = $rows.GetItemRect(1); $plain = Get-Look $rows
+            Send-Call $rows 'OnMouseMove' (New-Object Windows.Forms.MouseEventArgs('None', 0, 60, ($at.Y + 5), 0)); [Motion]::Active | Should -BeGreaterThan 0
+            Wait-Motion; Get-Look $rows | Should -Not -Be $plain
+            Send-Call $rows 'OnMouseLeave' ([EventArgs]::Empty); Wait-Motion; Get-Look $rows | Should -Be $plain
+            $rows.Items[0].Selected = $true; $rows.Items[2].Checked = $true; [Motion]::Active | Should -Be 0
+            $hero.Active = $true; $ring.Score = 80; Send-Call $combo 'OnDropDown' ([EventArgs]::Empty); [Motion]::Active | Should -BeGreaterThan 3
+            Wait-Motion; [Motion]::Active | Should -Be 0
+            $looks = @((Get-Look $hero), (Get-Look $ring), (Get-Look $rows))
+            [Motion]::Off = $true
+            $hero.Active = $false; $hero.Active = $true; $ring.Score = 10; $ring.Score = 80; $rows.Items[0].Selected = $false; $rows.Items[0].Selected = $true
+            (Get-Look $hero) | Should -Be $looks[0]; (Get-Look $ring) | Should -Be $looks[1]; (Get-Look $rows) | Should -Be $looks[2]
+        } finally { [Motion]::Off = $false; $own.Dispose() }
+    }
+    It 'un menú se aclara al abrirse y queda opaco' {
+        [Motion]::Off = $false
+        $menu = New-Object Windows.Forms.ContextMenuStrip; [void]$menu.Items.Add('uno'); [Flourish]::Unfold($menu)
+        try {
+            foreach ($turn in 1, 2) {
+                $menu.Show((New-Object Drawing.Point(-9000, -9000))); $menu.Opacity | Should -BeLessThan 0.9
+                $watch = [Diagnostics.Stopwatch]::StartNew(); while ($menu.Opacity -lt 1 -and $watch.ElapsedMilliseconds -lt 3000) { [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 10 }
+                $menu.Opacity | Should -Be 1; $menu.Close()
+            }
+            [Motion]::Off = $true
+            $menu.Show((New-Object Drawing.Point(-9000, -9000))); $menu.Opacity | Should -Be 1; $menu.Close()
+        } finally { [Motion]::Off = $false; $menu.Dispose() }
+    }
     It 'apagadas en Ajustes no se mueve nada' {
         [Motion]::Off = $true
         [Dissolve]::Take($window) | Should -BeNullOrEmpty

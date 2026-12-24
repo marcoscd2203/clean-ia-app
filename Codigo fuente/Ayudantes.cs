@@ -1391,6 +1391,30 @@ public static class Flourish
         };
     }
 
+    // Un menú se aclara al abrirse. Se pide una sola vez por menú.
+    public static void Unfold(ToolStripDropDown menu)
+    {
+        System.Windows.Forms.Timer clock = null;
+        var watch = new System.Diagnostics.Stopwatch();
+        Action stop = delegate { if (clock != null) { clock.Dispose(); clock = null; } menu.Opacity = 1; };
+        menu.Opening += delegate { if (!Quiet) menu.Opacity = 0.05; };
+        menu.Opened += delegate
+        {
+            stop();
+            if (Quiet) return;
+            menu.Opacity = 0.05; watch.Restart();
+            clock = new System.Windows.Forms.Timer { Interval = 15 };
+            clock.Tick += delegate
+            {
+                if (menu.IsDisposed) { if (clock != null) clock.Dispose(); clock = null; return; }
+                double part = Math.Min(1, watch.Elapsed.TotalMilliseconds / 140);
+                if (part >= 1) stop(); else menu.Opacity = 1 - Math.Pow(1 - part, 3) * 0.95;
+            };
+            clock.Start();
+        };
+        menu.Closed += delegate { stop(); };
+    }
+
     // Un mensaje nuevo se enciende desde el color del fondo, para que se note que cambió.
     public static void Light(Control label, Color to)
     {
@@ -1812,7 +1836,8 @@ public class ModernButton : Control, IButtonControl
 {
     public override string Text { get { return base.Text; } set { base.Text = Idioma.T(value); } }
     private bool armed;
-    private readonly MotionValue hover, press, chosen;
+    private readonly MotionValue hover, press, chosen, wave, sheen;
+    private Point touched;
     private Color accentColor = Color.SeaGreen, onAccentColor = Color.White, surfaceColor = Color.White,
         hoverColor = Color.Gainsboro, borderColor = Color.Silver, mutedColor = Color.Gray;
     private bool accent, selected;
@@ -1837,7 +1862,7 @@ public class ModernButton : Control, IButtonControl
 
     public ModernButton()
     {
-        hover = new MotionValue(this); press = new MotionValue(this); chosen = new MotionValue(this);
+        hover = new MotionValue(this); press = new MotionValue(this); chosen = new MotionValue(this); wave = new MotionValue(this); sheen = new MotionValue(this);
         // Para los lectores de pantalla es un botón, y su nombre es el texto aunque se vea solo el ícono.
         AccessibleRole = AccessibleRole.PushButton;
         Radius = 8;
@@ -1876,9 +1901,9 @@ public class ModernButton : Control, IButtonControl
     protected override void OnTextChanged(EventArgs e) { base.OnTextChanged(e); if (AutoSize) Size = GetPreferredSize(Size.Empty); Invalidate(); }
     protected override void OnFontChanged(EventArgs e) { base.OnFontChanged(e); if (AutoSize) Size = GetPreferredSize(Size.Empty); }
     protected override void OnEnabledChanged(EventArgs e) { base.OnEnabledChanged(e); Invalidate(); }
-    protected override void OnMouseEnter(EventArgs e) { hover.Go(1f, 130); base.OnMouseEnter(e); }
+    protected override void OnMouseEnter(EventArgs e) { hover.Go(1f, 130); if (accent && Enabled) sheen.Play(0f, 1f, 700); base.OnMouseEnter(e); }
     protected override void OnMouseLeave(EventArgs e) { hover.Go(0f, 180); press.Go(0f, 140); base.OnMouseLeave(e); }
-    protected override void OnMouseDown(MouseEventArgs e) { if (e.Button == MouseButtons.Left) { press.Go(1f, 60); Focus(); Invalidate(); } base.OnMouseDown(e); }
+    protected override void OnMouseDown(MouseEventArgs e) { if (e.Button == MouseButtons.Left) { press.Go(1f, 60); touched = e.Location; wave.Play(0f, 1f, 480); Focus(); Invalidate(); } base.OnMouseDown(e); }
     protected override void OnMouseUp(MouseEventArgs e) { press.Go(0f, 160); base.OnMouseUp(e); }
     protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
     protected override void OnLostFocus(EventArgs e) { armed = false; Invalidate(); base.OnLostFocus(e); }
@@ -1905,6 +1930,30 @@ public class ModernButton : Control, IButtonControl
     {
         return Color.FromArgb(
             (int)(a.R + (b.R - a.R) * amount), (int)(a.G + (b.G - a.G) * amount), (int)(a.B + (b.B - a.B) * amount));
+    }
+
+    // La onda sale de donde se hizo clic; en los botones de color, un brillo pasa al acercar el mouse.
+    private void DrawLights(Graphics g, GraphicsPath path, Color ink)
+    {
+        bool rings = wave.Now > 0f && wave.Now < 1f, shines = accent && sheen.Now > 0f && sheen.Now < 1f;
+        if (!rings && !shines) return;
+        GraphicsState saved = g.Save();
+        g.SetClip(path, CombineMode.Intersect);
+        if (rings)
+        {
+            float far = (float)Math.Sqrt(Math.Pow(Math.Max(touched.X, Width - touched.X), 2) + Math.Pow(Math.Max(touched.Y, Height - touched.Y), 2)), r = far * wave.Now;
+            using (var ring = new SolidBrush(Color.FromArgb((int)(70 * (1 - wave.Now)), ink))) g.FillEllipse(ring, touched.X - r, touched.Y - r, 2 * r, 2 * r);
+        }
+        if (shines)
+        {
+            float band = Math.Max(24f, Height * 0.9f), at = -band + (Width + band) * sheen.Now;
+            using (var light = new LinearGradientBrush(new RectangleF(at - 1, 0, band + 2, Math.Max(1, Height)), Color.Transparent, Color.Transparent, 0f))
+            {
+                light.InterpolationColors = new ColorBlend { Positions = new[] { 0f, 0.5f, 1f }, Colors = new[] { Color.FromArgb(0, 255, 255, 255), Color.FromArgb(75, 255, 255, 255), Color.FromArgb(0, 255, 255, 255) } };
+                g.FillRectangle(light, at, 0, band, Height);
+            }
+        }
+        g.Restore(saved);
     }
 
     protected override void OnPaint(PaintEventArgs e)
@@ -1935,6 +1984,7 @@ public class ModernButton : Control, IButtonControl
         using (var pen = new Pen(Focused && ShowFocusCues ? (accent ? fore : accentColor) : border, Focused && ShowFocusCues ? 1.6f : 1f))
         {
             e.Graphics.FillPath(fill, path);
+            if (Enabled) DrawLights(e.Graphics, path, fore);
             e.Graphics.DrawPath(pen, path);
         }
         var flags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix;
@@ -1959,7 +2009,7 @@ public class NavButton : Control
 {
     public override string Text { get { return base.Text; } set { base.Text = Idioma.T(value); } }
     private bool selected, armed;
-    private readonly MotionValue hover, chosen, beat;
+    private readonly MotionValue hover, chosen, beat, hop;
     private static WeakReference before;
     private int side;
     private string badge = "";
@@ -1970,7 +2020,7 @@ public class NavButton : Control
     public string Glyph { get { return glyph; } set { glyph = value ?? ""; Invalidate(); } }
     // El número late cuando cambia.
     public string Badge { get { return badge; } set { string next = value ?? ""; if (next == badge) return; badge = next; if (next.Length > 0) beat.Play(0f, 1f, 450); Invalidate(); } }
-    public bool Selected { get { return selected; } set { if (selected == value) return; selected = value; if (value) From(); chosen.Go(value ? 1f : 0f, value ? 220 : 140); Invalidate(); } }
+    public bool Selected { get { return selected; } set { if (selected == value) return; selected = value; if (value) { From(); hop.Play(0f, 1f, 420); } chosen.Go(value ? 1f : 0f, value ? 220 : 140); Invalidate(); } }
     public Color AccentColor { get { return accentColor; } set { accentColor = value; Invalidate(); } }
     public Color HoverColor { get { return hoverColor; } set { hoverColor = value; Invalidate(); } }
     public Color SelectedColor { get { return selectedColor; } set { selectedColor = value; Invalidate(); } }
@@ -1986,7 +2036,7 @@ public class NavButton : Control
 
     public NavButton()
     {
-        hover = new MotionValue(this); chosen = new MotionValue(this); beat = new MotionValue(this);
+        hover = new MotionValue(this); chosen = new MotionValue(this); beat = new MotionValue(this); hop = new MotionValue(this);
         Cursor = Cursors.Hand;
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
                  ControlStyles.ResizeRedraw | ControlStyles.UserPaint | ControlStyles.Selectable, true);
@@ -2030,7 +2080,9 @@ public class NavButton : Control
         int left = (int)Math.Round(20 * z + 3 * z * Math.Max(over, mark));
         if (GlyphFont != null && glyph.Length > 0)
         {
-            TextRenderer.DrawText(e.Graphics, glyph, GlyphFont, new Rectangle(left, 0, (int)(26 * z), Height),
+            // El ícono da un saltito al elegir la página.
+            int jump = hop.Now > 0f && hop.Now < 1f ? (int)Math.Round(5 * z * Math.Sin(Math.PI * hop.Now)) : 0;
+            TextRenderer.DrawText(e.Graphics, glyph, GlyphFont, new Rectangle(left, -jump, (int)(26 * z), Height),
                 Motion.Mix(ForeColor, accentColor, mark), (flags & ~TextFormatFlags.EndEllipsis) | TextFormatFlags.NoClipping);
             left += (int)Math.Round(34 * z);
         }
@@ -2058,7 +2110,10 @@ public class GameHero : Panel
 {
     private bool active;
     private string heading = "", detail = "", state = "";
-    public bool Active { get { return active; } set { active = value; Invalidate(); } }
+    // Al empezar una partida se encienden las luces y el punto late una vez; al abrir la página las franjas entran desde la izquierda.
+    private readonly MotionValue lit, sweep, pulse;
+    public bool Active { get { return active; } set { if (value && !active) pulse.Play(0f, 1f, 1100); active = value; lit.Go(value ? 1f : 0f, 650); Invalidate(); } }
+    protected override void OnVisibleChanged(EventArgs e) { base.OnVisibleChanged(e); if (Visible) sweep.Play(0f, 1f, 750); }
     public string Heading { get { return heading; } set { heading = value; AccessibleName = value; Invalidate(); } }
     public string Detail { get { return detail; } set { detail = value; Invalidate(); } }
     public string State { get { return state; } set { state = value; Invalidate(); } }
@@ -2070,6 +2125,7 @@ public class GameHero : Panel
 
     public GameHero()
     {
+        lit = new MotionValue(this); sweep = new MotionValue(this); pulse = new MotionValue(this); sweep.Play(1f, 1f, 1);
         Scaling = 1; BackColor = Night;
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);
     }
@@ -2087,19 +2143,24 @@ public class GameHero : Panel
             GraphicsState saved = g.Save();
             g.SetClip(path);
             // Franjas inclinadas, más vivas con un juego en marcha.
-            int glow = active ? 70 : 30;
+            int glow = (int)((30 + 40 * lit.Now) * sweep.Now);
             for (int i = 0; i < 4; i++)
             {
-                float x = Width * 0.40f + i * 46 * k;
+                float x = Width * 0.40f + i * 46 * k - (1 - sweep.Now) * (160 + 60 * i) * k;
                 using (var brush = new SolidBrush(Color.FromArgb(glow - i * (glow / 5), i % 2 == 0 ? Violet : Cyan)))
                     g.FillPolygon(brush, new[] { new PointF(x + 70 * k, 0), new PointF(x + 88 * k, 0), new PointF(x + 18 * k, Height), new PointF(x, Height) });
             }
             g.Restore(saved);
-            using (var edge = new LinearGradientBrush(box, active ? Pink : Violet, Cyan, 0f)) using (var pen = new Pen(edge, (active ? 2f : 1.2f) * k)) g.DrawPath(pen, path);
+            using (var edge = new LinearGradientBrush(box, Motion.Mix(Violet, Pink, lit.Now), Cyan, 0f)) using (var pen = new Pen(edge, (1.2f + 0.8f * lit.Now) * k)) g.DrawPath(pen, path);
         }
         var flags = TextFormatFlags.Left | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis;
         int left = (int)(24 * k), room = TextWidth > 0 ? TextWidth : Width - 2 * left;
-        Color tone = active ? Pink : Cyan;
+        Color tone = Motion.Mix(Cyan, Pink, lit.Now);
+        if (pulse.Now > 0f && pulse.Now < 1f)
+        {
+            float r = (4 + 9 * pulse.Now) * k;
+            using (var halo = new SolidBrush(Color.FromArgb((int)(150 * (1 - pulse.Now)), tone))) g.FillEllipse(halo, left + 4 * k - r, 29 * k - r, 2 * r, 2 * r);
+        }
         using (var dot = new SolidBrush(tone)) g.FillEllipse(dot, left, 25 * k, 8 * k, 8 * k);
         TextRenderer.DrawText(g, Idioma.T(state), SmallFont ?? Font, new Rectangle(left + (int)(14 * k), (int)(18 * k), room - (int)(14 * k), (int)(22 * k)), tone, flags | TextFormatFlags.VerticalCenter);
         TextRenderer.DrawText(g, heading, HeadingFont ?? Font, new Rectangle(left - (int)(3 * k), (int)(42 * k), room, (int)(44 * k)), Color.White, flags | TextFormatFlags.VerticalCenter);
@@ -2155,15 +2216,15 @@ public class ScoreRing : Control
     private Color trackColor = Color.Gainsboro;
     private Color inkColor = Color.Black;
 
-    private readonly MotionValue shown;
+    private readonly MotionValue shown, flash;
     protected override void OnVisibleChanged(EventArgs e) { base.OnVisibleChanged(e); if (Visible && score > 0) shown.Play(0, score, 750); }
-    public int Score { get { return score; } set { score = Math.Max(-1, Math.Min(100, value)); AccessibleName = score < 0 ? Idioma.T("Sin puntaje") : score + " / 100"; shown.Go(Math.Max(0, score), 750); Invalidate(); } }
+    public int Score { get { return score; } set { int was = score; score = Math.Max(-1, Math.Min(100, value)); if (was >= 0 && score > was) flash.Play(0f, 1f, 1300); AccessibleName = score < 0 ? Idioma.T("Sin puntaje") : score + " / 100"; shown.Go(Math.Max(0, score), 750); Invalidate(); } }
     public Color TrackColor { get { return trackColor; } set { trackColor = value; Invalidate(); } }
     public Color InkColor { get { return inkColor; } set { inkColor = value; Invalidate(); } }
 
     public ScoreRing()
     {
-        shown = new MotionValue(this);
+        shown = new MotionValue(this); flash = new MotionValue(this);
         AccessibleRole = AccessibleRole.Indicator;
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);
     }
@@ -2178,7 +2239,8 @@ public class ScoreRing : Control
         var box = new RectangleF((Width - side) / 2f + thick / 2 + 1, (Height - side) / 2f + thick / 2 + 1, side - thick - 2, side - thick - 2);
         using (var pen = new Pen(trackColor, thick)) g.DrawEllipse(pen, box);
         if (score > 0 && shown.Now > 0.5f)
-            using (var pen = new Pen(ForeColor, thick) { StartCap = LineCap.Round, EndCap = LineCap.Round }) g.DrawArc(pen, box, -90, 3.6f * shown.Now);
+            // Si el puntaje subió, el anillo se ilumina una vez.
+            using (var pen = new Pen(flash.Now > 0f && flash.Now < 1f ? Motion.Mix(ForeColor, Color.White, 0.55f * (float)Math.Sin(Math.PI * flash.Now)) : ForeColor, thick) { StartCap = LineCap.Round, EndCap = LineCap.Round }) g.DrawArc(pen, box, -90, 3.6f * shown.Now);
         TextRenderer.DrawText(g, score < 0 ? "…" : ((int)Math.Round(shown.Now)).ToString(), Font, ClientRectangle, inkColor,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
     }
@@ -2510,6 +2572,28 @@ public class ModernList : ListView
     private bool hideChecks;
     private MotionValue enter;
 
+    // La fila se enciende y se apaga de a poco al pasar el mouse. Lo elegido y lo tildado se animan solo si fue con el mouse: al
+    // volver a llenar la lista o al bajar con las flechas cambia directo.
+    private readonly MotionValue warm, cool, pick, tick;
+    private int cooling = -1, picked = -1, ticked = -1;
+    private void Redraw(int index) { if (IsHandleCreated && index >= 0 && index < Items.Count) Invalidate(Items[index].Bounds); }
+    private MotionValue RowMotion(Func<int> index) { var made = new MotionValue(this); made.Changed = delegate { Redraw(index()); }; return made; }
+    protected Color RowColor(ListViewItem item, int index)
+    {
+        Color rest = index == hover ? Motion.Mix(BackColor, HoverColor, warm.Now) : index == cooling ? Motion.Mix(BackColor, HoverColor, cool.Now) : BackColor;
+        return !item.Selected ? rest : index == picked ? Motion.Mix(HoverColor, SelectedColor, pick.Now) : SelectedColor;
+    }
+    protected override void OnItemSelectionChanged(ListViewItemSelectionChangedEventArgs e)
+    {
+        if (e.IsSelected) { picked = e.ItemIndex; if (MouseButtons != MouseButtons.None) pick.Play(0f, 1f, 220); else pick.Play(1f, 1f, 1); }
+        base.OnItemSelectionChanged(e);
+    }
+    protected override void OnItemChecked(ItemCheckedEventArgs e)
+    {
+        if (MouseButtons != MouseButtons.None && e.Item.Checked) { ticked = e.Item.Index; tick.Play(0f, 1f, 200); } else if (ticked == e.Item.Index) ticked = -1;
+        base.OnItemChecked(e);
+    }
+
     // Las filas aparecen de arriba hacia abajo al abrir la página. Solo las que se ven: con miles cuesta lo mismo.
     protected override void OnVisibleChanged(EventArgs e) { base.OnVisibleChanged(e); if (Visible) Appear(); }
     public void Appear()
@@ -2560,6 +2644,7 @@ public class ModernList : ListView
 
     public ModernList()
     {
+        warm = RowMotion(() => hover); cool = RowMotion(() => cooling); pick = RowMotion(() => picked); tick = RowMotion(() => ticked);
         View = View.Details;
         FullRowSelect = true;
         HideSelection = false;
@@ -2689,12 +2774,16 @@ public class ModernList : ListView
         for (int i = 0; i < column; i++) x += Columns[i].Width;
         int width = Columns[column].Width;
         var area = new Rectangle(x, row.Y, column == Columns.Count - 1 ? Math.Max(width, ClientSize.Width - x) : width, row.Height);
-        using (var back = new SolidBrush(item.Selected ? SelectedColor : index == hover ? HoverColor : BackColor)) g.FillRectangle(back, area);
+        using (var back = new SolidBrush(RowColor(item, index))) g.FillRectangle(back, area);
         using (var pen = new Pen(LineColor)) g.DrawLine(pen, area.Left, area.Bottom - 1, area.Right, area.Bottom - 1);
         var cell = new Rectangle(x + Px(8), row.Y, width - Px(16), row.Height);
         if (column == 0)
         {
-            if (item.Selected) using (var mark = new SolidBrush(AccentColor)) g.FillRectangle(mark, area.Left, area.Top, Px(3), area.Height);
+            if (item.Selected) using (var mark = new SolidBrush(AccentColor)) 
+            {
+                float tall = index == picked ? area.Height * pick.Now : area.Height;
+                g.FillRectangle(mark, area.Left, area.Top + (area.Height - tall) / 2, Px(3), tall);
+            }
             int lead = DrawLead(g, item, cell);
             cell.X += lead; cell.Width -= lead;
         }
@@ -2745,24 +2834,29 @@ public class ModernList : ListView
     {
         if (!CheckBoxes || hideChecks) return 0;
         int side = Px(18);
-        DrawCheck(g, new Rectangle(cell.X + Px(2), cell.Y + (cell.Height - side) / 2, side, side), item.Checked);
+        DrawCheck(g, new Rectangle(cell.X + Px(2), cell.Y + (cell.Height - side) / 2, side, side), item.Checked, item.Index == ticked ? tick.Now : 1f);
         return side + Px(12);
     }
 
-    protected void DrawCheck(Graphics g, Rectangle box, bool on)
+    // grow: de 0 a 1, mientras la tilde crece.
+    protected void DrawCheck(Graphics g, Rectangle box, bool on, float grow = 1f)
     {
         g.SmoothingMode = SmoothingMode.AntiAlias;
         using (var path = Shapes.Rounded(new RectangleF(box.X + 0.5f, box.Y + 0.5f, box.Width - 1, box.Height - 1), Px(4)))
-        using (var fill = new SolidBrush(on ? AccentColor : BackColor))
+        using (var fill = new SolidBrush(on ? Motion.Mix(BackColor, AccentColor, grow) : BackColor))
         using (var pen = new Pen(on ? AccentColor : mutedColor))
         {
             g.FillPath(fill, path);
             g.DrawPath(pen, path);
         }
-        if (!on) return;
+        if (!on || grow < 0.05f) return;
+        GraphicsState flat = g.Save();
+        float cx = box.X + box.Width / 2f, cy = box.Y + box.Height / 2f;
+        g.TranslateTransform(cx, cy); g.ScaleTransform(grow, grow); g.TranslateTransform(-cx, -cy);
         using (var pen = new Pen(BackColor.GetBrightness() < 0.5f ? Color.FromArgb(0x0B, 0x23, 0x1C) : Color.White, Math.Max(1.6f, Zoom * 1.8f)))
             g.DrawLines(pen, new[] { new PointF(box.X + box.Width * 0.24f, box.Y + box.Height * 0.52f),
                 new PointF(box.X + box.Width * 0.43f, box.Y + box.Height * 0.70f), new PointF(box.X + box.Width * 0.77f, box.Y + box.Height * 0.31f) });
+        g.Restore(flat);
     }
 
     // ---- Títulos de los grupos. Windows no los adapta al tema oscuro.
@@ -2820,6 +2914,7 @@ public class ModernList : ListView
     {
         if (index == hover) return;
         int old = hover; hover = index;
+        cooling = old; cool.Play(old >= 0 ? warm.Now : 0f, 0f, 240); warm.Play(0f, 1f, 130);
         if (old >= 0 && old < Items.Count) Invalidate(Items[old].Bounds);
         if (hover >= 0 && hover < Items.Count) Invalidate(Items[hover].Bounds);
     }
@@ -3233,7 +3328,7 @@ public class AppList : ModernList
         area = Rectangle.Inflate(area, -Px(3), -Px(3));
         g.SmoothingMode = SmoothingMode.AntiAlias;
         using (var path = Shapes.Rounded(new RectangleF(area.X + 0.5f, area.Y + 0.5f, area.Width - 1, area.Height - 1), Px(8)))
-        using (var fill = new SolidBrush(item.Selected ? SelectedColor : e.ItemIndex == hover ? HoverColor : BackColor))
+        using (var fill = new SolidBrush(RowColor(item, e.ItemIndex)))
         using (var pen = new Pen(item.Selected ? AccentColor : LineColor))
         {
             g.FillPath(fill, path);
@@ -4023,10 +4118,13 @@ public class ModernCombo : ComboBox
     public Color AccentColor { get; set; }
     public Color HoverColor { get; set; }
     public Color MutedColor { get; set; }
-    private bool over;
+    private readonly MotionValue warm, turn;
 
     public ModernCombo()
     {
+        // Dibuja encima, sin pedirle a Windows que repinte: así no titila.
+        Action face = delegate { if (IsHandleCreated && Visible) using (Graphics g = Graphics.FromHwnd(Handle)) DrawFace(g); };
+        warm = new MotionValue(this) { Changed = face }; turn = new MotionValue(this) { Changed = face };
         DropDownStyle = ComboBoxStyle.DropDownList;
         DrawMode = DrawMode.OwnerDrawFixed;
         FlatStyle = FlatStyle.Flat;
@@ -4043,8 +4141,11 @@ public class ModernCombo : ComboBox
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
     }
 
-    protected override void OnMouseEnter(EventArgs e) { over = true; base.OnMouseEnter(e); Invalidate(); }
-    protected override void OnMouseLeave(EventArgs e) { over = false; base.OnMouseLeave(e); Invalidate(); }
+    protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); warm.Go(1f, 130); }
+    protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); warm.Go(0f, 180); }
+    // La flecha se da vuelta mientras la lista está abierta.
+    protected override void OnDropDown(EventArgs e) { base.OnDropDown(e); turn.Go(1f, 180); }
+    protected override void OnDropDownClosed(EventArgs e) { base.OnDropDownClosed(e); turn.Go(0f, 180); }
 
     // Al desplazar Ajustes con la rueda se cambiaba una opción sin querer: la rueda solo cuenta con la lista abierta.
     protected override void OnMouseWheel(MouseEventArgs e)
@@ -4064,11 +4165,11 @@ public class ModernCombo : ComboBox
             g.Clear(Parent != null ? Parent.BackColor : BackColor);
             g.SmoothingMode = SmoothingMode.AntiAlias;
             using (var path = Shapes.Rounded(new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), 7))
-            using (var fill = new SolidBrush(over && Enabled ? HoverColor : BackColor))
+            using (var fill = new SolidBrush(Enabled ? Motion.Mix(BackColor, HoverColor, warm.Now) : BackColor))
             using (var pen = new Pen(Focused || DroppedDown ? AccentColor : BorderColor)) { g.FillPath(fill, path); g.DrawPath(pen, path); }
-            float x = Width - Height / 2f - 2, y = Height / 2f, d = Height / 8f;
+            float x = Width - Height / 2f - 2, y = Height / 2f, d = Height / 8f, dip = d / 2 * (1 - 2 * turn.Now);
             using (var pen = new Pen(MutedColor, 1.6f))
-                g.DrawLines(pen, new[] { new PointF(x - d, y - d / 2), new PointF(x, y + d / 2), new PointF(x + d, y - d / 2) });
+                g.DrawLines(pen, new[] { new PointF(x - d, y - dip), new PointF(x, y + dip), new PointF(x + d, y - dip) });
             TextRenderer.DrawText(g, SelectedIndex >= 0 ? Idioma.T(GetItemText(SelectedItem)) : "", Font, new Rectangle(8, 0, Width - Height - 6, Height),
                 Enabled ? ForeColor : MutedColor, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
             buffer.Render(target);

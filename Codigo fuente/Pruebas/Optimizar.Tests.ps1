@@ -604,6 +604,30 @@ Describe 'Modo juego' {
         Test-IsGame $path $true @{ JuegosSi = @(); JuegosNo = @('D:\SteamLibrary\steamapps\common\Un Juego') } @() | Should -BeFalse
         Test-IsGame 'E:\raro\chrome.exe' $false @{ JuegosSi = @('E:\raro\chrome.exe'); JuegosNo = @() } @() | Should -BeTrue
     }
+    It 'el que quitaste de la lista no vuelve ni activa el modo juego, y se recupera como estaba' {
+        $folder = Join-Path $TestDrive 'quitado'; [void][IO.Directory]::CreateDirectory($folder)
+        $exe = "$folder\mijuego.exe"; [IO.File]::WriteAllText($exe, 'x')
+        $settings = Get-Settings; $settings.JuegosSi = @($exe); Save-Settings $settings
+        $mine = { @(Get-GameList @() | Where-Object { $_.Ruta -eq $exe }) }
+        $game = @(& $mine)[0]; $game | Should -Not -BeNullOrEmpty
+        Set-GameHidden $game.Carpeta $true; Set-GameHidden $game.Carpeta $true
+        @((Get-Settings).JuegosOcultos).Count | Should -Be 1
+        @(& $mine).Count | Should -Be 0
+        @(Get-GameList @() -Todos | Where-Object { $_.Oculto }).Ruta | Should -Be $exe
+        Test-IsGame $exe $true (Get-Settings) @($exe) | Should -BeFalse
+        Test-IsGame 'E:\otro\otro.exe' $true (Get-Settings) @() | Should -BeTrue
+        [IO.File]::Exists($exe) | Should -BeTrue
+        Set-GameHidden $game.Carpeta $false
+        @(& $mine).Count | Should -Be 1
+        Test-IsGame $exe $false (Get-Settings) @() | Should -BeTrue
+    }
+    It 'quita también uno de Steam, aunque siga instalado' {
+        $steam = [pscustomobject]@{ Nombre = 'Juego de prueba'; SteamId = '1'; Carpeta = 'D:\SteamLibrary\steamapps\common\Prueba'; UltimoUso = $null }
+        $game = @(Get-GameList @($steam) | Where-Object { $_.Nombre -eq 'Juego de prueba' })[0]
+        Set-GameHidden $game.Carpeta $true
+        @(Get-GameList @($steam) | Where-Object { $_.Nombre -eq 'Juego de prueba' }).Count | Should -Be 0
+        Test-IsGame 'D:\SteamLibrary\steamapps\common\Prueba\bin\x.exe' $true (Get-Settings) @() | Should -BeFalse
+    }
     It 'no frena lo que hace falta para jugar: <_>' -ForEach 'Discord', 'obs64', 'steam', 'NVDisplay.Container', 'lghub_agent', 'EasyAntiCheat_EOS', 'vgc', 'MsMpEng', 'Spotify', 'RTSS' {
         Test-CanQuiet $_ "C:\Program Files\x\$_.exe" 'D:\juego\' | Should -BeFalse
     }

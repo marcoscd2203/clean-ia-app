@@ -1552,11 +1552,11 @@ $UI.GameProfile = New-Button 'Perfil del juego…' $G.Document $false $false
 $UI.GameProfile.Add_Click({ Show-GameProfile })
 $UI.GameAdd = New-Button 'Agregar un juego' $G.Add $false $false
 $UI.GameAdd.Add_Click({ Add-Game })
-$UI.GameClose = New-Button 'Cerrar al jugar…' $G.Power $false $false
-$UI.GameClose.Add_Click({ Show-GameClose })
+$UI.GameRemove = New-Button 'Quitar juego' $G.Remove $false $false
+$UI.GameRemove.Add_Click({ Remove-Game })
 $UI.GameTools = New-MenuButton 'Más' $G.Settings @(
-    @('¿Mi PC corre este juego?…', { Start-GameCheck }), @('Historial por juego…', { Open-Tool 'historial' }), @('Copia de partidas…', { Open-Tool 'partidas' }), @('Mover juegos entre discos…', { Open-Tool 'mover' }), @('Ping por región…', { Start-RegionTest }), @('Métricas en pantalla…', { Show-PanelDialog }), @('Medir los FPS…', { Show-Page 'Diagnóstico'; Start-FpsTest @(Get-FpsTests) }))
-$gameActions.Controls.AddRange(@((New-AskButton 'Juegos'), $UI.GameTools, $UI.GameProfile, $UI.GameClose, $UI.GameAdd))
+    @('Cerrar al jugar…', { Show-GameClose }), @('¿Mi PC corre este juego?…', { Start-GameCheck }), @('Historial por juego…', { Open-Tool 'historial' }), @('Copia de partidas…', { Open-Tool 'partidas' }), @('Mover juegos entre discos…', { Open-Tool 'mover' }), @('Ping por región…', { Start-RegionTest }), @('Métricas en pantalla…', { Show-PanelDialog }), @('Medir los FPS…', { Show-Page 'Diagnóstico'; Start-FpsTest @(Get-FpsTests) }), @('Juegos quitados…', { Show-HiddenGames }))
+$gameActions.Controls.AddRange(@((New-AskButton 'Juegos'), $UI.GameTools, $UI.GameProfile, $UI.GameAdd, $UI.GameRemove))
 $UI.GameNote = New-Label 'Los marcados activan el modo juego.' $Fonts.Body 'muted' $false
 $UI.GameNote.Dock = 'Fill'; $UI.GameNote.TextAlign = 'MiddleLeft'; $UI.GameNote.AutoEllipsis = $true
 Add-Stack $gameBar @($gameActions, $UI.GameNote)
@@ -1567,6 +1567,7 @@ $UI.GameList = New-List @(@('Juego', 330), @('De dónde es', 170), @('Última ve
 $UI.GameList.MultiSelect = $false
 $UI.GameList.EmptyText = 'Todavía no encontré juegos. Los voy sumando cuando los abras.'
 $UI.GameList.Add_ItemChecked({ if (-not $App.Filling -and $_.Item.Tag) { Set-GameChoice $_.Item.Tag $_.Item.Checked } })
+$UI.GameList.Add_KeyDown({ if ($_.KeyCode -eq 'Delete') { $_.Handled = $true; Remove-Game } })
 $card.Controls.Add($UI.GameList)
 Add-Stack $page (@($UI.GameHero, (New-Box 'Top' 12)) + @(New-GeminiCard 'Juegos') + @($meters, (New-Box 'Top' 10), $panelCard, (New-Box 'Top' 8), $gameBar, (New-Box 'Top' 6), (New-Box 'Bottom' 12), $card))
 Set-PageScroll $page 110
@@ -2269,6 +2270,17 @@ $tweakClear = $tweakMenu.Items.Add('Desmarcar todo')
 $tweakClear.Add_Click({ foreach ($item in $UI.TweakList.Items) { $item.Checked = $false } })
 $UI.TweakList.ContextMenuStrip = $tweakMenu
 $App.Menus.Add($tweakMenu)
+$gameMenu = New-Object Windows.Forms.ContextMenuStrip
+$gameMenu.Font = $Fonts.Body
+$gameMenuProfile = $gameMenu.Items.Add('Perfil del juego…')
+$gameMenuProfile.Add_Click({ Show-GameProfile })
+$gameMenuOpen = $gameMenu.Items.Add('Abrir su carpeta')
+$gameMenuOpen.Add_Click({ $game = @($UI.GameList.SelectedItems | ForEach-Object { $_.Tag })[0]; if ($game) { Open-Location $game.Ruta } else { Set-Status 'Tocá primero un juego de la lista.' 'warn' } })
+[void]$gameMenu.Items.Add('-')
+$gameMenuRemove = $gameMenu.Items.Add('Quitar de la lista')
+$gameMenuRemove.Add_Click({ Remove-Game })
+$UI.GameList.ContextMenuStrip = $gameMenu
+$App.Menus.Add($gameMenu)
 
 # ---------------------------------------------------------------- Armado final
 
@@ -4262,7 +4274,7 @@ $searchActions = @(
     @('Optimizar discos', 'Optimizar', 'desfragmentar trim', { Show-DriveOptimize }), @('Defender y actualizaciones de Windows', 'Optimizar', 'antivirus seguridad windows update', { Show-Security })
     @('Excluir una carpeta de Defender', 'Optimizar', 'antivirus exclusion', { Add-DefenderFolder }), @('Preparar Windows para jugar', 'Juegos', 'fps rendimiento modo juego', { Show-GamePreparation })
     @('Métricas en pantalla', 'Juegos', 'fps temperatura overlay panel', { Show-PanelDialog }), @('¿Mi PC corre este juego?', 'Juegos', 'requisitos steam', { Start-GameCheck })
-    @('Ping por región', 'Juegos', 'lag latencia servidores', { Start-RegionTest }), @('Cerrar programas al jugar', 'Juegos', '', { Show-GameClose })
+    @('Ping por región', 'Juegos', 'lag latencia servidores', { Start-RegionTest }), @('Cerrar programas al jugar', 'Juegos', '', { Show-GameClose }), @('Juegos quitados', 'Juegos', 'recuperar volver mostrar ocultos lista hidden', { Show-Page 'Juegos'; Show-HiddenGames })
     @('Probar la conexión a internet', 'Diagnóstico', 'wifi lenta dns cortes velocidad', { Open-DiagRow 'internet'; Start-InternetTest }), @('Copia de tus carpetas', 'Diagnóstico', 'backup respaldo seguridad', { Show-Copies })
     @('Volver todo como estaba', 'Diagnóstico', 'deshacer restaurar undo', { Show-RestoreAll }), @('Informe para pedir ayuda', 'Diagnóstico', 'reporte soporte', { Show-Page 'Diagnóstico'; Save-HelpReport })
     @('Compartir lo que ganó mi PC', 'Historial', 'imagen resultados', { Show-Share }), @('Por qué ese puntaje', 'Inicio', 'estado numero score', { Show-Score })
@@ -5522,8 +5534,44 @@ function Add-Game {
     $settings = Get-Settings
     $settings.JuegosSi = @(@($settings.JuegosSi) + $dialog.FileName | Select-Object -Unique)
     $settings.JuegosNo = @($settings.JuegosNo | Where-Object { $_.TrimEnd('\') -ne $dialog.FileName })
+    $folder = Get-GameFolder $dialog.FileName
+    $settings.JuegosOcultos = @($settings.JuegosOcultos | Where-Object { $_ -ne $folder })
     Save-Settings $settings
     Fill-GameList
+}
+
+function Remove-Game {
+    $game = @($UI.GameList.SelectedItems | ForEach-Object { $_.Tag })[0]
+    if (-not $game) { Set-Status 'Tocá primero un juego de la lista.' 'warn'; return }
+    if (-not $game.Carpeta) { return }
+    Set-GameHidden $game.Carpeta $true
+    Fill-GameList
+    Set-Status "Quité $($game.Nombre) de la lista. Sigue instalado, y lo recuperás en «Más», «Juegos quitados»." 'accent'
+}
+
+function Show-HiddenGames {
+    $games = @(Get-GameList $App.Apps -Todos | Where-Object { $_.Oculto } | Sort-Object Nombre)
+    if (-not $games.Count) { Set-Status 'No quitaste ningún juego de la lista.'; return }
+    Show-HiddenGamesDialog $games
+}
+
+function Show-HiddenGamesDialog([object[]]$games) {
+    $list = New-DialogList @(@('Juego', 330), @('De dónde es', 190)) 0 ([Math]::Min(9, $games.Count)) 560
+    $list.CheckBoxes = $true
+    foreach ($game in $games) {
+        $row = New-Object Windows.Forms.ListViewItem([string]$game.Nombre)
+        [void](Add-Cell $row $game.Origen); $row.ToolTipText = $game.Ruta; $row.Tag = $game; $row.Checked = $games.Count -eq 1
+        [void]$list.Items.Add($row)
+    }
+    # Se lee al marcar: al destruir el diálogo la lista se vacía.
+    $App.HiddenChoice = @($games | Where-Object { $games.Count -eq 1 })
+    $list.Add_ItemChecked({ $App.HiddenChoice = @($this.CheckedItems | ForEach-Object { $_.Tag }) })
+    if (-not (Show-Dialog 'Juegos quitados' 'Marcá los que querés ver otra vez en la lista. Vuelven con sus horas y su perfil.' 'Volver a mostrar' 'Cancelar' $false $list 610)) { return }
+    $chosen = @($App.HiddenChoice)
+    if (-not $chosen.Count) { Set-Status 'No marcaste nada, así que no cambié nada.' 'warn'; return }
+    foreach ($game in $chosen) { Set-GameHidden $game.Carpeta $false }
+    Fill-GameList
+    Set-Status $(if ($chosen.Count -eq 1) { "$($chosen[0].Nombre) volvió a la lista." } else { "Volvieron $($chosen.Count) juegos a la lista." }) 'accent'
 }
 
 function Open-GamePage { Fill-GameList; Update-GamePage; [void][GameBooster]::Cpu(); if (-not $captureDir) { $UI.MeterTimer.Start() } }
@@ -7164,6 +7212,7 @@ $trayExit = $trayMenu.Items.Add('Salir')
 $trayExit.Add_Click({ Request-Exit })
 $UI.Tray.ContextMenuStrip = $trayMenu
 $App.Menus.Add($trayMenu)
+foreach ($menu in $App.Menus) { [Flourish]::Unfold($menu) }
 $UI.Tray.Add_MouseClick({ if ($_.Button -eq 'Left') { Show-Main } })
 $UI.Tray.Add_BalloonTipClicked({
     Show-Main
@@ -7992,6 +8041,7 @@ if ($captureDir) {
         $App.Shot.Nombre = "dialogo-$tone-grandes"; Show-BigFiles @([pscustomobject]@{ Ruta = 'D:\Videos\Grabación de ejemplo.mkv'; Bytes = 48GB; Usado = $now.AddDays(-500); Viejo = $true }, [pscustomobject]@{ Ruta = 'E:\Juegos\Ejemplo\datos.pak'; Bytes = 31GB; Usado = $now.AddDays(-3); Viejo = $false }) @('E:')
         $App.Shot.Nombre = "dialogo-$tone-panel"; Show-PanelDialog
         $App.Shot.Nombre = "dialogo-$tone-perfil"; Show-GameProfileDialog $App.GameSample[0] @{ Cerrar = @('a'); Dejar = @('b'); Plan = $true } @([pscustomobject]@{ Proceso = 'a'; Nombre = 'Navegador de ejemplo' }, [pscustomobject]@{ Proceso = 'b'; Nombre = 'Grabador de ejemplo' }, [pscustomobject]@{ Proceso = 'c'; Nombre = 'Editor de ejemplo' }) 2
+        $App.Shot.Nombre = "dialogo-$tone-quitados"; Show-HiddenGamesDialog $App.GameSample
         $App.Shot.Nombre = "dialogo-$tone-historial"
         $sampleGame = { param($name, $minutes, $fps, $state, $text) [pscustomobject]@{ Nombre = $name; Minutos = $minutes; Partidas = 14; Fps = $fps; Bajo = $fps - 25; Grados = 71; Tendencia = [pscustomobject]@{ Veredicto = $state }; Texto = $text } }
         Show-GameHistory @((& $sampleGame 'Juego de ejemplo' 760 72 'Peor' 'de 90 bajó a 72 FPS'), (& $sampleGame 'Otro juego de ejemplo' 95 140 'Igual' 'anda como siempre'))

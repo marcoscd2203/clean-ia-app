@@ -79,12 +79,12 @@ function Get-SaveRoots {
 function ConvertTo-GameKey([string]$name) { (ConvertTo-PlainText $name) -replace '[^\p{L}\p{N}]', '' }
 
 # Dónde guardan los juegos. Primero los lugares que solo usan para eso; después, carpetas que se llaman igual que un juego que tenés.
-# Los juegos instalados, con su número de Steam si lo tienen.
+# Los juegos instalados, con su número de Steam si lo tienen. También los quitados de la lista: sus partidas se siguen copiando.
 function Get-SaveGames($apps) {
     $apps = @($apps | Where-Object { $_ })
     foreach ($app in $apps) { if ($app.SteamId) { [pscustomobject]@{ Nombre = [string]$app.Nombre; SteamId = [string]$app.SteamId } } }
     $known = @($apps | Where-Object { $_.SteamId } | ForEach-Object { $_.Nombre })
-    foreach ($game in @(Get-GameList $apps)) { if ($game.Nombre -notin $known) { [pscustomobject]@{ Nombre = [string]$game.Nombre; SteamId = '' } } }
+    foreach ($game in @(Get-GameList $apps -Todos)) { if ($game.Nombre -notin $known) { [pscustomobject]@{ Nombre = [string]$game.Nombre; SteamId = '' } } }
 }
 
 # $games: Nombre y SteamId. Una carpeta que contiene a otra ya encontrada no se suma: sería copiar todo lo demás del programa.
