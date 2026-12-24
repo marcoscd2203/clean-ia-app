@@ -640,6 +640,20 @@ Describe 'Modo juego' {
         foreach ($name in 'SearchHost', 'Widgets', 'PhoneExperienceHost') { Test-CanQuiet $name "$env:SystemRoot\SystemApps\x\$name.exe" 'D:\juego\' | Should -BeTrue }
         foreach ($name in 'explorer', 'dwm', 'ctfmon', 'sihost', 'audiodg', 'TextInputHost') { Test-CanQuiet $name "$env:SystemRoot\System32\$name.exe" 'D:\juego\' | Should -BeFalse }
     }
+    Context 'núcleos para los demás programas' {
+        BeforeAll {
+            # Lo que informa Windows de cada procesador lógico: 32 bytes. $cores: @(núcleo, clase de eficiencia).
+            function Get-CoreData($cores) { [byte[]]$data = @(); $id = 256; foreach ($core in $cores) { $one = New-Object byte[] 32; $one[0] = 32; [BitConverter]::GetBytes([int]$id++).CopyTo($one, 8); $one[15] = $core[0]; $one[18] = $core[1]; $data += $one }; , $data }
+        }
+        It 'con todos iguales aparta un tercio, y siempre núcleos enteros' {
+            [GameBooster]::PickSpare((Get-CoreData @(0..11 | ForEach-Object { , @(([Math]::Floor($_ / 2) * 2), 0) }))) | Sort-Object | Should -Be 264, 265, 266, 267
+        }
+        It 'si hay núcleos de bajo consumo, usa esos' {
+            [GameBooster]::PickSpare((Get-CoreData (@(0..7 | ForEach-Object { , @(([Math]::Floor($_ / 2) * 2), 1) }) + @(8..11 | ForEach-Object { , @($_, 0) })))) | Should -Be 264, 265, 266, 267
+        }
+        It 'con menos de cuatro núcleos no reparte' { @([GameBooster]::PickSpare((Get-CoreData @(@(0, 0), @(0, 0), @(2, 0), @(2, 0))))).Count | Should -Be 0 }
+        It 'con cuatro sin hilos dobles deja dos' { @([GameBooster]::PickSpare((Get-CoreData @(@(0, 0), @(1, 0), @(2, 0), @(3, 0))))).Count | Should -Be 2 }
+    }
     Context 'con procesos de verdad' {
         BeforeAll {
             # Dos copias de un programa inofensivo: una hace de juego y otra de programa de fondo.
@@ -667,6 +681,24 @@ Describe 'Modo juego' {
             $other.Refresh(); $other.PriorityClass | Should -Be 'Normal'
             $script:plan | Should -Be '381b4222-f694-41f0-9685-ff5bb260df2e'
             [IO.File]::Exists($gameFile) | Should -BeFalse
+        }
+        It 'le deja al juego el disco y los núcleos, y al terminar los devuelve' {
+            $before = [GameBooster]::Shape($other.Id); $mine = [GameBooster]::Shape($game.Id)
+            $cores = [GameBooster]::SpareCores()
+            (Start-GameMode $game.Id "$folder\juego\juego.exe").Nucleos | Should -Be $cores.Count
+            $during = [GameBooster]::Shape($other.Id)
+            $during[0] | Should -Be 1
+            $during[2] | Should -Be $cores.Count
+            [GameBooster]::Shape($game.Id) | Should -Be $mine
+            [void](Stop-GameMode)
+            [GameBooster]::Shape($other.Id) | Should -Be $before
+        }
+        It 'pide memoria solo si se está por llenar, y una vez a cada programa' {
+            $entry = @{ Id = $other.Id; Inicio = [string][GameBooster]::BornAt($other.Id) }
+            [void](Clear-GameMemory @($entry) 50); $entry.Vaciado | Should -BeNullOrEmpty
+            [void](Clear-GameMemory @($entry) 90); $entry.Vaciado | Should -BeTrue
+            Clear-GameMemory @($entry) 90 | Should -Be 0
+            $other.HasExited | Should -BeFalse
         }
         It 'si la app se corta, al volver sigue la partida o la deshace' {
             [void](Start-GameMode $game.Id "$folder\juego\juego.exe")

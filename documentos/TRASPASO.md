@@ -17,7 +17,7 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 
 | Qué | Dónde |
 |---|---|
-| Código al día | `main` en GitHub, con la 2.25.0 |
+| Código al día | `main` en GitHub, con la 2.26.0 |
 | Copia vieja | `D:\Clean App\.claude\worktrees\project-status-check-0de100`: quedó en la 2.8.2, no trabajar ahí |
 | Carpeta principal | `D:\Clean App`: rama `main`. Antes de trabajar ahí, traer lo último de GitHub |
 | GitHub | `https://github.com/marcoscd2203/clean-ia-app` (**público**), rama principal `main` |
@@ -313,7 +313,7 @@ usuarios. No hay forma de frenarlo después.
 - **Modo juego:** `GameBooster` (C#) baja la prioridad de los demás, les activa el ahorro de Windows y les baja la prioridad de memoria. No toca el
   proceso del juego, por los antitrampas. Anota todo en `juego.json` antes de cambiar; `Repair-GameMode` lo deshace si la app se cortó.
   Medido el 19/12 con un juego simulado (Ryzen 5 5600X, fondo al 40 %): de 150 a 160 cuadros por segundo, y el 1 % peor de 93 a 130; sin fondo da
-  161 y 133. Reservar núcleos (`SetProcessDefaultCpuSets`) **se probó y no sumó nada**: se sacó.
+  161 y 133. Ese día reservar núcleos no sumó; con más carga sí suma, y está desde la 2.26.0 (ver ahí).
 - **`limite-energia` no va con juegos:** apaga el freno de Windows a los programas de fondo, que es lo que usan el modo juego y «Dormir».
 - **Dormir:** `Sleeper` (C#). Cada 2 minutos duerme lo que lleva 5 sin ventana a la vista; `SetWinEventHook` avisa cuando un programa pasa adelante y
   se despierta en el momento, con los que abrió. No duerme lo de `$sleepKeep`, lo que abrió un programa en uso o protegido, ni lo que usó más de
@@ -360,6 +360,15 @@ usuarios. No hay forma de frenarlo después.
   esa versión quedaba en pausa 3 días. Ahora pregunta con `Get-Process` hasta que no esté, con un tope de 60 segundos. No volver a `Wait-Process`.
 - La espera la hace la versión instalada, no la nueva: el arreglo se nota recién en la actualización que sigue a la 2.10.1.
 - GitHub da 60 consultas por hora sin cuenta a cada conexión. Si se agotan, la app espera 15 minutos y vuelve a probar: pasó con la 2.10.1. Al probar, usar `gh` (con cuenta) y no `Invoke-RestMethod` a su API.
+
+### 2.26.0: modo juego más efectivo
+
+- **`GameBooster.Yield`** (después de `Quiet`): prioridad de disco baja, prioridad de placa de video por debajo de lo normal y núcleos aparte (`SpareCores`: los de bajo consumo, o un tercio del total; con menos de cuatro no reparte). Las marcas `DidDisk`, `DidVideo` y `DidCores` van en `Prioridad` de `juego.json`, y `Restore` las deshace. Solo lo usa el modo juego: dormir, límites y modo trabajo siguen con `Quiet`.
+- **Medido el 24/12** (Ryzen 5 5600X, juego simulado de 5 hilos, medianas de 3, orden rotado). Cuadros por segundo, antes y ahora: fondo de 12 hilos con disco, 394 y 615; 12 hilos, 329 y 821; 5 hilos, 425 y 611; 2 hilos con disco, 641 y 670. Por separado, los núcleos dan los cuadros y la prioridad de disco baja la espera de lectura (1,4 a 0,8 ms). **El efecto en la placa de video no está medido.**
+- **`Clear-GameMemory`:** desde 80 % de memoria usada, `EmptyWorkingSet` a los frenados, una vez a cada uno por partida.
+- **Repaso** cada 30 segundos en vez de 2 minutos.
+- Un programa que se usa en otro monitor durante la partida también queda en esos núcleos; para excluirlo está «Dejar» en el perfil del juego.
+- Avisos de Windows: no se tocan, porque Windows ya los calla solo con un juego a pantalla completa.
 
 ### 2.25.0: datos más seguros
 
@@ -603,6 +612,7 @@ Todo está en `Cuidado.ps1` y se ve en Diagnóstico (`Get-CareDiagnosis`), Suger
 | 23/12/2026 | **2.19.0:** menú por grupos, número en Diagnóstico, listas vacías con explicación y atajos de teclado |
 | 23/12/2026 | **2.22.0:** actualizaciones sin permiso después de una última vez, y la aceptación de Gemini solo en la primera ejecución |
 | 24/12/2026 | **2.23.0:** página Herramientas con las doce funciones que pidió el usuario, y diálogos que entran en pantallas chicas |
+| 24/12/2026 | **2.26.0:** modo juego más efectivo: núcleos aparte, disco y placa de video para el juego, y memoria cuando falta |
 | 24/12/2026 | **2.25.0:** datos más seguros cuando un archivo está ocupado, ventana que vuelve a su lugar y ajustes que no se pierden durante la limpieza automática |
 | 24/12/2026 | **2.24.0:** «Quitar juego» de la lista de Juegos, con vuelta atrás, más animaciones, más velocidad, ventana que se acomoda al tamaño y arreglos de aspecto |
 | 23/12/2026 | **2.21.0:** más animaciones, registro de errores y arreglos para otras escalas de pantalla |

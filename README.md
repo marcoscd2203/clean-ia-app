@@ -134,7 +134,7 @@ La app controla las cifras que da y agrega ella misma el aviso si un disco puede
 
 ### 🎮 Modo juego
 
-Detecta cualquier juego (Steam, Epic, Xbox, GOG o suelto) y, mientras está abierto, los demás programas le ceden procesador y memoria. No toca el proceso del juego, y cierra solo los programas que vos elijas. «Preparar Windows» hace en un paso los ajustes que ayudan a los juegos. Discord, OBS, la música y los programas de la placa, el sonido y los periféricos siguen igual. Al salir, todo vuelve a como estaba.
+Detecta cualquier juego (Steam, Epic, Xbox, GOG o suelto) y, mientras está abierto, los demás programas le ceden procesador, memoria, disco y placa de video, y trabajan en unos pocos núcleos aparte. No toca el proceso del juego, y cierra solo los programas que vos elijas. «Preparar Windows» hace en un paso los ajustes que ayudan a los juegos. Discord, OBS, la música y los programas de la placa, el sonido y los periféricos siguen igual. Al salir, todo vuelve a como estaba.
 
 Antes de jugar podés ver el **ping por región** y si **tu PC corre un juego**, comparado con lo que pide en Steam. 
 

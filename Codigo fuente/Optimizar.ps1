@@ -1192,6 +1192,8 @@ function Start-GameMode([int]$id, [string]$path, [bool]$bare = $false) {
     foreach ($entry in @($state.Procesos | Where-Object { $_ })) { $list.Add($entry); $done["$($entry.Id)|$($entry.Inicio)"] = $true }
     $close = @(if ($first -and -not $bare) { @((Get-Settings).CerrarAlJugar) + $own.Cerrar | Where-Object { $_ -and $_ -notin $own.Dejar } })
     $found = New-Object Collections.Generic.List[object]
+    # Los demás programas van a unos pocos núcleos aparte. El juego puede usar todos.
+    $cores = [GameBooster]::SpareCores()
     foreach ($process in [Diagnostics.Process]::GetProcesses()) {
         try {
             if ($process.SessionId -ne $session -or $process.Id -in $id, $PID -or $process.ProcessName -in $own.Dejar) { continue }
@@ -1205,18 +1207,33 @@ function Start-GameMode([int]$id, [string]$path, [bool]$bare = $false) {
     if ($first -and $found.Count) { $state.Antes = Measure-Background @($found | ForEach-Object { $_.Id }) }
     foreach ($entry in $found) {
         $before = [GameBooster]::Quiet($entry.Id)
-        if ($before) { $entry.Prioridad = [string]$before; $list.Add($entry) }
+        if ($before) { $entry.Prioridad = [string]($before -bor [GameBooster]::Yield($entry.Id, $cores)); $list.Add($entry) }
     }
+    if ($found.Count) { $state.Nucleos = @($cores).Count }
+    if (-not $bare) { $state.Liberada = [long]$state.Liberada + (Clear-GameMemory $list) }
     $state.Procesos = $list.ToArray()
     Write-Json $gameFile $state
     if ($first -and $found.Count) { $state.Despues = Measure-Background @($found | ForEach-Object { $_.Id }); Write-Json $gameFile $state }
     return Get-GameSummary $state
 }
 
+# Con la memoria casi llena, el juego espera al disco. Se saca lo que los frenados no están usando, una sola vez cada uno: repetirlo haría trabajar al disco.
+function Clear-GameMemory($entries, [int]$load = [GameBooster]::Memory()) {
+    if ($load -lt 80) { return 0L }
+    $before = [GameBooster]::FreeMemory(); $any = $false
+    foreach ($entry in $entries) {
+        if ($entry.Vaciado -or [string][GameBooster]::BornAt([int]$entry.Id) -ne [string]$entry.Inicio) { continue }
+        if ([GameBooster]::Trim([int]$entry.Id)) { $entry.Vaciado = $true; $any = $true }
+    }
+    if ($any) { return [Math]::Max(0L, [GameBooster]::FreeMemory() - $before) }
+    return 0L
+}
+
 # Lo que muestra la página Juegos.
 function Get-GameSummary($state) {
     [pscustomobject]@{ Id = [int]$state.Id; Ruta = $state.Ruta; Nombre = $state.Nombre; Desde = $state.Desde; Frenados = @($state.Procesos | Where-Object { $_ }).Count; Plan = [bool]$state.PlanPuesto
-                       Antes = [double]$state.Antes; Despues = [double]$state.Despues; Cerrados = @($state.Cerrados | Where-Object { $_ }).Count }
+                       Antes = [double]$state.Antes; Despues = [double]$state.Despues; Cerrados = @($state.Cerrados | Where-Object { $_ }).Count
+                       Nucleos = [int]$state.Nucleos; Liberada = [long]$state.Liberada }
 }
 
 # Programas abiertos con ventana que se podrían cerrar antes de jugar, del que más memoria usa al que menos.

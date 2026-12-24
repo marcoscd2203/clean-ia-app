@@ -1,4 +1,8 @@
 ﻿# What changed in each version, for the app in English. The Spanish list is in Novedades.txt.
+## 2.26.0
+- Game mode, more effective: other programs run on a few separate cores and wait their turn for the disk and graphics card. In my tests, with a simulated game, it gave from 5% more frames with little open to more than double with a very busy PC. The game can use every core and I don't touch it.
+- If memory is about to fill up while you play, I ask the other programs for what they aren't using, without closing them.
+- Anything opened in the middle of a game gives way after 30 seconds instead of 2 minutes.
 ## 2.25.0
 - Your data is safer: if the antivirus or a backup is using one of the app's files right when it reads it, it no longer takes it as empty or overwrites it. Two tasks saving at the same time don't get in each other's way either.
 - The window opens where you left it, with the same size. If that monitor is no longer connected, it appears on the main one.
