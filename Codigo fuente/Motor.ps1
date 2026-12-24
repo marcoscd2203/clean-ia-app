@@ -3026,6 +3026,25 @@ function Get-ReleaseManifest($release, [string]$version) {
     return $manifest
 }
 
+# ¿Soy la única persona con cuenta en esta PC? No cuentan las cuentas ocultas de la pantalla de inicio, que crean algunos programas.
+# Ante la duda dice que no.
+function Test-OnlyUser([string]$root = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion') {
+    try {
+        $me = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+        $hidden = Get-ItemProperty -LiteralPath "$root\Winlogon\SpecialAccounts\UserList" -ErrorAction SilentlyContinue
+        foreach ($profile in @(Get-ChildItem -LiteralPath "$root\ProfileList" -ErrorAction Stop)) {
+            $sid = $profile.PSChildName
+            if ($sid -notmatch '^S-1-(5-21|12-1)-[\d-]+$' -or $sid -eq $me) { continue }
+            $folder = [string]$profile.GetValue('ProfileImagePath')
+            if (-not $folder -or -not [IO.Directory]::Exists($folder)) { continue }
+            $name = try { (New-Object Security.Principal.SecurityIdentifier($sid)).Translate([Security.Principal.NTAccount]).Value.Split('\')[-1] } catch { [IO.Path]::GetFileName($folder) }
+            if ($hidden -and $null -ne $hidden.$name -and [int]$hidden.$name -eq 0) { continue }
+            return $false
+        }
+        return $true
+    } catch { return $false }
+}
+
 # Cómo está instalada esta copia: con Inno Setup (para el usuario o para todos), con el MSI o suelta.
 function Get-InstallKind([string]$exePath) {
     $folder = [IO.Path]::GetDirectoryName($exePath).TrimEnd('\')
@@ -3173,7 +3192,9 @@ try {
         'Inno' {
             if (__MOVE__) {
                 # Primero la copia nueva y después se quita la de todos: si no das permiso, queda todo como estaba.
-                $process = Start-Process -FilePath __FILE__ -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOCANCEL /CURRENTUSER' -Wait -PassThru
+                # El ícono del escritorio era de la copia de todos y se va con ella: si estaba, se pone el propio.
+                $icon = if (@('NitroSweep PC Optimizer', 'Clean IA App' | Where-Object { [IO.File]::Exists((Join-Path ([Environment]::GetFolderPath('CommonDesktopDirectory')) "$_.lnk")) }).Count) { ' /TASKS=desktopicon' } else { '' }
+                $process = Start-Process -FilePath __FILE__ -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOCANCEL /CURRENTUSER$icon" -Wait -PassThru
                 $mine = Get-Setup 'HKCU'
                 if ($process.ExitCode -ne 0 -or -not $mine) { throw "El instalador terminó con el código $($process.ExitCode)." }
                 $quiet = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'

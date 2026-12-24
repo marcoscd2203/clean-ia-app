@@ -76,6 +76,37 @@ Describe 'Fotos repetidas' {
     }
 }
 
+Describe 'La aceptación de Gemini' {
+    BeforeAll {
+        $code = [IO.File]::ReadAllText((Join-Path $source 'Limpiador-IA.ps1')); $start = $code.IndexOf('function Show-NewsIfUpdated')
+        $code = $code.Substring($start, $code.IndexOf('# ---- Ajustes', $start) - $start)
+        $helper = [IO.File]::ReadAllText((Join-Path $source 'Asistente.ps1'))
+        $helper = [regex]::Matches($helper, '(?m)^function Test-Assistant(Accepted|Alone)[^\r\n]*') | ForEach-Object { $_.Value }
+    }
+    BeforeEach {
+        . ([scriptblock]::Create($code)); . ([scriptblock]::Create($helper -join "`n"))
+        $script:asked = 0; $script:news = 0; $script:saved = @{ AsistentePermiso = 0 }; $captureDir = ''; $appVersion = '9.9.9'
+        function Get-Settings { $script:saved }
+        function Update-Setting($name, $value) { $script:saved[$name] = $value }
+        function Show-AssistantTerms { $script:asked++ }
+        function Show-News { $script:news++ }
+    }
+    It 'se pregunta en la primera ejecución y nunca más, aunque diga que no' {
+        $App = @{ HadSettings = $false }; Show-NewsIfUpdated; Show-NewsIfUpdated
+        $script:asked | Should -Be 1
+        foreach ($next in '9.9.9', '10.0.0', '11.0.0') { $appVersion = $next; $App = @{ HadSettings = $true }; Show-NewsIfUpdated }
+        $script:asked | Should -Be 1
+        $script:news | Should -Be 2
+    }
+    It 'quien aceptó antes sigue charlando, y lo que se agregó después queda apagado' {
+        Test-AssistantAccepted @{ AsistentePermiso = 0 } | Should -BeFalse
+        Test-AssistantAccepted @{ AsistentePermiso = 2 } | Should -BeTrue
+        Test-AssistantAlone @{ AsistentePermiso = 2; GeminiAyuda = $true } | Should -BeFalse
+        Test-AssistantAlone @{ AsistentePermiso = 3; GeminiAyuda = $true } | Should -BeTrue
+        Test-AssistantAlone @{ AsistentePermiso = 3; GeminiAyuda = $false } | Should -BeFalse
+    }
+}
+
 Describe 'Aviso de versión nueva' {
     BeforeAll {
         Add-Type -AssemblyName System.Windows.Forms
@@ -86,12 +117,14 @@ Describe 'Aviso de versión nueva' {
     BeforeEach {
         . ([scriptblock]::Create($code))
         $script:installed = 0; $script:noticed = 0; $script:busy = $false; $script:alone = $true
-        function Start-UpdateInstall { $script:installed++ }
+        function Start-UpdateInstall($update) { $script:installed++; $script:last = $update }
         function Test-DoNotDisturb { $script:busy }
         $script:asks = $true; $script:using = $false
         function Test-ElevationPrompt { $script:asks }
+        $script:onlyMe = $false; $script:failed = $null; $script:last = $null
+        function Test-OnlyUser { $script:onlyMe }
         function Test-AppInUse { $script:using }
-        function Get-Settings { @{ ActualizarSolo = $script:alone } }
+        function Get-Settings { @{ ActualizarSolo = $script:alone; ActualizacionFallida = $script:failed } }
         function Show-Balloon { $script:noticed++ }
         function Set-Status { }
         function Exit-App { }
@@ -154,6 +187,18 @@ Describe 'Aviso de versión nueva' {
         Install-Update $false
         $script:installed | Should -Be 1
         $script:noticed | Should -Be 0
+    }
+    It 'si nadie más usa la PC, el permiso sirve para pasar a tu cuenta y es el último' {
+        $App.PendingUpdate.Todos = $true; $script:onlyMe = $true
+        Update-UpdateText 0; $UI.UpdateText.Text | Should -Match 'por última vez'
+        Install-Update $true; $script:last.Mudar | Should -BeTrue
+    }
+    It 'no se muda si hay otras cuentas, si la vez anterior falló, si es una vuelta atrás o si es el MSI' {
+        foreach ($case in @{}, @{ Falla = @{ Version = '9.9.8' }; Sola = $true }, @{ Atras = $true; Sola = $true }, @{ Tipo = 'Msi'; Sola = $true }, @{ Suya = $true; Sola = $true }) {
+            $script:onlyMe = [bool]$case.Sola; $script:failed = $case.Falla; $script:last = $null
+            $App.PendingUpdate = @{ Version = '9.9.9'; Todos = -not $case.Suya; Tipo = $(if ($case.Tipo) { $case.Tipo } else { 'Inno' }); Anterior = [bool]$case.Atras }
+            Install-Update $true; $script:last | Should -Not -BeNullOrEmpty; [bool]$script:last.Mudar | Should -BeFalse
+        }
     }
     It 'al terminar un trabajo vuelve a intentarlo' {
         $form.Visible = $false; $App.Job = @{ Nombre = 'limpieza' }

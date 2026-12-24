@@ -219,6 +219,32 @@ Describe 'Pasar a una instalación solo para la cuenta' {
     }
 }
 
+Describe 'Cuentas de la PC' {
+    BeforeAll {
+        # Un registro de mentira, con carpetas de verdad en TestDrive.
+        function New-Accounts([string]$name, $accounts, $hidden = @()) {
+            $root = "TestRegistry:\$name"; [void](New-Item "$root\ProfileList" -Force); [void](New-Item "$root\Winlogon\SpecialAccounts\UserList" -Force)
+            foreach ($account in $accounts) {
+                $folder = Join-Path $TestDrive $account.Carpeta; if (-not $account.Borrada) { [void][IO.Directory]::CreateDirectory($folder) }
+                [void](New-Item "$root\ProfileList\$($account.Sid)" -Force); [void](New-ItemProperty "$root\ProfileList\$($account.Sid)" -Name ProfileImagePath -Value $folder)
+            }
+            foreach ($one in $hidden) { [void](New-ItemProperty "$root\Winlogon\SpecialAccounts\UserList" -Name $one -Value 0 -PropertyType DWord) }
+            $root
+        }
+        $me = @{ Sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value; Carpeta = 'yo' }; $system = @{ Sid = 'S-1-5-18'; Carpeta = 'sistema' }
+    }
+    It 'soy la única si no hay otra persona' {
+        Test-OnlyUser (New-Accounts 'a' @($me, $system)) | Should -BeTrue
+        Test-OnlyUser (New-Accounts 'b' @($me, @{ Sid = 'S-1-5-21-1-2-3-1009'; Carpeta = 'vieja'; Borrada = $true })) | Should -BeTrue
+        Test-OnlyUser (New-Accounts 'c' @($me, @{ Sid = 'S-1-5-21-1-2-3-1004'; Carpeta = 'CuentaOculta' }) @('CuentaOculta')) | Should -BeTrue
+    }
+    It 'con otra persona, o si no se puede saber, no' {
+        Test-OnlyUser (New-Accounts 'd' @($me, @{ Sid = 'S-1-5-21-1-2-3-1005'; Carpeta = 'otra' })) | Should -BeFalse
+        Test-OnlyUser (New-Accounts 'e' @($me, @{ Sid = 'S-1-12-1-7-8-9-10'; Carpeta = 'trabajo' })) | Should -BeFalse
+        Test-OnlyUser 'TestRegistry:\no-esta' | Should -BeFalse
+    }
+}
+
 Describe 'El instalador aparte' {
     BeforeAll {
         # Corre el script de verdad, con la copia suelta: reemplaza un archivo de mentira por otro.
@@ -309,6 +335,7 @@ Describe 'Get-UpdaterScript' {
         $script | Should -Not -Match '__[A-Z]+__'
         $script | Should -Match ([regex]::Escape("'C:\Users\O''Neil\Setup.exe'"))
         $script | Should -Match 'Get-Process -Id 1234'
+        $update.Mudar = $true; [void][Management.Automation.Language.Parser]::ParseInput((Get-UpdaterScript $update 'C:\a.exe' '' 1), [ref]$null, [ref]$errors); $errors.Count | Should -Be 0
     }
 
     It 'espera a la app aunque ya se esté cerrando' {
