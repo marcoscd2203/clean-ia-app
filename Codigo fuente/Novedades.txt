@@ -1,4 +1,9 @@
 ﻿# Novedades de cada versión. La app las muestra después de actualizarse y salen en el Release de GitHub.
+## 2.21.0
+- Las animaciones ya no se saltean en las páginas que tardan en abrir.
+- Más animaciones: las filas aparecen en cascada, los gráficos crecen, la marca del menú viaja hasta la página que elegís y el tema cambia con un fundido. Cuando liberás espacio, un destello recorre la barra del disco. Se apagan en Ajustes.
+- Se ve mejor en pantallas con otra escala: al 200 % los íconos del menú quedaban pegados al texto y sus números, cortados, y en Optimizar y Juegos no se llegaba a la lista.
+- Si algo falla adentro de la app, te avisa abajo, sigue andando y queda anotado en esta PC para el informe. Antes aparecía una ventana de error de Windows que podía cerrarla.
 ## 2.20.0
 - En Inicio ves un puntaje de tu PC, de 0 a 100. Al tocarlo te digo qué lo baja y te llevo a resolverlo.
 - Buscador: con Ctrl+K, o la lupa del menú, escribís «papelera», «memoria» o el nombre de un programa y vas directo.

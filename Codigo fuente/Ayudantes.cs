@@ -1318,7 +1318,7 @@ public sealed class MotionValue
 {
     private readonly Control owner;
     private float from;
-    private double began;
+    private double last, spent;
     private int time;
     public float Now { get; private set; }
     public float Target { get; private set; }
@@ -1331,7 +1331,7 @@ public sealed class MotionValue
         if (target == Target && Now != Target && Motion.CanMove(owner)) return;
         Target = target;
         if (Now == target || !Motion.CanMove(owner)) { Set(target); return; }
-        from = Now; time = Math.Max(1, milliseconds); began = Motion.Now;
+        from = Now; time = Math.Max(1, milliseconds); last = -1; spent = 0;
         Motion.Add(this);
     }
 
@@ -1345,7 +1345,12 @@ public sealed class MotionValue
     {
         if (Now == Target) return false;
         if (!Motion.CanMove(owner)) { if (owner.IsDisposed) Now = Target; else Set(Target); return false; }
-        double part = Math.Min(1, (Motion.Now - began) / time), eased = 1 - Math.Pow(1 - part, 3);
+        // El tiempo corre desde el primer cuadro y un cuadro lento cuenta como uno corto: si la página tarda en armarse, la animación
+        // no se gasta sin que se vea.
+        double now = Motion.Now;
+        if (last < 0) { last = now; return true; }
+        spent += Math.Min(60, now - last); last = now;
+        double part = Math.Min(1, spent / time), eased = 1 - Math.Pow(1 - part, 3);
         Now = part >= 1 ? Target : from + (Target - from) * (float)eased;
         Tell();
         return part < 1;
@@ -1649,6 +1654,45 @@ public sealed class PageFade : Control
 }
 
 // Tarjeta con esquinas redondeadas. BackColor es el color de la tarjeta; las esquinas toman el del contenedor.
+// Al cambiar de tema: una foto de la ventana como estaba se desvanece encima de la nueva.
+public sealed class Dissolve : Control
+{
+    [DllImport("user32.dll")] private static extern bool SetLayeredWindowAttributes(IntPtr window, int key, byte alpha, int flags);
+    [DllImport("user32.dll")] private static extern bool PrintWindow(IntPtr window, IntPtr target, uint flags);
+    private readonly MotionValue veil;
+    private readonly Bitmap picture;
+
+    private Dissolve(Bitmap picture)
+    {
+        this.picture = picture;
+        SetStyle(ControlStyles.Selectable, false);
+        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.Opaque, true);
+        TabStop = false; AccessibleRole = AccessibleRole.None;
+        veil = new MotionValue(this);
+        veil.Changed = delegate { if (IsHandleCreated) SetLayeredWindowAttributes(Handle, 0, (byte)(veil.Now * 255), 2); if (veil.Now == 0f && IsHandleCreated) BeginInvoke((Action)Dispose); };
+    }
+
+    protected override CreateParams CreateParams { get { CreateParams p = base.CreateParams; p.ExStyle |= 0x80000 | 0x20; return p; } }
+    protected override void OnPaint(PaintEventArgs e) { e.Graphics.DrawImageUnscaled(picture, 0, 0); }
+    protected override void Dispose(bool all) { base.Dispose(all); if (all) picture.Dispose(); }
+
+    // Devuelve null si no hay nada que animar.
+    public static Dissolve Take(Form window)
+    {
+        if (!Motion.CanMove(window) || window.WindowState == FormWindowState.Minimized || window.ClientSize.Width < 1) return null;
+        var picture = new Bitmap(window.ClientSize.Width, window.ClientSize.Height, PixelFormat.Format32bppRgb);
+        bool good;
+        using (Graphics g = Graphics.FromImage(picture)) { IntPtr dc = g.GetHdc(); try { good = PrintWindow(window.Handle, dc, 3); } finally { g.ReleaseHdc(dc); } }
+        if (!good) { picture.Dispose(); return null; }
+        var veil = new Dissolve(picture) { Bounds = new Rectangle(Point.Empty, picture.Size) };
+        window.Controls.Add(veil); veil.BringToFront();
+        SetLayeredWindowAttributes(veil.Handle, 0, 255, 2);
+        veil.Update();
+        return veil;
+    }
+    public void Go() { veil.Play(1f, 0f, 320); }
+}
+
 // Una página larga que se desplaza suave. La rueda la mueve aunque el puntero esté sobre una opción, un número o una lista
 // desplegable cerrada (antes se trababa ahí o cambiaba el número sin querer), y tocar una opción no la hace saltar.
 public class SmoothScrollPanel : Panel, IMessageFilter
@@ -1915,22 +1959,34 @@ public class NavButton : Control
 {
     public override string Text { get { return base.Text; } set { base.Text = Idioma.T(value); } }
     private bool selected, armed;
-    private readonly MotionValue hover, chosen;
+    private readonly MotionValue hover, chosen, beat;
+    private static WeakReference before;
+    private int side;
+    private string badge = "";
     private string glyph = "";
     private Color accentColor = Color.SeaGreen, hoverColor = Color.Gainsboro, selectedColor = Color.Honeydew, mutedColor = Color.Gray;
 
     public Font GlyphFont { get; set; }
     public string Glyph { get { return glyph; } set { glyph = value ?? ""; Invalidate(); } }
-    public string Badge { get; set; }
-    public bool Selected { get { return selected; } set { if (selected == value) return; selected = value; chosen.Go(value ? 1f : 0f, value ? 220 : 140); Invalidate(); } }
+    // El número late cuando cambia.
+    public string Badge { get { return badge; } set { string next = value ?? ""; if (next == badge) return; badge = next; if (next.Length > 0) beat.Play(0f, 1f, 450); Invalidate(); } }
+    public bool Selected { get { return selected; } set { if (selected == value) return; selected = value; if (value) From(); chosen.Go(value ? 1f : 0f, value ? 220 : 140); Invalidate(); } }
     public Color AccentColor { get { return accentColor; } set { accentColor = value; Invalidate(); } }
     public Color HoverColor { get { return hoverColor; } set { hoverColor = value; Invalidate(); } }
     public Color SelectedColor { get { return selectedColor; } set { selectedColor = value; Invalidate(); } }
     public Color MutedColor { get { return mutedColor; } set { mutedColor = value; Invalidate(); } }
 
+    // La marca llega desde donde estaba la página anterior: de arriba o de abajo.
+    private void From()
+    {
+        var last = before != null ? before.Target as NavButton : null;
+        side = last == null || last == this || last.IsDisposed ? 0 : Math.Sign(last.Top - Top);
+        before = new WeakReference(this);
+    }
+
     public NavButton()
     {
-        hover = new MotionValue(this); chosen = new MotionValue(this);
+        hover = new MotionValue(this); chosen = new MotionValue(this); beat = new MotionValue(this);
         Cursor = Cursors.Hand;
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
                  ControlStyles.ResizeRedraw | ControlStyles.UserPaint | ControlStyles.Selectable, true);
@@ -1953,40 +2009,44 @@ public class NavButton : Control
         Color outside = Parent != null ? Parent.BackColor : SystemColors.Control;
         e.Graphics.Clear(outside);
         e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-        var bounds = new RectangleF(4.5f, 1.5f, Width - 9f, Height - 3f);
+        // Las medidas se eligieron con la pantalla al 125 %, donde la letra mide 22 de alto: siguen a la letra.
+        float z = Font.Height / 22f;
+        var bounds = new RectangleF(4.5f * z, 1.5f, Width - 9f * z, Height - 3f);
         float over = Focused && ShowFocusCues ? 1f : hover.Now, mark = chosen.Now;
         if (over > 0 || mark > 0)
         {
-            using (var path = Shapes.Rounded(bounds, 8))
+            using (var path = Shapes.Rounded(bounds, 8 * z))
             using (var fill = new SolidBrush(Motion.Mix(Motion.Mix(outside, hoverColor, over), selectedColor, mark)))
                 e.Graphics.FillPath(fill, path);
         }
         if (mark > 0.05f)
         {
-            using (var path = Shapes.Rounded(new RectangleF(5, Height / 2f - 9 * mark, 3.5f, 18 * mark), 1.75f))
+            using (var path = Shapes.Rounded(new RectangleF(5 * z, Height / 2f - 9 * z * mark + (selected ? side * (1 - mark) * Height * 0.45f : 0), 3.5f * z, 18 * z * mark), 1.75f * z))
             using (var fill = new SolidBrush(accentColor))
                 e.Graphics.FillPath(fill, path);
         }
         var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix;
         // El texto se corre apenas al pasar el mouse.
-        int left = 20 + (int)Math.Round(3 * Math.Max(over, mark));
+        int left = (int)Math.Round(20 * z + 3 * z * Math.Max(over, mark));
         if (GlyphFont != null && glyph.Length > 0)
         {
-            TextRenderer.DrawText(e.Graphics, glyph, GlyphFont, new Rectangle(left, 0, 26, Height),
+            TextRenderer.DrawText(e.Graphics, glyph, GlyphFont, new Rectangle(left, 0, (int)(26 * z), Height),
                 Motion.Mix(ForeColor, accentColor, mark), (flags & ~TextFormatFlags.EndEllipsis) | TextFormatFlags.NoClipping);
-            left += 34;
+            left += (int)Math.Round(34 * z);
         }
-        int right = Width - 12;
+        int right = Width - (int)Math.Round(12 * z);
         if (!string.IsNullOrEmpty(Badge))
         {
             Size size = TextRenderer.MeasureText(Badge, Font);
-            var pill = new RectangleF(right - size.Width - 8, Height / 2f - 11, size.Width + 8, 22);
-            using (var path = Shapes.Rounded(pill, 11))
+            var pill = new RectangleF(right - size.Width - 8 * z, Height / 2f - 11 * z, size.Width + 8 * z, 22 * z);
+            float grow = beat.Now < 1f ? 2.5f * (float)Math.Sin(Math.PI * beat.Now) : 0f;
+            pill.Inflate(grow, grow);
+            using (var path = Shapes.Rounded(pill, pill.Height / 2f))
             using (var fill = new SolidBrush(selected ? accentColor : hoverColor))
                 e.Graphics.FillPath(fill, path);
             TextRenderer.DrawText(e.Graphics, Badge, Font, Rectangle.Round(pill),
                 selected ? outside : ForeColor, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
-            right = (int)pill.X - 4;
+            right = (int)(pill.X - 4 * z);
         }
         TextRenderer.DrawText(e.Graphics, Text, Font, new Rectangle(left, 0, Math.Max(0, right - left), Height), ForeColor, flags);
     }
@@ -2041,7 +2101,7 @@ public class GameHero : Panel
         int left = (int)(24 * k), room = TextWidth > 0 ? TextWidth : Width - 2 * left;
         Color tone = active ? Pink : Cyan;
         using (var dot = new SolidBrush(tone)) g.FillEllipse(dot, left, 25 * k, 8 * k, 8 * k);
-        TextRenderer.DrawText(g, state, SmallFont ?? Font, new Rectangle(left + (int)(14 * k), (int)(18 * k), room - (int)(14 * k), (int)(22 * k)), tone, flags | TextFormatFlags.VerticalCenter);
+        TextRenderer.DrawText(g, Idioma.T(state), SmallFont ?? Font, new Rectangle(left + (int)(14 * k), (int)(18 * k), room - (int)(14 * k), (int)(22 * k)), tone, flags | TextFormatFlags.VerticalCenter);
         TextRenderer.DrawText(g, heading, HeadingFont ?? Font, new Rectangle(left - (int)(3 * k), (int)(42 * k), room, (int)(44 * k)), Color.White, flags | TextFormatFlags.VerticalCenter);
         TextRenderer.DrawText(g, detail, Font, new Rectangle(left, (int)(90 * k), room, Height - (int)(98 * k)), Color.FromArgb(0xC9, 0xC2, 0xDE), (flags & ~TextFormatFlags.EndEllipsis) | TextFormatFlags.WordBreak);
     }
@@ -2129,14 +2189,23 @@ public class UsageBar : Control
     private double value;
     private Color trackColor = Color.Gainsboro;
 
-    private readonly MotionValue shown;
+    private readonly MotionValue shown, shine;
     protected override void OnVisibleChanged(EventArgs e) { base.OnVisibleChanged(e); if (Visible) shown.Play(0, (float)value, 600); }
-    public double Value { get { return value; } set { this.value = Math.Max(0, Math.Min(1, value)); shown.Go((float)this.value, 600); } }
+    public double Value
+    {
+        get { return value; }
+        set
+        {
+            double was = this.value; this.value = Math.Max(0, Math.Min(1, value)); shown.Go((float)this.value, 600);
+            // Se liberó espacio: un destello recorre la barra.
+            if (was > 0 && was - this.value > 0.0005) shine.Play(0f, 1f, 1100);
+        }
+    }
     public Color TrackColor { get { return trackColor; } set { trackColor = value; Invalidate(); } }
 
     public UsageBar()
     {
-        shown = new MotionValue(this);
+        shown = new MotionValue(this); shine = new MotionValue(this);
         AccessibleRole = AccessibleRole.ProgressBar;
         Height = 10;
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
@@ -2157,7 +2226,20 @@ public class UsageBar : Control
         {
             using (var path = Shapes.Rounded(new RectangleF(0, 0, Math.Max(width, Height), Height - 1), radius))
             using (var fill = new SolidBrush(ForeColor))
+            {
                 e.Graphics.FillPath(fill, path);
+                if (shine.Now > 0f && shine.Now < 1f)
+                {
+                    float band = Math.Max(24f, Width * 0.18f), at = -band + (width + band) * shine.Now;
+                    using (var light = new LinearGradientBrush(new RectangleF(at - 1, 0, band + 2, Math.Max(1, Height)), Color.Transparent, Color.Transparent, 0f))
+                    {
+                        light.InterpolationColors = new ColorBlend { Positions = new[] { 0f, 0.5f, 1f }, Colors = new[] { Color.FromArgb(0, 255, 255, 255), Color.FromArgb(190, 255, 255, 255), Color.FromArgb(0, 255, 255, 255) } };
+                        e.Graphics.SetClip(path);
+                        e.Graphics.FillRectangle(light, at, 0, band, Height);
+                        e.Graphics.ResetClip();
+                    }
+                }
+            }
         }
     }
 }
@@ -2426,6 +2508,26 @@ public class ModernList : ListView
     private Color headerBack = Color.WhiteSmoke, headerFore = Color.DimGray, lineColor = Color.Gainsboro, mutedColor = Color.Gray;
     private string emptyText = "";
     private bool hideChecks;
+    private MotionValue enter;
+
+    // Las filas aparecen de arriba hacia abajo al abrir la página. Solo las que se ven: con miles cuesta lo mismo.
+    protected override void OnVisibleChanged(EventArgs e) { base.OnVisibleChanged(e); if (Visible) Appear(); }
+    public void Appear()
+    {
+        if (Items.Count == 0) return;
+        if (enter == null) enter = new MotionValue(this);
+        enter.Play(0f, 1f, 460);
+    }
+    protected void Veil(Graphics g, Rectangle row)
+    {
+        if (enter == null || enter.Now >= 1f) return;
+        float place = Math.Max(0f, Math.Min(1f, row.Y / (float)Math.Max(1, ClientSize.Height)));
+        // Parejo de punta a punta: con el frenado de las otras animaciones las de abajo aparecían junto con las de arriba.
+        float part = 1f - (float)Math.Pow(1f - enter.Now, 1.0 / 3);
+        float seen = Math.Max(0f, Math.Min(1f, part * 1.7f - place * 0.7f));
+        if (seen >= 1f) return;
+        using (var cover = new SolidBrush(Color.FromArgb((int)(255 * (1f - seen)), BackColor))) g.FillRectangle(cover, row);
+    }
     // Para una lista que a veces es solo para mirar: las casillas no se ven ni se dejan marcar.
     public bool HideChecks { get { return hideChecks; } set { hideChecks = value; Invalidate(); } }
     protected override void OnItemCheck(ItemCheckEventArgs e) { if (hideChecks) e.NewValue = CheckState.Unchecked; base.OnItemCheck(e); }
@@ -2566,11 +2668,18 @@ public class ModernList : ListView
     private void DrawRow(DrawListViewItemEventArgs e)
     {
         for (int i = 0; i < Columns.Count; i++) DrawCell(e.Graphics, e.Item, e.ItemIndex, i);
+        Rectangle row = GetItemRect(e.ItemIndex);
+        Veil(e.Graphics, new Rectangle(row.X, row.Y, Math.Max(row.Width, ClientSize.Width), row.Height));
     }
 
     // Se dibuja por fila y otra vez por columna: entre una cosa y la otra Windows pinta encima su color de selección,
     // y al pasar el mouse a veces avisa solo de la fila.
-    protected override void OnDrawSubItem(DrawListViewSubItemEventArgs e) { DrawCell(e.Graphics, e.Item, e.ItemIndex, e.ColumnIndex); }
+    protected override void OnDrawSubItem(DrawListViewSubItemEventArgs e)
+    {
+        DrawCell(e.Graphics, e.Item, e.ItemIndex, e.ColumnIndex);
+        // Las medidas de la primera columna que da Windows son las de toda la fila.
+        Veil(e.Graphics, e.ColumnIndex == 0 ? new Rectangle(e.Bounds.X, e.Bounds.Y, Columns[0].Width, e.Bounds.Height) : e.Bounds);
+    }
 
     private void DrawCell(Graphics g, ListViewItem item, int index, int column)
     {
@@ -3146,6 +3255,8 @@ public class AppList : ModernList
             var foot = new Rectangle(area.X + Px(8), area.Bottom - small.Height - Px(7), inside, small.Height);
             TextRenderer.DrawText(g, use == "\u2014" ? size : use, small, foot, useColor, flags | TextFormatFlags.HorizontalCenter);
             if (showMark) DrawCheck(g, MarkBox(item), isMarked);
+            g.SmoothingMode = SmoothingMode.Default;
+            Veil(g, e.Bounds);
             return;
         }
         int side = Px(48);
@@ -3158,6 +3269,8 @@ public class AppList : ModernList
         string detail = last == "\u2014" ? size : size == "\u2014" ? last : last + " \u00B7 " + size;
         TextRenderer.DrawText(g, detail, small, new Rectangle(left, top, width, small.Height), MutedColor, flags);
         if (showMark) DrawCheck(g, MarkBox(item), isMarked);
+        g.SmoothingMode = SmoothingMode.Default;
+        Veil(g, e.Bounds);
     }
 
     protected override ListViewItem ItemUnder(Point point) { return View == View.Tile ? TileAt(point) : base.ItemUnder(point); }
@@ -4259,6 +4372,9 @@ public class HistoryChart : Control
     private string[] details = new string[0];
     private double[] positions = new double[0];
     private int hover = -1;
+    private readonly MotionValue grow;
+    // Las barras crecen y la línea se dibuja de izquierda a derecha, al abrir la página y con datos nuevos.
+    protected override void OnVisibleChanged(EventArgs e) { base.OnVisibleChanged(e); if (Visible) grow.Play(0f, 1f, 650); }
 
     public bool Bars { get; set; }
     public string EmptyText { get; set; }
@@ -4269,6 +4385,7 @@ public class HistoryChart : Control
 
     public HistoryChart()
     {
+        grow = new MotionValue(this); grow.Play(1f, 1f, 1);
         EmptyText = "";
         LineColor = Color.Gainsboro; MutedColor = Color.Gray; AccentColor = Color.SeaGreen;
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
@@ -4361,7 +4478,7 @@ public class HistoryChart : Control
             float slot = plot.Width / values.Length, width = Math.Min(slot * 0.55f, Font.Height * 2.4f);
             for (int i = 0; i < values.Length; i++)
             {
-                float height = (float)(values[i] / top) * plot.Height, x = XOf(i, plot);
+                float height = (float)(values[i] / top) * plot.Height * grow.Now, x = XOf(i, plot);
                 if (height >= 1)
                 {
                     var bar = new RectangleF(x - width / 2, plot.Bottom - height, width, height);
@@ -4384,12 +4501,14 @@ public class HistoryChart : Control
             var points = new PointF[values.Length];
             for (int i = 0; i < values.Length; i++)
                 points[i] = new PointF(XOf(i, plot), plot.Bottom - (float)((values[i] - low) / (top - low)) * plot.Height);
+            if (grow.Now < 1f) g.SetClip(new RectangleF(0, 0, plot.Left + (plot.Width + 8) * grow.Now, Height));
             using (var pen = new Pen(AccentColor, 2f) { LineJoin = LineJoin.Round }) g.DrawLines(pen, points);
             int mark = hover >= 0 ? hover : values.Length - 1;
             if (hover >= 0)
                 using (var guide = new Pen(MutedColor, 1) { DashStyle = DashStyle.Dot }) g.DrawLine(guide, points[mark].X, plot.Top, points[mark].X, plot.Bottom);
             using (var ring = new SolidBrush(back)) g.FillEllipse(ring, points[mark].X - 6, points[mark].Y - 6, 12, 12);
             using (var dot = new SolidBrush(AccentColor)) g.FillEllipse(dot, points[mark].X - 4, points[mark].Y - 4, 8, 8);
+            g.ResetClip();
         }
         for (int i = 0; i < labels.Length && i < values.Length; i++)
         {

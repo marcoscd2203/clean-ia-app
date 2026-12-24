@@ -8858,3 +8858,18 @@ en> With another antivirus in charge, Defender turns itself off. That is normal.
 
 es> La PC está sin antivirus. Encendelo apenas termines lo que estabas haciendo.
 en> The PC has no antivirus. Turn it on as soon as you finish what you were doing.
+
+es> trabajo «$($p.Texto)»
+en> job '$($p.Texto)'
+
+es> trabajo «$($p.Texto)», al terminar
+en> job '$($p.Texto)', when finishing
+
+es> tarea $name, al terminar
+en> task $name, when finishing
+
+es> Errores de la app:
+en> App errors:
+
+es> Algo falló recién y quedó anotado. Si se repite, mandá el informe desde Diagnóstico.
+en> Something just failed and was noted. If it happens again, send the report from Diagnostics.

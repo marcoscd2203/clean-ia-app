@@ -48,12 +48,14 @@ internal static class Launcher
                 runspace.SessionStateProxy.SetVariable("launcherArgs", args);
                 runspace.SessionStateProxy.SetVariable("launcherPath", Application.ExecutablePath);
                 runspace.SessionStateProxy.SetVariable("motorScript", motor);
+                runspace.SessionStateProxy.SetVariable("launcherErrors", shell.Streams.Error);
                 runspace.SessionStateProxy.SetVariable("newsText", ReadResource(prefix + "Novedades.txt"));
                 shell.Runspace = runspace;
                 shell.AddScript(ui);
                 shell.Invoke();
                 Splash.Close();
 
+                // Los de los botones ya los anotó la app: acá quedan solo los que no la dejaron abrir.
                 if (shell.HadErrors && shell.Streams.Error.Count > 0)
                     throw new InvalidOperationException(shell.Streams.Error[0].ToString());
             }

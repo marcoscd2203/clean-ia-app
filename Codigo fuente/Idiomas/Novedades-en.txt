@@ -1,4 +1,9 @@
 # What changed in each version, for the app in English. The Spanish list is in Novedades.txt.
+## 2.21.0
+- Animations are no longer skipped on pages that take a while to open.
+- More animations: rows appear in a cascade, charts grow, the menu marker travels to the page you pick and the theme changes with a fade. When you free up space, a glint runs along the disk bar. You can turn them off in Settings.
+- It looks better on screens with another scale: at 200% the menu icons touched the text and their numbers were cut off, and in Optimize and Games the list was out of reach.
+- If something fails inside the app, it tells you at the bottom, keeps running and is noted on this PC for the report. Before, a Windows error window appeared that could close it.
 ## 2.20.0
 - Home shows a score for your PC, from 0 to 100. Click it and I tell you what lowers it and take you there to fix it.
 - Search: press Ctrl+K, or the magnifier in the menu, type "recycle bin", "memory" or the name of a program and go straight to it.
