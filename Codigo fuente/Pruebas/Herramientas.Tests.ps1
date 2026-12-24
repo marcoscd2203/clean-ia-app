@@ -10,7 +10,7 @@ BeforeAll {
     $settingsFile = Join-Path $dataFolder 'ajustes.json'; $tweaksFile = Join-Path $dataFolder 'optimizar.json'; $optimizerFile = Join-Path $dataFolder 'optimizador.json'; $offFile = Join-Path $dataFolder 'apagados.json'
     $gameFile = Join-Path $dataFolder 'juego.json'; $gameLogFile = Join-Path $dataFolder 'partidas.json'
     $logFile = Join-Path $dataFolder 'registro-limpieza.log'; $historyFile = Join-Path $dataFolder 'historial.json'; $usageFile = Join-Path $dataFolder 'uso.json'; $backupFolder = Join-Path $dataFolder 'respaldos'; $healthFile = Join-Path $dataFolder 'salud.json'; $growthFile = Join-Path $dataFolder 'crecimiento.json'; $sleepFile = Join-Path $dataFolder 'dormidos.txt'; $learningFile = Join-Path $dataFolder 'aprendizaje.json'
-    $spikeFile = Join-Path $dataFolder 'picos.json'; $bootFile = Join-Path $dataFolder 'arranques.json'; $fpsFile = Join-Path $dataFolder 'fps.json'; $fpsFolder = Join-Path $dataFolder 'fps'
+    $spikeFile = Join-Path $dataFolder 'picos.json'; $bootFile = Join-Path $dataFolder 'arranques.json'; $fpsFile = Join-Path $dataFolder 'fps.json'; $heatFile = Join-Path $dataFolder 'calor.json'; $errorFile = Join-Path $dataFolder 'errores.log'; $fpsFolder = Join-Path $dataFolder 'fps'
     $buildFile = Join-Path $dataFolder 'windows.json'; $bundledFile = Join-Path $dataFolder 'apps-windows.json'
     $quarantineFile = Join-Path $dataFolder 'cuarentena.json'
     function New-Use([string]$name, [long]$memory, $born) { $use = New-Object ProgramUse; $use.Id = 5; $use.Name = $name; $use.Memory = $memory; $use.Path = "C:\Ejemplo\$name.exe"; $use }

@@ -1,6 +1,6 @@
 ﻿# Pendientes de NitroSweep PC Optimizer (antes Clean IA App)
 
-Actualizado el **23/12/2026**. Versión publicada: **2.20.0**. El contexto general está
+Actualizado el **23/12/2026**. Versión publicada: **2.21.0**. El contexto general está
 en [`TRASPASO.md`](TRASPASO.md).
 
 ## 1. Publicación
@@ -125,6 +125,7 @@ Optimizar y Juegos:
 - [ ] **Defender apagado por un rato:** volver a encenderlo solo después del tiempo elegido. _La 2.18.0 avisa que sigue apagado; encenderlo solo necesita permiso._
 - [x] **Memoria en la bandeja:** después del primer pase del piloto quedan 180 a 210 MB reservados (6 MB en uso). Lo que falta es un solo bloque de .NET; ver TRASPASO, 2.18.0, con lo que ya se probó. _Hecho en la 2.20.0: primer relevo a los 20 minutos, de 185 a 130 MB en la prueba. Falta verlo en la PC del usuario._
 - [ ] **2.20.0, por ver en uso real:** la historia de temperaturas necesita dos meses de juego para comparar; la memoria antes y después, tres arranques de cada lado con esta versión.
+- [ ] **2.21.0:** ver las animaciones en la PC del usuario; se filmaron en un escritorio invisible. Si hay errores anotados, revisarlos: Diagnóstico → informe.
 - [ ] **2.20.0:** usar el buscador con teclado y mouse de verdad: se probó en la app andando, pero en un escritorio invisible y con las teclas simuladas.
 - [x] **Qué demora el arranque:** Windows ya lo anota en su registro de diagnóstico; mostrar los programas que más lo retrasan.
 - [ ] **Quitar apps que vienen con Windows**, de una lista segura y reinstalables desde la Store.

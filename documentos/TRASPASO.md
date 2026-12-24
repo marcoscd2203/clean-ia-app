@@ -17,7 +17,7 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 
 | Qué | Dónde |
 |---|---|
-| Código al día | `main` en GitHub, con la 2.20.0 |
+| Código al día | `main` en GitHub, con la 2.21.0 |
 | Copia vieja | `D:\Clean App\.claude\worktrees\project-status-check-0de100`: quedó en la 2.8.2, no trabajar ahí |
 | Carpeta principal | `D:\Clean App`: rama `main`. Antes de trabajar ahí, traer lo último de GitHub |
 | GitHub | `https://github.com/marcoscd2203/clean-ia-app` (**público**), rama principal `main` |
@@ -360,6 +360,16 @@ usuarios. No hay forma de frenarlo después.
 - La espera la hace la versión instalada, no la nueva: el arreglo se nota recién en la actualización que sigue a la 2.10.1.
 - GitHub da 60 consultas por hora sin cuenta a cada conexión. Si se agotan, la app espera 15 minutos y vuelve a probar: pasó con la 2.10.1. Al probar, usar `gh` (con cuenta) y no `Invoke-RestMethod` a su API.
 
+### 2.21.0: animaciones, errores y escalas
+
+- **Reloj de las animaciones (`Motion`/`MotionValue`):** el tiempo corre desde el primer cuadro, y un cuadro lento cuenta 60 ms como mucho. Antes, abrir Aplicaciones trababa 370 ms en la primera pintada y se comía la animación entera.
+- **Cascada (`ModernList.Appear` y `Veil`):** Windows dibuja cada fila dos veces, entera y por columna; el velo tiene que ir en las dos (`OnDrawItem` y `OnDrawSubItem`), si no la segunda pasada lo tapa.
+- **Tema (`Dissolve`):** una foto de la ventana se desvanece encima de la nueva. `Set-Colors` la saltea para no pintarla.
+- **Errores (`errores.log`):** `Write-ErrorLog` anota 200 como mucho, sin repetidos y sin datos personales; salen en el informe de Diagnóstico. Lo que falla en un botón o un reloj llega por `Application.ThreadException`, no por `launcherErrors`: la app usa `ErrorActionPreference = 'Stop'`. Antes salía la ventana de .NET, con «Salir».
+- **Escalas:** `--escala 1.5` junto con `--captura` arma las capturas con otra escala de Windows. `NavButton` toma sus medidas de la letra, y en una pantalla baja el menú se aprieta (`Update-NavTitles`).
+- **Páginas que se desplazan (`Set-PageScroll`):** `AutoScrollMinSize` no tiene que contar lo que va contra el borde de abajo, porque Windows lo suma aparte. Con las dos cosas aparecía una barra habiendo lugar.
+- **Filmar una animación:** la cámara (`PrintWindow`) va en otro hilo. Desde el hilo que dibuja, `DoEvents` no vuelve hasta que la animación termina y parece que no hubiera.
+
 ### 2.20.0: puntaje, buscador, calor y barras
 
 - **Puntaje de Inicio:** `Get-PcScore` (`Diagnostico.ps1`) empieza en 100 y resta por los renglones «Mal» y «Mirar» de Diagnóstico y por el disco. Sin antivirus resta 25, «Mal» 18, «Mirar» 7 y lo que solo conviene (copias, piezas, efecto) 3. Con la ventana abierta, Diagnóstico corre solo una vez después de cargar; en la bandeja, no.
@@ -535,6 +545,7 @@ Todo está en `Cuidado.ps1` y se ve en Diagnóstico (`Get-CareDiagnosis`), Suger
 |---|---|
 | 23/12/2026 | **2.18.0:** si sirvieron los cambios (arranque antes y después), aviso si Defender quedó apagado y unos 30 MB menos en la bandeja |
 | 23/12/2026 | **2.19.0:** menú por grupos, número en Diagnóstico, listas vacías con explicación y atajos de teclado |
+| 23/12/2026 | **2.21.0:** más animaciones, registro de errores y arreglos para otras escalas de pantalla |
 | 23/12/2026 | **2.20.0:** puntaje de la PC, buscador con Ctrl+K, memoria y reposo antes y después, historia de temperaturas, barras propias y primer relevo a los 20 minutos |
 | 23/12/2026 | **2.17.2:** arreglos en la copia de carpetas, videos sin leer, vigilancia de instalaciones en el relevo y cartel de versión nueva |
 | 23/12/2026 | **2.17.1:** relevo en la bandeja: cerca de la mitad de memoria |

@@ -10,7 +10,7 @@ BeforeAll {
     $settingsFile = Join-Path $dataFolder 'ajustes.json'; $tweaksFile = Join-Path $dataFolder 'optimizar.json'; $optimizerFile = Join-Path $dataFolder 'optimizador.json'; $offFile = Join-Path $dataFolder 'apagados.json'
     $gameFile = Join-Path $dataFolder 'juego.json'; $gameLogFile = Join-Path $dataFolder 'partidas.json'
     $logFile = Join-Path $dataFolder 'registro-limpieza.log'; $historyFile = Join-Path $dataFolder 'historial.json'; $usageFile = Join-Path $dataFolder 'uso.json'; $backupFolder = Join-Path $dataFolder 'respaldos'; $healthFile = Join-Path $dataFolder 'salud.json'; $growthFile = Join-Path $dataFolder 'crecimiento.json'; $sleepFile = Join-Path $dataFolder 'dormidos.txt'; $learningFile = Join-Path $dataFolder 'aprendizaje.json'
-    $spikeFile = Join-Path $dataFolder 'picos.json'; $bootFile = Join-Path $dataFolder 'arranques.json'; $fpsFile = Join-Path $dataFolder 'fps.json'; $fpsFolder = Join-Path $dataFolder 'fps'
+    $spikeFile = Join-Path $dataFolder 'picos.json'; $bootFile = Join-Path $dataFolder 'arranques.json'; $fpsFile = Join-Path $dataFolder 'fps.json'; $heatFile = Join-Path $dataFolder 'calor.json'; $errorFile = Join-Path $dataFolder 'errores.log'; $fpsFolder = Join-Path $dataFolder 'fps'
     $buildFile = Join-Path $dataFolder 'windows.json'; $bundledFile = Join-Path $dataFolder 'apps-windows.json'
     $quarantineFile = Join-Path $dataFolder 'cuarentena.json'
     function New-Use([string]$name, [long]$memory, $born) { $use = New-Object ProgramUse; $use.Id = 5; $use.Name = $name; $use.Memory = $memory; $use.Path = "C:\Ejemplo\$name.exe"; $use }
@@ -343,4 +343,23 @@ Describe 'Buscador' {
     It 'encuentra por las claves y por partes de palabras' { @(Find-Entries $entries 'ram').Nombre | Should -Be @('Qué usa la memoria'); @(Find-Entries $entries 'peler').Nombre | Should -Be @('Papelera') }
     It 'pide todas las palabras' { @(Find-Entries $entries 'memoria papelera').Count | Should -Be 0; @(Find-Entries $entries 'notepad++').Count | Should -Be 1 }
     It 'sin texto muestra el principio de la lista' { @(Find-Entries $entries '  ' 2).Count | Should -Be 2 }
+}
+
+Describe 'Registro de errores' {
+    BeforeEach { $script:errorSeen = @{}; if ([IO.File]::Exists($errorFile)) { [IO.File]::Delete($errorFile) } }
+    It 'anota dónde falló, una vez por sesión y sin tu usuario' {
+        foreach ($i in 1..3) { try { throw "no encontré $env:USERPROFILE\algo" } catch { Write-ErrorLog 'ventana, Inicio' $_ '2.21.0' } }
+        $lines = @(Get-ErrorLog); $lines.Count | Should -Be 1
+        $lines[0] | Should -BeLike '*2.21.0 | ventana, Inicio | *no encontré*algo*throw*'
+        $lines[0] | Should -Not -Match ([regex]::Escape($env:USERPROFILE))
+    }
+    It 'no pasa de 200 renglones y nunca falla' {
+        [IO.File]::WriteAllLines($errorFile, [string[]](1..230 | ForEach-Object { "viejo $_" }))
+        Write-ErrorLog 'x' (New-Object Exception 'nuevo'); @([IO.File]::ReadAllLines($errorFile)).Count | Should -Be 200
+        { Write-ErrorLog 'x' $null; Write-ErrorLog 'x' 'solo texto' } | Should -Not -Throw
+    }
+    It 'sale en el informe de ayuda' {
+        Write-ErrorLog 'tarea calor' (New-Object Exception 'se rompió')
+        Get-HelpReport '9.9' @() @{ Procesador = 'P'; Placa = 'G'; Ram = 16 } | Should -BeLike '*Errores de la app:*se rompió*'
+    }
 }

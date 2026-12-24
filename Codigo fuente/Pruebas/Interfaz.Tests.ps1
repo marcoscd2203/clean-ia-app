@@ -109,3 +109,49 @@ Describe 'Lista del buscador' {
         }
     }
 }
+
+Describe 'Animaciones' {
+    BeforeAll {
+        function Wait-Motion([int]$most = 3000) { $watch = [Diagnostics.Stopwatch]::StartNew(); do { [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 10 } while ([Motion]::Active -and $watch.ElapsedMilliseconds -lt $most); [Windows.Forms.Application]::DoEvents() }
+        $window = New-Object Windows.Forms.Form
+        $window.StartPosition = 'Manual'; $window.Location = New-Object Drawing.Point(-9000, -9000); $window.ShowInTaskbar = $false; $window.Size = New-Object Drawing.Size(400, 300)
+    }
+    AfterAll { [Motion]::Off = $false; $window.Dispose() }
+    It 'terminan todas y no dejan nada encima' {
+        [Motion]::Off = $false
+        $script:list = New-Object ModernList; [void]$list.Columns.Add('a', 90); foreach ($i in 1..30) { [void]$list.Items.Add("$i") }
+        $chart = New-Object HistoryChart; $chart.Bars = $true; $chart.SetData(@(1, 2), @('a', 'b'), @('a', 'b'), @(0, 1))
+        $script:bar = New-Object UsageBar; $bar.Value = 0.8; $script:one = New-Object NavButton; $two = New-Object NavButton; $two.Top = 50
+        $window.Controls.AddRange(@($list, $chart, $bar, $one, $two)); $window.Show()
+        $bar.Value = 0.4; $one.Badge = '3'; $one.Selected = $true; $one.Selected = $false; $two.Selected = $true
+        $many = $window.Controls.Count
+        $veil = [Dissolve]::Take($window); $window.Controls.Count | Should -Be ($many + 1); $veil.Go()
+        [Motion]::Active | Should -BeGreaterThan 0
+        Wait-Motion; [Motion]::Active | Should -Be 0; $window.Controls.Count | Should -Be $many
+    }
+    It 'las filas de una lista aparecen de arriba hacia abajo' {
+        [Motion]::Off = $false
+        $rows = New-Object ModernList; $rows.View = 'Details'; $rows.Dock = 'Fill'; $rows.BackColor = 'Black'; $rows.ForeColor = 'White'; [void]$rows.Columns.Add('a', 300)
+        foreach ($i in 1..8) { [void]$rows.Items.Add('MMMMMMMMMMMM') }
+        $own = New-Object Windows.Forms.Form; $own.StartPosition = 'Manual'; $own.Location = New-Object Drawing.Point(-9000, -9000); $own.ShowInTaskbar = $false; $own.Size = New-Object Drawing.Size(400, 260)
+        # Lo más claro que se ve en una fila.
+        function Get-Light([int]$index) {
+            $pic = New-Object Drawing.Bitmap $rows.Width, $rows.Height
+            try { $rows.DrawToBitmap($pic, (New-Object Drawing.Rectangle(0, 0, $rows.Width, $rows.Height))); $at = $rows.GetItemRect($index); $top = 0
+                foreach ($y in ($at.Y + 4)..($at.Bottom - 4)) { foreach ($x in 30..90) { $top = [Math]::Max($top, $pic.GetPixel($x, $y).R) } }; $top } finally { $pic.Dispose() }
+        }
+        try {
+            $own.Controls.Add($rows); $own.Show(); Wait-Motion; $full = Get-Light 7; $full | Should -BeGreaterThan 150
+            $rows.Appear(); Get-Light 0 | Should -BeLessThan 40; Get-Light 7 | Should -BeLessThan 40
+            $gap = 0; $watch = [Diagnostics.Stopwatch]::StartNew()
+            while ([Motion]::Active -and $watch.ElapsedMilliseconds -lt 4000) { [Windows.Forms.Application]::DoEvents(); $gap = [Math]::Max($gap, (Get-Light 0) - (Get-Light 7)) }
+            $gap | Should -BeGreaterThan 60
+            Get-Light 7 | Should -Be $full
+        } finally { $own.Dispose() }
+    }
+    It 'apagadas en Ajustes no se mueve nada' {
+        [Motion]::Off = $true
+        [Dissolve]::Take($window) | Should -BeNullOrEmpty
+        $list.Appear(); $bar.Value = 0.1; $one.Badge = '4'; [Motion]::Active | Should -Be 0
+    }
+}

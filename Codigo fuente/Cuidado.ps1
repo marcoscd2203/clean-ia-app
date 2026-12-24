@@ -470,6 +470,31 @@ function Hide-Personal([string]$text) {
     foreach ($entry in @(@($userProfile, '%USERPROFILE%'), @($env:USERNAME, '(usuario)'), @($env:COMPUTERNAME, '(esta PC)'))) { if ($entry[0] -and $entry[0].Length -ge 3) { $text = $text -replace "(?i)(?<![\w])$([regex]::Escape($entry[0]))(?![\w])", $entry[1] } }
     $text
 }
+# ---- Lo que falla adentro de la app
+
+$errorFile = Join-Path $dataFolder 'errores.log'
+$script:errorSeen = @{}
+
+# Un renglón por error, sin tu usuario ni el nombre de la PC. El mismo se anota una vez por sesión. Queda solo en esta PC.
+function Write-ErrorLog([string]$where, $failure, [string]$version = '') {
+    try {
+        if ($null -eq $failure) { return }
+        $error1 = if ($failure -is [Management.Automation.ErrorRecord]) { $failure } elseif ($failure.ErrorRecord) { $failure.ErrorRecord } else { $null }
+        $inner = if ($error1) { $error1.Exception } else { $failure }
+        while ($inner.InnerException) { $inner = $inner.InnerException; if ($inner.ErrorRecord) { $error1 = $inner.ErrorRecord } }
+        $text = if ($inner -is [Exception]) { "$($inner.GetType().Name): $($inner.Message)" } else { [string]$failure }
+        $line = if ($error1.InvocationInfo.Line) { "$($error1.InvocationInfo.ScriptLineNumber): $(([string]$error1.InvocationInfo.Line).Trim())" } else { '' }
+        if ($line.Length -gt 160) { $line = $line.Substring(0, 160) }
+        $text = (Hide-Personal "$where | $text | $line") -replace '\s+', ' '
+        if ($script:errorSeen[$text] -or $script:errorSeen.Count -ge 100) { return }
+        $script:errorSeen[$text] = $true
+        [void][IO.Directory]::CreateDirectory($dataFolder)
+        $lines = @(if ([IO.File]::Exists($errorFile)) { [IO.File]::ReadAllLines($errorFile) }) + "$((Get-Date).ToString('yyyy-MM-dd HH:mm:ss')) | $version | $text"
+        [IO.File]::WriteAllLines($errorFile, [string[]]@($lines | Select-Object -Last 200))
+    } catch { }
+}
+function Get-ErrorLog([int]$last = 15) { try { if ([IO.File]::Exists($errorFile)) { @([IO.File]::ReadAllLines($errorFile) | Where-Object { $_ } | Select-Object -Last $last) } } catch { } }
+
 function Get-HelpReport([string]$version, $rows, $pc = $null) {
     if ($null -eq $pc) { $pc = Get-Hardware }
     $lines = @("Informe de la PC, hecho con NitroSweep $version", "Fecha: $((Get-Date).ToString('d/M/yyyy HH:mm'))", '', "Windows: $(Get-WindowsBuild)", "Procesador: $($pc.Procesador)", "Placa de video: $($pc.Placa)", "Memoria: $($pc.Ram) GB")
@@ -477,6 +502,8 @@ function Get-HelpReport([string]$version, $rows, $pc = $null) {
     $lines += ''
     $words = @{ Bien = 'Bien'; Mirar = 'Para mirar'; Mal = 'Atención'; Info = 'Dato' }
     foreach ($level in 'Mal', 'Mirar', 'Info', 'Bien') { foreach ($row in @($rows | Where-Object { $_ -and $_.Estado -eq $level -and $_.Id -notin 'extensiones', 'instalaciones', 'copias' })) { $lines += "[$([Idioma]::T($words[$level]))] $($row.Nombre): $($row.Resultado)"; if ($level -in 'Mal', 'Mirar') { $lines += "    $($row.Detalle)" } } }
+    $errors = @(Get-ErrorLog)
+    if ($errors.Count) { $lines += '', 'Errores de la app:'; $lines += $errors }
     Hide-Personal ($lines -join "`r`n")
 }
 

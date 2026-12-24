@@ -162,6 +162,9 @@ if (-not $modeTray -and -not $captureDir -and -not $App.PendingScan) {
 $graphics = [Drawing.Graphics]::FromHwnd([IntPtr]::Zero)
 $App.Scale = $graphics.DpiX / 96.0
 $graphics.Dispose()
+# Para revisar cómo se ve en otras pantallas: --captura carpeta --escala 1.5. Las letras siguen la escala de Windows y se corrigen acá.
+$App.FontScale = 1.0
+if ($captureDir -and (Get-ArgValue '--escala')) { $wanted = [double]::Parse((Get-ArgValue '--escala'), [Globalization.CultureInfo]::InvariantCulture); $App.FontScale = $wanted / $App.Scale; $App.Scale = $wanted }
 function S([double]$value) { [int][Math]::Round($value * $App.Scale) }
 function Pad([double]$l, [double]$t = $l, [double]$r = $l, [double]$b = $t) { New-Object Windows.Forms.Padding((S $l), (S $t), (S $r), (S $b)) }
 
@@ -180,6 +183,7 @@ $Palettes = @{
 }
 
 function New-AppFont([string[]]$families, [single]$size, [string]$style = 'Regular') {
+    $size = [single]($size * $App.FontScale)
     foreach ($family in $families) {
         $font = New-Object Drawing.Font($family, $size, [Drawing.FontStyle]$style)
         if ($font.Name -eq $family) { return $font }
@@ -466,7 +470,7 @@ function New-AskButton([string]$name) {
 # ---------------------------------------------------------------- Colores
 
 function Set-Colors($control) {
-    if ($control -is [SlimScroll]) { return }
+    if ($control -is [SlimScroll] -or $control -is [Dissolve]) { return }
     $p = $App.P
     $role = if ($control.Tag -is [string]) { $control.Tag } else { '' }
     $parentBack = if ($control.Parent) { $control.Parent.BackColor } else { $p.Background }
@@ -557,6 +561,11 @@ function Set-MenuColors($menu) {
 }
 
 function Set-Theme([bool]$dark) {
+    $old = [Dissolve]::Take($form)
+    try { Switch-Theme $dark } finally { if ($old) { $old.Go() } }
+}
+
+function Switch-Theme([bool]$dark) {
     $App.Dark = $dark
     $App.P = if ($dark) { $Palettes.Dark } else { $Palettes.Light }
     $form.SuspendLayout()
@@ -660,6 +669,7 @@ function Complete-Work {
     try { $result = @($job.Shell.EndInvoke($job.Handle) | ForEach-Object { $_ }) }
     catch {
         $failure = if ($_.Exception.InnerException) { $_.Exception.InnerException.Message } else { $_.Exception.Message }
+        Write-ErrorLog "trabajo «$($p.Texto)»" $_.Exception $appVersion
     }
     $job.Shell.Dispose(); $job.Runspace.Dispose()
     $App.Job = $null
@@ -667,7 +677,7 @@ function Complete-Work {
     Set-Status ''
     if ($failure) { Complete-Opening; Show-Error $failure }
     else {
-        try { & $job.Done $result } catch { Complete-Opening; Show-Error $_.Exception.Message }
+        try { & $job.Done $result } catch { Write-ErrorLog "trabajo «$($p.Texto)», al terminar" $_ $appVersion; Complete-Opening; Show-Error $_.Exception.Message }
     }
     Complete-Opening
     if ($App.ExitAfterJob -and -not $App.Job) { Exit-App; return }
@@ -840,8 +850,8 @@ $brandName.Location = New-Object Drawing.Point((S 50), (S 2))
 $brandVersion = New-Label "PC Optimizer · $appVersion" $Fonts.Small 'muted'
 $brandVersion.Location = New-Object Drawing.Point((S 51), (S 30))
 $brandFind = New-Button '' $G.Search $false $false
-$brandFind.AutoSize = $false; $brandFind.Size = New-Object Drawing.Size((S 32), (S 32)); $brandFind.Compact = $true
-$brandFind.Location = New-Object Drawing.Point((S 180), (S 6)); $brandFind.AccessibleName = 'Buscar'
+$brandFind.AutoSize = $false; $brandFind.Compact = $true; $brandFind.Size = New-Object Drawing.Size((S 32), (S 32))
+$brandFind.Location = New-Object Drawing.Point(((S 213) - $brandFind.Width), (S 6)); $brandFind.AccessibleName = 'Buscar'
 $UI.Tips.SetToolTip($brandFind, [Idioma]::T('Buscar (Ctrl+K)'))
 $brandFind.Add_Click({ Show-Search })
 $brand.Controls.AddRange(@($brandIcon, $brandName, $brandVersion, $brandFind))
@@ -888,6 +898,10 @@ Add-Stack $sidebar (@($brand, (New-Box 'Top' 10)) + $navControls + @($sideBottom
 # Los títulos se muestran si entran con todas las páginas; en la ventana más chica quedan solo las páginas.
 $App.NavNeeds = (S 74) + $sidebar.Padding.Vertical + $sideBottom.Height + (S 29) * $navItems.Count + (S 30) * $navTitles.Count
 function Update-NavTitles {
+    # En una pantalla baja con la escala alta (1080 al 175 % o más) ni la ventana mínima entra: las páginas se aprietan para que estén todas.
+    $room = $sidebar.Height - $sidebar.Padding.Vertical - (S 74) - $sideBottom.Height
+    $each = [Math]::Max((S 20), [Math]::Min((S 29), [int][Math]::Floor($room / $UI.Nav.Count)))
+    if ($App.NavEach -ne $each) { $App.NavEach = $each; foreach ($nav in $UI.Nav.Values) { $nav.Height = $each } }
     $show = $sidebar.Height -ge $App.NavNeeds
     if ($App.NavTitles -eq $show) { return }
     $App.NavTitles = $show
@@ -944,6 +958,19 @@ function New-Page([string]$name) {
     return $page
 }
 
+# Si la ventana es baja, la página se desplaza en lugar de aplastar o cortar lo de abajo, que conserva al menos ese alto.
+function Set-PageScroll($page, [int]$least) {
+    $page.AutoScroll = $true
+    $least = S $least
+    $page.Add_Layout({
+        $used = 0
+        # Lo de abajo no se cuenta: Windows ya lo suma, y de más aparecía la barra habiendo lugar.
+        foreach ($control in $this.Controls) { if ($control.Visible -and $control.Dock -eq 'Top') { $used += $control.Height } }
+        $wanted = $used + $least + $this.Padding.Vertical
+        if ($this.AutoScrollMinSize.Height -ne $wanted) { $this.AutoScrollMinSize = New-Object Drawing.Size(0, $wanted) }
+    }.GetNewClosure())
+}
+
 # ---------------------------------------------------------------- Inicio
 
 $page = New-Page 'Inicio'
@@ -997,7 +1024,7 @@ $hero = New-Card 24
 $hero.Dock = 'Top'; $hero.Height = S 166
 $heroFlow = New-Flow 'Right'
 $heroFlow.FlowDirection = 'TopDown'
-$heroFlow.Padding = Pad 16 12 0 0
+$heroFlow.Padding = Pad 16 7 0 0
 $UI.CleanNow = New-Button 'Limpiar ahora' $G.Clean $true
 $UI.CleanNow.Padding = Pad 22 10
 $UI.CleanNow.Size = $UI.CleanNow.GetPreferredSize([Drawing.Size]::Empty)
@@ -1117,17 +1144,10 @@ $bottom.Controls.Add($drivesCard, 0, 0)
 $bottom.Controls.Add($activityCard, 1, 0)
 
 $UI.AutoBannerGap = New-Box 'Top' 14
-# Si la ventana es baja, la página se desplaza en lugar de aplastar o cortar lo de abajo.
-$page.AutoScroll = $true
 Add-Stack $page @($UI.HomeHeader.Panel, $UI.AutoBanner, $UI.AutoBannerGap, $UI.TuneBanner, $UI.TuneGap, $hero, (New-Box 'Top' 12), $quick, (New-Box 'Top' 12), $stats,
                   (New-Box 'Top' 14), (New-Box 'Bottom' 12), $bottom)
 # Unidades y Actividad tienen al menos este alto: si no entran, aparece la barra de desplazamiento.
-$page.Add_Layout({
-    $used = 0
-    foreach ($control in $this.Controls) { if ($control.Visible -and $control.Dock -in 'Top', 'Bottom') { $used += $control.Height } }
-    $wanted = $used + (S 170) + $this.Padding.Vertical
-    if ($this.AutoScrollMinSize.Height -ne $wanted) { $this.AutoScrollMinSize = New-Object Drawing.Size(0, $wanted) }
-})
+Set-PageScroll $page 170
 
 # ---------------------------------------------------------------- Limpieza
 
@@ -1445,6 +1465,7 @@ $UI.TweakApply.Location = New-Object Drawing.Point((S 16), (S 10))
 $UI.TweakApplyBox.Controls.Add($UI.TweakApply)
 Add-Stack $tweakCard @($UI.TweakApplyBox, $UI.TweakTitle, $UI.TweakDetail)
 Add-Stack $page (@($header.Panel, $tuneCard, (New-Box 'Top' 10)) + @(New-GeminiCard 'Optimizar') + @((New-Box 'Bottom' 8), $tweakCard, (New-Box 'Bottom' 10), $card))
+Set-PageScroll $page 110
 
 # ---------------------------------------------------------------- Juegos
 
@@ -1523,6 +1544,7 @@ $UI.GameList.EmptyText = 'Todavía no encontré juegos. Los voy sumando cuando l
 $UI.GameList.Add_ItemChecked({ if (-not $App.Filling -and $_.Item.Tag) { Set-GameChoice $_.Item.Tag $_.Item.Checked } })
 $card.Controls.Add($UI.GameList)
 Add-Stack $page (@($UI.GameHero, (New-Box 'Top' 12)) + @(New-GeminiCard 'Juegos') + @($meters, (New-Box 'Top' 10), $panelCard, (New-Box 'Top' 8), $gameBar, (New-Box 'Top' 6), (New-Box 'Bottom' 12), $card))
+Set-PageScroll $page 110
 
 # ---------------------------------------------------------------- Diagnóstico
 
@@ -1759,13 +1781,7 @@ $UI.DiskMap.Add_MouseUp({
 $card.Controls.Add($UI.DiskList); $card.Controls.Add($UI.DiskMap)
 Add-Stack $page @($header.Panel, $recycle, $UI.HealthGap, $UI.Health, $UI.AIFoldersGap, $UI.AIFolders, $UI.WinSpaceGap, $UI.WinSpace, $UI.VDiskGap, $UI.VDisk, $UI.MovedGap, $UI.Moved, (New-Box 'Top' 12), (New-Box 'Bottom' 12), $card)
 # Con muchas tarjetas arriba, la lista conserva al menos este alto y la página se desplaza.
-$page.AutoScroll = $true
-$page.Add_Layout({
-    $used = 0
-    foreach ($control in $this.Controls) { if ($control.Visible -and $control.Dock -in 'Top', 'Bottom') { $used += $control.Height } }
-    $wanted = $used + (S 260) + $this.Padding.Vertical
-    if ($this.AutoScrollMinSize.Height -ne $wanted) { $this.AutoScrollMinSize = New-Object Drawing.Size(0, $wanted) }
-})
+Set-PageScroll $page 260
 
 # ---------------------------------------------------------------- Cuarentena
 
@@ -2063,11 +2079,11 @@ $dataCard.Controls.AddRange(@($dataFlow, $dataFlow2))
 # IA local: opcional, se instala y desinstala desde acá.
 $aiCard = New-SettingsCard 'IA local' 'Opcional. Aprende qué sugerencias aceptás y elige el mejor momento para limpiar. Funciona sin internet.' 196
 $UI.ModelStatus = New-Label '' $Fonts.Body
-$UI.ModelStatus.Location = New-Object Drawing.Point((S 22), (S 78))
+$UI.ModelStatus.Location = New-Object Drawing.Point((S 22), (S 84))
 $UI.ModelDetail = New-Label '' $Fonts.Small 'muted'
-$UI.ModelDetail.Location = New-Object Drawing.Point((S 22), (S 102))
+$UI.ModelDetail.Location = New-Object Drawing.Point((S 22), (S 108))
 $aiFlow = New-Flow 'None'
-$aiFlow.Location = New-Object Drawing.Point((S 14), (S 142))
+$aiFlow.Location = New-Object Drawing.Point((S 14), (S 147))
 $UI.AiInstall = New-Button 'Instalar la IA' $G.Robot $true
 $UI.AiInstall.Add_Click({
     try { Install-AIEngine } catch { Show-Error $_.Exception.Message; return }
@@ -3034,9 +3050,9 @@ function Complete-QuietWork {
         if (-not $job.Handle.IsCompleted) { continue }
         $App.Quiet.Remove($name)
         $result = $null
-        try { $result = @($job.Shell.EndInvoke($job.Handle) | ForEach-Object { $_ }) } catch { }
+        try { $result = @($job.Shell.EndInvoke($job.Handle) | ForEach-Object { $_ }) } catch { Write-ErrorLog "tarea $name" $_.Exception $appVersion }
         $job.Shell.Dispose(); $job.Runspace.Dispose()
-        if ($null -ne $result) { try { & $job.Done $result } catch { } }
+        if ($null -ne $result) { try { & $job.Done $result } catch { Write-ErrorLog "tarea $name, al terminar" $_ $appVersion } }
     }
     # El que sigue en la fila; con la ventana abierta, todos.
     while ($App.QuietWait.Count -and -not $App.Exiting -and (Test-QuietTurn ([bool]$form.Visible) @($App.Quiet.Values))) {
@@ -6855,7 +6871,19 @@ $form.Add_Shown({
 
 $UI.UpdateTimer = New-Object Windows.Forms.Timer
 $UI.UpdateTimer.Interval = 60 * 1000
-$UI.UpdateTimer.Add_Tick({ Watch-OwnMemory; Start-Relay; Invoke-UpdateTick })
+# Lo que falla en un botón o un reloj sigue de largo sin avisar: queda acá, con el renglón donde pasó.
+function Save-Errors {
+    if (-not $launcherErrors) { return }
+    foreach ($record in @($launcherErrors.ReadAll())) { Write-ErrorLog "ventana, $($App.Page)" $record $appVersion }
+}
+# Lo que falla adentro de un botón o de un reloj no pasa por esa lista: sin esto, .NET muestra su propia ventana, en la que
+# «Salir» cierra la app de golpe.
+[Windows.Forms.Application]::add_ThreadException({
+    param($origin, $failure)
+    Write-ErrorLog "ventana, $($App.Page)" $failure.Exception $appVersion
+    try { $UI.StatusText.Text = 'Algo falló recién y quedó anotado. Si se repite, mandá el informe desde Diagnóstico.' } catch { }
+})
+$UI.UpdateTimer.Add_Tick({ Save-Errors; Watch-OwnMemory; Start-Relay; Invoke-UpdateTick })
 
 # En la bandeja cualquier reloj puede volver a traer la memoria: se mira cada minuto y se devuelve cada 5, como mucho.
 function Watch-OwnMemory {
@@ -7432,5 +7460,6 @@ $App.Context = New-Object Windows.Forms.ApplicationContext
 if (-not $modeTray) { Open-Window } else { Request-Trim }
 [Windows.Forms.Application]::Run($App.Context)
 # Si quedó una medición de FPS esperando el juego, que termine también.
+Save-Errors
 if ($App.FpsFolder) { Stop-FpsTest }
 [SlowWatch]::Stop(); [LeakWatch]::Stop()
