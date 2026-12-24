@@ -2101,7 +2101,7 @@ public class GameHero : Panel
         int left = (int)(24 * k), room = TextWidth > 0 ? TextWidth : Width - 2 * left;
         Color tone = active ? Pink : Cyan;
         using (var dot = new SolidBrush(tone)) g.FillEllipse(dot, left, 25 * k, 8 * k, 8 * k);
-        TextRenderer.DrawText(g, state, SmallFont ?? Font, new Rectangle(left + (int)(14 * k), (int)(18 * k), room - (int)(14 * k), (int)(22 * k)), tone, flags | TextFormatFlags.VerticalCenter);
+        TextRenderer.DrawText(g, Idioma.T(state), SmallFont ?? Font, new Rectangle(left + (int)(14 * k), (int)(18 * k), room - (int)(14 * k), (int)(22 * k)), tone, flags | TextFormatFlags.VerticalCenter);
         TextRenderer.DrawText(g, heading, HeadingFont ?? Font, new Rectangle(left - (int)(3 * k), (int)(42 * k), room, (int)(44 * k)), Color.White, flags | TextFormatFlags.VerticalCenter);
         TextRenderer.DrawText(g, detail, Font, new Rectangle(left, (int)(90 * k), room, Height - (int)(98 * k)), Color.FromArgb(0xC9, 0xC2, 0xDE), (flags & ~TextFormatFlags.EndEllipsis) | TextFormatFlags.WordBreak);
     }
