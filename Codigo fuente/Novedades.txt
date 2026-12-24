@@ -1,4 +1,9 @@
 ﻿# Novedades de cada versión. La app las muestra después de actualizarse y salen en el Release de GitHub.
+## 2.25.0
+- Tus datos, más seguros: si el antivirus o una copia de seguridad tienen ocupado un archivo de la app justo cuando lo lee, ya no lo toma por vacío ni lo pisa. Dos tareas que guardan a la vez tampoco se estorban.
+- La ventana se abre donde la dejaste, con el mismo tamaño. Si ese monitor ya no está conectado, aparece en el principal.
+- Lo que cambies en Ajustes mientras corre la limpieza automática ya no se pierde al terminar.
+- Los textos dicen «1 archivo» y «1 elemento» cuando es uno solo.
 ## 2.24.0
 - Juegos: ahora podés quitar un juego de la lista, con el botón «Quitar juego», con el clic derecho o con la tecla Suprimir. No lo desinstala, no vuelve a aparecer solo y lo recuperás en «Más», «Juegos quitados». «Cerrar al jugar» pasó al menú «Más».
 - Más animaciones: una onda sale de donde hacés clic en los botones, las filas y las casillas de las listas se encienden de a poco, los menús aparecen con un fundido, las flechas de los desplegables giran y el ícono de cada página da un saltito. En Juegos, el cartel se ilumina cuando empieza la partida, y el anillo del puntaje brilla cuando mejora. Se apagan en Ajustes.

@@ -17,7 +17,7 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 
 | Qué | Dónde |
 |---|---|
-| Código al día | `main` en GitHub, con la 2.24.0 |
+| Código al día | `main` en GitHub, con la 2.25.0 |
 | Copia vieja | `D:\Clean App\.claude\worktrees\project-status-check-0de100`: quedó en la 2.8.2, no trabajar ahí |
 | Carpeta principal | `D:\Clean App`: rama `main`. Antes de trabajar ahí, traer lo último de GitHub |
 | GitHub | `https://github.com/marcoscd2203/clean-ia-app` (**público**), rama principal `main` |
@@ -361,6 +361,14 @@ usuarios. No hay forma de frenarlo después.
 - La espera la hace la versión instalada, no la nueva: el arreglo se nota recién en la actualización que sigue a la 2.10.1.
 - GitHub da 60 consultas por hora sin cuenta a cada conexión. Si se agotan, la app espera 15 minutos y vuelve a probar: pasó con la 2.10.1. Al probar, usar `gh` (con cuenta) y no `Invoke-RestMethod` a su API.
 
+### 2.25.0: datos más seguros
+
+- **`Read-Json` / `Write-Json`:** un turno por archivo (`Enter-JsonTurn`, un mutex con nombre) entre todos los hilos y copias de la app, y un temporal por hilo. Antes, con varios hilos, fallaban 413 de 450 guardados y 171 de 450 lecturas volvían vacías; ahora, ninguno.
+- **Ocupado no es dañado:** insiste un segundo. Si no lo puede leer devuelve el valor por defecto, y antes de pisarlo deja una copia `.anterior`. `.dañado` queda para el JSON que no se entiende.
+- **Tareas largas:** no guardar los ajustes leídos al empezar; volver a pedirlos con `Get-Settings` justo antes de guardar (`Invoke-AutoCleanup` perdía lo cambiado mientras limpiaba).
+- **Ventana:** `Ventana` guarda también `X` e `Y`. `Get-WindowPlace` la ubica, y `Show-Ready` la trae a una pantalla que se vea.
+- **Singular:** `Get-FilesText`, `Get-ItemsText` y `Get-OldItemsText`.
+
 ### 2.24.0: quitar un juego de la lista y más animaciones
 
 **Animaciones** (todas con `Motion`; terminan solas y no gastan procesador en reposo): onda y brillo en `ModernButton` (`DrawLights`), filas y
@@ -595,6 +603,7 @@ Todo está en `Cuidado.ps1` y se ve en Diagnóstico (`Get-CareDiagnosis`), Suger
 | 23/12/2026 | **2.19.0:** menú por grupos, número en Diagnóstico, listas vacías con explicación y atajos de teclado |
 | 23/12/2026 | **2.22.0:** actualizaciones sin permiso después de una última vez, y la aceptación de Gemini solo en la primera ejecución |
 | 24/12/2026 | **2.23.0:** página Herramientas con las doce funciones que pidió el usuario, y diálogos que entran en pantallas chicas |
+| 24/12/2026 | **2.25.0:** datos más seguros cuando un archivo está ocupado, ventana que vuelve a su lugar y ajustes que no se pierden durante la limpieza automática |
 | 24/12/2026 | **2.24.0:** «Quitar juego» de la lista de Juegos, con vuelta atrás, más animaciones, más velocidad, ventana que se acomoda al tamaño y arreglos de aspecto |
 | 23/12/2026 | **2.21.0:** más animaciones, registro de errores y arreglos para otras escalas de pantalla |
 | 23/12/2026 | **2.20.0:** puntaje de la PC, buscador con Ctrl+K, memoria y reposo antes y después, historia de temperaturas, barras propias y primer relevo a los 20 minutos |

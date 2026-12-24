@@ -885,20 +885,32 @@ $form = New-Object Windows.Forms.Form
 $form.Text = 'NitroSweep PC Optimizer'
 $form.AutoScaleMode = 'None'
 $form.Font = $Fonts.Body
-$form.StartPosition = 'CenterScreen'
 # Entra en media pantalla de un monitor común: el menú se pliega y las tarjetas se reacomodan (Update-Rail y Update-Shape).
 $form.MinimumSize = New-Object Drawing.Size((S 640), (S 520))
 $form.KeyPreview = $true
 if ($launcherIcon) { $form.Icon = $launcherIcon }
 $App.HadSettings = [IO.File]::Exists($settingsFile)
 $startSettings = Get-Settings
-$area = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea
-$width = S 1180; $height = S 760
-if ($startSettings.Ventana -is [hashtable]) {
-    $width = [int]$startSettings.Ventana.Ancho; $height = [int]$startSettings.Ventana.Alto
+# La ventana se abre donde la dejaste, con el mismo tamaño. Si esa pantalla ya no está o el título no se vería, va centrada en la principal.
+function Get-WindowPlace($saved, $areas, $least, $usual) {
+    $size = $usual; $area = $areas[0]; $at = $null
+    if ($saved -is [hashtable] -and $saved.Ancho -and $saved.Alto) {
+        $size = New-Object Drawing.Size([int]$saved.Ancho, [int]$saved.Alto)
+        if ($null -ne $saved.X -and $null -ne $saved.Y) {
+            $title = New-Object Drawing.Rectangle([int]$saved.X, [int]$saved.Y, $size.Width, 30)
+            foreach ($one in $areas) {
+                $seen = [Drawing.Rectangle]::Intersect($title, $one)
+                if ($seen.Width -ge 160 -and $seen.Height -ge 20) { $area = $one; $at = $title.Location; break }
+            }
+        }
+    }
+    $size = New-Object Drawing.Size([Math]::Min($area.Width, [Math]::Max($least.Width, $size.Width)), [Math]::Min($area.Height, [Math]::Max($least.Height, $size.Height)))
+    if (-not $at) { $at = New-Object Drawing.Point(($area.X + [int](($area.Width - $size.Width) / 2)), ($area.Y + [int](($area.Height - $size.Height) / 2))) }
+    return New-Object Drawing.Rectangle($at, $size)
 }
-$form.Size = New-Object Drawing.Size([Math]::Min($area.Width, [Math]::Max($form.MinimumSize.Width, $width)),
-                                     [Math]::Min($area.Height, [Math]::Max($form.MinimumSize.Height, $height)))
+function Get-ScreenAreas { @([Windows.Forms.Screen]::PrimaryScreen.WorkingArea) + @([Windows.Forms.Screen]::AllScreens | Where-Object { -not $_.Primary } | ForEach-Object { $_.WorkingArea }) }
+$form.StartPosition = 'Manual'
+$form.Bounds = Get-WindowPlace $startSettings.Ventana (Get-ScreenAreas) $form.MinimumSize (New-Object Drawing.Size((S 1180), (S 760)))
 if ($startSettings.Ventana -is [hashtable] -and $startSettings.Ventana.Maximizada) { $form.WindowState = 'Maximized' }
 
 $UI = @{}
@@ -1169,11 +1181,12 @@ function Update-Shape([string]$name, [bool]$again = $false) {
         'Disco' { $UI.DiskDrive.Width = if ($narrow) { S 100 } else { S 150 } }
         'Sugerencias' { if ($photoNote.Visible -eq $narrow -or -not $form.Visible) { Set-Shown $photoNote (-not $narrow) } }
         'Optimizar' {
-            $tuneSide.Dock = if ($narrow) { 'Bottom' } else { 'Right' }
-            if ($narrow) { $tuneSide.Height = S 46 } else { $tuneSide.Width = $tuneWidth + (S 16) }
-            $UI.TweakTune.Location = if ($narrow) { New-Object Drawing.Point(0, (S 8)) } else { New-Object Drawing.Point((S 16), (S 18)) }
-            $UI.TweakOff.Location = if ($narrow) { New-Object Drawing.Point(($tuneWidth + (S 12)), (S 8)) } else { New-Object Drawing.Point((S 16), (S 62)) }
-            $tuneCard.Height = if ($narrow) { S 188 } else { S 140 }
+            $low = $room -lt (S 760)
+            $tuneSide.Dock = if ($low) { 'Bottom' } else { 'Right' }
+            if ($low) { $tuneSide.Height = S 46 } else { $tuneSide.Width = $tuneWidth + (S 16) }
+            $UI.TweakTune.Location = if ($low) { New-Object Drawing.Point(0, (S 8)) } else { New-Object Drawing.Point((S 16), (S 18)) }
+            $UI.TweakOff.Location = if ($low) { New-Object Drawing.Point(($tuneWidth + (S 12)), (S 8)) } else { New-Object Drawing.Point((S 16), (S 62)) }
+            $tuneCard.Height = if ($low) { S 188 } else { S 140 }
             Set-DetailRoom $UI.TweakDetail 84
         }
         'Juegos' { $panelCard.Height = if ($narrow) { S 86 } else { S 70 }; $UI.GameHero.Height = if ($narrow) { S 212 } else { S 152 }; Set-GameHeroLayout }
@@ -2952,7 +2965,7 @@ function Show-CleanDetail {
         [void](Add-Cell $row (Format-Size ([long]$result.Bytes)) ([long]$result.Bytes))
         $state = if ($result.Omitida) { "No lo toqué: $($result.Motivo)" }
                  elseif ($result.Fallidos) { "Quedaron $($result.Fallidos) archivos en uso$(if ($result.Error) { " ($($result.Error))" })" }
-                 elseif ($result.Archivos) { "Listo: $($result.Archivos) archivos$(if ($result.Cerrada) { '; la cerré y la volví a abrir' })" }
+                 elseif ($result.Archivos) { "Listo: $(Get-FilesText $result.Archivos)$(if ($result.Cerrada) { '; la cerré y la volví a abrir' })" }
                  else { 'No había nada' }
         if ($result.SinAbrir) { $state += '. No pude volver a abrirla' }
         [void](Add-Cell $row $state)
@@ -3178,7 +3191,7 @@ function Invoke-QuarantineDelete([bool]$all) {
     if (-not $all -and -not $items.Count) { $items = @(Get-ListTags $UI.QuarantineList $false) }
     if (-not $items.Count) { Set-Status $(if ($all) { 'La cuarentena ya está vacía.' } else { 'Marcá lo que querés eliminar.' }) 'warn'; return }
     $bytes = [long](($items | ForEach-Object { [long]$_.Bytes } | Measure-Object -Sum).Sum)
-    $text = "Se van a borrar para siempre $($items.Count) elementos ($(Format-Size $bytes)). Esto no se puede deshacer."
+    $text = "Se van a borrar para siempre $(Get-ItemsText $items.Count) ($(Format-Size $bytes)). Esto no se puede deshacer."
     if (-not (Show-Dialog 'Eliminar definitivamente' $text 'Eliminar' 'Cancelar' $true)) { return }
     $ids = @($items | ForEach-Object { @{ Id = $_.Id; Nombre = $_.Nombre } })
     [void](Start-Work 'Eliminando de la cuarentena…' 'foreach ($one in $entrada) { $progress.Texto = "Eliminando $($one.Nombre)…"; try { Remove-Quarantine $one.Id } catch { "• $($one.Nombre): $($_.Exception.Message)" } }' $ids {
@@ -3229,7 +3242,7 @@ function Invoke-RecyclePurge {
     $work = @'
 $purged = [DriveRecycleBin]::PurgeOlderThan($entrada.Root, $entrada.Days)
 if ($purged.Items) {
-    Write-CleanupLog 'Papelera (Manual)' $entrada.Root $purged.Bytes "$($purged.Items) elementos de más de $($entrada.Days) días"
+    Write-CleanupLog 'Papelera (Manual)' $entrada.Root $purged.Bytes (Get-OldItemsText $purged.Items $entrada.Days)
     Add-FreedRecord $purged.Bytes 'Papelera (Manual)'
 }
 $purged
@@ -3246,11 +3259,11 @@ function Invoke-RecycleEmpty {
     $root = Get-SelectedRoot
     $usage = [DriveRecycleBin]::Query($root)
     if (-not $usage.Items) { Set-Status 'La Papelera ya está vacía.'; return }
-    $text = "Se van a borrar para siempre $('{0:N0}' -f $usage.Items) elementos ($(Format-Size $usage.Bytes)) de la Papelera de $($root.TrimEnd('\'))."
+    $text = "Se van a borrar para siempre $(Get-ItemsText ('{0:N0}' -f $usage.Items)) ($(Format-Size $usage.Bytes)) de la Papelera de $($root.TrimEnd('\'))."
     if (-not (Show-Dialog 'Vaciar la Papelera' $text 'Vaciar' 'Cancelar' $true)) { return }
     try {
         [DriveRecycleBin]::Empty($form.Handle, $root)
-        Write-CleanupLog 'Papelera (Manual)' $root $usage.Bytes "$($usage.Items) elementos"
+        Write-CleanupLog 'Papelera (Manual)' $root $usage.Bytes (Get-ItemsText $usage.Items)
         Add-FreedRecord $usage.Bytes 'Papelera (Manual)'
         Set-Status "Vacié la Papelera: $(Format-Size $usage.Bytes)." 'accent'
     } catch { Show-Error $_.Exception.Message }
@@ -3295,7 +3308,7 @@ function Fill-DiskList {
         New-Object TreeMapItem -Property @{ Key = $entry.Path; Label = $name; Value = [long]$entry.Bytes; Folder = [bool]$entry.Directory
             Detail = "$(Format-Size $entry.Bytes) · $('{0:N1} %' -f (100.0 * $entry.Bytes / $total))" }
     }), 60)
-    $text = "$($result.Folder)  ·  $(Format-Size $result.Used) en $($result.Entries.Count) elementos"
+    $text = "$($result.Folder)  ·  $(Format-Size $result.Used) en $(Get-ItemsText $result.Entries.Count)"
     if ($result.Skipped) { $text += "  ·  $($result.Skipped) sin acceso" }
     $UI.DiskSummary.Text = $text
 }
@@ -7624,6 +7637,11 @@ function Complete-Opening {
 
 # La ventana se dibuja oculta y aparece recién cuando está entera.
 function Show-Ready {
+    # Si se desconectó el monitor donde estaba, vuelve a uno que se vea.
+    if ($form.WindowState -eq 'Normal' -and -not $captureDir) {
+        $here = $form.Bounds
+        $form.Bounds = Get-WindowPlace @{ X = $here.X; Y = $here.Y; Ancho = $here.Width; Alto = $here.Height } (Get-ScreenAreas) $form.MinimumSize $here.Size
+    }
     $handle = $form.Handle
     [WindowAppearance]::SetDarkTitleBar($handle, $App.Dark)
     [WindowAppearance]::SetCloaked($handle, $true)
@@ -7661,7 +7679,7 @@ function Show-Main {
 function Save-WindowState {
     $bounds = if ($form.WindowState -eq 'Normal') { $form.Bounds } else { $form.RestoreBounds }
     $settings = Get-Settings
-    $settings.Ventana = @{ Ancho = $bounds.Width; Alto = $bounds.Height; Maximizada = ($form.WindowState -eq 'Maximized') }
+    $settings.Ventana = @{ X = $bounds.X; Y = $bounds.Y; Ancho = $bounds.Width; Alto = $bounds.Height; Maximizada = ($form.WindowState -eq 'Maximized') }
     Save-Settings $settings
 }
 

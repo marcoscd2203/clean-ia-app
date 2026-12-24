@@ -498,7 +498,7 @@ function Invoke-SecureErase([string[]]$paths, $progress) {
         foreach ($folder in @(Get-EraseFolders $path | Sort-Object Length -Descending)) { try { [IO.Directory]::Delete($folder, $false) } catch { } }
     }
     # En el registro no queda qué era: solo cuántos.
-    if ($done) { Write-CleanupLog 'Borrado seguro' "$done archivos" $bytes '' }
+    if ($done) { Write-CleanupLog 'Borrado seguro' (Get-FilesText $done) $bytes '' }
     [pscustomobject]@{ Borrados = $done; Bytes = $bytes; Fallidos = $failed }
 }
 

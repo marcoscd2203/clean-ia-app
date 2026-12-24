@@ -1,9 +1,13 @@
 ﻿# Pendientes de NitroSweep PC Optimizer (antes Clean IA App)
 
-Actualizado el **24/12/2026**. Versión publicada: **2.24.0**. El contexto general está
+Actualizado el **24/12/2026**. Versión publicada: **2.25.0**. El contexto general está
 en [`TRASPASO.md`](TRASPASO.md).
 
 ## 1. Publicación
+
+La **2.25.0** (24/12) cuida mejor los datos cuando un archivo está ocupado y abre la ventana donde quedó. Cómo está hecha: TRASPASO, «2.25.0».
+
+- [ ] Ver en la PC del usuario que la ventana vuelva a su lugar, también con dos monitores: probado con pantallas simuladas.
 
 La **2.24.0** (24/12) suma «Quitar juego» en la página Juegos y más animaciones, a pedido del usuario. Cómo está hecha: TRASPASO, «2.24.0».
 

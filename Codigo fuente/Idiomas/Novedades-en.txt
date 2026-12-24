@@ -1,4 +1,9 @@
 ﻿# What changed in each version, for the app in English. The Spanish list is in Novedades.txt.
+## 2.25.0
+- Your data is safer: if the antivirus or a backup is using one of the app's files right when it reads it, it no longer takes it as empty or overwrites it. Two tasks saving at the same time don't get in each other's way either.
+- The window opens where you left it, with the same size. If that monitor is no longer connected, it appears on the main one.
+- What you change in Settings while the automatic cleanup is running is no longer lost when it finishes.
+- Texts say "1 file" and "1 item" when there is only one.
 ## 2.24.0
 - Games: you can now remove a game from the list, with the "Remove game" button, a right click or the Delete key. It isn't uninstalled, it doesn't come back by itself, and you can bring it back from "More", "Removed games". "Close when playing" moved to the "More" menu.
 - More animations: a ripple starts where you click a button, rows and checkboxes in lists light up gradually, menus fade in, drop-down arrows turn and each page's icon does a little hop. In Games, the banner lights up when a game starts, and the score ring shines when it improves. You can turn them off in Settings.
