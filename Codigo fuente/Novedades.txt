@@ -1,4 +1,11 @@
 ﻿# Novedades de cada versión. La app las muestra después de actualizarse y salen en el Release de GitHub.
+## 2.20.0
+- En Inicio ves un puntaje de tu PC, de 0 a 100. Al tocarlo te digo qué lo baja y te llevo a resolverlo.
+- Buscador: con Ctrl+K, o la lupa del menú, escribís «papelera», «memoria» o el nombre de un programa y vas directo.
+- ¿Sirvieron los cambios? ahora también compara la memoria y el procesador en reposo. Empiezo a anotarlos desde esta versión.
+- Anoto a cuánto llega la placa de video mientras jugás y te digo si calienta más que hace unos meses, que suele ser polvo.
+- Diagnóstico revisa que tengas un antivirus encendido, y las barras de desplazamiento ya no se ven como una franja negra.
+- Menos memoria en la bandeja: a los 20 minutos de abrirme me renuevo sola. En mi prueba bajé de 185 a 130 MB.
 ## 2.19.0
 - El menú ahora está ordenado por grupos: liberar espacio, que ande más rápido y la app. Diagnóstico muestra cuántas cosas hay para mirar.
 - En Sugerencias se lee entero el motivo de cada una, y las listas vacías te dicen para qué sirven.

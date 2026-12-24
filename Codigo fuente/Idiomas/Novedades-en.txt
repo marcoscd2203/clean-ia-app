@@ -1,4 +1,11 @@
 # What changed in each version, for the app in English. The Spanish list is in Novedades.txt.
+## 2.20.0
+- Home shows a score for your PC, from 0 to 100. Click it and I tell you what lowers it and take you there to fix it.
+- Search: press Ctrl+K, or the magnifier in the menu, type "recycle bin", "memory" or the name of a program and go straight to it.
+- Did the changes help? now also compares memory and the idle processor. I start recording them from this version.
+- I record how hot the graphics card gets while you play and tell you if it runs hotter than a few months ago, which is usually dust.
+- Diagnostics checks that an antivirus is on, and scroll bars no longer look like a black strip.
+- Less memory in the tray: 20 minutes after opening I renew myself. In my test I went from 185 to 130 MB.
 ## 2.19.0
 - The menu is now arranged in groups: free up space, make it faster and the app. Diagnostics shows how many things need a look.
 - In Suggestions you can read the whole reason for each one, and empty lists tell you what they are for.
