@@ -152,6 +152,8 @@ function Get-Settings {
         CerrarAlJugar = @()
         PerfilesJuego = @{}
         ArranqueApagado = @()
+        Limitados = @()
+        Tareas = @()
         MirarPicos = $true
         UltimoAvisoCalor = $null
         UltimoAvisoOptimizar = $null
@@ -183,7 +185,7 @@ function Get-Settings {
     if ($defaults.VistaOptimizar -notin 'Facil', 'Todo') { $defaults.VistaOptimizar = 'Facil' }
     if ($defaults.VistaDisco -notin 'Lista', 'Mapa') { $defaults.VistaDisco = 'Lista' }
     if ($defaults.OrdenAplicaciones -notin 'Uso', 'Nombre', 'Tamaño', 'Último uso', 'Instalada') { $defaults.OrdenAplicaciones = 'Uso' }
-    foreach ($name in 'AppsIgnoradas', 'Usos', 'JuegosSi', 'JuegosNo', 'CerrarAlJugar', 'DormirSi', 'DormirNo') { $defaults[$name] = @($defaults[$name] | Where-Object { $_ }) }
+    foreach ($name in 'AppsIgnoradas', 'Usos', 'JuegosSi', 'JuegosNo', 'CerrarAlJugar', 'DormirSi', 'DormirNo', 'Limitados', 'Tareas') { $defaults[$name] = @($defaults[$name] | Where-Object { $_ }) }
     return $defaults
 }
 
@@ -2770,7 +2772,7 @@ function Test-BehindLink([string]$path) {
 
 # Lo que depende de esta computadora o de esta sesión no se exporta.
 $machineSettings = 'AsistentePermiso','UltimaAutoLimpieza','UltimoAvisoSugerencias','UltimoAvisoDefender','UltimaBusquedaActualizacion','ActualizacionFallida',
-    'InstalacionesIA','UltimoResumenMensual','Ventana','Administrador','VersionOmitida','UltimoAvisoDisco','UltimoResumenSemanal'
+    'InstalacionesIA','UltimoResumenMensual','Ventana','Administrador','VersionOmitida','UltimoAvisoDisco','UltimoResumenSemanal','Limitados','Tareas'
 
 function Export-AppSettings([string]$path) {
     $settings = Get-Settings
