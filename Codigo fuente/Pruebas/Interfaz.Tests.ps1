@@ -31,6 +31,34 @@ Describe 'Teclado en los botones' {
     }
 }
 
+Describe 'Diálogos en pantallas chicas' {
+    BeforeAll {
+        $code = [IO.File]::ReadAllText((Join-Path $source 'Limpiador-IA.ps1')); $start = $code.IndexOf('function Set-DialogFit')
+        . ([scriptblock]::Create($code.Substring($start, $code.IndexOf('function Show-Dialog', $start) - $start)))
+        function S($n) { [int]$n }
+        # Un diálogo de 900 × 700 en una pantalla del tamaño que se pida, con la lista sola, adentro de un panel o sin lista.
+        function Test-Fit([string]$kind, [int]$wide, [int]$high) {
+            $dialog = New-Object Windows.Forms.Form; $dialog.FormBorderStyle = 'FixedDialog'; $dialog.AutoScaleMode = 'None'
+            $body = New-Object Windows.Forms.Panel; $body.Dock = 'Fill'; $buttons = New-Object Windows.Forms.Panel; $buttons.Dock = 'Bottom'; $buttons.Height = 64
+            $list = New-Object Windows.Forms.ListView; $list.Size = New-Object Drawing.Size(850, 480); [void]$list.Columns.Add('a', 400); [void]$list.Columns.Add('b', 430)
+            $extra = if ($kind -eq 'lista') { $list } else { $panel = New-Object Windows.Forms.Panel; $panel.Size = New-Object Drawing.Size(850, 520); if ($kind -eq 'panel') { $list.Top = 40; $panel.Controls.Add($list) }; $panel }
+            $extra.Location = New-Object Drawing.Point(24, 90)
+            $body.Controls.Add($extra); $dialog.Controls.Add($body); $dialog.Controls.Add($buttons)
+            Set-DialogFit $dialog $body $buttons $extra (New-Object Drawing.Size(900, 700)) (New-Object Drawing.Size($wide, $high))
+            $dialog.PerformLayout()
+            @{ Alto = $dialog.Height; Ancho = $dialog.Width; Rueda = $body.AutoScroll; Lista = $list.Height; Fin = $extra.Bottom; Lugar = $body.ClientSize.Height; Derecha = $extra.Right; Cuerpo = $body.ClientSize.Width }
+            $dialog.Dispose()
+        }
+    }
+    It 'si entra no cambia nada' { $r = Test-Fit 'lista' 1920 1040; $r.Lista | Should -Be 480; $r.Rueda | Should -BeFalse; $r.Lugar | Should -Be 636 }
+    It 'en una pantalla baja se achica la lista y no hace falta desplazar el diálogo: <_>' -ForEach 'lista', 'panel' {
+        $r = Test-Fit $_ 1366 600
+        $r.Alto | Should -BeLessOrEqual 600; $r.Rueda | Should -BeFalse; $r.Lista | Should -BeLessThan 480; $r.Fin | Should -BeLessOrEqual $r.Lugar
+    }
+    It 'sin lista se desplaza el diálogo entero' { $r = Test-Fit 'nada' 1366 600; $r.Alto | Should -BeLessOrEqual 600; $r.Rueda | Should -BeTrue }
+    It 'si es más ancho que la pantalla, la lista se angosta' { $r = Test-Fit 'lista' 800 1040; $r.Ancho | Should -BeLessOrEqual 800; $r.Derecha | Should -BeLessOrEqual $r.Cuerpo; $r.Rueda | Should -BeFalse }
+}
+
 Describe 'Animaciones' {
     BeforeEach {
         [Motion]::Off = $false

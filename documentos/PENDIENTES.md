@@ -122,7 +122,7 @@ Optimizar y Juegos:
 - [x] **Punto de restauración** de Windows antes de aplicar varios cambios que piden permiso.
 - [x] **Antes y después** del arranque: 2.18.0. La memoria y el procesador en reposo, 2.20.0.
 - [x] **Volver a medir tras una actualización de Windows** y avisar qué ajustes volvió a cambiar.
-- [ ] **Defender apagado por un rato:** volver a encenderlo solo después del tiempo elegido. _La 2.18.0 avisa que sigue apagado; encenderlo solo necesita permiso._
+- [x] **Defender apagado por un rato:** _Descartado el 24/12: el usuario quiere la opción de Defender como está._ La 2.18.0 avisa que sigue apagado.
 - [x] **Memoria en la bandeja:** después del primer pase del piloto quedan 180 a 210 MB reservados (6 MB en uso). Lo que falta es un solo bloque de .NET; ver TRASPASO, 2.18.0, con lo que ya se probó. _Hecho en la 2.20.0: primer relevo a los 20 minutos, de 185 a 130 MB en la prueba. Falta verlo en la PC del usuario._
 - [ ] **2.20.0, por ver en uso real:** la historia de temperaturas necesita dos meses de juego para comparar; la memoria antes y después, tres arranques de cada lado con esta versión.
 - [ ] **2.21.0:** ver las animaciones en la PC del usuario; se filmaron en un escritorio invisible. Si hay errores anotados, revisarlos: Diagnóstico → informe.

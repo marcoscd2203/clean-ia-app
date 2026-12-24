@@ -583,6 +583,31 @@ function Switch-Theme([bool]$dark) {
 
 # ---------------------------------------------------------------- Diálogos
 
+# Lo que entra en la pantalla, sin contar la barra de tareas. En una notebook de 768 de alto, o con Windows al 200 %, un diálogo largo
+# no entra: primero se achica la lista, que ya se desplaza sola, y si no alcanza se desplaza el diálogo. Los botones quedan siempre a la vista.
+function Set-DialogFit($dialog, $body, $buttons, $extra, [Drawing.Size]$wanted, [Drawing.Size]$area) {
+    $dialog.ClientSize = New-Object Drawing.Size((S 300), (S 200))
+    $width = [Math]::Min($wanted.Width, $area.Width - ($dialog.Width - $dialog.ClientSize.Width))
+    $height = [Math]::Min($wanted.Height, $area.Height - ($dialog.Height - $dialog.ClientSize.Height))
+    $wide = $wanted.Width - $width; $tall = $wanted.Height - $height
+    if ($extra -is [Windows.Forms.ListView]) {
+        if ($wide -gt 0) {
+            $extra.Width -= $wide
+            $last = @($extra.Columns)[-1]; if ($last) { $last.Width = [Math]::Max((S 80), $last.Width - $wide) }
+            $wide = 0
+        }
+    }
+    # La lista, sola o como lo último de un panel (el buscador).
+    $list = if ($extra -is [Windows.Forms.ListView]) { $extra } elseif ($extra) { @($extra.Controls | Sort-Object Bottom)[-1] }
+    if ($tall -gt 0 -and $list -is [Windows.Forms.ListView]) {
+        $less = [Math]::Max(0, [Math]::Min($tall, $list.Height - (S 150)))
+        $list.Height -= $less; $tall -= $less
+        if ($list -ne $extra) { $extra.Height -= $less }
+    }
+    if ($wide -gt 0 -or $tall -gt 0) { $body.AutoScrollMargin = New-Object Drawing.Size(0, (S 12)); $body.AutoScroll = $true }
+    $dialog.ClientSize = New-Object Drawing.Size($width, $height)
+}
+
 function Show-Dialog([string]$title, [string]$text, [string]$okText = 'Aceptar', [string]$cancelText = '', [bool]$danger = $false, $extra = $null, [double]$width = 468) {
     $dialog = New-Object Windows.Forms.Form
     $dialog.Text = 'NitroSweep'
@@ -621,9 +646,9 @@ function Show-Dialog([string]$title, [string]$text, [string]$okText = 'Aceptar',
     }
     Add-Stack $dialog @($buttons, $body)
     $dialog.BackColor = $App.P.Surface
+    Set-DialogFit $dialog $body $buttons $extra (New-Object Drawing.Size((S $width), ($bottom.Bottom + (S 28) + $buttons.Height))) ([Windows.Forms.Screen]::FromControl($form).WorkingArea.Size)
     Set-Colors $dialog
     if ($danger) { $ok.AccentColor = $App.P.Danger; $ok.OnAccentColor = [Drawing.Color]::White }
-    $dialog.ClientSize = New-Object Drawing.Size((S $width), ($bottom.Bottom + (S 28) + $buttons.Height))
     $dialog.Add_Shown({
         [WindowAppearance]::SetDarkTitleBar($this.Handle, $App.Dark)
         # La lista recrea su ventana al mostrarse y pierde el tema de las barras.
