@@ -138,6 +138,51 @@ Describe 'Lista del buscador' {
     }
 }
 
+Describe 'La ventana se acomoda al tamaño' {
+    BeforeAll {
+        $code = [IO.File]::ReadAllText((Join-Path $source 'Limpiador-IA.ps1')); $start = $code.IndexOf('function Set-Grid')
+        . ([scriptblock]::Create($code.Substring($start, $code.IndexOf('# La tarjeta de abajo crece', $start) - $start)))
+        $start = $code.IndexOf('function Set-CardFlow')
+        . ([scriptblock]::Create($code.Substring($start, $code.IndexOf('# Acomoda la página al ancho', $start) - $start)))
+        function S($n) { [int]$n }
+        function Pad($a, $b, $c, $d) { New-Object Windows.Forms.Padding($a, $b, $c, $d) }
+    }
+    It 'cuatro tarjetas pasan a dos columnas y vuelven, sin encimarse' {
+        $table = New-Object Windows.Forms.TableLayoutPanel; $table.Width = 800; $table.ColumnCount = 4; $table.RowCount = 1
+        foreach ($i in 0..3) { $card = New-Object Windows.Forms.Panel; $card.Name = "$i"; $card.Dock = 'Fill'; $table.Controls.Add($card, $i, 0) }
+        foreach ($columns in 2, 4, 2, 1, 4) {
+            Set-Grid $table $columns 100; $table.PerformLayout()
+            $cells = @(foreach ($i in 0..3) { $at = $table.GetPositionFromControl($table.Controls["$i"]); "$($at.Column),$($at.Row)" })
+            $cells | Should -Be @(0..3 | ForEach-Object { "$($_ % $columns),$([Math]::Floor($_ / $columns))" })
+            $rows = 4 / $columns; $table.Height | Should -Be (100 * $rows + 12 * ($rows - 1)); $table.ColumnCount | Should -Be $columns
+        }
+        $table.Dispose()
+    }
+    It 'en Ajustes el texto baja de renglón, corre lo de abajo y al agrandar vuelve igual' {
+        $App = @{ CardRows = @{}; LabelRoom = @{} }
+        $card = New-Object Windows.Forms.Panel; $card.Size = New-Object Drawing.Size(900, 200)
+        $check = New-Object ModernCheck; $check.AutoSize = $true; $check.Text = 'Una explicación bastante larga que en una tarjeta angosta no entra en un solo renglón'; $check.Location = New-Object Drawing.Point(20, 40)
+        $below = New-Object Windows.Forms.Label; $below.AutoSize = $true; $below.Text = 'Abajo'; $below.Location = New-Object Drawing.Point(20, 80)
+        $card.Controls.AddRange(@($check, $below))
+        Set-CardFlow $card; $below.Top | Should -Be 80; $card.Height | Should -Be 200
+        $card.Width = 300; Set-CardFlow $card; $card.PerformLayout()
+        $below.Top | Should -BeGreaterThan 80; $below.Top | Should -BeGreaterOrEqual $check.Bottom; $check.Right | Should -BeLessOrEqual 300
+        $card.Height - 200 | Should -Be ($below.Top - 80)
+        $card.Width = 900; Set-CardFlow $card; $below.Top | Should -Be 80; $card.Height | Should -Be 200
+        $card.Dispose()
+    }
+    It 'en una lista angosta se guardan columnas y vuelven al agrandar' {
+        $list = New-Object ModernList; $list.View = 'Details'; $list.FillColumn = 0; $list.DetailColumn = 1; $list.Spare = [int[]](2, 3)
+        $own = New-Object Windows.Forms.Form; $own.StartPosition = 'Manual'; $own.Location = New-Object Drawing.Point(-9000, -9000); $own.ShowInTaskbar = $false; $own.Size = New-Object Drawing.Size(1100, 300)
+        try {
+            foreach ($name in 'Nombre', 'Por qué', 'Uno', 'Dos') { [void]$list.Columns.Add($name, 200) }
+            $list.Dock = 'Fill'; $own.Controls.Add($list); $own.Show(); $list.FitColumns()
+            @($list.Columns | Where-Object { $_.Width -eq 0 }).Count | Should -Be 0
+            $own.Width = 420; $list.FitColumns(); $list.Columns[2].Width | Should -Be 0; $list.Columns[0].Width | Should -BeGreaterThan 100
+            $own.Width = 1100; $list.FitColumns(); $list.Columns[2].Width | Should -BeGreaterThan 50
+        } finally { $own.Dispose() }
+    }
+}
 Describe 'Animaciones' {
     BeforeAll {
         function Wait-Motion([int]$most = 3000) { $watch = [Diagnostics.Stopwatch]::StartNew(); do { [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 10 } while ([Motion]::Active -and $watch.ElapsedMilliseconds -lt $most); [Windows.Forms.Application]::DoEvents() }
@@ -176,6 +221,53 @@ Describe 'Animaciones' {
             $gap | Should -BeGreaterThan 60
             Get-Light 7 | Should -Be $full
         } finally { $own.Dispose() }
+    }
+    It 'botones, listas, desplegables, cartel y puntaje: se mueven y terminan como sin animación' {
+        [Motion]::Off = $false
+        $own = New-Object Windows.Forms.Form; $own.StartPosition = 'Manual'; $own.Location = New-Object Drawing.Point(-9000, -9000); $own.ShowInTaskbar = $false; $own.Size = New-Object Drawing.Size(700, 500)
+        function Get-Look($control) {
+            $pic = New-Object Drawing.Bitmap $control.Width, $control.Height
+            try { $control.DrawToBitmap($pic, (New-Object Drawing.Rectangle(0, 0, $control.Width, $control.Height))); $text = New-Object Text.StringBuilder
+                for ($y = 1; $y -lt $pic.Height; $y += 3) { for ($x = 1; $x -lt $pic.Width; $x += 3) { [void]$text.Append($pic.GetPixel($x, $y).ToArgb()) } }; "$text" } finally { $pic.Dispose() }
+        }
+        function Send-Call($control, [string]$name, $data) { [void]$control.GetType().GetMethod($name, [Reflection.BindingFlags]'Instance, NonPublic').Invoke($control, [object[]]@($data.psobject.BaseObject)) }
+        try {
+            $button = New-Object ModernButton; $button.Text = 'Probar'; $button.Accent = $true; $button.Size = New-Object Drawing.Size(200, 40)
+            $rows = New-Object ModernList; $rows.CheckBoxes = $true; $rows.Top = 50; $rows.Size = New-Object Drawing.Size(200, 150); [void]$rows.Columns.Add('a', 180); foreach ($i in 1..3) { [void]$rows.Items.Add("$i") }
+            $hero = New-Object GameHero; $hero.Location = New-Object Drawing.Point(220, 0); $hero.Size = New-Object Drawing.Size(400, 140); $hero.HeadingFont = $hero.Font
+            $ring = New-Object ScoreRing; $ring.Location = New-Object Drawing.Point(220, 150); $ring.Size = New-Object Drawing.Size(90, 90); $ring.ForeColor = 'SeaGreen'; $ring.Score = 40
+            $combo = New-Object ModernCombo; $combo.Top = 220; [void]$combo.Items.Add('uno'); $combo.SelectedIndex = 0
+            $own.Controls.AddRange(@($button, $rows, $hero, $ring, $combo)); $own.Show(); Wait-Motion
+            $mouse = New-Object Windows.Forms.MouseEventArgs('Left', 1, 60, 20, 0)
+            $rest = Get-Look $button
+            Send-Call $button 'OnMouseDown' $mouse; Start-Sleep -Milliseconds 40; [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 60; [Windows.Forms.Application]::DoEvents()
+            Get-Look $button | Should -Not -Be $rest
+            Send-Call $button 'OnMouseUp' $mouse; Wait-Motion; Get-Look $button | Should -Be $rest
+            $at = $rows.GetItemRect(1); $plain = Get-Look $rows
+            Send-Call $rows 'OnMouseMove' (New-Object Windows.Forms.MouseEventArgs('None', 0, 60, ($at.Y + 5), 0)); [Motion]::Active | Should -BeGreaterThan 0
+            Wait-Motion; Get-Look $rows | Should -Not -Be $plain
+            Send-Call $rows 'OnMouseLeave' ([EventArgs]::Empty); Wait-Motion; Get-Look $rows | Should -Be $plain
+            $rows.Items[0].Selected = $true; $rows.Items[2].Checked = $true; [Motion]::Active | Should -Be 0
+            $hero.Active = $true; $ring.Score = 80; Send-Call $combo 'OnDropDown' ([EventArgs]::Empty); [Motion]::Active | Should -BeGreaterThan 3
+            Wait-Motion; [Motion]::Active | Should -Be 0
+            $looks = @((Get-Look $hero), (Get-Look $ring), (Get-Look $rows))
+            [Motion]::Off = $true
+            $hero.Active = $false; $hero.Active = $true; $ring.Score = 10; $ring.Score = 80; $rows.Items[0].Selected = $false; $rows.Items[0].Selected = $true
+            (Get-Look $hero) | Should -Be $looks[0]; (Get-Look $ring) | Should -Be $looks[1]; (Get-Look $rows) | Should -Be $looks[2]
+        } finally { [Motion]::Off = $false; $own.Dispose() }
+    }
+    It 'un menú se aclara al abrirse y queda opaco' {
+        [Motion]::Off = $false
+        $menu = New-Object Windows.Forms.ContextMenuStrip; [void]$menu.Items.Add('uno'); [Flourish]::Unfold($menu)
+        try {
+            foreach ($turn in 1, 2) {
+                $menu.Show((New-Object Drawing.Point(-9000, -9000))); $menu.Opacity | Should -BeLessThan 0.9
+                $watch = [Diagnostics.Stopwatch]::StartNew(); while ($menu.Opacity -lt 1 -and $watch.ElapsedMilliseconds -lt 3000) { [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 10 }
+                $menu.Opacity | Should -Be 1; $menu.Close()
+            }
+            [Motion]::Off = $true
+            $menu.Show((New-Object Drawing.Point(-9000, -9000))); $menu.Opacity | Should -Be 1; $menu.Close()
+        } finally { [Motion]::Off = $false; $menu.Dispose() }
     }
     It 'apagadas en Ajustes no se mueve nada' {
         [Motion]::Off = $true

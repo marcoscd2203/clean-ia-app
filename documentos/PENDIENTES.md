@@ -1,9 +1,11 @@
 ﻿# Pendientes de NitroSweep PC Optimizer (antes Clean IA App)
 
-Actualizado el **24/12/2026**. Versión publicada: **2.23.0**. El contexto general está
+Actualizado el **24/12/2026**. Versión publicada: **2.24.0**. El contexto general está
 en [`TRASPASO.md`](TRASPASO.md).
 
 ## 1. Publicación
+
+La **2.24.0** (24/12) suma «Quitar juego» en la página Juegos y más animaciones, a pedido del usuario. Cómo está hecha: TRASPASO, «2.24.0».
 
 La **2.23.0** (24/12) suma la página Herramientas con las doce funciones que pidió el usuario el 24/12. Cómo está hecha: TRASPASO, «2.23.0». La opción de Defender queda como está, por pedido del usuario: no volver a proponerla.
 
@@ -163,7 +165,7 @@ Lo nuevo de la 2.9.0. Las pruebas automáticas aplican y deshacen en una clave d
 - [ ] **Optimizar discos** de verdad (TRIM y desfragmentar) con el permiso de Windows.
 - [ ] Windows 10 y portátiles: los ajustes propios de cada uno salen bien en las pruebas, pero no se vieron en una PC así.
 - [ ] Captura de Optimizar con datos de ejemplo para el README.
-- [ ] En la ventana chica, Inicio corta el texto «Estoy midiendo cómo cambia tu espacio…» (termina en puntos suspensivos).
+- [x] En la ventana chica, Inicio cortaba el texto «Estoy midiendo cómo cambia tu espacio…» : ahora sigue en un segundo renglón (2.24.0).
 - [x] Pruebas (19/12): pasan 315, se saltea 1 y fallan las 6 de siempre con Pester 5. En GitHub todavía no corrieron. Capturas revisadas.
 
 - [x] La 2.5.1 instalada pasó sola a la 2.5.2 (17/12, 01:27, unos 5 minutos después del Release) y quedó abierta.

@@ -105,7 +105,29 @@ function Get-DefaultWatchedFolders {
     @([Environment]::GetFolderPath('DesktopDirectory'), $downloads) | Where-Object { $_ -and [IO.Directory]::Exists($_) }
 }
 
+# Se piden decenas de veces por minuto: mientras el archivo no cambie, se devuelve una copia de lo ya leído. Recién escrito no se
+# guarda, porque dos cambios seguidos pueden quedar con la misma hora.
 function Get-Settings {
+    $file = New-Object IO.FileInfo($settingsFile)
+    $stamp = if ($file.Exists) { "$settingsFile|$($file.LastWriteTimeUtc.Ticks)|$($file.Length)" }
+    if ($stamp -and $script:settingsStamp -eq $stamp) { return Copy-Settings $script:settingsKept }
+    $settings = Read-Settings
+    if ($stamp -and ([DateTime]::UtcNow - $file.LastWriteTimeUtc).TotalSeconds -gt 2) { $script:settingsKept = Copy-Settings $settings; $script:settingsStamp = $stamp }
+    return $settings
+}
+
+# Una copia aparte: quien la pidió puede cambiarla sin tocar la guardada.
+function Copy-Settings([hashtable]$value) {
+    $copy = $value.Clone()
+    foreach ($key in @($copy.Keys)) {
+        $item = $copy[$key]
+        if ($item -is [hashtable]) { $copy[$key] = Copy-Settings $item }
+        elseif ($item -is [array] -and $item.Count) { $copy[$key] = @(foreach ($part in $item) { if ($part -is [hashtable]) { Copy-Settings $part } else { , $part } }) }
+    }
+    return $copy
+}
+
+function Read-Settings {
     $defaults = @{
         AutoLimpieza = $true
         Bandeja = $false
@@ -149,6 +171,7 @@ function Get-Settings {
         DormirNo = @()
         JuegosSi = @()
         JuegosNo = @()
+        JuegosOcultos = @()
         CerrarAlJugar = @()
         PerfilesJuego = @{}
         ArranqueApagado = @()
@@ -185,7 +208,7 @@ function Get-Settings {
     if ($defaults.VistaOptimizar -notin 'Facil', 'Todo') { $defaults.VistaOptimizar = 'Facil' }
     if ($defaults.VistaDisco -notin 'Lista', 'Mapa') { $defaults.VistaDisco = 'Lista' }
     if ($defaults.OrdenAplicaciones -notin 'Uso', 'Nombre', 'Tamaño', 'Último uso', 'Instalada') { $defaults.OrdenAplicaciones = 'Uso' }
-    foreach ($name in 'AppsIgnoradas', 'Usos', 'JuegosSi', 'JuegosNo', 'CerrarAlJugar', 'DormirSi', 'DormirNo', 'Limitados', 'Tareas') { $defaults[$name] = @($defaults[$name] | Where-Object { $_ }) }
+    foreach ($name in 'AppsIgnoradas', 'Usos', 'JuegosSi', 'JuegosNo', 'JuegosOcultos', 'CerrarAlJugar', 'DormirSi', 'DormirNo', 'Limitados', 'Tareas') { $defaults[$name] = @($defaults[$name] | Where-Object { $_ }) }
     return $defaults
 }
 
@@ -2928,7 +2951,8 @@ function Format-Size([long]$bytes) {
 function Format-Age($date) {
     if (-not $date) { return '—' }
     $days = [int]((Get-Date) - [DateTime]$date).TotalDays
-    if ($days -le 0) { 'hoy' } elseif ($days -eq 1) { 'ayer' } elseif ($days -lt 60) { "hace $days días" }
+    # «hoy» también es una clave de la app, así que el traductor no lo toca: dentro de una frase quedaba en español.
+    if ($days -le 0) { [Idioma]::T('hoy') } elseif ($days -eq 1) { [Idioma]::T('ayer') } elseif ($days -lt 60) { "hace $days días" }
     elseif ($days -lt 730) { "hace $([int]($days / 30)) meses" } else { "hace $([int]($days / 365)) años" }
 }
 

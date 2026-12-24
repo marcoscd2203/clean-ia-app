@@ -204,6 +204,43 @@ Describe 'IA local' {
     }
 }
 
+Describe 'Ajustes guardados en memoria' {
+    BeforeEach {
+        Save-Settings @{ UmbralGB = 33; Niveles = @{ temporales = 'Automatico' }; Exclusiones = @('C:\uno', 'C:\dos'); JuegosOcultos = @('C:\juego') }
+        # Recién escrito no se guarda en memoria: con una hora vieja, sí.
+        [IO.File]::SetLastWriteTimeUtc($settingsFile, [DateTime]::UtcNow.AddMinutes(-5))
+        [void](Get-Settings)
+    }
+
+    It 'cambiar lo que devuelve no cambia lo guardado' {
+        Mock Read-Settings { throw 'no hacía falta leer el archivo' }
+        $first = Get-Settings
+        $first.UmbralGB = 1; $first.Niveles.temporales = 'Nunca'; $first.Exclusiones[0] = 'X'
+        $second = Get-Settings
+        $second.UmbralGB | Should -Be 33
+        $second.Niveles.temporales | Should -Be 'Automatico'
+        $second.Exclusiones[0] | Should -Be 'C:\uno'
+        , $second.JuegosOcultos | Should -BeOfType [array]
+        @($second.JuegosOcultos).Count | Should -Be 1
+    }
+
+    It 'devuelve lo mismo que leer el archivo' {
+        (Get-Settings | ConvertTo-Json -Depth 8 -Compress).Length | Should -Be (Read-Settings | ConvertTo-Json -Depth 8 -Compress).Length
+    }
+
+    It 've lo que se acaba de guardar, también dos veces seguidas' {
+        foreach ($value in 41, 42, 43) {
+            $settings = Get-Settings; $settings.UmbralGB = $value; Save-Settings $settings
+            (Get-Settings).UmbralGB | Should -Be $value
+        }
+    }
+
+    It 've los cambios que hace otro proceso' {
+        [IO.File]::WriteAllText($settingsFile, '{"UmbralGB": 58}')
+        (Get-Settings).UmbralGB | Should -Be 58
+    }
+}
+
 Describe 'Exportar e importar ajustes' {
     It 'lleva los ajustes y lo aprendido, sin lo propio de cada computadora' {
         $settings = Get-Settings

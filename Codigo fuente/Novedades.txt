@@ -1,4 +1,10 @@
 ﻿# Novedades de cada versión. La app las muestra después de actualizarse y salen en el Release de GitHub.
+## 2.24.0
+- Juegos: ahora podés quitar un juego de la lista, con el botón «Quitar juego», con el clic derecho o con la tecla Suprimir. No lo desinstala, no vuelve a aparecer solo y lo recuperás en «Más», «Juegos quitados». «Cerrar al jugar» pasó al menú «Más».
+- Más animaciones: una onda sale de donde hacés clic en los botones, las filas y las casillas de las listas se encienden de a poco, los menús aparecen con un fundido, las flechas de los desplegables giran y el ícono de cada página da un saltito. En Juegos, el cartel se ilumina cuando empieza la partida, y el anillo del puntaje brilla cuando mejora. Se apagan en Ajustes.
+- Abre un poco más rápido y usa menos procesador: ya no lee los ajustes a cada rato ni le pide dos veces la misma lista a Windows.
+- La ventana se acomoda al tamaño que le des: entra en media pantalla, el menú se pliega a íconos cuando queda angosta, las tarjetas cambian de columnas y los textos y botones bajan de renglón en lugar de cortarse.
+- Arreglos de aspecto: los nombres largos de las listas se leen en dos renglones, el cartel de versión nueva ya no sale con el borde cortado y, con Windows al 200 %, el menú no tapa el estado del piloto automático.
 ## 2.23.0
 - Página nueva, «Herramientas», con trece cosas para usar cuando las necesités.
 - Juegos: historial de horas, FPS y temperatura de cada uno, con aviso si alguno anda peor que antes; copia automática de tus partidas guardadas a otro disco, con vuelta a una anterior; y mover juegos de un disco a otro.

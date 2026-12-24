@@ -1123,6 +1123,7 @@ function Get-GameFolder([string]$path) {
 function Test-IsGame([string]$path, [bool]$fullScreen, $settings, $known) {
     if ($path -notmatch '^[A-Za-z]:\\') { return $false }
     foreach ($entry in $settings.JuegosNo) { if ($path -eq $entry -or $path.StartsWith("$($entry.TrimEnd('\'))\", [StringComparison]::OrdinalIgnoreCase)) { return $false } }
+    if ($settings.JuegosOcultos -and (Get-GameFolder $path) -in $settings.JuegosOcultos) { return $false }
     if ($path -in $settings.JuegosSi) { return $true }
     $name = [IO.Path]::GetFileNameWithoutExtension($path)
     if ($name -match "(?i)$notGames" -or $path.StartsWith($windowsPrefix, [StringComparison]::OrdinalIgnoreCase)) { return $false }
@@ -1279,7 +1280,8 @@ function Repair-GameMode {
 }
 
 # Los de Steam salen de las aplicaciones; el resto, de lo que Windows reconoció, lo que se jugó con la app y lo agregado a mano.
-function Get-GameList($apps) {
+# Los que la persona quitó de la lista no salen, salvo con -Todos.
+function Get-GameList($apps, [switch]$Todos) {
     $settings = Get-Settings; $log = Read-Json $gameLogFile @{}
     $found = [ordered]@{}
     foreach ($entry in @($apps | Where-Object { $_.SteamId -and $_.Carpeta -and $_.Nombre -notmatch '(?i)^(Steamworks|Steam Linux|Proton|Wallpaper Engine)' })) { $folder = $entry.Carpeta.TrimEnd('\') + '\'; $found[$folder.ToLowerInvariant()] = @{ Nombre = $entry.Nombre; Ruta = $folder; Origen = 'Steam'; Ultima = $entry.UltimoUso } }
@@ -1290,11 +1292,22 @@ function Get-GameList($apps) {
         $found[$key] = @{ Nombre = Get-GameName $path; Ruta = $(if ($path -match "(?i)$gameFolders") { $folder } else { $path }); Origen = $(if ($path -in $settings.JuegosSi) { 'Lo agregaste vos' } elseif ($path -match '(?i)\\steamapps\\') { 'Steam' } elseif ($path -match '(?i)\\XboxGames\\') { 'Xbox' } elseif ($path -match '(?i)\\Epic Games\\') { 'Epic Games' } else { 'Lo reconoció Windows' }); Ultima = $null }
     }
     foreach ($key in $found.Keys) {
+        $hidden = $key -in $settings.JuegosOcultos
+        if ($hidden -and -not $Todos) { continue }
         $game = $found[$key]; $played = $log[$key]
         $last = $game.Ultima; if ($played) { $date = [DateTime]::Parse($played.Ultima); if (-not $last -or $date -gt $last) { $last = $date } }
         $off = @($settings.JuegosNo | Where-Object { $_.TrimEnd('\') -eq $game.Ruta.TrimEnd('\') }).Count
-        [pscustomobject]@{ Nombre = $game.Nombre; Ruta = $game.Ruta; Origen = $game.Origen; Ultima = $last; Minutos = $(if ($played) { [int]$played.Minutos } else { 0 }); Activo = -not $off }
+        [pscustomobject]@{ Nombre = $game.Nombre; Ruta = $game.Ruta; Origen = $game.Origen; Ultima = $last; Minutos = $(if ($played) { [int]$played.Minutos } else { 0 }); Activo = -not $off; Carpeta = $key; Oculto = $hidden }
     }
+}
+
+# Se guarda la carpeta, no el programa: así no vuelve con otro nombre. No toca el juego, sus horas ni lo que estaba marcado.
+function Set-GameHidden([string]$folder, [bool]$hide) {
+    $settings = Get-Settings
+    $list = @($settings.JuegosOcultos | Where-Object { $_ -ne $folder })
+    if ($hide) { $list += $folder.ToLowerInvariant() }
+    $settings.JuegosOcultos = $list
+    Save-Settings $settings
 }
 
 # ---------------------------------------------------------------- Quitar procesos que no se usan

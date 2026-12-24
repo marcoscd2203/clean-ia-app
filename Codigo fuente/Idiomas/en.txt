@@ -7355,6 +7355,9 @@ en> $($folder.Ruta) (new)
 es> 1 carpeta
 en> 1 folder
 
+es> Sección
+en> Section
+
 es> 1 archivo
 en> 1 file
 
@@ -7718,7 +7721,7 @@ en> I couldn't start counting FPS. Try again with "Turn on FPS".
 igual> $($game.Minutos) min ; $($_.Nombre) $([int]$_.Ms) ms ; $([int]$test.Sin) FPS ; $([int]$test.Con) FPS ; $([int]$region.Ms) ms ; `r`n{0} `$entrada ; no entra el texto de $(& $nameOf $one) ; Windows 11 ; Windows 11 25H2 ; NVIDIA GeForce GTX 1060 3 GB
 igual> 12 GB RAM ; 60 GB ; Windows 10 ; 16 GB RAM ; Windows 10/11 ; Windows · DirectX ; Windows ($origin) ; año ; ## Novedades de la $version ; <!-- fin de novedades --> ; | | Archivo | Para quién | ; export "{0}" "{1}" /y ; defrag $($item.Letra): /O >nul 2>&1
 igual> $($pc.Ram) GB ; Stop ; FileTools ; dev ; STA ; progress ; entrada ; motor ; Regular ; Top ; Right ; GrowAndShrink ; ModernList ; Fill ; field ; None ; accent ; Left ; MiddleLeft ; Botones ; Percent ; AutoSize ; muted ; TopLeft ; Gemini ; tocable ; game ; warn ; danger ; CFD ; sidebar ; page ; Explorer
-igual> NitroSweep ; FixedDialog ; CenterParent ; CenterScreen ; Bottom ; RightToLeft ; OK ; Cancel ; LimpiadorIA ; Maximized ; Zoom ; TemaOscuro ; TopDown ; HoverUnderline ; duplicados ; parecidas ; Store ; VistaAplicaciones ; Escape ; OrdenAplicaciones ; AppList ; Facil
+igual> NitroSweep ; FixedDialog ; CenterParent ; CenterScreen ; Bottom ; RightToLeft ; OK ; Cancel ; LimpiadorIA ; Maximized ; Zoom ; TemaOscuro ; TopDown ; HoverUnderline ; duplicados ; parecidas ; Store ; VistaAplicaciones ; Escape ; Delete ; OrdenAplicaciones ; AppList ; Facil
 igual> VistaOptimizar ; internet ; oficina ; Cpu ; Memory ; Quiet ; MirarPicos ; Vertical ; Enter ; VistaDisco ; Num$setting ; AutoLimpieza ; UmbralGB ; DiasPapelera ; DiasCuarentena ; DiasSinUso ; NoMolestar ; AtajoGlobal ; ResumenSemanal ; Animaciones ; cache ; Mitad$column
 igual> Box$($this.Name) ; Box$setting ; CarpetasVigiladas ; Exclusiones ; Inno ; ActualizarSolo ; Fixed ; Removable ; Open ; Read ; ReadWrite ; Manual ; app ; apps ; Id ; No ; UltimoResumenSemanal ; UltimoAvisoDisco ; hibernacion ; restauracion ; Despues ; MMM ; FixedSingle
 igual> Rec ; Normal ; SinDatos ; Error ; Path ; Si ; SinUso ; Windows ; Bytes ; OptimizarSolo ; DormirFondo ; Volvio ; UltimoAvisoOptimizar ; equipo ; sesion ; SSD ; SinPermiso ; AsistenteAcepto ; AsistentePermiso ; vos ; plan ; Modo ; Parte ; datos ; analisis ; defender ; AnalisisVisto
@@ -7751,6 +7754,7 @@ igual> Temp ; Opera Software ; Local Storage ; Session Storage ; User Data ; pow
 igual> compact vdisk ; detach vdisk ; Clean IA App ; System ; Software ; Plan ; Microsoft Compatibility Appraiser ; Cortana ; Warn ; Memory Compression ; Xbox ; Epic Games ; Auto ; Intel ; Application ; Application Error ; Application Hang ; Video ; Microsoft To Do
 igual> Power Automate ; Family Safety ; Segoe MDL2 Assets ; Left, Right ; Top, Left, Right ; IgnoreCase, IgnoreNonSpace ; Intel Core i5-9400F ; NVIDIA GeForce GTX 1650 ; Intel Core i5-8400 or AMD Ryzen 3 3300X ; Intel Core i7-8700K ; NVIDIA GeForce GTX 1070
 igual> Program Files (x86) ; Vivaldi\User Data ; Service Worker\CacheStorage ; Java (Maven) ; Hugging Face · $name ; $root`Program Files ; $root`Program Files (x86) ; *\Program Files* ; Ctrl ; Alt ; Shift ; ram-gb ; Color
+igual> WordBreak, NoPrefix ; Ag ; en español:*
 
 es> Seguir en el chat
 en> Continue in the chat
@@ -9368,8 +9372,8 @@ en> Counting the files…
 es> La carpeta está vacía.
 en> The folder is empty.
 
-es> Voy a borrar $($files.Count) {0} ($(Format-Size $bytes)) y no se van a poder recuperar.{1}
-en> I'm going to delete $($files.Count) {0} ($(Format-Size $bytes)) and they can't be recovered.{1}
+es> Voy a borrar $amount ($(Format-Size $bytes)) y no se van a poder recuperar.{0}
+en> I'm going to delete $amount ($(Format-Size $bytes)) and they can't be recovered.{0}
 
 es> \n\nEstán en un SSD o en un disco que no reconozco: ahí el propio disco decide dónde escribe y pueden quedar restos. Si es algo muy delicado, lo que de verdad protege es cifrar el disco.
 en> \n\nThey're on an SSD or a drive I don't recognize: there the drive itself decides where it writes, and traces can remain. If it's something very sensitive, what really protects it is encrypting the drive.
@@ -9383,8 +9387,8 @@ en> Delete forever
 es> Borrando…
 en> Deleting…
 
-es> Borré $($done.Borrados) {0} ($(Format-Size $done.Bytes)).
-en> I deleted $($done.Borrados) {0} ($(Format-Size $done.Bytes)).
+es> Borré $amount ($(Format-Size $done.Bytes)).
+en> I deleted $amount ($(Format-Size $done.Bytes)).
 
 es> Escritorio
 en> Desktop
@@ -9434,8 +9438,8 @@ en> Goes to
 es> Esto es lo que movería
 en> This is what I'd move
 
-es> Son $($plan.Count) {0} de $folder. Desmarcá lo que quieras dejar. Se deshace desde acá mismo.
-en> $($plan.Count) {0} from $folder. Uncheck whatever you want to leave. You can undo it from right here.
+es> Son $amount de $folder. Desmarcá lo que quieras dejar. Se deshace desde acá mismo.
+en> $amount from $folder. Uncheck whatever you want to leave. You can undo it from right here.
 
 es> Ordenar
 en> Tidy up
@@ -9922,3 +9926,36 @@ en> points
 
 es> 2 juegos, 14,5 h
 en> 2 games, 14.5 h
+
+es> Quitar juego
+en> Remove game
+
+es> Juegos quitados…
+en> Removed games…
+
+es> Quitar de la lista
+en> Remove from the list
+
+es> Juegos quitados
+en> Removed games
+
+es> recuperar volver mostrar ocultos lista hidden
+en> restore bring back show hidden list
+
+es> Quité $($game.Nombre) de la lista. Sigue instalado, y lo recuperás en «Más», «Juegos quitados».
+en> I removed $($game.Nombre) from the list. It is still installed, and you can bring it back from "More", "Removed games".
+
+es> No quitaste ningún juego de la lista.
+en> You haven't removed any games from the list.
+
+es> Marcá los que querés ver otra vez en la lista. Vuelven con sus horas y su perfil.
+en> Tick the ones you want to see in the list again. They come back with their hours and profile.
+
+es> Volver a mostrar
+en> Show again
+
+es> $($chosen[0].Nombre) volvió a la lista.
+en> $($chosen[0].Nombre) is back in the list.
+
+es> Volvieron $($chosen.Count) juegos a la lista.
+en> $($chosen.Count) games are back in the list.

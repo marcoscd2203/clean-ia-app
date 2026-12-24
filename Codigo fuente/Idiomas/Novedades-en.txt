@@ -1,4 +1,10 @@
-# What changed in each version, for the app in English. The Spanish list is in Novedades.txt.
+﻿# What changed in each version, for the app in English. The Spanish list is in Novedades.txt.
+## 2.24.0
+- Games: you can now remove a game from the list, with the "Remove game" button, a right click or the Delete key. It isn't uninstalled, it doesn't come back by itself, and you can bring it back from "More", "Removed games". "Close when playing" moved to the "More" menu.
+- More animations: a ripple starts where you click a button, rows and checkboxes in lists light up gradually, menus fade in, drop-down arrows turn and each page's icon does a little hop. In Games, the banner lights up when a game starts, and the score ring shines when it improves. You can turn them off in Settings.
+- It opens a little faster and uses less processor: it no longer reads the settings over and over or asks Windows twice for the same list.
+- The window adapts to the size you give it: it fits in half a screen, the menu folds into icons when it gets narrow, cards change their number of columns, and text and buttons wrap instead of being cut off.
+- Visual fixes: long names in lists take two lines, the new version banner no longer has its border cut off, "today" is no longer left in Spanish and, with Windows at 200%, the menu doesn't cover the autopilot status.
 ## 2.23.0
 - A new page, "Tools", with thirteen things to use when you need them.
 - Games: history of hours, FPS and temperature for each one, with a warning if any runs worse than before; automatic copies of your saved games to another drive, with a way back to an earlier one; and moving games from one drive to another.
