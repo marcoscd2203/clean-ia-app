@@ -65,12 +65,44 @@ function ConvertTo-Hashtable($value) {
     return $value
 }
 
-function Read-Json($path, $default) {
+# Un turno por archivo, entre todos los hilos y copias de la app: al reemplazarlo, Windows deja un instante sin archivo.
+function Enter-JsonTurn($path) {
     try {
-        if ([IO.File]::Exists($path)) {
-            $text = [IO.File]::ReadAllText($path)
-            if ($text.Trim()) { return ConvertTo-Hashtable (ConvertFrom-Json $text) }
+        $turn = New-Object Threading.Mutex($false, ('Local\LimpiadorIA-datos-' + ($path.ToLowerInvariant() -replace '[\\/:]', '_')))
+        # Si quien lo tenía se cerró de golpe, el turno pasa igual. Pasados tres segundos se sigue sin turno.
+        try { $mine = $turn.WaitOne(3000) } catch [Threading.AbandonedMutexException] { $mine = $true }
+        if ($mine) { return $turn }
+        $turn.Dispose()
+    } catch { }
+}
+function Exit-JsonTurn($turn) { if ($turn) { try { $turn.ReleaseMutex() } catch { }; $turn.Dispose() } }
+
+# Lee sin trabar a quien está guardando. Si el archivo está ocupado (antivirus, copia de seguridad), insiste un segundo.
+function Read-SharedText($path) {
+    for ($try = 0; ; $try++) {
+        try {
+            $stream = New-Object IO.FileStream($path, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]'ReadWrite, Delete')
+            try { return (New-Object IO.StreamReader($stream, [Text.Encoding]::UTF8)).ReadToEnd() } finally { $stream.Dispose() }
+        } catch {
+            if ($try -ge 25) { throw }
+            Start-Sleep -Milliseconds 40
         }
+    }
+}
+
+# Archivos que no se pudieron leer: antes de pisarlos se guarda una copia.
+$jsonUnread = @{}
+
+function Read-Json($path, $default) {
+    $turn = Enter-JsonTurn $path
+    # Ocupado no es dañado: tomarlo por vacío hacía que el guardado siguiente borrara lo que había.
+    try {
+        if (-not [IO.File]::Exists($path)) { return $default }
+        $text = Read-SharedText $path
+    } catch { $jsonUnread[$path] = $true; return $default } finally { Exit-JsonTurn $turn }
+    $jsonUnread.Remove($path)
+    try {
+        if ($text.Trim()) { return ConvertTo-Hashtable (ConvertFrom-Json $text) }
     } catch {
         # Un archivo dañado no detiene la app: se guarda aparte y se empieza de nuevo.
         try { Copy-Item -LiteralPath $path -Destination "$path.dañado" -Force } catch { }
@@ -81,12 +113,29 @@ function Read-Json($path, $default) {
 function Write-Json($path, $value) {
     # La carpeta puede haber desaparecido con la app abierta (por ejemplo, al desinstalar).
     [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($path))
-    $temp = "$path.tmp"
+    # Un temporal por hilo: dos tareas que guardan a la vez no se pisan.
+    $temp = "$path.$PID-$([Threading.Thread]::CurrentThread.ManagedThreadId).tmp"
     $json = ConvertTo-Json -InputObject $value -Depth 8
     [IO.File]::WriteAllText($temp, $json, (New-Object Text.UTF8Encoding($false)))
-    if ([IO.File]::Exists($path)) { [IO.File]::Replace($temp, $path, [NullString]::Value) }
-    else { [IO.File]::Move($temp, $path) }
+    $turn = Enter-JsonTurn $path
+    try {
+        if ($jsonUnread[$path]) { try { [IO.File]::Copy($path, "$path.anterior", $true) } catch { }; $jsonUnread.Remove($path) }
+        for ($try = 0; ; $try++) {
+            try {
+                if ([IO.File]::Exists($path)) { [IO.File]::Replace($temp, $path, [NullString]::Value) }
+                else { [IO.File]::Move($temp, $path) }
+                return
+            } catch {
+                if ($try -ge 25 -or -not [IO.File]::Exists($temp)) { try { [IO.File]::Delete($temp) } catch { }; throw }
+                Start-Sleep -Milliseconds 40
+            }
+        }
+    } finally { Exit-JsonTurn $turn }
 }
+
+function Get-FilesText($count) { if ($count -eq 1) { '1 archivo' } else { "$count archivos" } }
+function Get-ItemsText($count) { if ("$count" -eq '1') { '1 elemento' } else { "$count elementos" } }
+function Get-OldItemsText($count, $days) { if ($count -eq 1) { "1 elemento de más de $days días" } else { "$count elementos de más de $days días" } }
 
 # ---------------------------------------------------------------- Ajustes
 
@@ -844,9 +893,13 @@ function Measure-Catalog($catalog, $progress) {
 function Write-CleanupLog($action, $source, [long]$bytes, $detail) {
     $line = '{0} | {1} | {2} | {3} bytes | {4}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss zzz'), $action, $source, $bytes, $detail
     [void][IO.Directory]::CreateDirectory($dataFolder)
-    $stream = New-Object IO.FileStream($logFile, [IO.FileMode]::Append, [IO.FileAccess]::Write, [IO.FileShare]::ReadWrite)
-    $writer = New-Object IO.StreamWriter($stream, (New-Object Text.UTF8Encoding($false)))
-    try { $writer.WriteLine($line) } finally { $writer.Dispose() }
+    # De a uno: dos tareas que anotaban a la vez podían escribir en el mismo lugar.
+    $turn = Enter-JsonTurn $logFile
+    try {
+        $stream = New-Object IO.FileStream($logFile, [IO.FileMode]::Append, [IO.FileAccess]::Write, [IO.FileShare]::ReadWrite)
+        $writer = New-Object IO.StreamWriter($stream, (New-Object Text.UTF8Encoding($false)))
+        try { $writer.WriteLine($line) } finally { $writer.Dispose() }
+    } finally { Exit-JsonTurn $turn }
 }
 
 # Las últimas $max líneas del registro, de la más nueva a la más vieja.
@@ -966,7 +1019,7 @@ function Invoke-CacheClean($rows, $progress, [string]$origin = 'Manual', [bool]$
                     $result.Bytes += $done.Bytes; $result.Archivos += $done.Files; $result.Fallidos += $done.Failed
                     if (-not $result.Error) { $result.Error = $done.FirstError }
                 }
-                if ($result.Archivos -gt 0) { Write-CleanupLog "Caché ($origin)" $entry.Nombre $result.Bytes "$($result.Archivos) archivos$(if ($result.Cerrada) { ', cerrada y vuelta a abrir' })" }
+                if ($result.Archivos -gt 0) { Write-CleanupLog "Caché ($origin)" $entry.Nombre $result.Bytes "$(Get-FilesText $result.Archivos)$(if ($result.Cerrada) { ', cerrada y vuelta a abrir' })" }
             } finally {
                 # Pase lo que pase con la limpieza, lo que cerré se vuelve a abrir.
                 if ($closed) { $result.SinAbrir = @(Open-App $closed $progress).Count -gt 0 }
@@ -979,7 +1032,7 @@ function Invoke-CacheClean($rows, $progress, [string]$origin = 'Manual', [bool]$
                 if (-not $answer) { $result.Omitida = $true; $result.Motivo = 'no diste permiso'; continue }
                 $result.Bytes = [long]$answer.Bytes; $result.Archivos = [int]$answer.Archivos; $result.Fallidos = [int]$answer.Fallidos
                 if ($answer.Motivo) { $result.Omitida = $true; $result.Motivo = [string]$answer.Motivo }
-                if ($result.Bytes) { Write-CleanupLog "Windows ($origin)" $result.Nombre $result.Bytes "$($result.Archivos) archivos" }
+                if ($result.Bytes) { Write-CleanupLog "Windows ($origin)" $result.Nombre $result.Bytes (Get-FilesText $result.Archivos) }
             }
         }
     }
@@ -1182,7 +1235,7 @@ function Get-Report([string]$version, $progress) {
     }
     $quarantine = @(Get-Quarantine)
     & $add ''
-    & $add "CUARENTENA: $($quarantine.Count) elementos, $(Format-Size ([long](($quarantine | Measure-Object Bytes -Sum).Sum)))"
+    & $add "CUARENTENA: $(Get-ItemsText $quarantine.Count), $(Format-Size ([long](($quarantine | Measure-Object Bytes -Sum).Sum)))"
     $month = @(Get-MonthlyFreed 1)[0]
     if ($month) { & $add "LIBERADO ESTE MES: $(Format-Size $month.Bytes)" }
     return ($lines -join "`r`n")
@@ -2499,7 +2552,7 @@ function Invoke-AutoCleanup($progress, [string]$origin = 'Automática') {
                 $purged = [DriveRecycleBin]::PurgeOlderThan($root, [int]$settings.DiasPapelera)
                 if ($purged.Items) {
                     $summary.Papelera += $purged.Bytes
-                    Write-CleanupLog "Papelera ($origin)" $root $purged.Bytes "$($purged.Items) elementos de más de $($settings.DiasPapelera) días"
+                    Write-CleanupLog "Papelera ($origin)" $root $purged.Bytes (Get-OldItemsText $purged.Items $settings.DiasPapelera)
                 }
             } catch { }
         }
@@ -2523,8 +2576,9 @@ function Invoke-AutoCleanup($progress, [string]$origin = 'Automática') {
         }
     }
 
-    $settings.UltimaAutoLimpieza = (Get-Date).ToString('o')
-    Save-Settings $settings
+    # Se leen de nuevo: esto tarda minutos, y con la copia del principio se perdía lo que hubieras cambiado mientras tanto.
+    $fresh = Get-Settings; $fresh.UltimaAutoLimpieza = (Get-Date).ToString('o')
+    Save-Settings $fresh
     try { Add-FreeSpaceSample } catch { }
     return $summary
 }
@@ -2537,14 +2591,14 @@ function Get-AutoCleanupPreview($progress) {
     $catalog = @(Get-CacheCatalog $settings | Where-Object { -not $_.Admin -and (Get-CategoryLevel $settings $_.Categoria) -eq 'Automatico' })
     foreach ($row in @(Measure-Catalog $catalog $progress | Where-Object { $_.Bytes -gt 0 })) {
         if ($row.Abierta) { & $add 'Cachés' $row.Nombre 0 "la omitiría: está abierta ($(Format-Size $row.Bytes))" }
-        else { & $add 'Cachés' $row.Nombre $row.Bytes "$($row.Archivos) archivos" }
+        else { & $add 'Cachés' $row.Nombre $row.Bytes (Get-FilesText $row.Archivos) }
     }
     if ([int]$settings.DiasPapelera -gt 0) {
         if ($progress) { $progress.Texto = 'Mirando la Papelera…' }
         foreach ($root in $driveRoots) {
             try {
                 $old = [DriveRecycleBin]::MeasureOlderThan($root, [int]$settings.DiasPapelera)
-                if ($old.Items) { & $add 'Papelera' "Papelera de $($root.TrimEnd('\'))" $old.Bytes "$($old.Items) elementos de más de $($settings.DiasPapelera) días" }
+                if ($old.Items) { & $add 'Papelera' "Papelera de $($root.TrimEnd('\'))" $old.Bytes (Get-OldItemsText $old.Items $settings.DiasPapelera) }
             } catch { }
         }
     }

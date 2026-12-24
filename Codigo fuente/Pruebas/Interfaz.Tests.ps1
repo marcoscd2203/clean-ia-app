@@ -138,6 +138,27 @@ Describe 'Lista del buscador' {
     }
 }
 
+Describe 'La ventana se abre donde la dejaste' {
+    BeforeAll {
+        $code = [IO.File]::ReadAllText((Join-Path $source 'Limpiador-IA.ps1')); $start = $code.IndexOf('function Get-WindowPlace')
+        . ([scriptblock]::Create($code.Substring($start, $code.IndexOf('function Get-ScreenAreas', $start) - $start)))
+        # La principal y otra a la izquierda, con coordenadas negativas.
+        function Get-Place($saved, $areas = @((New-Object Drawing.Rectangle(0, 0, 1920, 1040)), (New-Object Drawing.Rectangle(-1280, 0, 1280, 984)))) {
+            $r = Get-WindowPlace $saved $areas (New-Object Drawing.Size(640, 520)) (New-Object Drawing.Size(1180, 760)); "$($r.X),$($r.Y) $($r.Width)x$($r.Height)"
+        }
+    }
+    It 'la primera vez, y con ajustes de una versión anterior, va centrada' { Get-Place $null | Should -Be '370,140 1180x760'; Get-Place @{ Ancho = 1000; Alto = 700 } | Should -Be '460,170 1000x700' }
+    It 'vuelve al mismo lugar, también en otro monitor o arriba de todo' {
+        Get-Place @{ X = 960; Y = 0; Ancho = 960; Alto = 1040 } | Should -Be '960,0 960x1040'
+        Get-Place @{ X = 0; Y = 0; Ancho = 960; Alto = 1040 } | Should -Be '0,0 960x1040'
+        Get-Place @{ X = -1200; Y = 50; Ancho = 900; Alto = 700 } | Should -Be '-1200,50 900x700'
+    }
+    It 'sin ese monitor, o con el título fuera de la vista, va a la principal' {
+        Get-Place @{ X = -1200; Y = 50; Ancho = 900; Alto = 700 } @(New-Object Drawing.Rectangle(0, 0, 1920, 1040)) | Should -Be '510,170 900x700'
+        Get-Place @{ X = 100; Y = 1035; Ancho = 900; Alto = 700 } | Should -Be '510,170 900x700'
+        Get-Place @{ X = 1900; Y = 100; Ancho = 900; Alto = 700 } | Should -Be '510,170 900x700'
+    }
+}
 Describe 'La ventana se acomoda al tamaño' {
     BeforeAll {
         $code = [IO.File]::ReadAllText((Join-Path $source 'Limpiador-IA.ps1')); $start = $code.IndexOf('function Set-Grid')

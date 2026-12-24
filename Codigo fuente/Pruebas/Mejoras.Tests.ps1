@@ -25,6 +25,49 @@ BeforeAll {
     function New-Learning { @{ Aceptaciones = @{}; Rechazos = @{}; Promociones = @{} } }
 }
 
+Describe 'Guardar y leer los datos' {
+    It 'varios hilos guardan y leen a la vez sin fallar ni ver el archivo vacío' {
+        $file = Join-Path $TestDrive 'a la vez.json'; Write-Json $file @{ Lista = @(1..200); Marca = 'inicio' }
+        $names = 'ConvertTo-Hashtable', 'Enter-JsonTurn', 'Exit-JsonTurn', 'Read-SharedText', 'Read-Json', 'Write-Json'
+        $functions = @($names | ForEach-Object { "function $_ {$((Get-Command $_).Definition)}" }) -join "`n"
+        $work = "param(`$file, `$who)`n`$jsonUnread = @{}`n$functions`n" + '$bad = 0; foreach ($i in 1..60) { if ($who % 2) { try { Write-Json $file @{ Lista = @(1..200); Marca = "$i" } } catch { $bad++ } } elseif (-not (Read-Json $file @{}).Marca) { $bad++ } }; $bad'
+        $pool = [runspacefactory]::CreateRunspacePool(1, 4); $pool.Open()
+        try {
+            $jobs = @(1..4 | ForEach-Object { $ps = [powershell]::Create(); $ps.RunspacePool = $pool; [void]$ps.AddScript($work).AddArgument($file).AddArgument($_); @{ P = $ps; H = $ps.BeginInvoke() } })
+            foreach ($job in $jobs) { @($job.P.EndInvoke($job.H))[-1] | Should -Be 0; $job.P.Dispose() }
+        } finally { $pool.Dispose() }
+        @(Get-ChildItem -LiteralPath $TestDrive -Filter 'a la vez.json*').Count | Should -Be 1
+    }
+    It 'un archivo ocupado no cuenta como dañado, y antes de pisarlo queda una copia' {
+        $file = Join-Path $TestDrive 'ocupado.json'; Write-Json $file @{ Marca = 'lo bueno' }
+        $lock = [IO.File]::Open($file, 'Open', 'Read', 'None')
+        try { (Read-Json $file @{ Marca = 'vacío' }).Marca | Should -Be 'vacío' } finally { $lock.Dispose() }
+        Test-Path -LiteralPath "$file.dañado" | Should -BeFalse
+        Write-Json $file @{ Marca = 'nuevo' }
+        (Read-Json $file @{}).Marca | Should -Be 'nuevo'; (Read-Json "$file.anterior" @{}).Marca | Should -Be 'lo bueno'
+        Write-Json $file @{ Marca = 'otro' }; (Read-Json "$file.anterior" @{}).Marca | Should -Be 'lo bueno'
+    }
+    It 'si se libera enseguida, lo lee igual' {
+        $file = Join-Path $TestDrive 'un rato.json'; Write-Json $file @{ Marca = 'bien' }
+        $ready = New-Object Threading.ManualResetEvent $false
+        $ps = [powershell]::Create(); [void]$ps.AddScript({ param($file, $ready) $lock = [IO.File]::Open($file, 'Open', 'Read', 'None'); [void]$ready.Set(); Start-Sleep -Milliseconds 300; $lock.Dispose() }).AddArgument($file).AddArgument($ready)
+        $wait = $ps.BeginInvoke(); [void]$ready.WaitOne(10000)
+        try { (Read-Json $file @{}).Marca | Should -Be 'bien' } finally { [void]$ps.EndInvoke($wait); $ps.Dispose() }
+    }
+    It 'lo que cambiás en Ajustes durante la limpieza automática no se pierde' {
+        Mock Get-CacheCatalog { }; Mock Get-Suggestions { }; Mock Repair-Quarantine { }; Mock Add-FreeSpaceSample { }
+        Mock Remove-ExpiredQuarantine { $now = Get-Settings; $now.UmbralGB = 77; Save-Settings $now; 0 }
+        $settings = Get-Settings; $settings.UmbralGB = 20; $settings.DiasPapelera = 0; Save-Settings $settings
+        [void](Invoke-AutoCleanup $null)
+        $after = Get-Settings; $after.UmbralGB | Should -Be 77; $after.UltimaAutoLimpieza | Should -Not -BeNullOrEmpty
+        [IO.File]::Delete($settingsFile)
+    }
+    It 'uno solo va en singular' {
+        Get-FilesText 1 | Should -Be '1 archivo'; Get-FilesText 0 | Should -Be '0 archivos'; Get-ItemsText '1' | Should -Be '1 elemento'; Get-ItemsText '1.200' | Should -Be '1.200 elementos'
+        Get-OldItemsText 1 15 | Should -Be '1 elemento de más de 15 días'; Get-OldItemsText 2 15 | Should -Be '2 elementos de más de 15 días'
+    }
+}
+
 Describe 'Búsqueda de instalaciones de IA y entornos' {
     BeforeAll {
         $root = Join-Path $TestDrive 'buscar'

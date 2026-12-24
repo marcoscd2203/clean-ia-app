@@ -872,8 +872,8 @@ en> Quarantine is already empty.
 es> Marcá lo que querés eliminar.
 en> Check what you want to delete.
 
-es> Se van a borrar para siempre $($items.Count) elementos ($(Format-Size $bytes)). Esto no se puede deshacer.
-en> $($items.Count) items ($(Format-Size $bytes)) will be deleted forever. This can't be undone.
+es> Se van a borrar para siempre $(Get-ItemsText $items.Count) ($(Format-Size $bytes)). Esto no se puede deshacer.
+en> $(Get-ItemsText $items.Count) ($(Format-Size $bytes)) will be deleted forever. This can't be undone.
 
 es> Eliminando de la cuarentena…
 en> Deleting from quarantine…
@@ -911,8 +911,8 @@ en> There was nothing that old in the Recycle Bin.
 es> La Papelera ya está vacía.
 en> The Recycle Bin is already empty.
 
-es> Se van a borrar para siempre $('{0:N0}' -f $usage.Items) elementos ($(Format-Size $usage.Bytes)) de la Papelera de $($root.TrimEnd('\')).
-en> $('{0:N0}' -f $usage.Items) items ($(Format-Size $usage.Bytes)) will be deleted forever from the Recycle Bin of $($root.TrimEnd('\')).
+es> Se van a borrar para siempre $(Get-ItemsText ('{0:N0}' -f $usage.Items)) ($(Format-Size $usage.Bytes)) de la Papelera de $($root.TrimEnd('\')).
+en> $(Get-ItemsText ('{0:N0}' -f $usage.Items)) ($(Format-Size $usage.Bytes)) will be deleted forever from the Recycle Bin of $($root.TrimEnd('\')).
 
 es> Vaciar la Papelera
 en> Empty the Recycle Bin
@@ -926,8 +926,8 @@ en> I emptied the Recycle Bin: $(Format-Size $usage.Bytes).
 es> Midiendo $folder…
 en> Measuring $folder…
 
-es> $($result.Folder)  ·  $(Format-Size $result.Used) en $($result.Entries.Count) elementos
-en> $($result.Folder)  ·  $(Format-Size $result.Used) in $($result.Entries.Count) items
+es> $($result.Folder)  ·  $(Format-Size $result.Used) en $(Get-ItemsText $result.Entries.Count)
+en> $($result.Folder)  ·  $(Format-Size $result.Used) in $(Get-ItemsText $result.Entries.Count)
 
 es>   ·  $($result.Skipped) sin acceso
 en>   ·  $($result.Skipped) without access
@@ -3341,8 +3341,8 @@ en> Cache ($origin)
 es> , cerrada y vuelta a abrir
 en> , closed and reopened
 
-es> $($result.Archivos) archivos{0}
-en> $($result.Archivos) files{0}
+es> $(Get-FilesText $result.Archivos){0}
+en> $(Get-FilesText $result.Archivos){0}
 
 es> $($result.Archivos) archivos
 en> $($result.Archivos) files
@@ -7316,8 +7316,8 @@ en> Open 3D models.
 es> Outlook nuevo
 en> New Outlook
 
-es> Listo: $($result.Archivos) archivos{0}
-en> Done: $($result.Archivos) files{0}
+es> Listo: $(Get-FilesText $result.Archivos){0}
+en> Done: $(Get-FilesText $result.Archivos){0}
 
 es> Listo, eliminado.
 en> Done, deleted.
@@ -7337,8 +7337,8 @@ en> Service, Task
 es> Gradle (descargas)
 en> Gradle (downloads)
 
-es> CUARENTENA: $($quarantine.Count) elementos, $(Format-Size ([long](($quarantine | Measure-Object Bytes -Sum).Sum)))
-en> QUARANTINE: $($quarantine.Count) items, $(Format-Size ([long](($quarantine | Measure-Object Bytes -Sum).Sum)))
+es> CUARENTENA: $(Get-ItemsText $quarantine.Count), $(Format-Size ([long](($quarantine | Measure-Object Bytes -Sum).Sum)))
+en> QUARANTINE: $(Get-ItemsText $quarantine.Count), $(Format-Size ([long](($quarantine | Measure-Object Bytes -Sum).Sum)))
 
 es> Red antigua (SMB 1)
 en> Old networking (SMB 1)
@@ -7357,6 +7357,12 @@ en> 1 folder
 
 es> Sección
 en> Section
+
+es> 1 elemento de más de $days días
+en> 1 item older than $days days
+
+es> $count elementos de más de $days días
+en> $count items older than $days days
 
 es> 1 archivo
 en> 1 file
