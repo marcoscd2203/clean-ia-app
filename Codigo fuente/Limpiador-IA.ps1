@@ -5688,7 +5688,7 @@ function Invoke-GameTick {
             return
         }
         Add-GameSample
-        if (((Get-Date) - $App.GameSwept).TotalMinutes -ge 2) { Start-GameBoost $App.Game.Id $App.Game.Ruta }
+        if (((Get-Date) - $App.GameSwept).TotalSeconds -ge 30) { Start-GameBoost $App.Game.Id $App.Game.Ruta }
         return
     }
     $front = [GameBooster]::Foreground()
@@ -5719,7 +5719,7 @@ function Enable-GameMode {
 
 function Set-GameAuto([bool]$on) {
     if ($on) {
-        $text = "Cuando abras un juego, sea de Steam, Epic, Xbox o cualquier otro:`n`n•  Los demás programas, incluidos los ayudantes de Windows, trabajan al mínimo y ceden el procesador y la memoria: el juego pasa siempre primero.`n•  Cierro los programas que elijas en «Cerrar al jugar», si elegís alguno.`n•  Windows pasa a Alto rendimiento, si estaba en un plan más lento y la compu está enchufada.`n•  Yo no limpio, no analizo ni te aviso nada.`n`nNo toco el juego, así que no molesta a los antitrampas. Discord, OBS, Spotify y los programas de tu placa, sonido y periféricos siguen igual. Al cerrar el juego, todo vuelve a como estaba."
+        $text = "Cuando abras un juego, sea de Steam, Epic, Xbox o cualquier otro:`n`n•  Los demás programas, incluidos los ayudantes de Windows, trabajan al mínimo y ceden el procesador y la memoria: el juego pasa siempre primero. También esperan su turno en el disco y la placa de video, y usan unos pocos núcleos aparte.`n•  Si la memoria se está por llenar, les pido la que no usan.`n•  Cierro los programas que elijas en «Cerrar al jugar», si elegís alguno.`n•  Windows pasa a Alto rendimiento, si estaba en un plan más lento y la compu está enchufada.`n•  Yo no limpio, no analizo ni te aviso nada.`n`nNo toco el juego, así que no molesta a los antitrampas. Discord, OBS, Spotify y los programas de tu placa, sonido y periféricos siguen igual. Al cerrar el juego, todo vuelve a como estaba."
         if (-not (Get-Settings).Bandeja) { $text += "`n`nPara enterarme, me quedo en la bandeja: también se activa el piloto automático." }
         if (-not (Show-Dialog 'Modo juego' $text 'Activar' 'Cancelar' $false $null 580)) { return }
         Enable-GameMode
@@ -5857,6 +5857,8 @@ function Format-GameEffect($game) {
     if ($game.Antes -ge 1 -and $game.Despues -lt $game.Antes) { $text += ": usaban $('{0:0.#}' -f $game.Antes) % del procesador y ahora $('{0:0.#}' -f $game.Despues) %" }
     $text += '.'
     if ($game.Cerrados) { $text += " Cerré $($game.Cerrados)." }
+    if ($game.Nucleos) { $text += ' Trabajan en núcleos aparte.' }
+    if ($game.Liberada -ge 100MB) { $text += " Liberé $(Format-Size $game.Liberada) de memoria." }
     if ($game.Plan) { $text += ' Windows va a Alto rendimiento.' }
     return "$text Al salir vuelve todo a como estaba."
 }
@@ -8160,7 +8162,7 @@ if ($captureDir) {
                         Set-AssistantState 'Listo'
                     }
                 }
-                $App.Game = if ($theme -and $name -eq 'Juegos') { [pscustomobject]@{ Nombre = 'Juego de ejemplo'; Frenados = 23; Plan = $true; Antes = 14.2; Despues = 3.1; Cerrados = 0 } } else { $null }
+                $App.Game = if ($theme -and $name -eq 'Juegos') { [pscustomobject]@{ Nombre = 'Juego de ejemplo'; Frenados = 23; Plan = $true; Antes = 14.2; Despues = 3.1; Cerrados = 0; Nucleos = 4; Liberada = 1.2GB } } else { $null }
                 Show-Page $name
                 if ($name -eq 'Optimizar') { Show-GeminiCard 'Optimizar' 'Gemini revisó el análisis' 'Lo que más la frena son los 12 programas que se abren solos y la grabación de juegos de fondo. Te armé el plan: primero el arranque y después los ajustes de Windows.' @(1) }
                 if ($name -eq 'Juegos') { Show-GeminiCard 'Juegos' 'Gemini revisó tu partida de Juego de ejemplo' 'Promediaste 87 FPS, pero en los peores momentos bajaste a 51 con la memoria casi llena. Dormir lo que no usás y apagar la grabación de fondo es lo que más se va a notar.' @(1) }

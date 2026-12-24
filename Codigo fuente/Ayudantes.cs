@@ -3689,7 +3689,93 @@ public static class GameBooster
     [DllImport("kernel32.dll")] private static extern bool GetProcessInformation(IntPtr process, int kind, ref uint data, int size);
     [DllImport("kernel32.dll")] private static extern bool GetProcessInformation(IntPtr process, int kind, ref Throttling data, int size);
 
-    private const uint Idle = 0x40, DidSaving = 0x100000, DidMemory = 0x200000;
+    private const uint Idle = 0x40, DidSaving = 0x100000, DidMemory = 0x200000, DidDisk = 0x400000, DidVideo = 0x800000, DidCores = 0x1000000;
+    [DllImport("ntdll.dll")] private static extern int NtSetInformationProcess(IntPtr process, int kind, ref int data, int size);
+    [DllImport("ntdll.dll", EntryPoint = "NtQueryInformationProcess")] private static extern int NtQueryNumber(IntPtr process, int kind, ref int data, int size, IntPtr used);
+    [DllImport("gdi32.dll")] private static extern int D3DKMTSetProcessSchedulingPriorityClass(IntPtr process, int kind);
+    [DllImport("gdi32.dll")] private static extern int D3DKMTGetProcessSchedulingPriorityClass(IntPtr process, out int kind);
+    [DllImport("kernel32.dll")] private static extern bool GetSystemCpuSetInformation(byte[] data, int size, out int needed, IntPtr process, uint flags);
+    [DllImport("kernel32.dll")] private static extern bool SetProcessDefaultCpuSets(IntPtr process, uint[] ids, uint count);
+    [DllImport("kernel32.dll")] private static extern bool GetProcessDefaultCpuSets(IntPtr process, uint[] ids, uint count, out uint needed);
+    [DllImport("psapi.dll")] private static extern bool EmptyWorkingSet(IntPtr process);
+
+    // Los núcleos que les quedan a los demás programas mientras jugás: los de bajo consumo si el procesador tiene; si no, un tercio, los últimos.
+    // Vacío: hay muy pocos para repartir. $data: lo que informa Windows, 32 bytes por procesador lógico.
+    public static uint[] SpareCores() { int size; GetSystemCpuSetInformation(null, 0, out size, IntPtr.Zero, 0); if (size <= 0) return new uint[0]; var data = new byte[size]; return GetSystemCpuSetInformation(data, size, out size, IntPtr.Zero, 0) ? PickSpare(data) : new uint[0]; }
+    public static uint[] PickSpare(byte[] data)
+    {
+        var all = new List<int[]>();
+        for (int at = 0; at + 20 <= data.Length; )
+        {
+            int size = BitConverter.ToInt32(data, at); if (size < 20) break;
+            // Los que otro programa o Windows apartaron para sí no se usan.
+            if (BitConverter.ToInt32(data, at + 4) == 0 && (data[at + 19] & 2) == 0) all.Add(new[] { BitConverter.ToInt32(data, at + 8), BitConverter.ToInt16(data, at + 12) * 256 + data[at + 15], data[at + 18] });
+            at += size;
+        }
+        var cores = new List<int>(); int low = int.MaxValue, high = 0;
+        foreach (var one in all) { if (!cores.Contains(one[1])) cores.Add(one[1]); low = Math.Min(low, one[2]); high = Math.Max(high, one[2]); }
+        var picked = new List<uint>();
+        if (cores.Count < 4) return picked.ToArray();
+        if (high > low) { foreach (var one in all) if (one[2] == low) picked.Add((uint)one[0]); if (picked.Count >= 2) return picked.ToArray(); picked.Clear(); }
+        int take = Math.Max(1, cores.Count / 3);
+        for (int i = cores.Count - 1; i >= 0 && (take > 0 || picked.Count < 2); i--, take--) foreach (var one in all) if (one[1] == cores[i]) picked.Add((uint)one[0]);
+        return picked.ToArray();
+    }
+
+    // Además de frenarlo, le saca del camino al juego lo que comparten: el disco, la placa de video y los núcleos. Devuelve qué cambió.
+    // Lo que el programa ya tenía elegido se respeta. Al terminar, Restore lo deshace.
+    public static uint Yield(int id, uint[] cores)
+    {
+        IntPtr handle = OpenProcess(Query | SetInfo, false, id);
+        if (handle == IntPtr.Zero) return 0;
+        uint done = 0;
+        try
+        {
+            int now = 0, low = 1;
+            if (NtQueryNumber(handle, 33, ref now, 4, IntPtr.Zero) == 0 && now == 2 && NtSetInformationProcess(handle, 33, ref low, 4) == 0) done |= DidDisk;
+            try { if (D3DKMTGetProcessSchedulingPriorityClass(handle, out now) == 0 && now == 2 && D3DKMTSetProcessSchedulingPriorityClass(handle, 1) == 0) done |= DidVideo; } catch (EntryPointNotFoundException) { }
+        }
+        finally { CloseHandle(handle); }
+        if (cores != null && cores.Length > 0 && Cores(id, cores, true)) done |= DidCores;
+        return done;
+    }
+
+    private static bool Cores(int id, uint[] cores, bool onlyIfFree)
+    {
+        IntPtr handle = OpenProcess(Query | 0x2000, false, id);
+        if (handle == IntPtr.Zero) return false;
+        try
+        {
+            uint has;
+            if (onlyIfFree && (!GetProcessDefaultCpuSets(handle, null, 0, out has) || has != 0)) return false;
+            return SetProcessDefaultCpuSets(handle, cores, cores == null ? 0 : (uint)cores.Length);
+        }
+        catch (EntryPointNotFoundException) { return false; }
+        finally { CloseHandle(handle); }
+    }
+
+    // Disco (2 normal), placa (2 normal), núcleos reservados y prioridad: para las pruebas.
+    public static int[] Shape(int id)
+    {
+        IntPtr handle = OpenProcess(Query | SetInfo, false, id);
+        if (handle == IntPtr.Zero) return new int[0];
+        try { int disk = -1, video = -1; uint has = 0; NtQueryNumber(handle, 33, ref disk, 4, IntPtr.Zero); D3DKMTGetProcessSchedulingPriorityClass(handle, out video); GetProcessDefaultCpuSets(handle, null, 0, out has); return new[] { disk, video, (int)has, (int)GetPriorityClass(handle) }; }
+        finally { CloseHandle(handle); }
+    }
+
+    // Le pide a Windows que saque de la memoria lo que un programa no está usando. Vuelve solo cuando lo necesita.
+    public static bool Trim(int id)
+    {
+        IntPtr handle = OpenProcess(Query | 0x100, false, id);
+        if (handle == IntPtr.Zero) return false;
+        try { return EmptyWorkingSet(handle); } finally { CloseHandle(handle); }
+    }
+
+    public static long FreeMemory()
+    {
+        var status = new MemoryStatus(); status.Length = (uint)Marshal.SizeOf(status);
+        return GlobalMemoryStatusEx(ref status) ? (long)status.AvailPhys : 0;
+    }
 
     // Tiempo de procesador usado hasta ahora, en segundos.
     public static double Spent(int id)
@@ -3721,7 +3807,7 @@ public static class GameBooster
         IntPtr handle = OpenProcess(Query, false, id);
         if (handle == IntPtr.Zero) return false;
         try { if (GetPriorityClass(handle) != BelowNormal || !Inherited(handle, id)) return false; } finally { CloseHandle(handle); }
-        Set(id, Normal | DidMemory);
+        Set(id, Normal | DidMemory | DidDisk | DidVideo | DidCores);
         return true;
     }
 
@@ -3784,8 +3870,12 @@ public static class GameBooster
             var free = new Throttling { Version = 1 };
             if ((done & DidMemory) != 0) SetProcessInformation(handle, 0, ref memory, 4);
             if ((done & DidSaving) != 0) SetProcessInformation(handle, 4, ref free, Marshal.SizeOf(typeof(Throttling)));
+            int usual = 2;
+            if ((done & DidDisk) != 0) NtSetInformationProcess(handle, 33, ref usual, 4);
+            if ((done & DidVideo) != 0) D3DKMTSetProcessSchedulingPriorityClass(handle, 2);
         }
         finally { CloseHandle(handle); }
+        if ((done & DidCores) != 0) Cores(id, null, false);
     }
 
     // Uso del procesador desde la última vez que se preguntó.

@@ -2240,8 +2240,8 @@ en> I copied the path: paste it in Windows exclusions.
 es> Terminó $($done.Nombre): dejé todo como estaba.
 en> $($done.Nombre) ended: I put everything back as it was.
 
-es> Cuando abras un juego, sea de Steam, Epic, Xbox o cualquier otro:\n\n•  Los demás programas, incluidos los ayudantes de Windows, trabajan al mínimo y ceden el procesador y la memoria: el juego pasa siempre primero.\n•  Cierro los programas que elijas en «Cerrar al jugar», si elegís alguno.\n•  Windows pasa a Alto rendimiento, si estaba en un plan más lento y la compu está enchufada.\n•  Yo no limpio, no analizo ni te aviso nada.\n\nNo toco el juego, así que no molesta a los antitrampas. Discord, OBS, Spotify y los programas de tu placa, sonido y periféricos siguen igual. Al cerrar el juego, todo vuelve a como estaba.
-en> When you open a game, from Steam, Epic, Xbox or anywhere else:\n\n•  Other programs, including Windows helpers, run at a minimum and give up processor and memory: the game always goes first.\n•  I close the programs you choose in 'Close when playing', if you choose any.\n•  Windows switches to High performance, if it was on a slower plan and the PC is plugged in.\n•  I don't clean, analyze or notify you of anything.\n\nI don't touch the game, so it doesn't bother anti-cheats. Discord, OBS, Spotify and the programs of your graphics card, sound and peripherals stay the same. When the game closes, everything goes back to how it was.
+es> Cuando abras un juego, sea de Steam, Epic, Xbox o cualquier otro:\n\n•  Los demás programas, incluidos los ayudantes de Windows, trabajan al mínimo y ceden el procesador y la memoria: el juego pasa siempre primero. También esperan su turno en el disco y la placa de video, y usan unos pocos núcleos aparte.\n•  Si la memoria se está por llenar, les pido la que no usan.\n•  Cierro los programas que elijas en «Cerrar al jugar», si elegís alguno.\n•  Windows pasa a Alto rendimiento, si estaba en un plan más lento y la compu está enchufada.\n•  Yo no limpio, no analizo ni te aviso nada.\n\nNo toco el juego, así que no molesta a los antitrampas. Discord, OBS, Spotify y los programas de tu placa, sonido y periféricos siguen igual. Al cerrar el juego, todo vuelve a como estaba.
+en> When you open a game, from Steam, Epic, Xbox or anywhere else:\n\n•  Other programs, including Windows helpers, run at a minimum and give up processor and memory: the game always goes first. They also wait their turn for the disk and graphics card, and use a few separate cores.\n•  If memory is about to fill up, I ask them for what they aren't using.\n•  I close the programs you choose in 'Close when playing', if you choose any.\n•  Windows switches to High performance, if it was on a slower plan and the PC is plugged in.\n•  I don't clean, analyze or notify you of anything.\n\nI don't touch the game, so it doesn't bother anti-cheats. Discord, OBS, Spotify and the programs of your graphics card, sound and peripherals stay the same. When the game closes, everything goes back to how it was.
 
 es> \n\nPara enterarme, me quedo en la bandeja: también se activa el piloto automático.
 en> \n\nTo find out, I stay in the tray: autopilot is turned on too.
@@ -2305,6 +2305,12 @@ en> : they used $('{0:0.#}' -f $game.Antes)% of the processor and now $('{0:0.#}
 
 es>  Cerré $($game.Cerrados).
 en>  I closed $($game.Cerrados).
+
+es>  Trabajan en núcleos aparte.
+en>  They run on separate cores.
+
+es>  Liberé $(Format-Size $game.Liberada) de memoria.
+en>  I freed $(Format-Size $game.Liberada) of memory.
 
 es>  Windows va a Alto rendimiento.
 en>  Windows is on High performance.
