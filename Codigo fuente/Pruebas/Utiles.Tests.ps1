@@ -141,7 +141,8 @@ Describe 'Modo trabajo y límites' {
         $key = "HKCU:\Software\NitroSweepPrueba-$PID"
         function Get-Class($process) { $process.Refresh(); [string]$process.PriorityClass }
     }
-    BeforeEach { $child = Start-Process $exe -WindowStyle Hidden -PassThru; $toastKey = $key; Mock Get-TweakValue { @{ Dato = 'otro' } } }
+    BeforeEach { # En GitHub las pruebas corren con prioridad baja, y el programa la hereda.
+        $child = Start-Process $exe -WindowStyle Hidden -PassThru; $child.PriorityClass = 'Normal'; $toastKey = $key; Mock Get-TweakValue { @{ Dato = 'otro' } } }
     AfterEach { if (-not $child.HasExited) { $child.Kill() }; if (Test-Path $key) { Remove-Item $key -Recurse -Force } }
     It 'frena lo que no elegiste y al terminar lo devuelve, con los avisos como estaban' {
         # Solo se ve el programa de la prueba.
