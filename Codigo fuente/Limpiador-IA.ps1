@@ -449,6 +449,8 @@ function Add-Cell($item, [string]$text, $sortKey = $null) {
 function Set-SubtitleRoom($sub) {
     if (-not $sub.Parent -or $sub.Width -lt 50) { return }
     $need = [Windows.Forms.TextRenderer]::MeasureText($sub.Text, $sub.Font, (New-Object Drawing.Size($sub.Width, 0)), [Windows.Forms.TextFormatFlags]'WordBreak, NoPrefix').Height
+    # La etiqueta necesita unos píxeles más que esa medida para no cortar el renglón.
+    if ($sub.PreferredWidth -gt $sub.Width) { $need = [Math]::Max($need, 2 * $sub.Font.Height) }
     $tall = [Math]::Max((S 24), [Math]::Min(2 * $sub.Font.Height + 2, $need + 2))
     if ($sub.Height -ne $tall) { $sub.Height = $tall; $sub.Parent.Height = (S 68) + $tall }
 }
@@ -1185,7 +1187,6 @@ function Update-Shape([string]$name, [bool]$again = $false) {
         }
         'Asistente' {
             $most = New-Object Drawing.Size($room, 0)
-            $UI.AskOffers.WrapContents = $true; $UI.AskOffers.MaximumSize = $most
             $askOffers.Height = [Math]::Max((S 50), $UI.AskOffers.GetPreferredSize($most).Height + (S 4))
         }
         'Ajustes' {
@@ -1922,7 +1923,8 @@ $askCard.Controls.Add($UI.Chat)
 
 # Debajo de la charla: preguntas para empezar o lo que propone la última respuesta.
 $askOffers = New-Box 'Bottom' 50
-$UI.AskOffers = New-Flow 'Left'
+$UI.AskOffers = New-Flow 'Fill'
+$UI.AskOffers.AutoSize = $false; $UI.AskOffers.WrapContents = $true
 $UI.AskOffers.Padding = Pad 0 8 0 0
 $askOffers.Controls.Add($UI.AskOffers)
 
@@ -5411,7 +5413,7 @@ function Get-AssistantPlan($elements) {
 function Show-AssistantPlan($plan) {
     $plan = @($plan | Where-Object { $_ })
     if (-not $plan.Count) { [void](Show-Dialog 'Plan de Gemini' 'Ya está todo hecho: no queda nada de lo que propuso para cambiar.' 'Entendido'); return }
-    $list = New-DialogList @(@('Qué', 270), @('Parte', 130), @('Tamaño', 85, $true), @('Qué pasa', 380)) 0 ([Math]::Min(7, $plan.Count) + 2) 900
+    $list = New-DialogList @(@('Qué', 270), @('Sección', 130), @('Tamaño', 85, $true), @('Qué pasa', 380)) 0 ([Math]::Min(7, $plan.Count) + 2) 900
     $list.CheckBoxes = $true; $list.DetailColumn = 3; $list.SmallImageList.ImageSize = New-Object Drawing.Size(1, (S 42))
     foreach ($item in $plan) {
         $row = New-Object Windows.Forms.ListViewItem($item.Nombre)
@@ -6234,14 +6236,16 @@ function Show-EraseDialog([string[]]$paths, $files, [bool]$sure) {
     $list = New-DialogList @(@('Archivo', 560), @('Tamaño', 100, $true)) 0 ([Math]::Min(8, [Math]::Max(1, $files.Count))) 700
     $list.EmptyText = 'La carpeta está vacía.'
     foreach ($file in @($files | Select-Object -First 200)) { [void](Add-Row $list $file.Ruta @(, @((Format-Size $file.Bytes), $file.Bytes)) $file $file.Ruta) }
-    $text = "Voy a borrar $($files.Count) $(if ($files.Count -eq 1) { 'archivo' } else { 'archivos' }) ($(Format-Size $bytes)) y no se van a poder recuperar.$(if ($files.Count -gt 200) { ' Muestro los primeros 200.' })"
+    $amount = if ($files.Count -eq 1) { '1 archivo' } else { "$($files.Count) archivos" }
+    $text = "Voy a borrar $amount ($(Format-Size $bytes)) y no se van a poder recuperar.$(if ($files.Count -gt 200) { ' Muestro los primeros 200.' })"
     if (-not $sure) { $text += "`n`nEstán en un SSD o en un disco que no reconozco: ahí el propio disco decide dónde escribe y pueden quedar restos. Si es algo muy delicado, lo que de verdad protege es cifrar el disco." }
     if (-not (Show-Dialog '¿Borrar para siempre?' $text 'Borrar para siempre' 'Cancelar' $true $list 750)) { return }
     if ($captureDir) { return }
     [void](Start-Work 'Borrando…' 'Invoke-SecureErase $entrada $progress' $paths {
         param($r)
         $done = @($r | Where-Object { $_ })[-1]; $bad = @($done.Fallidos | Where-Object { $_ })
-        $text = "Borré $($done.Borrados) $(if ($done.Borrados -eq 1) { 'archivo' } else { 'archivos' }) ($(Format-Size $done.Bytes))."
+        $amount = if ($done.Borrados -eq 1) { '1 archivo' } else { "$($done.Borrados) archivos" }
+        $text = "Borré $amount ($(Format-Size $done.Bytes))."
         if ($bad.Count) { $text += " Quedaron $($bad.Count) sin borrar: $([IO.Path]::GetFileName($bad[0].Ruta)), $($bad[0].Motivo)." }
         Set-Status $text $(if ($bad.Count) { 'warn' } else { 'accent' })
     })
@@ -6273,7 +6277,8 @@ function Show-TidyPlan([string]$folder, $plan) {
     $list = New-DialogList @(@('Archivo', 380), @('Va a', 180), @('Tamaño', 90, $true)) 0 10 700
     foreach ($move in @($plan | Sort-Object Lugar, Nombre)) { $row = Add-Row $list $move.Nombre @($move.Lugar, @((Format-Size $move.Bytes), $move.Bytes)) $move $move.Nombre; $row.Checked = $true }
     Set-PickList $list $plan
-    if (-not (Show-Dialog 'Esto es lo que movería' "Son $($plan.Count) $(if ($plan.Count -eq 1) { 'archivo' } else { 'archivos' }) de $folder. Desmarcá lo que quieras dejar. Se deshace desde acá mismo." 'Ordenar' 'Cancelar' $false $list 750)) { return }
+    $amount = if ($plan.Count -eq 1) { '1 archivo' } else { "$($plan.Count) archivos" }
+    if (-not (Show-Dialog 'Esto es lo que movería' "Son $amount de $folder. Desmarcá lo que quieras dejar. Se deshace desde acá mismo." 'Ordenar' 'Cancelar' $false $list 750)) { return }
     if ($captureDir -or -not @($App.Picked | Where-Object { $_ }).Count) { return }
     [void](Start-Work 'Ordenando…' 'Invoke-Tidy $entrada.Carpeta $entrada.Archivos $progress' @{ Carpeta = $folder; Archivos = @($App.Picked) } { param($r) $done = @($r | Where-Object { $_ })[-1]; Set-Status "Listo: ordené $($done.Movidos) archivos.$(if ($done.Fallidos) { " $($done.Fallidos) están en uso y quedaron donde estaban." })" $(if ($done.Fallidos) { 'warn' } else { 'accent' }); if ($App.Page -eq 'Herramientas') { Fill-ToolList } })
 }

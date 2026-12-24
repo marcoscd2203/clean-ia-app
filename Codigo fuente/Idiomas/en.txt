@@ -7355,6 +7355,9 @@ en> $($folder.Ruta) (new)
 es> 1 carpeta
 en> 1 folder
 
+es> Sección
+en> Section
+
 es> 1 archivo
 en> 1 file
 
@@ -9369,8 +9372,8 @@ en> Counting the files…
 es> La carpeta está vacía.
 en> The folder is empty.
 
-es> Voy a borrar $($files.Count) {0} ($(Format-Size $bytes)) y no se van a poder recuperar.{1}
-en> I'm going to delete $($files.Count) {0} ($(Format-Size $bytes)) and they can't be recovered.{1}
+es> Voy a borrar $amount ($(Format-Size $bytes)) y no se van a poder recuperar.{0}
+en> I'm going to delete $amount ($(Format-Size $bytes)) and they can't be recovered.{0}
 
 es> \n\nEstán en un SSD o en un disco que no reconozco: ahí el propio disco decide dónde escribe y pueden quedar restos. Si es algo muy delicado, lo que de verdad protege es cifrar el disco.
 en> \n\nThey're on an SSD or a drive I don't recognize: there the drive itself decides where it writes, and traces can remain. If it's something very sensitive, what really protects it is encrypting the drive.
@@ -9384,8 +9387,8 @@ en> Delete forever
 es> Borrando…
 en> Deleting…
 
-es> Borré $($done.Borrados) {0} ($(Format-Size $done.Bytes)).
-en> I deleted $($done.Borrados) {0} ($(Format-Size $done.Bytes)).
+es> Borré $amount ($(Format-Size $done.Bytes)).
+en> I deleted $amount ($(Format-Size $done.Bytes)).
 
 es> Escritorio
 en> Desktop
@@ -9435,8 +9438,8 @@ en> Goes to
 es> Esto es lo que movería
 en> This is what I'd move
 
-es> Son $($plan.Count) {0} de $folder. Desmarcá lo que quieras dejar. Se deshace desde acá mismo.
-en> $($plan.Count) {0} from $folder. Uncheck whatever you want to leave. You can undo it from right here.
+es> Son $amount de $folder. Desmarcá lo que quieras dejar. Se deshace desde acá mismo.
+en> $amount from $folder. Uncheck whatever you want to leave. You can undo it from right here.
 
 es> Ordenar
 en> Tidy up
