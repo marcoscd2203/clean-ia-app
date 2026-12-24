@@ -379,6 +379,10 @@ function Get-ToolDiagnosis {
     if ($leaks.Count) { & $row 'fuga' 'Memoria que no para de crecer' 'Mirar' "$($leaks[0].Nombre) ya usa $(Format-Size $leaks[0].Ahora)" "Hace $($leaks[0].Horas) horas usaba $(Format-Size $leaks[0].Antes) y no paró de crecer. Reiniciarlo la libera; actualizarlo suele arreglarlo." 'Ver y reiniciar' $leaks }
     else { & $row 'fuga' 'Memoria que no para de crecer' 'Bien' 'Ningún programa sospechoso' 'Miro si algún programa pide cada vez más memoria durante horas y no la devuelve. Solo cuento mientras estoy abierto.' '' $null }
 
+    $limits = @(Get-HiddenLimits); $slow = @($limits | Where-Object { $_.Estado -eq 'Mirar' })
+    if ($slow.Count) { & $row 'frenos' 'Frenos ocultos' 'Mirar' $slow[0].Que $slow[0].Arreglo 'Ver qué revisé' $limits }
+    elseif ($limits.Count) { & $row 'frenos' 'Frenos ocultos' 'Bien' 'Tu equipo trabaja a su velocidad' 'Miro si la memoria, el procesador o el monitor están por debajo de lo que pueden dar.' 'Ver qué revisé' $limits }
+
     $advice = @(Get-UpgradeAdvice); $first = @($advice | Where-Object { $_.Estado -eq 'Conviene' })[0]
     & $row 'mejorar' '¿Qué me conviene mejorar?' 'Info' $(if ($first) { $first.Que } else { 'No hace falta gastar' }) $(if ($first) { $first.Porque } else { 'Por lo que medí, ninguna pieza te está frenando.' }) 'Ver pieza por pieza' $advice
 }

@@ -1433,6 +1433,35 @@ function Get-StartupState([Microsoft.Win32.RegistryKey]$hive, [string]$place, [s
     return -not ($data -is [byte[]] -and $data.Length -and ($data[0] -band 1))
 }
 
+# ¿Lo encendió la persona en el Administrador de tareas? Ahí queda anotado a mano; un programa que se vuelve a anotar solo no lo toca.
+function Test-StartupChosen($item) {
+    $sub = [string]$item.Ruta -replace '^HK(LM|CU)\\', ''
+    $hive = if ($item.Ruta -like 'HKLM*') { [Microsoft.Win32.Registry]::LocalMachine } else { [Microsoft.Win32.Registry]::CurrentUser }
+    $key = $hive.OpenSubKey($sub)
+    if (-not $key) { return $false }
+    try {
+        if ($item.Tipo -eq 'Store') { return $key.GetValue('State') -eq 2 }
+        $data = $key.GetValue([string]$item.Valor)
+        return $data -is [byte[]] -and $data.Length -gt 0 -and -not ($data[0] -band 1)
+    } finally { $key.Dispose() }
+}
+
+# El Administrador de tareas y la app escriben en el mismo lugar de Windows: manda lo último que hizo la persona, sea donde sea.
+# Lo que la app había apagado y ahora está encendido deja de contar como apagado por la app.
+function Sync-StartupChoices($items) {
+    $settings = Get-Settings; $saved = @($settings.ArranqueApagado | Where-Object { $_ })
+    if (-not $saved.Count) { return }
+    $on = @{}; foreach ($item in @($items | Where-Object { $_.Encendido })) { $on["$($item.Tipo)|$($item.Ruta)|$($item.Valor)"] = $item }
+    $back = @($saved | Where-Object { $on["$($_.Tipo)|$($_.Ruta)|$($_.Valor)"] })
+    if (-not $back.Count) { return }
+    $settings.ArranqueApagado = @($saved | Where-Object { -not $on["$($_.Tipo)|$($_.Ruta)|$($_.Valor)"] })
+    Save-Settings $settings
+    foreach ($entry in $back) {
+        $item = $on["$($entry.Tipo)|$($entry.Ruta)|$($entry.Valor)"]
+        if ((Test-StartupChosen $item) -and (Test-Path Function:\Remove-OffPiece)) { Remove-OffPiece $item }
+    }
+}
+
 # Todo lo que se abre solo al iniciar sesión. Con la lista de aplicaciones agrega cuánto se usa cada una.
 function Get-StartupItems($apps) {
     $user = [Microsoft.Win32.Registry]::CurrentUser; $machine = [Microsoft.Win32.Registry]::LocalMachine
@@ -1447,7 +1476,7 @@ function Get-StartupItems($apps) {
         $found.Add([pscustomobject]@{
             Id = "$place|$name"; Tipo = $type; Nombre = $title; Comando = $command; Programa = $file; Ruta = $place; Valor = $name
             Encendido = [bool]$on; Admin = [bool]$admin; Origen = $source; Icono = $(if ($icon) { $icon } elseif ($file) { "$file|0" } else { '' })
-            Editor = ''; UltimoUso = $null; EnUso = $false; Motivo = ''; Cuidado = $false; Sobra = $false
+            Editor = ''; UltimoUso = $null; EnUso = $false; Motivo = ''; Cuidado = $false; Sobra = $false; Demora = $null; Nivel = ''
         })
     }
     $approved = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved'
@@ -1512,6 +1541,7 @@ function Get-StartupItems($apps) {
         elseif ($owner -and $item.Tipo -eq 'Registro' -and $item.Nombre -notmatch ' ') { $item.Nombre = $owner.Corto }
         $item.Cuidado = $item.Programa.StartsWith($windowsPrefix, [StringComparison]::OrdinalIgnoreCase) -or
             "$($item.Nombre) $($item.Editor)" -match '(?i)security|defender|antivirus|realtek|rtk|synaptics|\belan\b|nahimic|dolby|kaspersky|bitdefender|avast|\bavg\b|\beset\b|malwarebytes|mcafee|norton'
+        if ($owner) { $item.Nivel = [string]$owner.Nivel }
         $days = if ($item.UltimoUso) { ((Get-Date) - $item.UltimoUso).TotalDays } else { $null }
         # Con la unidad desenchufada no sé si el programa sigue ahí.
         $gone = $false
@@ -1523,6 +1553,13 @@ function Get-StartupItems($apps) {
         elseif ($owner -and $owner.Nivel -eq 'Mucho') { $item.Motivo = 'La usás mucho: te conviene que ya esté abierta.' }
         else { $item.Motivo = 'Si la apagás, sigue instalada: solo deja de abrirse sola.' }
     }
+    # Lo que midió Diagnóstico en los últimos arranques, si ya hay alguno.
+    try {
+        if (Get-Command Get-StartupCosts -ErrorAction SilentlyContinue) {
+            $costs = Get-StartupCosts $found
+            foreach ($item in $found) { if ($costs.ContainsKey($item.Id)) { $item.Demora = $costs[$item.Id]; if ($item.Demora -ge 2) { $item.Motivo += " Al prender usa $('{0:0.#}' -f $item.Demora) s de procesador." } } }
+        }
+    } catch { }
     return @($found | Sort-Object Nombre)
 }
 

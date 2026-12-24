@@ -230,6 +230,21 @@ Describe 'Revisiones de Gemini' {
         $sent.contexto | Should -Not -Match 'Equipo para jugar'
         $sent.entrada | Should -Match 'acaba de analizar la velocidad'
     }
+    It 'en Arranque manda programa por programa, y al plan solo entra lo del arranque' {
+        Mock Get-StartupReport { [pscustomobject]@{ Segundos = 52; Antes = $null; Ahora = $null; Programas = @() } }
+        $items = @([pscustomobject]@{ Id = 's'; Nombre = 'Sonido'; Encendido = $true; Cuidado = $true; Sobra = $false; Demora = $null; Nivel = ''; Falta = $false }
+                   [pscustomobject]@{ Id = 'v'; Nombre = 'Viejo'; Encendido = $true; Cuidado = $false; Sobra = $true; Demora = 8.5; Nivel = 'Poco'; Falta = $false }
+                   [pscustomobject]@{ Id = 'n'; Nombre = 'Nube'; Encendido = $true; Cuidado = $false; Sobra = $false; Demora = 1; Nivel = 'Mucho'; Falta = $false })
+        $fake.Answers[$ask] = Get-Events '{"respuesta":"Conviene desactivar Viejo.","accion":"plan","elementos":["r1","r9"]}'
+        $r = Invoke-AssistantReview 'arranque' @{ Cuarentena = @{}; Arranque = $items } $null (New-Progress)
+        $sent = ConvertFrom-Json @($fake.Taken())[0].Substring($ask.Length + 1)
+        $sent.contexto | Should -Match 'tranquilo a los 52 segundos'
+        $sent.contexto | Should -Match 'Viejo \[r1\]: usa 8[.,]5 segundos de procesador al prender; hace mucho que no se usa\.'
+        $sent.contexto | Should -Match '- Sonido: es de Windows, de la seguridad o del sonido: hay que dejarlo activado\.'
+        $sent.contexto | Should -Match 'Nube \[r2\]: .*se usa mucho: conviene dejarlo activado'
+        $sent.contexto | Should -Not -Match 'Equipo para jugar'
+        $r.Accion | Should -Be 'plan'; @($r.Elementos | ForEach-Object { "$($_.Tipo)=$($_.Clave)" }) -join ',' | Should -Be 'Arranque=v'
+    }
     It 'solo revisa lo que conoce' { { Invoke-AssistantReview 'otra' @{} $null (New-Progress) } | Should -Throw '*No sé qué revisar*' }
     It 'si falla el equipo, manda lo demás igual' {
         Mock Get-UpgradeFacts { throw 'sin WMI' }

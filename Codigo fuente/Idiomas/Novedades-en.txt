@@ -1,4 +1,10 @@
 ﻿# What changed in each version, for the app in English. The Spanish list is in Novedades.txt.
+## 2.27.0
+- Startup, with help from Gemini: when you open the page it reviews what opens with Windows and tells you what to turn off and what to leave on, and why. It builds a plan that you confirm. It considers how much each program works at startup and whether you use it.
+- Startup and the Windows Task Manager work together: if you turn something off or on there, it shows here within seconds, and what you change here stays the same there. If you turn on in Windows a program you had removed, the app respects your choice.
+- Optimize finds slowdowns left behind by other optimizer programs: virtual memory turned off, a capped processor, limited downloads and settings meant for servers. They appear only if they are wrong, and can be undone.
+- Diagnosis, "Hidden slowdowns": checks whether the memory, processor or monitor run below what they can and explains how to fix it.
+- Settings that need a restart say so until you restart.
 ## 2.26.0
 - Game mode, more effective: other programs run on a few separate cores and wait their turn for the disk and graphics card. In my tests, with a simulated game, it gave from 5% more frames with little open to more than double with a very busy PC. The game can use every core and I don't touch it.
 - If memory is about to fill up while you play, I ask the other programs for what they aren't using, without closing them.

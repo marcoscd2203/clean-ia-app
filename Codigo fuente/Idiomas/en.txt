@@ -1964,8 +1964,8 @@ en> $(Format-Size $use.Libre) free of $(Format-Size $use.Total). $advice I don't
 es> Ir a Arranque
 en> Go to Startup
 
-es> Con cada pregunta mando lo que escribas, lo último de la charla y el resumen de tu PC que está en «Qué ve»: discos, memoria, ajustes, y nombres de programas y de juegos. Nada de archivos, rutas ni tu usuario.\n\nTambién le pido consejo solo, con ese mismo resumen y el de tu equipo para jugar: al analizar en Optimizar, al abrir Juegos y al terminar una partida, con lo que midió. Lo apagás en Ajustes.\n\nPuede prepararte un plan para limpiar, optimizar o jugar. No cambia nada hasta que lo revises y lo confirmes.\n\n
-en> With each question I send what you type, the latest part of the chat and the summary of your PC shown in 'What it sees': disks, memory, settings, and names of programs and games. No files, paths or your user name.\n\nI also ask it for advice on my own, with that same summary and the one of your gaming hardware: when you analyze in Optimize, when you open Games and when a game session ends, with what I measured. You can turn it off in Settings.\n\nIt can prepare a plan to clean, optimize or play. It changes nothing until you review and confirm it.\n\n
+es> Con cada pregunta mando lo que escribas, lo último de la charla y el resumen de tu PC que está en «Qué ve»: discos, memoria, ajustes, y nombres de programas y de juegos. Nada de archivos, rutas ni tu usuario.\n\nTambién le pido consejo solo, con ese mismo resumen y el de tu equipo para jugar: al analizar en Optimizar, al abrir Arranque o Juegos y al terminar una partida, con lo que midió. Lo apagás en Ajustes.\n\nPuede prepararte un plan para limpiar, optimizar o jugar. No cambia nada hasta que lo revises y lo confirmes.\n\n
+en> With each question I send what you type, the latest part of the chat and the summary of your PC shown in 'What it sees': disks, memory, settings, and names of programs and games. No files, paths or your user name.\n\nI also ask it for advice on my own, with that same summary and the one of your gaming hardware: when you analyze in Optimize, when you open Startup or Games and when a game session ends, with what I measured. You can turn it off in Settings.\n\nIt can prepare a plan to clean, optimize or play. It changes nothing until you review and confirm it.\n\n
 
 es> Va al servidor de NitroSweep, que se lo pasa a Gemini, de Google. El servidor no guarda lo que preguntás: solo cuenta cuántas hacés por día, con un código que cambia todos los días en lugar de tu dirección de internet.\n\n
 en> It goes to the NitroSweep server, which passes it to Google's Gemini. The server doesn't store what you ask: it only counts how many questions you ask per day, with a code that changes daily instead of your internet address.\n\n
@@ -5099,6 +5099,9 @@ en> the disk has $($facts.DiscoLibre)% free
 es> $($facts.Arranque) programas se abren solos
 en> $($facts.Arranque) programs open by themselves
 
+es> Reparar
+en> Repair
+
 es> Los programas sin ventana a la vista trabajan al mínimo, sin cerrarse. Al abrirlos se despiertan.
 en> Programs with no visible window run at a minimum, without closing. They wake up when you open them.
 
@@ -7771,8 +7774,8 @@ igual> WordBreak, NoPrefix ; Ag ; en español:*
 es> Seguir en el chat
 en> Continue in the chat
 
-es> Que Gemini me ayude solo: al analizar en Optimizar, al abrir Juegos y al terminar una partida
-en> Let Gemini help on its own in Optimize, in Games and after each game session
+es> Que Gemini me ayude solo: al analizar, al abrir Arranque o Juegos y al terminar una partida
+en> Let Gemini help on its own in Optimize, Startup, Games and after each game session
 
 es> Gemini está revisando el análisis…
 en> Gemini is reviewing the analysis…
@@ -9971,3 +9974,255 @@ en> $($chosen[0].Nombre) is back in the list.
 
 es> Volvieron $($chosen.Count) juegos a la lista.
 en> $($chosen.Count) games are back in the list.
+
+es> $($moved[0].Nombre) se encendió desde Windows: ya lo ves acá.
+en> $($moved[0].Nombre) was turned on from Windows: you can see it here now.
+
+es> $($moved[0].Nombre) se apagó desde Windows: ya lo ves acá.
+en> $($moved[0].Nombre) was turned off from Windows: you can see it here now.
+
+es> Cambiaron $($moved.Count) programas del arranque desde Windows: ya los ves acá.
+en> $($moved.Count) startup programs changed from Windows: you can see them here now.
+
+es> Gemini: conviene apagarla. $($entry.Motivo)
+en> Gemini: better turned off. $($entry.Motivo)
+
+es> Gemini: conviene apagarla. Al prender usa $('{0:0.#}' -f $entry.Demora) s de procesador.
+en> Gemini: better turned off. At startup it uses $('{0:0.#}' -f $entry.Demora) s of processor time.
+
+es> Gemini: conviene apagarla.
+en> Gemini: better turned off.
+
+es> Gemini está revisando qué se abre con Windows…
+en> Gemini is reviewing what opens with Windows…
+
+es> Gemini revisó tu arranque
+en> Gemini reviewed your startup
+
+es> Cosas que frenan la PC sin que se note y que no arregla ningún ajuste. Lo que sí puedo arreglar yo aparece en Optimizar.
+en> Things that slow the PC down without you noticing and that no setting fixes. What I can fix for you appears in Optimize.
+
+es> Frenos ocultos
+en> Hidden slowdowns
+
+es> Abrir Pantalla avanzada
+en> Open Advanced display
+
+es>  Al prender usa $('{0:0.#}' -f $item.Demora) s de procesador.
+en>  At startup it uses $('{0:0.#}' -f $item.Demora) s of processor time.
+
+es> Memoria virtual no permitida.
+en> Virtual memory value not allowed.
+
+es> Tope
+en> =
+
+es> Tope de procesador no permitido.
+en> Processor limit not allowed.
+
+es> Windows no dejó cambiar el tope del procesador (código $LASTEXITCODE).
+en> Windows didn't allow changing the processor limit (code $LASTEXITCODE).
+
+es> Ajuste de red no permitido.
+en> Network setting not allowed.
+
+es> netsh int tcp set global autotuninglevel=$($item.Dato) >nul 2>&1
+en> =
+
+es> Windows no dejó cambiar la red (código $LASTEXITCODE).
+en> Windows didn't allow changing the network (code $LASTEXITCODE).
+
+es> Memoria virtual
+en> Virtual memory
+
+es> La maneja Windows
+en> Managed by Windows
+
+es> Alguien la apagó. Sin ella, los juegos y programas grandes se cierran solos cuando falta memoria.
+en> Someone turned it off. Without it, big games and programs close by themselves when memory runs out.
+
+es> Windows vuelve a ocupar unos GB del disco.
+en> Windows uses a few GB of the disk again.
+
+es> Memoria repartida como en un servidor
+en> Memory shared out like on a server
+
+es> De servidor
+en> Server mode
+
+es> Windows guarda memoria para archivos y se la saca a tus programas. Vuelve a lo normal.
+en> Windows keeps memory for files and takes it away from your programs. Goes back to normal.
+
+es> No perdés nada: ese modo es para servidores.
+en> You lose nothing: that mode is for servers.
+
+es> Reparto del procesador
+en> Processor sharing
+
+es> El programa que estás usando no tiene ventaja sobre los de fondo. Vuelve a tenerla.
+en> The program you are using has no advantage over background ones. It gets it back.
+
+es> No perdés nada: es como viene Windows.
+en> You lose nothing: it's how Windows comes.
+
+es> Velocidad de descarga
+en> Download speed
+
+es> Limitada
+en> Limited
+
+es> Windows tiene un límite que frena las descargas en conexiones rápidas. Lo saca.
+en> Windows has a limit that slows downloads on fast connections. Removes it.
+
+es> Con un módem muy viejo puede haber cortes. Se deshace desde acá.
+en> With a very old modem there may be dropouts. You can undo it from here.
+
+es> Tope del procesador
+en> Processor cap
+
+es> Sin tope
+en> No cap
+
+es> Con tope
+en> Capped
+
+es> Tu plan de energía no deja que el procesador llegue a toda su velocidad. Le saca el tope.
+en> Your power plan doesn't let the processor reach full speed. Removes the cap.
+
+es> Calienta y gasta más. Si lo pusiste para que no caliente, dejalo.
+en> Runs hotter and uses more power. If you set it to keep the PC cool, leave it.
+
+es> SELECT LastBootUpTime FROM Win32_OperatingSystem
+en> =
+
+es> Falta reiniciar
+en> Restart needed
+
+es> SELECT ThreadCount FROM Win32_Processor
+en> =
+
+es> Velocidad de la memoria
+en> Memory speed
+
+es> Tu memoria trabaja a $now y puede llegar a $rated.
+en> Your memory runs at $now and can reach $rated.
+
+es> Entrá al BIOS al prender la PC y activá el perfil XMP, EXPO o DOCP. Si no aparece, tu placa madre o tu procesador no lo permiten.
+en> Enter the BIOS when turning on the PC and enable the XMP, EXPO or DOCP profile. If it isn't there, your motherboard or processor doesn't allow it.
+
+es> Trabaja a $now, su velocidad completa.
+en> Runs at $now, its full speed.
+
+es> Memoria de a pares
+en> Memory in pairs
+
+es> Hay un solo módulo de memoria: va a la mitad de lo que puede.
+en> There is only one memory module: it runs at half of what it can.
+
+es> Sumá otro módulo igual. Se nota sobre todo en juegos.
+en> Add another identical module. You notice it most in games.
+
+es> Tus módulos están en el mismo canal: van a la mitad de lo que pueden.
+en> Your modules are on the same channel: they run at half of what they can.
+
+es> Con la PC desenchufada, cambiá uno de ranura. El manual de tu placa madre dice cuáles van juntas.
+en> With the PC unplugged, move one to another slot. Your motherboard manual says which ones go together.
+
+es> Los módulos trabajan de a pares.
+en> The modules work in pairs.
+
+es> Memoria que Windows puede usar
+en> Memory Windows can use
+
+es> Windows no puede usar $(Format-Size $lost) de los $(Format-Size $total) que tenés.
+en> Windows can't use $(Format-Size $lost) of the $(Format-Size $total) you have.
+
+es> Con Windows + R abrí msconfig y en Arranque, Opciones avanzadas, destildá Cantidad máxima de memoria. Si el video es integrado, esa memoria es para él.
+en> Press Windows + R, open msconfig and in Boot, Advanced options, uncheck Maximum memory. If your graphics are integrated, that memory is for them.
+
+es> Usa los $(Format-Size $total) que tenés.
+en> It uses the $(Format-Size $total) you have.
+
+es> Núcleos del procesador
+en> Processor cores
+
+es> Windows arranca limitado: usa $cap de los $($facts.Hilos) hilos de tu procesador.
+en> Windows starts limited: it uses $cap of your processor's $($facts.Hilos) threads.
+
+es> Apretá Windows + R, escribí msconfig y en Arranque, Opciones avanzadas, destildá Número de procesadores. Después reiniciá.
+en> Press Windows + R, type msconfig and in Boot, Advanced options, uncheck Number of processors. Then restart.
+
+es> Windows usa los $($facts.Hilos) hilos.
+en> Windows uses all $($facts.Hilos) threads.
+
+es> Monitor $index
+en> Monitor $index
+
+es> Monitor
+en> =
+
+es> Está a $($screen.Now) Hz y puede mostrar $($screen.Max) Hz: todo se vería más fluido.
+en> It's at $($screen.Now) Hz and can show $($screen.Max) Hz: everything would look smoother.
+
+es> En Configuración de Windows, Pantalla, Pantalla avanzada, elegí la frecuencia más alta.
+en> In Windows Settings, Display, Advanced display, choose the highest refresh rate.
+
+es> Está a $($screen.Now) Hz, lo más alto que permite con esta resolución.
+en> It's at $($screen.Now) Hz, the highest it allows at this resolution.
+
+es> Reiniciá la compu para que se noten estos cambios: $($waiting -join ', ').
+en> Restart the PC for these changes to take effect: $($waiting -join ', ').
+
+es> Frenos del equipo que no arregla un ajuste: $(@($limits | ForEach-Object { $_.Que.TrimEnd('.') }) -join '; ').
+en> Hardware slowdowns that no setting fixes: $(@($limits | ForEach-Object { $_.Que.TrimEnd('.') }) -join '; ').
+
+es> Quiero que Windows prenda más rápido. Con la lista de programas que se abren solos y lo que midió NitroSweep, decime en 4 o 5 frases cortas, con sus nombres, cuáles conviene desactivar y por qué, y cuáles conviene dejar activados y por qué. No propongas desactivar la seguridad, el sonido ni los controladores, ni lo que se usa mucho. Armá el plan solo con los que conviene desactivar, primero el que más demora. Si está bien así, decilo y no armes un plan.
+en> I want Windows to start faster. With the list of programs that open by themselves and what NitroSweep measured, tell me in 4 or 5 short sentences, by name, which ones to turn off and why, and which ones to leave on and why. Don't suggest turning off security, sound, drivers or anything used a lot. Build the plan only with the ones to turn off, the slowest first. If it's fine as it is, say so and don't build a plan.
+
+es>  Los primeros que medí tardaban $($report.Antes) segundos y los últimos, $($report.Ahora).
+en>  The first ones I measured took $($report.Antes) seconds and the latest, $($report.Ahora).
+
+es> Último arranque medido: Windows quedó tranquilo a los $($report.Segundos) segundos de mostrar el escritorio.{0}
+en> Last measured startup: Windows settled $($report.Segundos) seconds after showing the desktop.{0}
+
+es> Todavía no hay arranques medidos: no se sabe cuántos segundos demora cada programa.
+en> No startups measured yet: how many seconds each program takes is unknown.
+
+es> Ningún programa se abre solo con Windows.
+en> No program opens by itself with Windows.
+
+es> Programas que se abren solos, primero los que más procesador usan al prender:
+en> Programs that open by themselves, the ones using most processor at startup first:
+
+es> usa $('{0:0.#}' -f $item.Demora) segundos de procesador al prender
+en> uses $('{0:0.#}' -f $item.Demora) seconds of processor at startup
+
+es> es de Windows, de la seguridad o del sonido: hay que dejarlo activado
+en> belongs to Windows, security or sound: must be left on
+
+es> su programa ya no existe
+en> its program no longer exists
+
+es> hace mucho que no se usa
+en> hasn't been used for a long time
+
+es> se usa mucho: conviene dejarlo activado
+en> used a lot: better left on
+
+es> se usa poco
+en> rarely used
+
+es> Ver qué revisé
+en> See what I checked
+
+es> Tu equipo trabaja a su velocidad
+en> Your PC runs at full speed
+
+es> Miro si la memoria, el procesador o el monitor están por debajo de lo que pueden dar.
+en> I check whether the memory, processor or monitor are below what they can give.
+
+es> Tu memoria trabaja a 2133 y puede llegar a 3200.
+en> Your memory runs at 2133 and can reach 3200.
+
+es> Conviene desactivar Programa de ejemplo: usa 9 segundos de procesador al prender y casi no lo abrís. También Tienda de ejemplo, que podés abrir cuando la necesites. Dejá activados el sonido y la seguridad de Windows, y Nube de ejemplo, que usás todos los días para guardar tus archivos.
+en> Better to turn off Sample program: it uses 9 seconds of processor at startup and you hardly open it. Also Sample store, which you can open when you need it. Leave Windows sound and security on, and Sample cloud, which you use every day to store your files.

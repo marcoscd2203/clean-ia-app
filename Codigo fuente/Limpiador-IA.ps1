@@ -64,7 +64,7 @@ if ($reportFile) {
 $App = @{
     Job = $null; Actions = New-Object Collections.Generic.List[object]; CacheRows = @(); Suggestions = @(); Apps = @(); AppsSince = $null; AppSection = 'Programa'; Startup = @(); Tweaks = $null; Security = $null; Tune = $null; Similar = @(); Queue = @(); RemovalLog = @(); AppSort = 'Uso'
     Loaded = $false; Filling = $false; Exiting = $false; ExitAfterJob = $false; TrayHint = $false
-    LeakTold = @{}; FrameLink = $null; FrameLinkAt = [DateTime]::MinValue; GeminiAsked = @{}; GeminiReviews = @{}; GameStats = $null; GamePanel = $null; GamePanelId = -1; PanelFree = $false; PanelKeys = @()
+    LeakTold = @{}; FrameLink = $null; FrameLinkAt = [DateTime]::MinValue; GeminiAsked = @{}; GeminiReviews = @{}; StartupAdvice = @(); StartupSeen = ''; GameStats = $null; GamePanel = $null; GamePanelId = -1; PanelFree = $false; PanelKeys = @()
     DiskFolder = $null; DiskResult = $null; Page = 'Inicio'; Dark = $false; P = $null; ProgressTotal = -1
 }
 
@@ -1618,7 +1618,7 @@ $UI.StartupList.EmptyText = 'Analizando…'
 $UI.StartupList.Add_SelectedIndexChanged({ Update-StartupButton })
 $UI.StartupList.Add_DoubleClick({ Switch-SelectedStartup })
 $card.Controls.Add($UI.StartupList)
-Add-Stack $page @($header.Panel, (New-Box 'Bottom' 12), $card)
+Add-Stack $page (@($header.Panel) + @(New-GeminiCard 'Arranque') + @((New-Box 'Bottom' 12), $card))
 
 [Splash]::Report(0.7, '')
 # ---------------------------------------------------------------- Optimizar
@@ -1628,7 +1628,7 @@ $header = New-PageHeader 'Optimizar' 'Ajustes de Windows con un efecto conocido.
 $UI.TweakSummary = $header.Subtitle
 $UI.TweakFilter = New-Combo 130
 $UI.TweakFilter.Margin = Pad 0 1 0 0
-foreach ($name in 'Todo', 'Juegos', 'Energía', 'Fluidez', 'Segundo plano', 'Menos ruido', 'Privacidad', 'Seguridad', 'Discos') { [void]$UI.TweakFilter.Items.Add($name) }
+foreach ($name in 'Todo', 'Juegos', 'Energía', 'Fluidez', 'Segundo plano', 'Menos ruido', 'Privacidad', 'Seguridad', 'Discos', 'Reparar') { [void]$UI.TweakFilter.Items.Add($name) }
 $UI.TweakFilter.SelectedIndex = 0
 $UI.TweakFilter.Add_SelectedIndexChanged({ if ($null -ne $App.Tweaks) { Fill-TweakList } })
 # Un botón que abre un menú: así la barra entra también en la ventana chica.
@@ -2228,7 +2228,7 @@ $UI.ChkExplorer.Add_CheckedChanged({
     try { Set-ExplorerMenu $this.Checked $launcherPath; Set-Status $(if ($this.Checked) { 'Listo: hacé clic derecho en una carpeta y elegí «Analizar con NitroSweep». En Windows 11 está en «Mostrar más opciones».' } else { 'Listo: lo quité del clic derecho.' }) 'accent' }
     catch { Show-Error $_.Exception.Message }
 })
-$UI.ChkGemini = New-Check 'Que Gemini me ayude solo: al analizar en Optimizar, al abrir Juegos y al terminar una partida' 22 528
+$UI.ChkGemini = New-Check 'Que Gemini me ayude solo: al analizar, al abrir Arranque o Juegos y al terminar una partida' 22 528
 $UI.ChkGemini.Add_CheckedChanged({ if (-not $App.Filling) { Update-Setting 'GeminiAyuda' $this.Checked; if ($this.Checked -and -not (Test-AssistantAlone (Get-Settings))) { Show-AssistantTerms; Sync-SettingsPage } } })
 $UI.ChkMotion = New-Check 'Animaciones de la interfaz' 22 560
 $UI.ChkMotion.Add_CheckedChanged({ if (-not $App.Filling) { Update-Setting 'Animaciones' $this.Checked; [Motion]::Off = -not $this.Checked } })
@@ -2571,7 +2571,7 @@ function Switch-Page([string]$name) {
     if ($name -eq 'Inicio') { Update-Home }
     if ($name -eq 'Historial') { Update-HistoryPage }
     if ($name -eq 'Aplicaciones') { Update-AppIcons }
-    if ($name -eq 'Arranque') { Update-StartupIcons }
+    if ($name -eq 'Arranque') { Update-StartupIcons; if (-not $captureDir) { Watch-StartupPage; $UI.StartupTimer.Start() }; if (@($App.Startup | Where-Object { $_.Encendido }).Count) { [void](Start-GeminiReview 'arranque') } }
     if ($name -eq 'Optimizar') { Open-TweakPage; [void](Start-GeminiReview 'optimizar') }
     if ($name -eq 'Juegos') { Open-GamePage; [void](Start-GeminiReview 'juegos') }
     if ($name -eq 'Herramientas') { Fill-ToolList }
@@ -4313,12 +4313,35 @@ function Show-Leftovers($program, $items, [string]$state) {
 # ---- Arranque
 
 function Start-StartupScan {
-    [void](Start-Work 'Mirando qué arranca con Windows…' 'Get-StartupItems $entrada' $App.Apps {
+    try { $App.StartupSeen = [StartupState]::Read() } catch { }
+    [void](Start-Work 'Mirando qué arranca con Windows…' '$items = @(Get-StartupItems $entrada); Sync-StartupChoices $items; $items' $App.Apps {
         param($r)
         $App.Startup = @($r | Where-Object { $_ })
         Fill-StartupList
     })
 }
+
+# Con la página a la vista, lo que se cambie en el Administrador de tareas aparece acá en unos segundos. Al revés ya pasa: es el mismo lugar.
+function Watch-StartupPage {
+    if ($App.Job -or $App.Quiet['arranque'] -or -not $App.Loaded) { return }
+    try { $now = [StartupState]::Read() } catch { return }
+    if ($now -ceq $App.StartupSeen) { return }
+    $App.StartupSeen = $now
+    Start-QuietWork 'arranque' '$items = @(Get-StartupItems $entrada); Sync-StartupChoices $items; $items' {
+        param($r)
+        # Si mientras tanto la app cambió algo, esta lista ya es vieja: se lee de nuevo.
+        if ($App.Job) { $App.StartupSeen = ''; return }
+        $was = @{}; foreach ($entry in @($App.Startup)) { $was[[string]$entry.Id] = [bool]$entry.Encendido }
+        $App.Startup = @($r | Where-Object { $_ })
+        $moved = @($App.Startup | Where-Object { $was.ContainsKey([string]$_.Id) -and $was[[string]$_.Id] -ne $_.Encendido })
+        Fill-StartupList
+        if ($moved.Count -eq 1) { Set-Status $(if ($moved[0].Encendido) { "$($moved[0].Nombre) se encendió desde Windows: ya lo ves acá." } else { "$($moved[0].Nombre) se apagó desde Windows: ya lo ves acá." }) }
+        elseif ($moved.Count) { Set-Status "Cambiaron $($moved.Count) programas del arranque desde Windows: ya los ves acá." }
+    } $App.Apps
+}
+$UI.StartupTimer = New-Object Windows.Forms.Timer
+$UI.StartupTimer.Interval = 2000
+$UI.StartupTimer.Add_Tick({ if ($form.Visible -and $UI.Pages['Arranque'].Visible) { if ($form.WindowState -ne 'Minimized') { Watch-StartupPage } } else { $this.Stop() } })
 
 function Update-StartupIcons {
     if ($App.Page -ne 'Arranque' -or -not $UI.StartupList.Items.Count) { return }
@@ -4350,8 +4373,9 @@ function Fill-StartupList {
         $cell.ForeColor = $App.P.Muted
         $cell = Add-Cell $item $entry.Origen
         $cell.ForeColor = $App.P.Muted
-        $cell = Add-Cell $item $entry.Motivo
-        $cell.ForeColor = if ($entry.Sobra) { $App.P.Ink } else { $App.P.Muted }
+        $advised = $entry.Encendido -and $entry.Id -in $App.StartupAdvice
+        $cell = Add-Cell $item $(if (-not $advised) { $entry.Motivo } elseif ($entry.Sobra) { "Gemini: conviene apagarla. $($entry.Motivo)" } elseif ($entry.Demora -ge 2) { "Gemini: conviene apagarla. Al prender usa $('{0:0.#}' -f $entry.Demora) s de procesador." } else { 'Gemini: conviene apagarla.' })
+        $cell.ForeColor = if ($advised) { $App.P.Accent } elseif ($entry.Sobra) { $App.P.Ink } else { $App.P.Muted }
         [void]$list.Items.Add($item)
         if ($chosen -and $chosen.Id -eq $entry.Id) { $item.Selected = $true }
     }
@@ -5136,7 +5160,7 @@ function Update-AssistantControls {
 # Cuenta qué se manda y a quién. Sin el sí, el asistente no manda nada.
 function Show-AssistantTerms {
     if ($App.Assist.Job) { return }
-    $text = "Con cada pregunta mando lo que escribas, lo último de la charla y el resumen de tu PC que está en «Qué ve»: discos, memoria, ajustes, y nombres de programas y de juegos. Nada de archivos, rutas ni tu usuario.`n`nTambién le pido consejo solo, con ese mismo resumen y el de tu equipo para jugar: al analizar en Optimizar, al abrir Juegos y al terminar una partida, con lo que midió. Lo apagás en Ajustes.`n`nPuede prepararte un plan para limpiar, optimizar o jugar. No cambia nada hasta que lo revises y lo confirmes.`n`n" +
+    $text = "Con cada pregunta mando lo que escribas, lo último de la charla y el resumen de tu PC que está en «Qué ve»: discos, memoria, ajustes, y nombres de programas y de juegos. Nada de archivos, rutas ni tu usuario.`n`nTambién le pido consejo solo, con ese mismo resumen y el de tu equipo para jugar: al analizar en Optimizar, al abrir Arranque o Juegos y al terminar una partida, con lo que midió. Lo apagás en Ajustes.`n`nPuede prepararte un plan para limpiar, optimizar o jugar. No cambia nada hasta que lo revises y lo confirmes.`n`n" +
         "Va al servidor de NitroSweep, que se lo pasa a Gemini, de Google. El servidor no guarda lo que preguntás: solo cuenta cuántas hacés por día, con un código que cambia todos los días en lugar de tu dirección de internet.`n`n" +
         "Google puede usarlo para mejorar sus productos y lo pueden leer personas: no escribas datos personales. También pide ser mayor de 18 años."
     if (-not (Show-Dialog 'Antes de usar el asistente' $text 'Acepto, soy mayor de 18' 'Ahora no' $false $null 600)) { return }
@@ -5160,7 +5184,7 @@ function Get-AssistantData {
         Caches = @($App.CacheRows | ForEach-Object { [pscustomobject]@{ Nombre = [string]$_.Nombre; Bytes = [long]$_.Bytes; Abierta = [bool]$_.Abierta; Admin = [bool]$_.Entrada.Admin } })
         Sugerencias = @($App.Suggestions | ForEach-Object { [pscustomobject]@{ Categoria = [string]$_.Categoria; Bytes = [long]$_.Bytes; Confianza = [string]$_.Confianza } })
         Aplicaciones = @($App.Apps | Where-Object { $_.Recomendada -and -not $_.Ignorada } | ForEach-Object { [pscustomobject]@{ Nombre = [string]$_.Nombre; Bytes = [long]$_.Bytes } })
-        Arranque = @($App.Startup | Where-Object { $_.Encendido } | ForEach-Object { [pscustomobject]@{ Nombre = [string]$_.Nombre; Sobra = [bool]($_.Sobra -and -not $_.Cuidado); Encendido = $true; Id = [string]$_.Id; Cuidado = [bool]$_.Cuidado } })
+        Arranque = @($App.Startup | Where-Object { $_.Encendido } | ForEach-Object { [pscustomobject]@{ Nombre = [string]$_.Nombre; Sobra = [bool]($_.Sobra -and -not $_.Cuidado); Encendido = $true; Id = [string]$_.Id; Cuidado = [bool]$_.Cuidado; Demora = $_.Demora; Nivel = [string]$_.Nivel; Falta = [string]$_.Motivo -like 'Su programa ya no existe*' } })
         Ajustes = $(if ($tweaks) { @($tweaks | ForEach-Object { [pscustomobject]@{ Id = [string]$_.Id; Nombre = [string]$_.Nombre; Que = [string]$_.Que; Estado = [string]$_.Estado; Grupo = [string]$_.Grupo } }) }); Puntaje = $tune.Puntaje
         Juegos = @(if ($App.Loaded) { try { Get-GameList $App.Apps | Sort-Object { if ($_.Ultima) { $_.Ultima } else { [DateTime]::MinValue } } -Descending | ForEach-Object { [pscustomobject]@{ Nombre = [string]$_.Nombre; Ultima = $(if ($_.Ultima) { Format-Age $_.Ultima } else { '' }) } } } catch { } })
         Seguridad = $App.Security.Modos
@@ -5290,6 +5314,14 @@ function Start-PageQuestion([string]$name) {
 
 # ---- Gemini acompaña: revisa solo al analizar, al abrir Juegos y al terminar una partida
 
+# Cada revisión: en qué página se muestra y qué dice mientras trabaja y al terminar.
+$geminiKinds = @{
+    optimizar = @{ Pagina = 'Optimizar'; Mientras = 'Gemini está revisando el análisis…'; Listo = 'Gemini revisó el análisis' }
+    juegos    = @{ Pagina = 'Juegos'; Mientras = 'Gemini está buscando cómo mejorar tus juegos…'; Listo = 'Gemini: para que tus juegos anden mejor' }
+    arranque  = @{ Pagina = 'Arranque'; Mientras = 'Gemini está revisando qué se abre con Windows…'; Listo = 'Gemini revisó tu arranque' }
+    partida   = @{ Pagina = 'Juegos'; Mientras = 'Gemini está buscando cómo mejorar tus juegos…'; Listo = '' }
+}
+
 function Test-GeminiHelp {
     return (-not $captureDir -and (Test-AssistantAlone (Get-Settings)))
 }
@@ -5299,21 +5331,21 @@ function Start-GeminiReview([string]$kind, [double]$hours = 6, $session = $null)
     if (-not (Test-GeminiHelp) -or -not $App.Loaded -or $App.Exiting) { return $false }
     $last = $App.GeminiAsked[$kind]
     if ($last -and ((Get-Date) - $last).TotalHours -lt $hours) { return $false }
-    $page = if ($kind -eq 'optimizar') { 'Optimizar' } else { 'Juegos' }
+    $page = $geminiKinds[$kind].Pagina
     $data = @{ Tipo = $kind; Datos = Get-AssistantData; Sesion = $session }
-    $started = Start-Assistant 'revision' $(if ($kind -eq 'optimizar') { 'Gemini está revisando el análisis…' } else { 'Gemini está buscando cómo mejorar tus juegos…' }) 'Invoke-AssistantReview $entrada.Tipo $entrada.Datos $entrada.Sesion $progress' $data {
+    $started = Start-Assistant 'revision' $geminiKinds[$kind].Mientras 'Invoke-AssistantReview $entrada.Tipo $entrada.Datos $entrada.Sesion $progress' $data {
         param($r, $failure)
         Complete-GeminiReview $App.GeminiKind $App.GeminiSession @($r)[-1] $failure
     }
     if (-not $started) { return $false }
     $App.GeminiAsked[$kind] = Get-Date; $App.GeminiKind = $kind; $App.GeminiSession = $session
-    $title = if ($kind -eq 'partida') { "Gemini está revisando tu partida de $($session.Nombre)…" } elseif ($kind -eq 'juegos') { 'Gemini está buscando cómo mejorar tus juegos…' } else { 'Gemini está revisando el análisis…' }
+    $title = if ($kind -eq 'partida') { "Gemini está revisando tu partida de $($session.Nombre)…" } else { $geminiKinds[$kind].Mientras }
     Show-GeminiCard $page $title 'Seguís usando la app mientras tanto. No cambio nada sin que lo confirmes.' $null
     return $true
 }
 
 function Complete-GeminiReview([string]$kind, $session, $answer, [string]$failure) {
-    $page = if ($kind -eq 'optimizar') { 'Optimizar' } else { 'Juegos' }
+    $page = $geminiKinds[$kind].Pagina
     if ($failure -or -not $answer -or $answer.Cancelado -or -not $answer.Texto) {
         # Sin la revisión, la página sigue igual. Si se acabó el límite, se vuelve a probar en unas horas.
         Hide-GeminiCard $page
@@ -5325,7 +5357,8 @@ function Complete-GeminiReview([string]$kind, $session, $answer, [string]$failur
     $App.Assist.Charla.Add([pscustomobject]@{ Quien = 'asistente'; Texto = $answer.Texto; Accion = $answer.Accion; Elementos = @($answer.Elementos); Fallo = $false })
     if ($App.Page -eq 'Asistente') { Show-Chat }
     $App.GeminiReviews[$page] = $answer
-    $title = switch ($kind) { 'partida' { "Gemini revisó tu partida de $($session.Nombre)" } 'juegos' { 'Gemini: para que tus juegos anden mejor' } default { 'Gemini revisó el análisis' } }
+    $title = if ($kind -eq 'partida') { "Gemini revisó tu partida de $($session.Nombre)" } else { $geminiKinds[$kind].Listo }
+    if ($kind -eq 'arranque') { $App.StartupAdvice = @($answer.Elementos | ForEach-Object { $_.Clave }); Fill-StartupList }
     Show-GeminiCard $page $title $answer.Texto $(if ($answer.Accion -eq 'plan' -and @($answer.Elementos).Count) { @($answer.Elementos) })
     if ($App.Page -ne $page) { Set-Status "$title. Lo ves en $page." 'accent' }
 }
@@ -5334,7 +5367,8 @@ function Show-GeminiCard([string]$page, [string]$title, [string]$text, $plan) {
     $parts = $UI.Gemini[$page]
     if (-not $parts) { return }
     $parts.Title.Text = $title
-    $parts.Text.Text = Limit-Text ($text -replace '\s*\n+\s*', ' ') 420
+    # En Arranque nombra programa por programa: necesita más lugar.
+    $parts.Text.Text = Limit-Text ($text -replace '\s*\n+\s*', ' ') $(if ($page -eq 'Arranque') { 640 } else { 420 })
     $parts.Plan.Visible = [bool]@($plan).Count
     $parts.Chat.Visible = -not $App.Assist.Job -or $App.Assist.Tipo -ne 'revision'
     Set-Shown $parts.Card $true; Set-Shown $parts.Gap $true
@@ -6485,6 +6519,7 @@ function Invoke-DiagAction {
         'windows' { Show-WindowsDrift $row.Datos }
         'fuga' { Show-Leaks @($row.Datos) }
         'mejorar' { Show-UpgradeAdvice @($row.Datos) }
+        'frenos' { Show-HiddenLimits @($row.Datos) }
         'dispositivos' { Show-Devices @($row.Datos) }
         'copias' { Show-Copies }
         'extensiones' { Show-Extensions @($row.Datos) }
@@ -7027,6 +7062,22 @@ function Show-UpgradeAdvice($advice) {
         [void]$list.Items.Add($row)
     }
     [void](Show-Dialog '¿Qué me conviene mejorar?' 'Lo saco de lo que medí en tu PC, no de una lista de ofertas. Antes de comprar, fijate qué piezas acepta tu placa madre.' 'Entendido' '' $false $list 1000)
+}
+
+function Show-HiddenLimits($limits) {
+    $limits = @($limits | Where-Object { $_ })
+    $list = New-DialogList @(@('Qué miré', 220), @('Estado', 90), @('Qué encontré', 640)) 2 ($limits.Count + 1) 950
+    $list.DetailColumn = 2; $list.SmallImageList.ImageSize = New-Object Drawing.Size(1, (S 58))
+    foreach ($entry in @($limits | Sort-Object { $_.Estado -eq 'Bien' })) {
+        $item = New-Object Windows.Forms.ListViewItem([string]$entry.Nombre)
+        $item.UseItemStyleForSubItems = $false; $item.ForeColor = $App.P.Ink; $item.ToolTipText = Join-Tip @($entry.Que, $entry.Arreglo)
+        (Add-Cell $item $entry.Estado).ForeColor = if ($entry.Estado -eq 'Mirar') { $App.P.Warn } else { $App.P.Accent }
+        (Add-Cell $item "$($entry.Que) $($entry.Arreglo)".Trim()).ForeColor = if ($entry.Arreglo) { $App.P.Ink } else { $App.P.Muted }
+        [void]$list.Items.Add($item)
+    }
+    $screen = [bool]@($limits | Where-Object { $_.Id -eq 'monitor' -and $_.Estado -eq 'Mirar' }).Count
+    $text = 'Cosas que frenan la PC sin que se note y que no arregla ningún ajuste. Lo que sí puedo arreglar yo aparece en Optimizar.'
+    if (Show-Dialog 'Frenos ocultos' $text $(if ($screen) { 'Abrir Pantalla avanzada' } else { 'Entendido' }) $(if ($screen) { 'Cerrar' } else { '' }) $false $list 1000) { if ($screen) { Start-Process 'ms-settings:display-advanced' } }
 }
 
 # ---- Resultado para compartir
@@ -7717,7 +7768,7 @@ function Exit-App {
     $UI.ToolTimer.Stop()
     if ($App.Work) { try { [void](Stop-WorkMode) } catch { }; $App.Work = $null }
     if ($App.Limits.Count) { try { Sync-ProgramLimits @() $App.Limits } catch { } }
-    $UI.GameTimer.Stop(); $UI.MeterTimer.Stop(); $UI.AskTimer.Stop(); Stop-Assistant
+    $UI.GameTimer.Stop(); $UI.MeterTimer.Stop(); $UI.StartupTimer.Stop(); $UI.AskTimer.Stop(); Stop-Assistant
     try { Stop-Sleeper } catch { }
     try { Close-GamePanel; Stop-FrameLink } catch { }
     if ($App.Game -or $App.Quiet['juego']) { try { [void](Stop-GameMode) } catch { } }
@@ -8137,6 +8188,7 @@ if ($captureDir) {
         @('video', 'Controlador de video', 'Mirar', 'Tiene 19 meses', 'Placa de ejemplo, versión 30.0. Bajá el nuevo de la página oficial: suele mejorar juegos y arreglar cuelgues.', 'Abrir la página oficial'), @('cuelgues', 'Cuelgues y pantallas azules', 'Mal', '1 pantalla azul', 'Lo más importante de los últimos 30 días: Código 0x116. La placa de video dejó de responder.', 'Ver el detalle'),
         @('bateria', 'Batería', 'Bien', 'Guarda el 88 % de cuando era nueva', 'Tuvo 210 cargas completas. Lo que más la gasta es el brillo y los programas que trabajan de fondo.', 'Ver qué la gasta'),
         @('dispositivos', 'Dispositivos y controladores', 'Mirar', 'Placa de red de ejemplo no anda bien', 'Placa de red de ejemplo: Le falta el controlador: Windows no sabe usarlo.', 'Ver y arreglar'), @('copias', 'Copia de tus carpetas', 'Mirar', 'La última es de hace 12 días', 'Copio solo lo nuevo y lo que cambió. Lo que borres del original queda en la copia.', 'Copiar o cambiar'),
+        @('frenos', 'Frenos ocultos', 'Mirar', 'Tu memoria trabaja a 2133 y puede llegar a 3200.', 'Entrá al BIOS al prender la PC y activá el perfil XMP, EXPO o DOCP. Si no aparece, tu placa madre o tu procesador no lo permiten.', 'Ver qué revisé'),
         @('extensiones', 'Extensiones del navegador', 'Info', '6 activas; 2 ven todas las páginas', 'Una extensión que ve todas las páginas también ve lo que escribís en ellas. Quitá las que no uses o no reconozcas, desde el navegador.', 'Ver la lista'), @('instalaciones', 'Qué deja cada instalación', 'Info', '3 programas anotados', 'Cuando instalás un programa anoto qué carpetas y claves aparecen, para encontrar sus restos el día que lo quites. Solo cuento mientras estoy abierto.', 'Ver lo anotado') | ForEach-Object { [pscustomobject]@{ Id = $_[0]; Nombre = $_[1]; Estado = $_[2]; Resultado = $_[3]; Detalle = $_[4]; Boton = $_[5]; Datos = $null } })
     $App.Diagnosis = $App.DiagSample
     $App.DiskResult = [DriveUsage]::ScanAsync((Get-DownloadsFolder)).GetAwaiter().GetResult()
@@ -8165,6 +8217,7 @@ if ($captureDir) {
                 $App.Game = if ($theme -and $name -eq 'Juegos') { [pscustomobject]@{ Nombre = 'Juego de ejemplo'; Frenados = 23; Plan = $true; Antes = 14.2; Despues = 3.1; Cerrados = 0; Nucleos = 4; Liberada = 1.2GB } } else { $null }
                 Show-Page $name
                 if ($name -eq 'Optimizar') { Show-GeminiCard 'Optimizar' 'Gemini revisó el análisis' 'Lo que más la frena son los 12 programas que se abren solos y la grabación de juegos de fondo. Te armé el plan: primero el arranque y después los ajustes de Windows.' @(1) }
+                if ($name -eq 'Arranque') { $App.StartupAdvice = @($App.Startup | Where-Object { $_.Encendido -and -not $_.Cuidado } | Select-Object -First 1 | ForEach-Object { $_.Id }); Fill-StartupList; Show-GeminiCard 'Arranque' 'Gemini revisó tu arranque' 'Conviene desactivar Programa de ejemplo: usa 9 segundos de procesador al prender y casi no lo abrís. También Tienda de ejemplo, que podés abrir cuando la necesites. Dejá activados el sonido y la seguridad de Windows, y Nube de ejemplo, que usás todos los días para guardar tus archivos.' @(1) }
                 if ($name -eq 'Juegos') { Show-GeminiCard 'Juegos' 'Gemini revisó tu partida de Juego de ejemplo' 'Promediaste 87 FPS, pero en los peores momentos bajaste a 51 con la memoria casi llena. Dormir lo que no usás y apagar la grabación de fondo es lo que más se va a notar.' @(1) }
                 Set-Status 'Vista previa de captura.'
                 if ($notices) {
@@ -8308,6 +8361,7 @@ if ($captureDir) {
         $App.Shot.Nombre = "dialogo-$tone-volver"; Show-RestoreDialog @([pscustomobject]@{ Tipo = 'Ajuste de Windows'; Nombre = 'Widgets'; Fecha = $now.AddDays(-3).ToString('o') }, [pscustomobject]@{ Tipo = 'Proceso quitado'; Nombre = 'Actualizador de ejemplo'; Fecha = $now.AddDays(-1).ToString('o') }, [pscustomobject]@{ Tipo = 'Trabajo automático'; Nombre = 'Modo juego'; Fecha = $null })
         $App.Shot.Nombre = "dialogo-$tone-windows"; Show-WindowsDrift ([pscustomobject]@{ Fecha = $now.AddDays(-1); Ajustes = @(Get-TweakCatalog @{ Compilacion = 26200; Portatil = $false; Hibernacion = $false; SistemaEn = 'SSD'; HaySsd = $true; Planes = @{} } | Where-Object { $_.Id -in 'widgets', 'edge' } | ForEach-Object { [pscustomobject]@{ Id = $_.Id; Nombre = $_.Nombre; Ahora = $_.Mal; Que = $_.Que; Admin = $true } }) })
         $App.Shot.Nombre = "dialogo-$tone-fuga"; Show-Leaks @([pscustomobject]@{ Nombre = 'Programa de ejemplo'; Proceso = 'ejemplo'; Ruta = 'C:\Ejemplo\ejemplo.exe'; Antes = 900MB; Ahora = 3.4GB; Horas = 7; Cerrable = $true })
+        $App.Shot.Nombre = "dialogo-$tone-frenos"; Show-HiddenLimits @(Get-HiddenLimits @{ Modulos = @(@{ Bytes = 16GB; Tipo = 26; Nominal = 3200; Ahora = 2133; Pieza = ''; Lugar = '' }); Ranuras = 2; Portatil = $false; Hilos = 12; Opciones = ''; Visible = 16GB; Pantallas = @(@{ Now = 60; Max = 144 }) })
         $App.Shot.Nombre = "dialogo-$tone-mejorar"; Show-UpgradeAdvice @(Get-UpgradeAdvice @{ Disco = 'Disco rígido'; DiscoLibre = 34; Ram = 8; Modulos = 1; Ranuras = 2; Memoria = 81; PicosMemoria = 900; PicosProcesador = 60; Juega = $true; Fps = 0; Juego = ''; Placa = 'Placa de ejemplo'; PuntosPlaca = 8000; Procesador = 'Procesador de ejemplo'; PuntosProcesador = 9000; Portatil = $false })
         $App.Shot.Nombre = "dialogo-$tone-compartir"; Show-ShareDialog @([pscustomobject]@{ Numero = '48,2 GB'; Texto = 'liberados en el disco' }, [pscustomobject]@{ Numero = '19 s'; Texto = 'menos para terminar de prender' }, [pscustomobject]@{ Numero = '+8 FPS'; Texto = 'en Juego de ejemplo' })
         $App.Shot.Nombre = "dialogo-$tone-apps-windows"; Show-BundledDialog @($bundledApps | Select-Object -First 9 | ForEach-Object { [pscustomobject]@{ Paquete = $_[0]; Nombre = $_[1]; Que = $_[2]; Instalada = $_[1] -ne 'Mapas' } })
