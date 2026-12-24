@@ -133,6 +133,10 @@ $progress.Avance = 1
 [pscustomobject]@{ Caches = $rows; Sugerencias = $suggestions; Apps = $usage.Apps; Desde = $usage.Desde; Arranque = $startup }
 '@
 
+# Carga el motor en otro PowerShell. Va siempre con el mismo texto y aparte del trabajo: así PowerShell reconoce el que ya interpretó y
+# la revisión de seguridad de Windows lo mira una sola vez. Pegado al trabajo, cada tarea lo hacía de nuevo y la ventana la esperaba.
+$loadMotor = ". ([scriptblock]::Create(`$motor))`r`n"
+
 # Abre otro PowerShell con el motor y empieza $work. $background: prioridad baja de CPU, disco y memoria.
 function New-WorkJob([string]$text, [string]$work, $inputData, [bool]$background) {
     $progress = [hashtable]::Synchronized(@{ Texto = $text; Hecho = 0; Total = 0; Avance = 0.0; Rapido = -not $background })
@@ -145,7 +149,7 @@ function New-WorkJob([string]$text, [string]$work, $inputData, [bool]$background
     $shell = [powershell]::Create()
     $shell.Runspace = $runspace
     $prefix = if ($background) { "try { [void][Frugal]::BeginBackground() } catch { }`r`n" } else { '' }
-    [void]$shell.AddScript($prefix + $motorScript + "`r`n" + $work)
+    [void]$shell.AddScript($prefix + $loadMotor + $work)
     return @{ Shell = $shell; Runspace = $runspace; Handle = $shell.BeginInvoke(); Progress = $progress; Done = $null }
 }
 
@@ -3101,11 +3105,12 @@ function Start-QuietWork([string]$name, [string]$work, [scriptblock]$done, $inpu
     $runspace = [runspacefactory]::CreateRunspace()
     $runspace.Open()
     $runspace.SessionStateProxy.SetVariable('progress', $null)
+    $runspace.SessionStateProxy.SetVariable('motor', $motorScript)
     $runspace.SessionStateProxy.SetVariable('entrada', $inputData)
     $shell = [powershell]::Create()
     $shell.Runspace = $runspace
     $prefix = "try { [void][Frugal]::BeginBackground() } catch { }`r`n"
-    [void]$shell.AddScript($prefix + $motorScript + "`r`n" + $work)
+    [void]$shell.AddScript($prefix + $loadMotor + $work)
     $App.Quiet[$name] = @{ Shell = $shell; Runspace = $runspace; Handle = $shell.BeginInvoke(); Done = $done; Since = Get-Date }
     $UI.QuietTimer.Start()
 }
@@ -7654,7 +7659,8 @@ function Start-UpdateCheck([bool]$manual, [bool]$move = $false, [bool]$back = $f
     $runspace.SessionStateProxy.SetVariable('entrada', $request)
     $shell = [powershell]::Create()
     $shell.Runspace = $runspace
-    [void]$shell.AddScript($motorScript + "`r`n$(if ($back) { 'Find-Rollback' } else { 'Find-Update' }) `$entrada")
+    $runspace.SessionStateProxy.SetVariable('motor', $motorScript)
+    [void]$shell.AddScript($loadMotor + "$(if ($back) { 'Find-Rollback' } else { 'Find-Update' }) `$entrada")
     $App.Update = @{ Shell = $shell; Runspace = $runspace; Handle = $shell.BeginInvoke(); Manual = $manual }
     $UI.UpdateTimer.Interval = 1000
     $UI.UpdateTimer.Start()

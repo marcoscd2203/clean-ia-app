@@ -596,9 +596,16 @@ function Get-InstalledApps($progress) {
     return @($unique) + @(Get-StoreApps)
 }
 
+# Windows tarda casi medio segundo en contestar la lista del menú Inicio, y un mismo análisis la pide tres veces.
+function Get-StartEntries {
+    if ($script:startEntries -and ((Get-Date) - $script:startEntriesAt).TotalSeconds -lt 30) { return $script:startEntries }
+    $script:startEntries = @(Get-StartApps); $script:startEntriesAt = Get-Date
+    return $script:startEntries
+}
+
 function Get-StoreApps {
     $names = @{}; $ids = @{}
-    try { foreach ($entry in Get-StartApps) { if ($entry.AppID -match '^(.+_[a-z0-9]{13})!') { if (-not $names[$Matches[1]]) { $names[$Matches[1]] = $entry.Name; $ids[$Matches[1]] = $entry.AppID } } } } catch { }
+    try { foreach ($entry in Get-StartEntries) { if ($entry.AppID -match '^(.+_[a-z0-9]{13})!') { if (-not $names[$Matches[1]]) { $names[$Matches[1]] = $entry.Name; $ids[$Matches[1]] = $entry.AppID } } } } catch { }
     try { $packages = @(Get-AppxPackage -ErrorAction Stop) } catch { return }
     foreach ($package in $packages) {
         if ($package.IsFramework -or $package.NonRemovable -or $package.IsResourcePackage -or [string]$package.SignatureKind -eq 'System') { continue }
@@ -638,7 +645,7 @@ function Get-AppUsage($progress) {
         $root.Dispose()
     }
     $startNames = @{}
-    try { foreach ($entry in Get-StartApps) { $startNames[$entry.AppID] = ConvertTo-AppToken (Get-CleanAppName $entry.Name) } } catch { }
+    try { foreach ($entry in Get-StartEntries) { $startNames[$entry.AppID] = ConvertTo-AppToken (Get-CleanAppName $entry.Name) } } catch { }
 
     foreach ($app in $apps) {
         $token = ConvertTo-AppToken $app.Corto
@@ -1472,7 +1479,7 @@ function Get-StartupItems($apps) {
     [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($shell)
     # Apps de la Store: cada una anota sus tareas de arranque con un estado (2 = encendida).
     $names = @{}; $ids = @{}
-    try { foreach ($entry in Get-StartApps) { if ($entry.AppID -match '^(.+_[a-z0-9]{13})!' -and -not $names[$Matches[1]]) { $names[$Matches[1]] = $entry.Name; $ids[$Matches[1]] = $entry.AppID } } } catch { }
+    try { foreach ($entry in Get-StartEntries) { if ($entry.AppID -match '^(.+_[a-z0-9]{13})!' -and -not $names[$Matches[1]]) { $names[$Matches[1]] = $entry.Name; $ids[$Matches[1]] = $entry.AppID } } } catch { }
     $base = 'Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\SystemAppData'
     $root = $user.OpenSubKey($base)
     if ($root) {

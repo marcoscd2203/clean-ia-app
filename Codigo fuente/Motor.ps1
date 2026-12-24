@@ -105,7 +105,29 @@ function Get-DefaultWatchedFolders {
     @([Environment]::GetFolderPath('DesktopDirectory'), $downloads) | Where-Object { $_ -and [IO.Directory]::Exists($_) }
 }
 
+# Se piden decenas de veces por minuto: mientras el archivo no cambie, se devuelve una copia de lo ya leído. Recién escrito no se
+# guarda, porque dos cambios seguidos pueden quedar con la misma hora.
 function Get-Settings {
+    $file = New-Object IO.FileInfo($settingsFile)
+    $stamp = if ($file.Exists) { "$settingsFile|$($file.LastWriteTimeUtc.Ticks)|$($file.Length)" }
+    if ($stamp -and $script:settingsStamp -eq $stamp) { return Copy-Settings $script:settingsKept }
+    $settings = Read-Settings
+    if ($stamp -and ([DateTime]::UtcNow - $file.LastWriteTimeUtc).TotalSeconds -gt 2) { $script:settingsKept = Copy-Settings $settings; $script:settingsStamp = $stamp }
+    return $settings
+}
+
+# Una copia aparte: quien la pidió puede cambiarla sin tocar la guardada.
+function Copy-Settings([hashtable]$value) {
+    $copy = $value.Clone()
+    foreach ($key in @($copy.Keys)) {
+        $item = $copy[$key]
+        if ($item -is [hashtable]) { $copy[$key] = Copy-Settings $item }
+        elseif ($item -is [array] -and $item.Count) { $copy[$key] = @(foreach ($part in $item) { if ($part -is [hashtable]) { Copy-Settings $part } else { , $part } }) }
+    }
+    return $copy
+}
+
+function Read-Settings {
     $defaults = @{
         AutoLimpieza = $true
         Bandeja = $false
