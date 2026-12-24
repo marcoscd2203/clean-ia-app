@@ -181,6 +181,10 @@ Describe 'La app en inglés' {
         try { [Idioma]::Load([IO.File]::ReadAllText((Join-Path $english 'en-palabras.txt'))); [Idioma]::English | Should -BeTrue; [Idioma]::T('Limpieza') | Should -Be 'Cleanup'; [Idioma]::T('algo que no está') | Should -Be 'algo que no está' } finally { [Idioma]::Load('') }
         [Idioma]::T('Limpieza') | Should -Be 'Limpieza'
     }
+    It 'dentro de una frase, el día también va en inglés' {
+        try { [Idioma]::Load([IO.File]::ReadAllText((Join-Path $english 'en-palabras.txt'))); Format-Age (Get-Date) | Should -Be 'today'; Format-Age (Get-Date).AddDays(-1) | Should -Be 'yesterday' } finally { [Idioma]::Load('') }
+        Format-Age (Get-Date) | Should -Be 'hoy'
+    }
     It 'las novedades de esta versión están en los dos idiomas' {
         $version = [IO.File]::ReadAllText((Join-Path $source 'version.txt')).Trim(); $both = foreach ($file in 'Novedades.txt', 'Idiomas\Novedades-en.txt') { @(Get-ReleaseNotes ([IO.File]::ReadAllText((Join-Path $source $file))) $version)[0].Cambios.Count }
         $both[0] | Should -BeGreaterThan 0; $both[1] | Should -Be $both[0]

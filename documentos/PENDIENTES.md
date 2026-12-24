@@ -165,7 +165,7 @@ Lo nuevo de la 2.9.0. Las pruebas automáticas aplican y deshacen en una clave d
 - [ ] **Optimizar discos** de verdad (TRIM y desfragmentar) con el permiso de Windows.
 - [ ] Windows 10 y portátiles: los ajustes propios de cada uno salen bien en las pruebas, pero no se vieron en una PC así.
 - [ ] Captura de Optimizar con datos de ejemplo para el README.
-- [ ] En la ventana chica, Inicio corta el texto «Estoy midiendo cómo cambia tu espacio…» (termina en puntos suspensivos).
+- [x] En la ventana chica, Inicio cortaba el texto «Estoy midiendo cómo cambia tu espacio…» : ahora sigue en un segundo renglón (2.24.0).
 - [x] Pruebas (19/12): pasan 315, se saltea 1 y fallan las 6 de siempre con Pester 5. En GitHub todavía no corrieron. Capturas revisadas.
 
 - [x] La 2.5.1 instalada pasó sola a la 2.5.2 (17/12, 01:27, unos 5 minutos después del Release) y quedó abierta.

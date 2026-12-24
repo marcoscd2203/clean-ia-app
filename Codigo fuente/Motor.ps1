@@ -2951,7 +2951,8 @@ function Format-Size([long]$bytes) {
 function Format-Age($date) {
     if (-not $date) { return '—' }
     $days = [int]((Get-Date) - [DateTime]$date).TotalDays
-    if ($days -le 0) { 'hoy' } elseif ($days -eq 1) { 'ayer' } elseif ($days -lt 60) { "hace $days días" }
+    # «hoy» también es una clave de la app, así que el traductor no lo toca: dentro de una frase quedaba en español.
+    if ($days -le 0) { [Idioma]::T('hoy') } elseif ($days -eq 1) { [Idioma]::T('ayer') } elseif ($days -lt 60) { "hace $days días" }
     elseif ($days -lt 730) { "hace $([int]($days / 30)) meses" } else { "hace $([int]($days / 365)) años" }
 }
 

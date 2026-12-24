@@ -345,11 +345,19 @@ function Set-Banner($card, [string]$glyph, $title, $text, $flow) {
     $flow.Dock = 'None'; $flow.Padding = Pad 0
     $side.Controls.Add($flow)
     $side.Width = $flow.PreferredSize.Width + (S 8)
-    $side.Add_Resize({ $inner = $this.Controls[0]; $inner.Location = New-Object Drawing.Point((S 8), [Math]::Max(0, [int](($this.Height - $inner.Height) / 2))) })
-    $flow.Add_SizeChanged({ $this.Parent.Width = $this.Width + (S 8) })
+    $side.Add_Resize({ if ("$($this.Dock)" -eq 'Bottom') { return }; $inner = $this.Controls[0]; $inner.Location = New-Object Drawing.Point((S 8), [Math]::Max(0, [int](($this.Height - $inner.Height) / 2))) })
+    $flow.Add_SizeChanged({ if ("$($this.Parent.Dock)" -ne 'Bottom') { $this.Parent.Width = $this.Width + (S 8) } })
     $side.Name = 'Botones'
-    # Al texto le quedan al menos 340.
-    $card.Add_Resize({ Set-Compact $this.Controls['Botones'].Controls[0] ($this.Width - (S 426)) })
+    # Al texto le quedan al menos 340. Si ni con los botones chicos llega a 250, los botones pasan abajo.
+    $card.Add_Resize({
+        $side = $this.Controls['Botones']; $flow = $side.Controls[0]
+        Set-Compact $flow ($this.Width - (S 426))
+        $below = $this.Width - (S 86) - $flow.PreferredSize.Width -lt (S 250) -and $this.Width -lt (S 560)
+        if ($below) { Set-Compact $flow ($this.Width - (S 86)); $side.Height = $flow.PreferredSize.Height + (S 8) }
+        $wanted = if ($below) { 'Bottom' } else { 'Right' }
+        if ("$($side.Dock)" -ne $wanted) { $side.Dock = $wanted; if (-not $below) { $side.Width = $flow.Width + (S 8) } }
+        if ($below) { $flow.Location = New-Object Drawing.Point((S 40), (S 8)) }
+    })
     $body = New-Object Windows.Forms.TableLayoutPanel
     $body.Dock = 'Fill'; $body.ColumnCount = 1
     [void]$body.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle('Percent', 100)))
@@ -370,9 +378,20 @@ function Set-Banner($card, [string]$glyph, $title, $text, $flow) {
         $need = $this.Parent.Padding.Vertical
         foreach ($label in $this.Controls) { $need += $label.GetPreferredSize((New-Object Drawing.Size($this.Width, 0))).Height + $label.Margin.Vertical }
         $need = [Math]::Max([int]$this.Tag, $need)
-        if ($this.Parent.Height -ne $need) { $this.Parent.Height = $need }
+        $side = $this.Parent.Controls['Botones']; if ("$($side.Dock)" -eq 'Bottom') { $need += $side.Height }
+        # El cartel de versión nueva llena su lugar: el que cambia de alto es el lugar, y después de acomodar.
+        if ("$($this.Parent.Dock)" -eq 'Fill') { Request-UpdateRoom $need }
+        elseif ($this.Parent.Height -ne $need) { $this.Parent.Height = $need; Request-PageLayout }
     })
     Add-Stack $card @($side, $icon, $body)
+}
+
+# El lugar del cartel de versión nueva crece con su texto. Cambiado en medio del acomodo, se le cortaba el borde.
+function Request-UpdateRoom([int]$need) {
+    $App.UpdateRoom = $need + (S 18)
+    if ($UI.UpdateBox.Height -eq $App.UpdateRoom) { return }
+    if (-not $form.IsHandleCreated) { $UI.UpdateBox.Height = $App.UpdateRoom; return }
+    [void]$form.BeginInvoke([Action]{ if ($UI.UpdateBox.Height -ne $App.UpdateRoom) { $UI.UpdateBox.Height = $App.UpdateRoom } })
 }
 
 # Al cambiar el tamaño de la ventana, un cartel cambia el suyo mientras se acomoda la página (los botones recuperan su texto y el
@@ -393,7 +412,8 @@ function Request-PageLayout {
 function Join-Tip($parts, [string]$between = "`n") { @($parts | Where-Object { $_ } | ForEach-Object { [Idioma]::T([string]$_) }) -join $between }
 
 # Si los botones de una barra no entran, los secundarios quedan solo con su ícono (y el texto al pasar el mouse).
-function Set-Compact($flow, [int]$room) {
+# Con $all, si aun así no entran, el principal también.
+function Set-Compact($flow, [int]$room, [bool]$all = $false) {
     $buttons = @($flow.Controls | Where-Object { $_ -is [ModernButton] -and $_.Glyph -and -not $_.Accent })
     if (-not $buttons.Count -or $App.Compacting) { return }
     $App.Compacting = $true
@@ -410,6 +430,12 @@ function Set-Compact($flow, [int]$room) {
             if ($button.Compact -ne $tight) { $button.Compact = $tight }
             if (-not $UI.Tips.GetToolTip($button)) { $UI.Tips.SetToolTip($button, $button.Text) }
         }
+        if ($all) {
+            $wide = 0; $main = @($flow.Controls | Where-Object { $_ -is [ModernButton] -and $_.Glyph -and $_.Accent })
+            foreach ($button in $main) { if ($button.Compact) { $button.Compact = $false } }
+            foreach ($control in $flow.Controls) { $wide += $control.Width + $control.Margin.Horizontal }
+            if ($wide -gt $room) { foreach ($button in $main) { $button.Compact = $true; if (-not $UI.Tips.GetToolTip($button)) { $UI.Tips.SetToolTip($button, $button.Text) } } }
+        }
     } finally { $App.Compacting = $false }
 }
 
@@ -417,6 +443,14 @@ function Add-Cell($item, [string]$text, $sortKey = $null) {
     $cell = $item.SubItems.Add($text)
     if ($null -ne $sortKey) { $cell.Tag = $sortKey }
     return $cell
+}
+
+# La explicación de la página ocupa hasta dos renglones; con más ancho, uno.
+function Set-SubtitleRoom($sub) {
+    if (-not $sub.Parent -or $sub.Width -lt 50) { return }
+    $need = [Windows.Forms.TextRenderer]::MeasureText($sub.Text, $sub.Font, (New-Object Drawing.Size($sub.Width, 0)), [Windows.Forms.TextFormatFlags]'WordBreak, NoPrefix').Height
+    $tall = [Math]::Max((S 24), [Math]::Min(2 * $sub.Font.Height + 2, $need + 2))
+    if ($sub.Height -ne $tall) { $sub.Height = $tall; $sub.Parent.Height = (S 68) + $tall }
 }
 
 function New-PageHeader([string]$title, [string]$subtitle) {
@@ -433,14 +467,21 @@ function New-PageHeader([string]$title, [string]$subtitle) {
     $sub.Dock = 'Top'; $sub.Height = S 24
     $sub.TextAlign = 'TopLeft'
     $sub.AutoEllipsis = $true
-    $sub.Add_TextChanged({ if ($UI.Tips) { $UI.Tips.SetToolTip($this, $this.Text) } })
+    $sub.Add_TextChanged({ if ($UI.Tips) { $UI.Tips.SetToolTip($this, $this.Text) }; Set-SubtitleRoom $this })
+    # Si aparece la barra de desplazamiento, queda menos ancho: se vuelve a medir después de acomodar.
+    $sub.Add_SizeChanged({
+        if ($App.SubWide[$this] -eq $this.Width) { return }
+        $App.SubWide[$this] = $this.Width
+        if ($form.IsHandleCreated) { [void]$form.BeginInvoke([Action]{ if ($UI.Headers[$App.Page]) { Set-SubtitleRoom $UI.Headers[$App.Page].Subtitle } }) }
+    })
     Add-Stack $header @($row, $sub)
     $row.Name = $title
     $row.Add_Resize({
         $flow = $this.Controls | Where-Object { $_ -is [Windows.Forms.FlowLayoutPanel] } | Select-Object -First 1
-        Set-Compact $flow ($this.Width - [Windows.Forms.TextRenderer]::MeasureText($this.Name, $Fonts.Title).Width - (S 12))
+        Set-Compact $flow ($this.Width - [Windows.Forms.TextRenderer]::MeasureText($this.Name, $Fonts.Title).Width - (S 12)) $true
     })
-    return @{ Panel = $header; Actions = $actions; Subtitle = $sub; Title = $titleLabel }
+    $UI.Headers[$title] = @{ Panel = $header; Actions = $actions; Subtitle = $sub; Title = $titleLabel }
+    return $UI.Headers[$title]
 }
 
 # Abre el asistente con la pregunta de esa página.
@@ -843,7 +884,8 @@ $form.Text = 'NitroSweep PC Optimizer'
 $form.AutoScaleMode = 'None'
 $form.Font = $Fonts.Body
 $form.StartPosition = 'CenterScreen'
-$form.MinimumSize = New-Object Drawing.Size((S 980), (S 640))
+# Entra en media pantalla de un monitor común: el menú se pliega y las tarjetas se reacomodan (Update-Rail y Update-Shape).
+$form.MinimumSize = New-Object Drawing.Size((S 640), (S 520))
 $form.KeyPreview = $true
 if ($launcherIcon) { $form.Icon = $launcherIcon }
 $App.HadSettings = [IO.File]::Exists($settingsFile)
@@ -858,7 +900,8 @@ $form.Size = New-Object Drawing.Size([Math]::Min($area.Width, [Math]::Max($form.
 if ($startSettings.Ventana -is [hashtable] -and $startSettings.Ventana.Maximizada) { $form.WindowState = 'Maximized' }
 
 $UI = @{}
-$UI.Gemini = @{}
+$UI.Gemini = @{}; $UI.Headers = @{}
+$App.Shaped = @{}; $App.CardRows = @{}; $App.PageLeast = @{}; $App.LabelRoom = @{}; $App.SubWide = @{}; $App.NumberRows = @()
 $UI.Tips = New-Object Windows.Forms.ToolTip
 $App.Menus = New-Object Collections.Generic.List[object]
 
@@ -925,18 +968,53 @@ Add-Stack $sideBottom @($UI.AutoState, $UI.ThemeButton)
 
 Add-Stack $sidebar (@($brand, (New-Box 'Top' 10)) + $navControls + @($sideBottom))
 # Los títulos se muestran si entran con todas las páginas; en la ventana más chica quedan solo las páginas.
-$App.NavNeeds = (S 74) + $sidebar.Padding.Vertical + $sideBottom.Height + (S 29) * $navItems.Count + (S 30) * $navTitles.Count
+$App.NavNeeds = (S 74) + $sidebar.Padding.Vertical + (S 108) + (S 29) * $navItems.Count + (S 30) * $navTitles.Count
 function Update-NavTitles {
     # En una pantalla baja con la escala alta (1080 al 175 % o más) ni la ventana mínima entra: las páginas se aprietan para que estén todas.
-    $room = $sidebar.Height - $sidebar.Padding.Vertical - (S 74) - $sideBottom.Height
+    # Primero se achica el aire de abajo, y recién después las páginas.
+    $bare = $sidebar.Height - $sidebar.Padding.Vertical - $brand.Height - (S 10)
+    $tight = $bare - (S 108) -lt (S 29) * $UI.Nav.Count
+    $sideBottom.Height = if ($App.Rail) { S 46 } elseif ($tight) { S 80 } else { S 108 }; $UI.AutoState.Height = if ($tight) { S 36 } else { S 56 }
+    $room = $bare - $sideBottom.Height
     $each = [Math]::Max((S 20), [Math]::Min((S 29), [int][Math]::Floor($room / $UI.Nav.Count)))
     if ($App.NavEach -ne $each) { $App.NavEach = $each; foreach ($nav in $UI.Nav.Values) { $nav.Height = $each } }
-    $show = $sidebar.Height -ge $App.NavNeeds
+    $show = -not $App.Rail -and $sidebar.Height -ge $App.NavNeeds
     if ($App.NavTitles -eq $show) { return }
     $App.NavTitles = $show
     foreach ($title in $navTitles) { $title.Height = if ($show) { S 30 } else { 0 } }
 }
 $sidebar.Add_SizeChanged({ Update-NavTitles })
+
+# En una ventana angosta el menú queda en una tira de íconos, con el nombre al pasar el mouse.
+function Update-Rail {
+    $room = $form.ClientSize.Width
+    if ($room -lt 50) { return }
+    $side = if ($room -lt (S 760)) { S 18 } else { S 32 }
+    if ($host_.Padding.Left -ne $side) {
+        $host_.Padding = New-Object Windows.Forms.Padding($side, (S 22), $side, 0)
+        $status.Padding = New-Object Windows.Forms.Padding($side, (S 8), $side, (S 10))
+        $UI.UpdateBox.Padding = New-Object Windows.Forms.Padding($side, (S 18), $side, 0)
+    }
+    $rail = $room -lt (S 950)
+    if ([bool]$App.Rail -eq $rail) { return }
+    $App.Rail = $rail
+    $form.SuspendLayout()
+    try {
+        $sidebar.Padding = if ($rail) { Pad 8 18 8 14 } else { Pad 10 18 10 14 }
+        $brandName.Visible = -not $rail; $brandVersion.Visible = -not $rail; $UI.AutoState.Visible = -not $rail
+        $brand.Height = if ($rail) { S 82 } else { S 64 }
+        $brandIcon.Left = if ($rail) { S 9 } else { S 12 }
+        $brandFind.Location = if ($rail) { New-Object Drawing.Point((S 8), (S 44)) } else { New-Object Drawing.Point(((S 213) - $brandFind.Width), (S 6)) }
+        $number = 0
+        foreach ($nav in $UI.Nav.Values) {
+            $number++; $nav.Rail = $rail; $keys = if ($number -le 9) { "Ctrl+$number" } else { '' }
+            $UI.Tips.SetToolTip($nav, $(if (-not $rail) { $keys } elseif ($keys) { "$($nav.Text) ($keys)" } else { $nav.Text }))
+        }
+        $UI.ThemeButton.Rail = $rail; $UI.Tips.SetToolTip($UI.ThemeButton, $(if ($rail) { $UI.ThemeButton.Text } else { '' }))
+        $sidebar.Width = if ($rail) { S 64 } else { S 236 }
+    } finally { $form.ResumeLayout() }
+    Update-NavTitles
+}
 
 # ---- Zona principal
 
@@ -957,7 +1035,7 @@ $UI.UpdateBox = New-Box 'Top' 98 'page'
 $UI.UpdateBox.Padding = Pad 32 18 32 0
 $UI.UpdateBox.Visible = $false
 $updateBanner = New-Card 16 'accent'
-$updateBanner.Dock = 'Fill'
+$updateBanner.Dock = 'Fill'; $updateBanner.Height = S 80
 $UI.UpdateTitle = New-Label '' $Fonts.Strong
 $UI.UpdateText = New-Label '' $Fonts.Small 'muted'
 $updateButtons = New-Flow 'Right'
@@ -970,8 +1048,6 @@ $updateNow.Add_Click({ Install-Update $true })
 $updateButtons.Controls.AddRange(@($updateNews, $updateLater, $updateNow))
 Set-Banner $updateBanner $G.Download $UI.UpdateTitle $UI.UpdateText $updateButtons
 $UI.UpdateBox.Controls.Add($updateBanner)
-# En la ventana chica el texto ocupa más renglones, y el cartel crece con él.
-$UI.UpdateText.Add_SizeChanged({ $UI.UpdateBox.Height = (S 98) + [Math]::Max(0, $UI.UpdateText.Height - (S 22)) })
 Add-Stack $main @($status, $UI.UpdateBox, $host_)
 
 # Tapa lo que hay y se va aclarando al cambiar de página.
@@ -990,14 +1066,145 @@ function New-Page([string]$name) {
 # Si la ventana es baja, la página se desplaza en lugar de aplastar o cortar lo de abajo, que conserva al menos ese alto.
 function Set-PageScroll($page, [int]$least) {
     $page.AutoScroll = $true
-    $least = S $least
+    $App.PageLeast[$page] = S $least
     $page.Add_Layout({
         $used = 0
         # Lo de abajo no se cuenta: Windows ya lo suma, y de más aparecía la barra habiendo lugar.
         foreach ($control in $this.Controls) { if ($control.Visible -and $control.Dock -eq 'Top') { $used += $control.Height } }
-        $wanted = $used + $least + $this.Padding.Vertical
+        $wanted = $used + $App.PageLeast[$this] + $this.Padding.Vertical
         if ($this.AutoScrollMinSize.Height -ne $wanted) { $this.AutoScrollMinSize = New-Object Drawing.Size(0, $wanted) }
-    }.GetNewClosure())
+    })
+}
+
+# Reparte las tarjetas de una tabla en otra cantidad de columnas. $weights: qué porción le toca a cada una.
+function Set-Grid($table, [int]$columns, [double]$height, [int[]]$weights = $null) {
+    if ($table.ColumnCount -eq $columns) { return }
+    $cards = @($table.Controls); $rows = [int][Math]::Ceiling($cards.Count / $columns)
+    $table.SuspendLayout()
+    try {
+        $table.ColumnStyles.Clear(); $table.RowStyles.Clear()
+        # Primero se agranda y después se ubica: con menos lugar que tarjetas, Windows Forms no las deja mover.
+        $table.ColumnCount = [Math]::Max($columns, $table.ColumnCount); $table.RowCount = [Math]::Max($rows, $table.RowCount)
+        for ($i = 0; $i -lt $cards.Count; $i++) {
+            $x = $i % $columns; $y = [int][Math]::Floor($i / $columns)
+            $table.SetCellPosition($cards[$i], (New-Object Windows.Forms.TableLayoutPanelCellPosition($x, $y)))
+            $cards[$i].Margin = Pad 0 0 $(if ($x -lt $columns - 1) { 12 } else { 0 }) $(if ($y -lt $rows - 1) { 12 } else { 0 })
+        }
+        $table.ColumnCount = $columns; $table.RowCount = $rows
+        for ($i = 0; $i -lt $columns; $i++) { [void]$table.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle('Percent', $(if ($weights -and $columns -gt 1) { $weights[$i] } else { 100 / $columns })))) }
+        for ($i = 0; $i -lt $rows; $i++) { [void]$table.RowStyles.Add((New-Object Windows.Forms.RowStyle('Percent', (100 / $rows)))) }
+        if ($height) { $table.Height = (S $height) * $rows + (S 12) * ($rows - 1) }
+    } finally { $table.ResumeLayout() }
+}
+
+# La tarjeta de abajo crece si la explicación ocupa más renglones.
+function Set-DetailRoom($text, [double]$least) {
+    if (-not $text.Parent -or $text.Width -lt 50) { return }
+    $card = $text.Parent
+    $need = [Windows.Forms.TextRenderer]::MeasureText($text.Text, $text.Font, (New-Object Drawing.Size($text.Width, 0)), [Windows.Forms.TextFormatFlags]'WordBreak, NoPrefix').Height + (S 28) + $card.Padding.Vertical
+    $tall = [Math]::Min((S 220), [Math]::Max((S $least), $need))
+    if ($card.Height -ne $tall) { $card.Height = $tall }
+}
+
+# Tarjeta de Ajustes: lo que no entra a lo ancho sigue en otro renglón, y lo de abajo se corre.
+function Set-CardFlow($card) {
+    $kept = $App.CardRows[$card]
+    if (-not $kept) {
+        $rows = New-Object Collections.Generic.List[object]; $last = $null
+        foreach ($control in @($card.Controls | Sort-Object Top)) {
+            if (-not $last -or $control.Top - $last.Top -gt (S 12)) { $last = @{ Top = $control.Top; Items = New-Object Collections.Generic.List[object] }; $rows.Add($last) }
+            $last.Items.Add(@{ Control = $control; Shift = $control.Top - $last.Top })
+        }
+        $kept = $App.CardRows[$card] = @{ Rows = $rows; Height = $card.Height }
+    }
+    $push = 0
+    foreach ($row in $kept.Rows) {
+        $grow = 0
+        foreach ($entry in $row.Items) {
+            $control = $entry.Control
+            $control.Top = $row.Top + $entry.Shift + $push
+            $most = New-Object Drawing.Size([Math]::Max((S 120), $(if ($App.LabelRoom[$control]) { $App.LabelRoom[$control] } else { $card.Width - $control.Left - (S 22) })), 0)
+            if ($control -is [Windows.Forms.FlowLayoutPanel]) {
+                $control.WrapContents = $true; $control.MaximumSize = $most
+                $one = (@($control.Controls | ForEach-Object { $_.Height + $_.Margin.Vertical }) + 0 | Measure-Object -Maximum).Maximum + $control.Padding.Vertical
+                $tall = $control.GetPreferredSize($most).Height
+            } elseif (($control -is [Windows.Forms.Label] -and $control.AutoSize) -or $control -is [ModernCheck]) {
+                $control.MaximumSize = $most
+                $one = [Windows.Forms.TextRenderer]::MeasureText('Ag', $control.Font).Height + $(if ($control -is [ModernCheck]) { 4 } else { 0 })
+                $tall = $control.GetPreferredSize($most).Height
+            } else { continue }
+            if ($tall - $one -gt 4) { $grow = [Math]::Max($grow, $tall - $one) }
+        }
+        $push += $grow
+    }
+    if ($card.Height -ne $kept.Height + $push) { $card.Height = $kept.Height + $push }
+}
+
+# Acomoda la página al ancho que tiene. Se llama al cambiar el tamaño de la ventana y al abrir cada página.
+function Update-Shape([string]$name, [bool]$again = $false) {
+    $room = $host_.ClientSize.Width - $host_.Padding.Horizontal
+    if ($room -lt 50 -or -not $UI.Pages[$name] -or (-not $again -and $App.Shaped[$name] -eq $room)) { return }
+    $App.Shaped[$name] = $room; $narrow = $room -lt (S 650)
+    if ($UI.Headers[$name]) { Set-SubtitleRoom $UI.Headers[$name].Subtitle }
+    switch ($name) {
+        'Inicio' {
+            Set-Grid $quick $(if ($narrow) { 2 } else { 4 }) 42
+            Set-Grid $stats $(if ($narrow) { 2 } else { 4 }) 106
+            Set-Grid $bottom $(if ($narrow) { 1 } else { 2 }) 0 @(42, 58)
+            $App.PageLeast[$UI.Pages.Inicio] = if ($narrow) { S 372 } else { S 170 }
+            $cleanNote.Visible = -not $narrow
+            $heroFlow.FlowDirection = if ($narrow) { 'LeftToRight' } else { 'TopDown' }
+            $heroFlow.Padding = if ($narrow) { Pad 0 10 0 0 } else { Pad 16 7 0 0 }
+            $UI.PreviewLink.Margin = if ($narrow) { Pad 14 12 0 0 } else { Pad 0 6 0 0 }
+            $heroFlow.Dock = if ($narrow) { 'Bottom' } else { 'Right' }
+            $hero.Height = if ($narrow) { S 218 } else { S 166 }
+        }
+        'Aplicaciones' {
+            $sortLabel.Visible = -not $narrow
+            if ([bool]$App.Tight -ne $narrow) { $App.Tight = $narrow; if ($App.Loaded) { Fill-AppList } }
+            Set-Compact $toolFlow $(if ($narrow) { 0 } else { S 2000 })
+        }
+        'Disco' { $UI.DiskDrive.Width = if ($narrow) { S 100 } else { S 150 } }
+        'Sugerencias' { if ($photoNote.Visible -eq $narrow -or -not $form.Visible) { Set-Shown $photoNote (-not $narrow) } }
+        'Optimizar' {
+            $tuneSide.Dock = if ($narrow) { 'Bottom' } else { 'Right' }
+            if ($narrow) { $tuneSide.Height = S 46 } else { $tuneSide.Width = $tuneWidth + (S 16) }
+            $UI.TweakTune.Location = if ($narrow) { New-Object Drawing.Point(0, (S 8)) } else { New-Object Drawing.Point((S 16), (S 18)) }
+            $UI.TweakOff.Location = if ($narrow) { New-Object Drawing.Point(($tuneWidth + (S 12)), (S 8)) } else { New-Object Drawing.Point((S 16), (S 62)) }
+            $tuneCard.Height = if ($narrow) { S 188 } else { S 140 }
+            Set-DetailRoom $UI.TweakDetail 84
+        }
+        'Juegos' { $panelCard.Height = if ($narrow) { S 86 } else { S 70 }; $UI.GameHero.Height = if ($narrow) { S 212 } else { S 152 }; Set-GameHeroLayout }
+        'Herramientas' { Set-DetailRoom $UI.ToolDetail 112 }
+        'Diagnóstico' {
+            $diagCheck.Dock = if ($narrow) { 'Bottom' } else { 'Right' }
+            if ($narrow) { $diagCheck.Height = S 30 } else { $diagCheck.Width = $UI.ChkSpikes.PreferredSize.Width + (S 16) }
+            $UI.ChkSpikes.Location = if ($narrow) { New-Object Drawing.Point(0, (S 4)) } else { New-Object Drawing.Point((S 12), (S 12)) }
+            $diagCard.Height = if ($narrow) { S 108 } else { S 76 }
+            Set-DetailRoom $UI.DiagDetail 112
+        }
+        'Asistente' {
+            $most = New-Object Drawing.Size($room, 0)
+            $UI.AskOffers.WrapContents = $true; $UI.AskOffers.MaximumSize = $most
+            $askOffers.Height = [Math]::Max((S 50), $UI.AskOffers.GetPreferredSize($most).Height + (S 4))
+        }
+        'Ajustes' {
+            $UI.SettingsScroll.SuspendLayout()
+            try {
+                foreach ($line in $App.NumberRows) {
+                    # Primero el número y lo que sigue; lo de adelante usa lo que queda y baja de renglón si hace falta.
+                    $after = [Math]::Min((S 130), $line.Tail.GetPreferredSize([Drawing.Size]::Empty).Width)
+                    $space = [Math]::Max((S 120), $autoCard.Width - (S 60) - $line.Number.Width - $after)
+                    $App.LabelRoom[$line.Label] = $space; $line.Label.MaximumSize = New-Object Drawing.Size($space, 0)
+                    $line.Number.Left = $line.Label.Left + $line.Label.GetPreferredSize((New-Object Drawing.Size($space, 0))).Width + (S 8); $line.Tail.Left = $line.Number.Right + (S 8)
+                }
+                foreach ($card in $autoCard, $aiCard, $levelCard, $updateCard, $dataCard) { Set-CardFlow $card }
+                foreach ($combo in $UI.LevelCombos.Values) { $combo.Left = [Math]::Min((S 370), $levelCard.Width - $combo.Width - (S 22)); $combo.Tag.Left = $combo.Left - (S 100); $combo.Tag.Visible = $combo.Left -ge (S 365) }
+                $folderCard.Height = if ($narrow) { S 506 } else { S 280 }
+                Set-FolderHalves
+            } finally { $UI.SettingsScroll.ResumeLayout() }
+        }
+    }
 }
 
 # ---------------------------------------------------------------- Inicio
@@ -1158,6 +1365,18 @@ $drivesTitle = New-Label 'Unidades' $Fonts.Section
 $drivesTitle.Dock = 'Top'; $drivesTitle.AutoSize = $false; $drivesTitle.Height = S 32
 $UI.Drives = New-Box 'Fill'
 $UI.Drives.AutoScroll = $true
+$App.DriveRows = @()
+# «Libres de tanto» se acorta cuando no entra al lado del nombre, y vuelve al agrandar.
+function Set-DriveTexts {
+    $room = $UI.Drives.ClientSize.Width
+    foreach ($row in $App.DriveRows) {
+        if ($row.Info.IsDisposed) { continue }
+        $row.Info.Text = $row.Full
+        if ($row.Name.PreferredWidth + $row.Info.PreferredWidth + (S 12) -gt $room) { $row.Info.Text = $row.Short }
+        $row.Info.Left = $room - $row.Info.PreferredWidth - (S 4)
+    }
+}
+$UI.Drives.Add_ClientSizeChanged({ Set-DriveTexts })
 Add-Stack $drivesCard @($drivesTitle, $UI.Drives)
 
 $activityCard = New-Card 18
@@ -1194,6 +1413,7 @@ $header.Actions.Controls.AddRange(@((New-AskButton 'Limpieza'), $UI.CleanDetail,
 $card = New-Card 6
 $card.Dock = 'Fill'
 $UI.CacheList = New-List @(@('Origen', 260), @('Tamaño', 110, $true), @('Archivos', 100, $true), @('Estado', 230)) 0 $true
+$UI.CacheList.Spare = @(2)
 $UI.CacheList.EmptyText = 'Analizando…'
 $UI.CacheList.Add_ItemChecked({ if (-not $App.Filling) { Update-CleanSummary } })
 $card.Controls.Add($UI.CacheList)
@@ -1236,6 +1456,7 @@ Set-Banner $UI.PromoBanner $G.Bolt $null $UI.PromoText $promoFlow
 $card = New-Card 6
 $card.Dock = 'Fill'
 $UI.SuggestList = New-List @(@('Nombre', 260), @('Por qué', 300), @('Tamaño', 100, $true), @('Último uso', 120, $true), @('Confianza', 100)) 0 $true
+$UI.SuggestList.Spare = 4, 3
 $UI.SuggestList.EmptyText = 'Analizando…'; $UI.SuggestList.DetailColumn = 1; $UI.SuggestList.SmallImageList.ImageSize = New-Object Drawing.Size(1, (S 42))
 $UI.SuggestList.Add_ItemChecked({ if (-not $App.Filling) { Update-SuggestSummary } })
 $UI.SuggestList.Add_SelectedIndexChanged({
@@ -1259,6 +1480,7 @@ Add-Stack $photoBar @($photoFlow, $photoNote)
 Add-Stack $card @($photoBar, $UI.SuggestList)
 $UI.PromoGap = New-Box 'Top' 12
 Add-Stack $page @($header.Panel, $UI.PromoBanner, $UI.PromoGap, (New-Box 'Bottom' 12), $card)
+Set-PageScroll $page 210
 
 # ---------------------------------------------------------------- Aplicaciones
 
@@ -1336,6 +1558,7 @@ $toolFlow.Controls.AddRange(@($sortLabel, $UI.AppSort, $UI.AppManual))
 $tools.Controls.AddRange(@($search, $toolFlow))
 $search.BringToFront()
 $UI.AppList = New-List @(@('Aplicación', 300), @('Uso', 100), @('Último uso', 120, $true), @('Tamaño', 100, $true), @('Qué pienso', 320)) 0 $false 'AppList'
+$UI.AppList.Spare = 2, 1
 $UI.AppList.Font = $Fonts.List
 $UI.AppList.StrongFont = $Fonts.Strong; $UI.AppList.SmallFont = $Fonts.Small; $UI.AppList.Zoom = $App.Scale
 $UI.AppList.SmallImageList.ImageSize = New-Object Drawing.Size(1, (S 52))
@@ -1373,6 +1596,7 @@ $header.Actions.Controls.AddRange(@((New-AskButton 'Arranque'), $UI.StartupSpare
 $card = New-Card 6
 $card.Dock = 'Fill'
 $UI.StartupList = New-List @(@('Programa', 280), @('Estado', 92), @('Último uso', 100, $true), @('Para quién', 142), @('Qué pienso', 290)) 0 $false 'AppList'
+$UI.StartupList.Spare = 3, 2
 $UI.StartupList.Font = $Fonts.List; $UI.StartupList.StrongFont = $Fonts.Strong
 $UI.StartupList.SmallImageList.ImageSize = New-Object Drawing.Size(1, (S 52))
 $UI.StartupList.MultiSelect = $false
@@ -1423,6 +1647,7 @@ $header.Actions.Controls.AddRange(@((New-AskButton 'Optimizar'), $UI.TweakFilter
 $card = New-Card 6
 $card.Dock = 'Fill'
 $UI.TweakList = New-List @(@('Ajuste', 270), @('Ahora', 118), @('Para qué', 128), @('Qué cambia', 420)) 0 $true
+$UI.TweakList.Spare = @(2)
 $UI.TweakList.Font = $Fonts.List; $UI.TweakList.StrongFont = $Fonts.Strong; $UI.TweakList.DetailColumn = 3
 $UI.TweakList.SmallImageList.ImageSize = New-Object Drawing.Size(1, (S 46))
 $UI.TweakList.MultiSelect = $false
@@ -1487,7 +1712,7 @@ $tweakCard.Dock = 'Bottom'; $tweakCard.Height = S 84; $tweakCard.Padding = Pad 1
 $UI.TweakTitle = New-Label '' $Fonts.Strong '' $false
 $UI.TweakTitle.Dock = 'Top'; $UI.TweakTitle.Height = S 24; $UI.TweakTitle.AutoEllipsis = $true
 $UI.TweakDetail = New-Label '' $Fonts.Small 'muted' $false
-$UI.TweakDetail.Dock = 'Fill'
+$UI.TweakDetail.Dock = 'Fill'; $UI.TweakDetail.Add_TextChanged({ Set-DetailRoom $this 84 })
 $UI.TweakApplyBox = New-Box 'Right' 0
 $UI.TweakApplyBox.Width = $UI.TweakApply.Width + (S 16)
 $UI.TweakApply.Location = New-Object Drawing.Point((S 16), (S 10))
@@ -1512,6 +1737,13 @@ $UI.GameHero.Controls.AddRange(@($UI.GameSwitch, $UI.GameTweaks))
 $UI.GameHero.Add_Resize({ Set-GameHeroLayout })
 function Set-GameHeroLayout {
     $wide = [Math]::Max($UI.GameSwitch.Width, $UI.GameTweaks.Width); $left = $UI.GameHero.Width - $wide - (S 22)
+    # Angosto: los botones van abajo, uno al lado del otro, y el texto usa todo el ancho.
+    if ($UI.GameHero.Height -gt (S 180)) {
+        $UI.GameSwitch.SetBounds((S 22), (S 164), $wide, $UI.GameSwitch.Height); $UI.GameTweaks.SetBounds(((S 34) + $wide), (S 164), $wide, $UI.GameTweaks.Height)
+        $UI.GameHero.TextWidth = $UI.GameHero.Width - (S 44); $UI.GameHero.Foot = S 52
+        return
+    }
+    $UI.GameHero.Foot = 0
     $UI.GameSwitch.SetBounds($left, (S 34), $wide, $UI.GameSwitch.Height)
     $UI.GameTweaks.SetBounds($left, (S 84), $wide, $UI.GameTweaks.Height)
     $UI.GameHero.TextWidth = $left - (S 40)
@@ -1594,7 +1826,7 @@ $toolCard.Dock = 'Bottom'; $toolCard.Height = S 112; $toolCard.Padding = Pad 18 
 $UI.ToolTitle = New-Label '' $Fonts.Strong '' $false
 $UI.ToolTitle.Dock = 'Top'; $UI.ToolTitle.Height = S 24; $UI.ToolTitle.AutoEllipsis = $true
 $UI.ToolDetail = New-Label '' $Fonts.Small 'muted' $false
-$UI.ToolDetail.Dock = 'Fill'
+$UI.ToolDetail.Dock = 'Fill'; $UI.ToolDetail.Add_TextChanged({ Set-DetailRoom $this 112 })
 $toolSide = New-Box 'Right' 0; $toolSide.Width = S 216
 $UI.ToolAction = New-Button 'Abrir' '' $true $false
 $UI.ToolAction.AutoSize = $false; $UI.ToolAction.Width = S 200; $UI.ToolAction.Location = New-Object Drawing.Point((S 16), (S 24))
@@ -1602,6 +1834,7 @@ $UI.ToolAction.Add_Click({ $tool = Get-SelectedTool; if ($tool) { Invoke-Tool $t
 $toolSide.Controls.Add($UI.ToolAction)
 Add-Stack $toolCard @($toolSide, $UI.ToolTitle, $UI.ToolDetail)
 Add-Stack $page @($header.Panel, (New-Box 'Bottom' 8), $toolCard, (New-Box 'Bottom' 10), $card)
+Set-PageScroll $page 170
 
 # ---------------------------------------------------------------- Diagnóstico
 
@@ -1647,7 +1880,7 @@ $diagDetail.Dock = 'Bottom'; $diagDetail.Height = S 112; $diagDetail.Padding = P
 $UI.DiagTitle = New-Label '' $Fonts.Strong '' $false
 $UI.DiagTitle.Dock = 'Top'; $UI.DiagTitle.Height = S 24; $UI.DiagTitle.AutoEllipsis = $true
 $UI.DiagDetail = New-Label '' $Fonts.Small 'muted' $false
-$UI.DiagDetail.Dock = 'Fill'
+$UI.DiagDetail.Dock = 'Fill'; $UI.DiagDetail.Add_TextChanged({ Set-DetailRoom $this 112 })
 $diagSide = New-Box 'Right' 0; $diagSide.Width = S 216
 $UI.DiagAction = New-Button 'Ver el detalle' '' $true $false
 $UI.DiagAction.AutoSize = $false; $UI.DiagAction.Width = S 200; $UI.DiagAction.Location = New-Object Drawing.Point((S 16), (S 24))
@@ -1655,6 +1888,7 @@ $UI.DiagAction.Add_Click({ Invoke-DiagAction })
 $diagSide.Controls.Add($UI.DiagAction)
 Add-Stack $diagDetail @($diagSide, $UI.DiagTitle, $UI.DiagDetail)
 Add-Stack $page @($header.Panel, $diagCard, (New-Box 'Top' 10), (New-Box 'Bottom' 8), $diagDetail, (New-Box 'Bottom' 10), $card)
+Set-PageScroll $page 170
 
 # ---------------------------------------------------------------- Asistente
 
@@ -1708,6 +1942,7 @@ $UI.AskSend.Location = New-Object Drawing.Point((S 10), (S 12))
 Add-Stack $askBar @($askSide, $askField)
 $App.Assist = @{ Estado = $null; Charla = New-Object Collections.Generic.List[object]; Job = $null; Tipo = ''; Desde = 0 }
 Add-Stack $page @($header.Panel, $UI.AskSetup, $UI.AskSetupGap, (New-Box 'Bottom' 12), $askBar, $askOffers, $askCard)
+Set-PageScroll $page 60
 
 # ---------------------------------------------------------------- Disco
 
@@ -1813,6 +2048,7 @@ $UI.Health.Visible = $false; $UI.HealthGap.Visible = $false
 $card = New-Card 6
 $card.Dock = 'Fill'
 $UI.DiskList = New-List @(@('Nombre', 300), @('Tamaño', 110, $true), @('Del total', 90, $true), @('Archivos', 100, $true), @('Tipo', 90)) 0
+$UI.DiskList.Spare = 4, 3
 $UI.DiskList.EmptyText = 'Tocá «Analizar unidad» o elegí una carpeta.'
 $UI.DiskList.Add_DoubleClick({
     $item = $UI.DiskList.SelectedItems | Select-Object -First 1
@@ -1855,6 +2091,7 @@ $header.Actions.Controls.AddRange(@($UI.QuarantineRestore, $UI.QuarantineDelete,
 $card = New-Card 6
 $card.Dock = 'Fill'
 $UI.QuarantineList = New-List @(@('Nombre', 260), @('Por qué', 280), @('Tamaño', 100, $true), @('Movido', 120, $true), @('Se borra', 110, $true)) 0 $true
+$UI.QuarantineList.Spare = 3, 1
 $UI.QuarantineList.EmptyText = 'La cuarentena está vacía'; $UI.QuarantineList.EmptyGlyph = $G.Shield; $UI.QuarantineList.StrongFont = $Fonts.Strong
 $UI.QuarantineList.EmptyHint = 'Lo que quites desde Sugerencias o Disco espera acá antes de borrarse, por si te arrepentís.'
 $card.Controls.Add($UI.QuarantineList)
@@ -1925,12 +2162,6 @@ function New-SettingsCard([string]$title, [string]$subtitle, [double]$height) {
         $sub.Location = New-Object Drawing.Point((S 22), (S 44))
         $card.Controls.Add($sub)
     }
-    # Los textos largos bajan de renglón en lugar de salirse.
-    $card.Add_Resize({
-        foreach ($label in @($this.Controls | Where-Object { $_ -is [Windows.Forms.Label] -and $_.AutoSize })) {
-            $label.MaximumSize = New-Object Drawing.Size([Math]::Max((S 120), $this.Width - $label.Left - (S 22)), 0)
-        }
-    })
     return $card
 }
 
@@ -1949,6 +2180,7 @@ function New-NumberRow($card, [double]$y, [string]$before, [string]$after, [stri
     $card.Controls.Add($number); $card.Controls.Add($tail)
     $number.Add_ValueChanged({ if (-not $App.Filling) { Update-Setting $this.Name ([int]$this.Value) } })
     $UI["Num$setting"] = $number
+    $App.NumberRows += @{ Label = $label; Number = $number; Tail = $tail }
 }
 
 # Modo autónomo.
@@ -2013,7 +2245,7 @@ foreach ($key in $Categories.Keys) {
     $kind = New-Label $(if ($info.Tipo -eq 'cache') { 'caché' } else { 'sugerencia' }) $Fonts.Small 'muted'
     $kind.Location = New-Object Drawing.Point((S 270), (S ($y + 6)))
     $combo = New-Combo 150
-    $combo.Name = $key
+    $combo.Name = $key; $combo.Tag = $kind
     foreach ($level in $LevelNames.Keys) { if ($level -ne 'Automatico' -or -not $info.SoloPreguntar) { [void]$combo.Items.Add($LevelNames[$level]) } }
     $combo.Location = New-Object Drawing.Point((S 370), (S $y))
     $combo.Add_SelectedIndexChanged({
@@ -2078,13 +2310,16 @@ function New-FolderBox($card, [int]$column, [string]$title, [string]$note, [stri
 New-FolderBox $folderCard 0 'Carpetas vigiladas' 'Ahí busco instaladores viejos, duplicados y archivos grandes.' 'CarpetasVigiladas'
 New-FolderBox $folderCard 1 'Nunca tocar' 'Nada dentro de estas carpetas se limpia ni se sugiere.' 'Exclusiones'
 
-$folderCard.Add_Resize({
-    $width = [int](($this.Width - (S 68)) / 2)
-    foreach ($half in @($this.Controls | Where-Object { $_.Name -like 'Mitad*' })) {
+# Una al lado de la otra o, si la tarjeta es angosta, una debajo de la otra.
+function Set-FolderHalves {
+    $stacked = $folderCard.Height -gt (S 400)
+    $width = if ($stacked) { $folderCard.Width - (S 44) } else { [int](($folderCard.Width - (S 68)) / 2) }
+    foreach ($half in @($folderCard.Controls | Where-Object { $_.Name -like 'Mitad*' })) {
         $half.Width = $width
-        if ($half.Name -eq 'Mitad1') { $half.Left = (S 46) + $width }
+        if ($half.Name -eq 'Mitad1') { $half.Location = if ($stacked) { New-Object Drawing.Point((S 22), (S 276)) } else { New-Object Drawing.Point(((S 46) + $width), (S 50)) } }
     }
-})
+}
+$folderCard.Add_Resize({ Set-FolderHalves })
 
 # Datos.
 $dataCard = New-SettingsCard 'Datos y registro' "NitroSweep $appVersion · los datos se guardan en $dataFolder" 186
@@ -2327,6 +2562,7 @@ function Switch-Page([string]$name) {
     if ($name -eq 'Herramientas') { Fill-ToolList }
     if ($name -eq 'Diagnóstico') { Open-DiagPage }
     if ($name -eq 'Asistente') { Open-AssistantPage }
+    Update-Shape $name
     Request-PageLayout
 }
 
@@ -2472,6 +2708,7 @@ function Update-DrivesCard {
     $UI.Drives.SuspendLayout()
     foreach ($old in @($UI.Drives.Controls)) { $old.Dispose() }
     $UI.Drives.Controls.Clear()
+    $App.DriveRows = @()
     $y = 0
     foreach ($drive in [IO.DriveInfo]::GetDrives()) {
         if (-not $drive.IsReady -or $drive.DriveType -notin 'Fixed', 'Removable') { continue }
@@ -2479,8 +2716,7 @@ function Update-DrivesCard {
         $name = New-Label $label $Fonts.Strong
         $name.Location = New-Object Drawing.Point(0, $y)
         $info = New-Label "$(Format-Size $drive.AvailableFreeSpace) libres de $(Format-Size $drive.TotalSize)" $Fonts.Small 'muted'
-        # En la ventana chica no entran las dos cosas: se queda lo que importa.
-        if ($name.PreferredWidth + $info.PreferredWidth + (S 12) -gt $UI.Drives.ClientSize.Width) { $info.Text = "$(Format-Size $drive.AvailableFreeSpace) libres" }
+        $App.DriveRows += @{ Name = $name; Info = $info; Full = $info.Text; Short = "$(Format-Size $drive.AvailableFreeSpace) libres" }
         $info.Anchor = 'Top, Right'
         $bar = New-Object UsageBar
         $bar.Location = New-Object Drawing.Point(0, ($y + (S 24)))
@@ -2494,6 +2730,7 @@ function Update-DrivesCard {
     }
     Set-Colors $UI.Drives
     $UI.Drives.ResumeLayout()
+    Set-DriveTexts
 }
 
 function Fill-ActivityList {
@@ -3716,7 +3953,7 @@ function Update-AppSections {
         $mine = @($App.Apps | Where-Object { $_.Tipo -eq $key })
         $advised = @($mine | Where-Object { $_.Recomendada -and -not $_.Ignorada }).Count
         $button.Selected = ($key -eq $App.AppSection)
-        $button.Text = "$(if ($key -eq 'Store') { 'Microsoft Store' } else { 'Programas' })$(if ($mine.Count) { " ($($mine.Count))" })$(if ($advised) { " · $advised para revisar" })"
+        $button.Text = "$(if ($key -eq 'Store') { 'Microsoft Store' } else { 'Programas' })$(if ($mine.Count) { " ($($mine.Count))" })$(if ($advised -and -not $App.Tight) { " · $advised para revisar" })"
         $button.Size = $button.GetPreferredSize([Drawing.Size]::Empty)
     }
 }
@@ -4214,7 +4451,7 @@ function Set-TweakView([string]$view) {
     # El filtro sale de la barra, no se esconde: así los demás botones tienen lugar para su texto.
     $flow = $UI.TweakView.Parent
     if ($App.TweakEasy) { $flow.Controls.Remove($UI.TweakFilter) } elseif (-not $UI.TweakFilter.Parent) { $flow.Controls.Add($UI.TweakFilter); $flow.Controls.SetChildIndex($UI.TweakFilter, 1); Set-Colors $UI.TweakFilter }
-    Set-Compact $flow ($flow.Parent.Width - [Windows.Forms.TextRenderer]::MeasureText($flow.Parent.Name, $Fonts.Title).Width - (S 12))
+    Set-Compact $flow ($flow.Parent.Width - [Windows.Forms.TextRenderer]::MeasureText($flow.Parent.Name, $Fonts.Title).Width - (S 12)) $true
     Set-Shown $UI.TweakApplyBox (-not $App.TweakEasy)
     if ($null -ne $App.Tweaks) { Fill-TweakList }
 }
@@ -5009,6 +5246,7 @@ function Update-AssistantOffers([bool]$on) {
         if ($action) { $button.Add_Click({ Invoke-AssistantAction $this.Name }) } else { $button.Add_Click({ Send-Question $this.Name }) }
         $UI.AskOffers.Controls.Add($button); Set-Colors $button
     }
+    if ($App.Page -eq 'Asistente') { Update-Shape 'Asistente' $true }
 }
 
 # Abre lo que el asistente propuso. Nada de esto borra ni cambia algo sin mostrarlo y preguntar antes.
@@ -7489,7 +7727,8 @@ $form.Add_FormClosing({
     Save-WindowState
 })
 $form.Add_FormClosed({ if (-not $App.Exiting) { Exit-App } })
-$form.Add_SizeChanged({ Request-PageLayout })
+$form.Add_SizeChanged({ if ($form.WindowState -ne 'Minimized') { Update-Rail; Update-Shape $App.Page; Request-PageLayout } })
+Update-Rail
 $form.Add_KeyDown({
     $target = Get-ShortcutPage @($UI.Nav.Keys) $App.Page $_.KeyCode $_.Control $_.Shift $_.Alt
     if ($target) { $_.Handled = $true; $_.SuppressKeyPress = $true; Show-Page $target; $UI.Nav[$target].Focus() | Out-Null }
@@ -7879,6 +8118,7 @@ if ($captureDir) {
     $App.DiskFolder = $App.DiskResult.Folder
     $issues = New-Object Collections.Generic.List[string]
     $shots = @(@{ Nombre = ''; Ancho = (S 1180); Alto = (S 760); Temas = @($false, $true) }, @{ Nombre = 'chica-'; Ancho = $form.MinimumSize.Width; Alto = $form.MinimumSize.Height; Temas = @($true) },
+        @{ Nombre = 'media-'; Ancho = (S 960); Alto = (S 1000); Temas = @($false) },
         @{ Nombre = 'grande-'; Ancho = 1920; Alto = 1040; Temas = @($true) })
     foreach ($shot in $shots) {
         # En la ventana chica se prueban además todos los avisos a la vez: es el peor caso.
@@ -7931,6 +8171,17 @@ if ($captureDir) {
                 } while ($more)
             }
         }
+    }
+    # Agrandar y achicar la ventana: ninguna página puede quedar encimada ni cortada en el camino.
+    foreach ($size in @(1180, 760), @(960, 700), @(800, 600), @(640, 520), @(700, 900), @(1020, 640), @(1400, 860), @(640, 900), @(1180, 760)) {
+        $form.Size = New-Object Drawing.Size((S $size[0]), (S $size[1]))
+        foreach ($name in @($UI.Nav.Keys)) {
+            Show-Page $name
+            foreach ($turn in 1..3) { [Windows.Forms.Application]::DoEvents() }
+            foreach ($issue in @(Find-LayoutIssues $form | Where-Object { $_ -notlike 'en español:*' })) { $issues.Add("$($size[0])x$($size[1])-$name · $issue") }
+        }
+        # Con la página abierta, un tironcito para cada lado.
+        foreach ($step in 60, -120, 60) { $form.Width += S $step; [Windows.Forms.Application]::DoEvents() }
     }
     # Los diálogos de desinstalar, con un programa inventado: se abren, se guarda la imagen y se cierran solos.
     $sample = [pscustomobject]@{ Id = 'HKCU\x'; Tipo = 'Programa'; Nombre = 'Programa de ejemplo'; Corto = 'Programa de ejemplo'; Componente = $false; Carpeta = 'C:\Ejemplo'; EnUso = $false }

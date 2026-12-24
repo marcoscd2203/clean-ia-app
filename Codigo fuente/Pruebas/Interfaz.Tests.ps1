@@ -138,6 +138,51 @@ Describe 'Lista del buscador' {
     }
 }
 
+Describe 'La ventana se acomoda al tamaño' {
+    BeforeAll {
+        $code = [IO.File]::ReadAllText((Join-Path $source 'Limpiador-IA.ps1')); $start = $code.IndexOf('function Set-Grid')
+        . ([scriptblock]::Create($code.Substring($start, $code.IndexOf('# La tarjeta de abajo crece', $start) - $start)))
+        $start = $code.IndexOf('function Set-CardFlow')
+        . ([scriptblock]::Create($code.Substring($start, $code.IndexOf('# Acomoda la página al ancho', $start) - $start)))
+        function S($n) { [int]$n }
+        function Pad($a, $b, $c, $d) { New-Object Windows.Forms.Padding($a, $b, $c, $d) }
+    }
+    It 'cuatro tarjetas pasan a dos columnas y vuelven, sin encimarse' {
+        $table = New-Object Windows.Forms.TableLayoutPanel; $table.Width = 800; $table.ColumnCount = 4; $table.RowCount = 1
+        foreach ($i in 0..3) { $card = New-Object Windows.Forms.Panel; $card.Name = "$i"; $card.Dock = 'Fill'; $table.Controls.Add($card, $i, 0) }
+        foreach ($columns in 2, 4, 2, 1, 4) {
+            Set-Grid $table $columns 100; $table.PerformLayout()
+            $cells = @(foreach ($i in 0..3) { $at = $table.GetPositionFromControl($table.Controls["$i"]); "$($at.Column),$($at.Row)" })
+            $cells | Should -Be @(0..3 | ForEach-Object { "$($_ % $columns),$([Math]::Floor($_ / $columns))" })
+            $rows = 4 / $columns; $table.Height | Should -Be (100 * $rows + 12 * ($rows - 1)); $table.ColumnCount | Should -Be $columns
+        }
+        $table.Dispose()
+    }
+    It 'en Ajustes el texto baja de renglón, corre lo de abajo y al agrandar vuelve igual' {
+        $App = @{ CardRows = @{}; LabelRoom = @{} }
+        $card = New-Object Windows.Forms.Panel; $card.Size = New-Object Drawing.Size(900, 200)
+        $check = New-Object ModernCheck; $check.AutoSize = $true; $check.Text = 'Una explicación bastante larga que en una tarjeta angosta no entra en un solo renglón'; $check.Location = New-Object Drawing.Point(20, 40)
+        $below = New-Object Windows.Forms.Label; $below.AutoSize = $true; $below.Text = 'Abajo'; $below.Location = New-Object Drawing.Point(20, 80)
+        $card.Controls.AddRange(@($check, $below))
+        Set-CardFlow $card; $below.Top | Should -Be 80; $card.Height | Should -Be 200
+        $card.Width = 300; Set-CardFlow $card; $card.PerformLayout()
+        $below.Top | Should -BeGreaterThan 80; $below.Top | Should -BeGreaterOrEqual $check.Bottom; $check.Right | Should -BeLessOrEqual 300
+        $card.Height - 200 | Should -Be ($below.Top - 80)
+        $card.Width = 900; Set-CardFlow $card; $below.Top | Should -Be 80; $card.Height | Should -Be 200
+        $card.Dispose()
+    }
+    It 'en una lista angosta se guardan columnas y vuelven al agrandar' {
+        $list = New-Object ModernList; $list.View = 'Details'; $list.FillColumn = 0; $list.DetailColumn = 1; $list.Spare = [int[]](2, 3)
+        $own = New-Object Windows.Forms.Form; $own.StartPosition = 'Manual'; $own.Location = New-Object Drawing.Point(-9000, -9000); $own.ShowInTaskbar = $false; $own.Size = New-Object Drawing.Size(1100, 300)
+        try {
+            foreach ($name in 'Nombre', 'Por qué', 'Uno', 'Dos') { [void]$list.Columns.Add($name, 200) }
+            $list.Dock = 'Fill'; $own.Controls.Add($list); $own.Show(); $list.FitColumns()
+            @($list.Columns | Where-Object { $_.Width -eq 0 }).Count | Should -Be 0
+            $own.Width = 420; $list.FitColumns(); $list.Columns[2].Width | Should -Be 0; $list.Columns[0].Width | Should -BeGreaterThan 100
+            $own.Width = 1100; $list.FitColumns(); $list.Columns[2].Width | Should -BeGreaterThan 50
+        } finally { $own.Dispose() }
+    }
+}
 Describe 'Animaciones' {
     BeforeAll {
         function Wait-Motion([int]$most = 3000) { $watch = [Diagnostics.Stopwatch]::StartNew(); do { [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 10 } while ([Motion]::Active -and $watch.ElapsedMilliseconds -lt $most); [Windows.Forms.Application]::DoEvents() }

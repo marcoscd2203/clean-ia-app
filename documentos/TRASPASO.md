@@ -372,6 +372,21 @@ en `JuegosOcultos`: `Get-GameList` ya no lo devuelve (salvo con `-Todos`) y `Tes
 perfil ni `JuegosSi`/`JuegosNo`, así que vuelve como estaba desde «Más», «Juegos quitados», o al agregarlo a mano. La copia de partidas lo
 sigue incluyendo. «Cerrar al jugar» pasó a «Más»: con seis botones, la barra se achicaba a íconos.
 
+**Velocidad** (cuatro corridas alternadas contra la 2.23.0): lista en 8,4 s contra 9,2, y cerca de 12 % menos de procesador al abrir y recorrer las páginas.
+- `Get-Settings` devuelve una copia de lo ya leído mientras no cambien la hora ni el tamaño del archivo: 1 ms contra 14. Recién escrito (2 s) no se guarda. La lectura es `Read-Settings`.
+- `Get-StartEntries` guarda 30 s la lista del menú Inicio (`Get-StartApps` tarda 430 ms).
+- `$loadMotor`: las tareas de fondo cargan el motor aparte de su trabajo. Pegados, Windows revisaba el texto entero en cada tarea y la ventana esperaba.
+- Para medir: con `DoEvents`, una página que está mostrando la cascada de filas parece trabada medio segundo. No lo está: medir con «Animaciones» apagado.
+
+**Aspecto:** `ModernList.DrawCell` pone dos renglones solo si entran enteros; `Request-UpdateRoom` cambia el alto del cartel después de acomodar; `Update-NavTitles` achica primero el pie del menú; `Format-Age` traduce «hoy», que el traductor no toca porque es una clave.
+
+**Ventana que se acomoda** (mínimo 640 × 520; antes 980 × 640):
+- `Update-Rail`: con menos de 950 de ancho, el menú es una tira de íconos (`NavButton.Rail`) con el nombre al pasar el mouse. Con menos de 760, márgenes de 18.
+- `Update-Shape <página>`: acomoda la página al ancho (angosta: menos de 650). La llaman `Switch-Page` y el cambio de tamaño. Una página nueva que necesite cambiar se agrega en su `switch`.
+- `Set-Grid` cambia las columnas de una tabla; `Set-CardFlow` parte los textos de una tarjeta de Ajustes y corre lo de abajo; `Set-DetailRoom` agranda la tarjeta de explicación; `Set-Banner` pasa los botones abajo.
+- `ModernList.Spare`: columnas que se guardan cuando el nombre queda sin lugar. Con lugar de sobra, `DetailColumn` se lleva una parte.
+- `--captura` recorre todas las páginas en nueve tamaños y anota lo encimado o cortado en `problemas.txt`.
+
 ### 2.23.0: Herramientas
 
 - **`$toolCatalog` (`Limpiador-IA.ps1`)** manda en todo: la lista de la página, el botón, el buscador y `Open-Tool`. Una herramienta nueva se agrega ahí, y su estado en `Get-ToolStates`.
@@ -580,7 +595,7 @@ Todo está en `Cuidado.ps1` y se ve en Diagnóstico (`Get-CareDiagnosis`), Suger
 | 23/12/2026 | **2.19.0:** menú por grupos, número en Diagnóstico, listas vacías con explicación y atajos de teclado |
 | 23/12/2026 | **2.22.0:** actualizaciones sin permiso después de una última vez, y la aceptación de Gemini solo en la primera ejecución |
 | 24/12/2026 | **2.23.0:** página Herramientas con las doce funciones que pidió el usuario, y diálogos que entran en pantallas chicas |
-| 24/12/2026 | **2.24.0:** «Quitar juego» de la lista de Juegos, con vuelta atrás, y más animaciones |
+| 24/12/2026 | **2.24.0:** «Quitar juego» de la lista de Juegos, con vuelta atrás, más animaciones, más velocidad, ventana que se acomoda al tamaño y arreglos de aspecto |
 | 23/12/2026 | **2.21.0:** más animaciones, registro de errores y arreglos para otras escalas de pantalla |
 | 23/12/2026 | **2.20.0:** puntaje de la PC, buscador con Ctrl+K, memoria y reposo antes y después, historia de temperaturas, barras propias y primer relevo a los 20 minutos |
 | 23/12/2026 | **2.17.2:** arreglos en la copia de carpetas, videos sin leer, vigilancia de instalaciones en el relevo y cartel de versión nueva |

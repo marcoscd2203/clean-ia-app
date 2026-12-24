@@ -7751,6 +7751,7 @@ igual> Temp ; Opera Software ; Local Storage ; Session Storage ; User Data ; pow
 igual> compact vdisk ; detach vdisk ; Clean IA App ; System ; Software ; Plan ; Microsoft Compatibility Appraiser ; Cortana ; Warn ; Memory Compression ; Xbox ; Epic Games ; Auto ; Intel ; Application ; Application Error ; Application Hang ; Video ; Microsoft To Do
 igual> Power Automate ; Family Safety ; Segoe MDL2 Assets ; Left, Right ; Top, Left, Right ; IgnoreCase, IgnoreNonSpace ; Intel Core i5-9400F ; NVIDIA GeForce GTX 1650 ; Intel Core i5-8400 or AMD Ryzen 3 3300X ; Intel Core i7-8700K ; NVIDIA GeForce GTX 1070
 igual> Program Files (x86) ; Vivaldi\User Data ; Service Worker\CacheStorage ; Java (Maven) ; Hugging Face · $name ; $root`Program Files ; $root`Program Files (x86) ; *\Program Files* ; Ctrl ; Alt ; Shift ; ram-gb ; Color
+igual> WordBreak, NoPrefix ; Ag ; en español:*
 
 es> Seguir en el chat
 en> Continue in the chat

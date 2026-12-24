@@ -1639,7 +1639,12 @@ public sealed class SlimScroll : Control
             if (!bar.Visible || bar.TopLevelControl != window) continue;
             Point at = bar.PointToScreen(Point.Empty);
             using (var mine = new Bitmap(bar.Width, bar.Height))
-            using (Graphics g = Graphics.FromImage(picture)) { bar.DrawToBitmap(mine, bar.ClientRectangle); g.DrawImageUnscaled(mine, at.X - origin.X, at.Y - origin.Y); }
+            using (Graphics g = Graphics.FromImage(picture))
+            {
+                // Lo que queda fuera de la vista no se dibuja, igual que en la pantalla.
+                for (Control up = bar.Parent; up != null && up != window; up = up.Parent) { Rectangle seen = up.RectangleToScreen(up.ClientRectangle); seen.Offset(-origin.X, -origin.Y); g.IntersectClip(seen); }
+                bar.DrawToBitmap(mine, bar.ClientRectangle); g.DrawImageUnscaled(mine, at.X - origin.X, at.Y - origin.Y);
+            }
         }
     }
     public bool Showing { get { return shown; } }
@@ -2018,6 +2023,9 @@ public class NavButton : Control
 
     public Font GlyphFont { get; set; }
     public string Glyph { get { return glyph; } set { glyph = value ?? ""; Invalidate(); } }
+    // Menú plegado: solo el ícono, y un punto donde iría el número.
+    private bool rail;
+    public bool Rail { get { return rail; } set { if (rail == value) return; rail = value; Invalidate(); } }
     // El número late cuando cambia.
     public string Badge { get { return badge; } set { string next = value ?? ""; if (next == badge) return; badge = next; if (next.Length > 0) beat.Play(0f, 1f, 450); Invalidate(); } }
     public bool Selected { get { return selected; } set { if (selected == value) return; selected = value; if (value) { From(); hop.Play(0f, 1f, 420); } chosen.Go(value ? 1f : 0f, value ? 220 : 140); Invalidate(); } }
@@ -2078,6 +2086,18 @@ public class NavButton : Control
         var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix;
         // El texto se corre apenas al pasar el mouse.
         int left = (int)Math.Round(20 * z + 3 * z * Math.Max(over, mark));
+        if (rail)
+        {
+            int up = hop.Now > 0f && hop.Now < 1f ? (int)Math.Round(5 * z * Math.Sin(Math.PI * hop.Now)) : 0;
+            TextRenderer.DrawText(e.Graphics, glyph, GlyphFont ?? Font, new Rectangle(0, -up, Width, Height), Motion.Mix(ForeColor, accentColor, mark),
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.NoClipping);
+            if (!string.IsNullOrEmpty(Badge))
+            {
+                float dot = (8 + (beat.Now < 1f ? 3f * (float)Math.Sin(Math.PI * beat.Now) : 0f)) * z;
+                using (var fill = new SolidBrush(accentColor)) e.Graphics.FillEllipse(fill, Width / 2f + 13 * z - dot / 2, Height / 2f - 9 * z - dot / 2, dot, dot);
+            }
+            return;
+        }
         if (GlyphFont != null && glyph.Length > 0)
         {
             // El ícono da un saltito al elegir la página.
@@ -2120,6 +2140,8 @@ public class GameHero : Panel
     public Font HeadingFont { get; set; }
     public Font SmallFont { get; set; }
     public int TextWidth { get; set; }
+    // Lugar de abajo que ocupan los botones cuando el cartel es angosto.
+    public int Foot { get; set; }
     public float Scaling { get; set; }
     public static readonly Color Violet = Color.FromArgb(0xA8, 0x55, 0xF7), Cyan = Color.FromArgb(0x22, 0xD3, 0xEE), Pink = Color.FromArgb(0xF4, 0x3F, 0x9E), Night = Color.FromArgb(0x10, 0x0B, 0x1E);
 
@@ -2164,7 +2186,7 @@ public class GameHero : Panel
         using (var dot = new SolidBrush(tone)) g.FillEllipse(dot, left, 25 * k, 8 * k, 8 * k);
         TextRenderer.DrawText(g, Idioma.T(state), SmallFont ?? Font, new Rectangle(left + (int)(14 * k), (int)(18 * k), room - (int)(14 * k), (int)(22 * k)), tone, flags | TextFormatFlags.VerticalCenter);
         TextRenderer.DrawText(g, heading, HeadingFont ?? Font, new Rectangle(left - (int)(3 * k), (int)(42 * k), room, (int)(44 * k)), Color.White, flags | TextFormatFlags.VerticalCenter);
-        TextRenderer.DrawText(g, detail, Font, new Rectangle(left, (int)(90 * k), room, Height - (int)(98 * k)), Color.FromArgb(0xC9, 0xC2, 0xDE), (flags & ~TextFormatFlags.EndEllipsis) | TextFormatFlags.WordBreak);
+        TextRenderer.DrawText(g, detail, Font, new Rectangle(left, (int)(90 * k), room, Height - Foot - (int)(98 * k)), Color.FromArgb(0xC9, 0xC2, 0xDE), (flags & ~TextFormatFlags.EndEllipsis) | TextFormatFlags.WordBreak);
     }
 }
 
@@ -2200,7 +2222,11 @@ public class GameMeter : Control
         var line = new Rectangle(pad, (int)(8 * k), Width - 2 * pad, (int)(30 * k));
         int wide = TextRenderer.MeasureText(number, NumberFont ?? Font).Width;
         TextRenderer.DrawText(g, number, NumberFont ?? Font, line, Color.White, flags | TextFormatFlags.Right);
-        TextRenderer.DrawText(g, Idioma.T(caption), Font, new Rectangle(line.X, line.Y, line.Width - wide, line.Height), Color.FromArgb(0xB7, 0xAE, 0xD0), flags);
+        // Si el nombre no entra al lado del número, va en dos renglones.
+        string name = Idioma.T(caption); int side = line.Width - wide;
+        var over = TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak;
+        if (TextRenderer.MeasureText(g, name, Font, Size.Empty, TextFormatFlags.NoPrefix).Width + 2 * k <= side) TextRenderer.DrawText(g, name, Font, new Rectangle(line.X, line.Y, side, line.Height), Color.FromArgb(0xB7, 0xAE, 0xD0), flags);
+        else TextRenderer.DrawText(g, name, Font, new Rectangle(line.X, (int)(6 * k), side, (int)(42 * k)), Color.FromArgb(0xB7, 0xAE, 0xD0), over);
         const int parts = 16;
         float gap = 3 * k, width = (Width - 2 * pad - gap * (parts - 1)) / parts, top = Height - 20 * k;
         for (int i = 0; i < parts; i++)
@@ -2628,6 +2654,8 @@ public class ModernList : ListView
     public Font GlyphFont { get; set; }
     // Columna que se estira para llenar el ancho (-1 = ninguna).
     public int FillColumn { get; set; }
+    // Columnas que se guardan, en este orden, cuando el nombre queda sin lugar.
+    public int[] Spare { get; set; }
     // Columna de explicaciones: letra chica y hasta dos renglones (-1 = ninguna).
     public int DetailColumn { get; set; }
     // Dato que va en chico debajo del nombre, si el nombre entra en un renglón. -1: no hay.
@@ -2694,7 +2722,14 @@ public class ModernList : ListView
         int used = 0;
         for (int i = 0; i < widths.Length; i++) if (i != FillColumn) used += widths[i];
         // Si el nombre queda apretado, cede primero la columna más ancha de las otras.
-        int room = ClientSize.Width - 2, missing = Math.Min(wanted[FillColumn], Px(230)) - (room - used);
+        int room = ClientSize.Width - 2, missing = Math.Min(wanted[FillColumn], Px(room < Px(560) ? 190 : 230)) - (room - used);
+        for (int gone = 0; ; gone++)
+        {
+            int least = 0;
+            for (int i = 0; i < widths.Length; i++) if (i != FillColumn) least += Math.Min(widths[i], Px(105));
+            if (Spare == null || gone >= Spare.Length || room - least >= Px(210)) break;
+            used -= widths[Spare[gone]]; missing -= widths[Spare[gone]]; widths[Spare[gone]] = 0;
+        }
         while (missing > 0)
         {
             int widest = -1;
@@ -2705,6 +2740,9 @@ public class ModernList : ListView
             if (cut <= 0) break;
             widths[widest] -= cut; used -= cut; missing -= cut;
         }
+        // Si sobra mucho, la explicación se lleva una parte: así se lee en un renglón.
+        int spare = room - used - wanted[FillColumn];
+        if (spare > 0 && DetailColumn > 0 && DetailColumn != FillColumn && DetailColumn < widths.Length) { int share = spare * 3 / 5; widths[DetailColumn] += share; used += share; }
         widths[FillColumn] = Math.Max(Px(110), room - used);
         fitting = true;
         try { for (int i = 0; i < widths.Length; i++) if (Columns[i].Width != widths[i]) Columns[i].Width = widths[i]; }
@@ -2805,7 +2843,10 @@ public class ModernList : ListView
         {
             // Hasta dos renglones, centrados en la fila.
             flags |= TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl;
-            int height = Math.Min(Math.Min(font.Height * 2, row.Height - Px(4)), TextRenderer.MeasureText(g, text, font, new Size(cell.Width, 0), flags).Height);
+            // El alto de dos renglones lo dice Windows: con algunas letras es un poco más que el doble.
+            int height = Math.Min(TextRenderer.MeasureText(g, "A\nA", font, Size.Empty, flags).Height, TextRenderer.MeasureText(g, text, font, new Size(cell.Width, 0), flags).Height);
+            // Si el segundo renglón no entra entero, Windows no lo dibuja y el primero queda corrido: mejor uno solo, centrado.
+            if (height > row.Height) { height = font.Height; flags = (flags & ~(TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl)) | TextFormatFlags.SingleLine; }
             cell.Y += (row.Height - height) / 2; cell.Height = height;
         }
         else flags |= TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine;
@@ -4079,6 +4120,13 @@ public class ModernCheck : CheckBox
     public override Size GetPreferredSize(Size proposed)
     {
         Size text = TextRenderer.MeasureText(Text, Font, Size.Empty, TextFormatFlags.NoPrefix);
+        // Con un ancho máximo, el texto sigue en otro renglón.
+        int room = MaximumSize.Width - Side - 8;
+        if (MaximumSize.Width > 0 && text.Width > room && room > 0)
+        {
+            text = TextRenderer.MeasureText(Text, Font, new Size(room, 0), TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak);
+            return new Size(MaximumSize.Width, text.Height + 4);
+        }
         return new Size(Side + 8 + text.Width, Math.Max(text.Height, Side) + 4);
     }
 
@@ -4091,7 +4139,8 @@ public class ModernCheck : CheckBox
         g.Clear(BackColor);
         g.SmoothingMode = SmoothingMode.AntiAlias;
         int side = Side;
-        var box = new RectangleF(0.5f, (Height - side) / 2f, side - 1, side - 1);
+        bool lines = Height > Font.Height * 2;
+        var box = new RectangleF(0.5f, lines ? 2.5f : (Height - side) / 2f, side - 1, side - 1);
         Color edge = !Enabled ? BorderColor : Checked || over || (Focused && ShowFocusCues) ? AccentColor : MutedColor;
         using (var path = Shapes.Rounded(box, side * 0.24f))
         using (var fill = new SolidBrush(Enabled ? Motion.Mix(BackColor, AccentColor, tick.Now) : BackColor))
@@ -4106,8 +4155,8 @@ public class ModernCheck : CheckBox
                     new PointF(box.X + side * 0.42f, box.Y + side * 0.68f), new PointF(box.X + side * 0.75f, box.Y + side * 0.30f) });
             g.Restore(flat);
         }
-        TextRenderer.DrawText(g, Text, Font, new Rectangle(side + 6, 0, Width - side - 6, Height), Enabled ? ForeColor : MutedColor,
-            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
+        TextRenderer.DrawText(g, Text, Font, new Rectangle(side + 6, lines ? 2 : 0, Width - side - 6, Height), Enabled ? ForeColor : MutedColor,
+            TextFormatFlags.Left | TextFormatFlags.NoPrefix | (lines ? TextFormatFlags.WordBreak : TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis));
     }
 }
 
