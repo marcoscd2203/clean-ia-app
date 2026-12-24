@@ -121,12 +121,17 @@ function Get-AssistantContext($data, $facts, $load, $memory, $background) {
     $sum = { param($items) [long](($items | Measure-Object Bytes -Sum).Sum) }
     # Lo que trae una revisión (juegos, partida) va primero: si el texto es muy largo, se corta lo de abajo.
     foreach ($line in @($data.Extra)) { if ($line) { $lines.Add([string]$line) } }
+    if ($data.DetalleArranque) {
+        foreach ($line in @(Get-StartupContext @($data.Arranque) $mark)) { $lines.Add($line) }
+    }
     if ($facts) {
         $lines.Add("PC: $($facts.Windows), $(Format-Size $facts.Ram) de memoria ($(Format-Size $facts.RamLibre) libres), procesador de $($facts.Nucleos) hilos al $($facts.Procesador) %, Windows en $(if ($facts.Disco) { $facts.Disco } else { 'un disco' }).")
         $lines.Add("Encendida hace $($facts.Encendida) días sin reiniciar.")
         if ($load -and $load.Nombre -eq 'liviana') { $lines.Add("Carga: liviana. No hay un motivo claro para que ande lenta$(if (@($load.Motivos).Count) { "; lo único para revisar es que $(@($load.Motivos) -join ', ')" }).") }
         elseif ($load) { $lines.Add("Carga: $($load.Nombre)$(if (@($load.Motivos).Count) { ", porque $(@($load.Motivos) -join ', ')" }).") }
     }
+    $limits = @($facts.Limites | Where-Object { $_ -and $_.Estado -eq 'Mirar' })
+    if ($limits.Count) { $lines.Add("Frenos del equipo que no arregla un ajuste: $(@($limits | ForEach-Object { $_.Que.TrimEnd('.') }) -join '; ').") }
     $failing = @(Get-FailingDrives $data)
     foreach ($drive in @($data.Unidades)) { $lines.Add("Disco $(([string]$drive.Letra).TrimEnd(':')): $(Format-Size $drive.Libre) libres de $(Format-Size $drive.Bytes) ($([int](100 * $drive.Libre / [Math]::Max(1L, $drive.Bytes))) % libre)$(if ($drive.Dias) { "; a este ritmo se llena en $($drive.Dias) días" })$(if (([string]$drive.Letra).TrimEnd(':', '\') -in $failing) { '; está fallando, NO sirve para guardar nada' }).") }
     foreach ($disk in @($data.Salud | Where-Object { $_ })) { $lines.Add("Salud del disco $((@($disk.Letras) -join ' ') -replace ':', '') ($($disk.Tipo)): $($disk.Estado)$(if (@($disk.Notas).Count) { " ($(@($disk.Notas) -join '; '))" }).")
@@ -186,7 +191,29 @@ function Get-FreshContext($data) {
 $assistantReviews = @{
     optimizar = 'NitroSweep acaba de analizar la velocidad de mi PC. En 2 o 3 frases cortas decime qué es lo que más la frena y armá el plan con lo que más velocidad le da, primero lo que más se nota. No propongas lo que ya está hecho.'
     juegos    = 'Quiero el mejor rendimiento posible en juegos: más FPS, menos tirones y menos demora. Con los datos de mi PC, de la placa de video y de mis juegos, decime en 3 o 4 frases cortas qué limita más el rendimiento al jugar y armá el plan con todo lo que ayude, primero lo que más se nota en los juegos: el modo juego, dormir lo que no se usa, los ajustes de Windows para jugar y sacar del arranque lo que pesa. No propongas lo que ya está hecho.'
+    arranque  = 'Quiero que Windows prenda más rápido. Con la lista de programas que se abren solos y lo que midió NitroSweep, decime en 4 o 5 frases cortas, con sus nombres, cuáles conviene desactivar y por qué, y cuáles conviene dejar activados y por qué. No propongas desactivar la seguridad, el sonido ni los controladores, ni lo que se usa mucho. Armá el plan solo con los que conviene desactivar, primero el que más demora. Si está bien así, decilo y no armes un plan.'
     partida   = 'Terminé de jugar. Con lo que midió NitroSweep en la partida, decime en 3 o 4 frases cortas qué limitó el rendimiento y armá el plan para que la próxima partida ande mejor, primero lo que más FPS da. No propongas lo que ya está hecho.'
+}
+
+# Programa por programa, con lo que hace falta para decidir. $mark pone el código con el que se puede sumar al plan.
+function Get-StartupContext($items, $mark) {
+    $report = $null; try { $report = Get-StartupReport } catch { }
+    if ($report) { "Último arranque medido: Windows quedó tranquilo a los $($report.Segundos) segundos de mostrar el escritorio.$(if ($null -ne $report.Antes) { " Los primeros que medí tardaban $($report.Antes) segundos y los últimos, $($report.Ahora)." })" }
+    else { 'Todavía no hay arranques medidos: no se sabe cuántos segundos demora cada programa.' }
+    $items = @($items | Where-Object { $_ } | Sort-Object @{ Expression = { [double]$_.Demora }; Descending = $true }, Nombre)
+    if (-not $items.Count) { 'Ningún programa se abre solo con Windows.'; return }
+    'Programas que se abren solos, primero los que más procesador usan al prender:'
+    foreach ($item in @($items | Select-Object -First 30)) {
+        $notes = @(
+            if ($null -ne $item.Demora) { "usa $('{0:0.#}' -f $item.Demora) segundos de procesador al prender" }
+            if ($item.Cuidado) { 'es de Windows, de la seguridad o del sonido: hay que dejarlo activado' }
+            elseif ($item.Falta) { 'su programa ya no existe' }
+            elseif ($item.Sobra) { 'hace mucho que no se usa' }
+            elseif ($item.Nivel -eq 'Mucho') { 'se usa mucho: conviene dejarlo activado' }
+            elseif ($item.Nivel -eq 'Poco') { 'se usa poco' }
+        )
+        "- $($item.Nombre)$(if ($item.Id -and -not $item.Cuidado) { & $mark 'r' 'Arranque' $item.Id })$(if ($notes.Count) { ": $($notes -join '; ')" })."
+    }
 }
 
 # Más datos para jugar: el equipo, qué conviene mejorar, los FPS medidos y la partida que terminó.
@@ -210,8 +237,15 @@ function Get-GameContext($session) {
 
 function Invoke-AssistantReview([string]$kind, $data, $session, $progress) {
     if (-not $assistantReviews.ContainsKey($kind)) { throw 'No sé qué revisar.' }
-    $data.Extra = if ($kind -eq 'optimizar') { @() } else { @(Get-GameContext $session) }
-    Invoke-Assistant $assistantReviews[$kind] @() $data $progress
+    $data.Extra = if ($kind -in 'optimizar', 'arranque') { @() } else { @(Get-GameContext $session) }
+    $data.DetalleArranque = $kind -eq 'arranque'
+    $answer = Invoke-Assistant $assistantReviews[$kind] @() $data $progress
+    if ($kind -eq 'arranque') {
+        # En esta página el plan es solo del arranque.
+        $answer.Elementos = @($answer.Elementos | Where-Object { $_.Tipo -eq 'Arranque' })
+        if ($answer.Accion -and -not $answer.Elementos.Count) { $answer.Accion = '' }
+    }
+    return $answer
 }
 
 # ---------------------------------------------------------------- Preguntar
@@ -288,6 +322,7 @@ function Invoke-Assistant([string]$question, $history, $data, $progress) {
     if (-not $question) { throw 'Escribí una pregunta.' }
     $progress.Texto = 'Mirando cómo está tu PC…'
     $data.Codigos = @{}
+    if ($question -match '(?i)arranque|se abren? sol[oa]s?|\bprend|al iniciar|startup|boot') { $data.DetalleArranque = $true }
     $context = Get-FreshContext $data
     if ($progress.Cancelar) { return [pscustomobject]@{ Texto = ''; Accion = ''; Elementos = @(); Cancelado = $true; Cortada = $false } }
     $progress.Texto = 'Pensando…'

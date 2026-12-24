@@ -1,4 +1,10 @@
 ﻿# Novedades de cada versión. La app las muestra después de actualizarse y salen en el Release de GitHub.
+## 2.27.0
+- Arranque, con ayuda de Gemini: al abrir la página revisa lo que se abre con Windows y te dice qué conviene desactivar y qué dejar activado, y por qué. Arma un plan que vos confirmás. Tiene en cuenta cuánto trabaja cada programa al prender y si lo usás.
+- Arranque y el Administrador de tareas de Windows van juntos: si apagás o encendés algo ahí, aparece acá en unos segundos, y lo que cambies acá queda igual allá. Si encendés en Windows un programa que habías quitado, la app respeta tu elección.
+- Optimizar encuentra frenos que dejan otros programas de optimización: la memoria virtual apagada, el procesador con tope, las descargas limitadas y ajustes pensados para servidores. Aparecen solo si están mal, y se deshacen.
+- Diagnóstico, «Frenos ocultos»: mira si la memoria, el procesador o el monitor trabajan por debajo de lo que pueden y te explica cómo arreglarlo.
+- Los ajustes que necesitan reiniciar lo dicen hasta que reinicies.
 ## 2.26.0
 - Modo juego, más efectivo: los demás programas trabajan en unos pocos núcleos aparte y esperan su turno en el disco y la placa de video. En mis pruebas, con un juego simulado, dio de 5 % más de cuadros con poco abierto a más del doble con la PC muy cargada. El juego puede usar todos los núcleos y no lo toco.
 - Si la memoria se está por llenar mientras jugás, le pido a los demás programas la que no están usando, sin cerrarlos.

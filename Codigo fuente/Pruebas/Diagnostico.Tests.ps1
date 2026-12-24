@@ -57,6 +57,11 @@ Describe 'Arranque' {
         & $make 80, 90, 85, 40, 30; (Get-StartupReport).Antes | Should -BeNullOrEmpty
         & $make 80, 90, 85, 40, 30, 35; $r = Get-StartupReport; $r.Antes | Should -Be 85; $r.Ahora | Should -Be 35; $r.Segundos | Should -Be 35; $r.Programas[0].Cpu | Should -Be 3.5
     }
+    It 'dice cuánto trabajó cada programa del arranque, también si lo abre un ayudante' {
+        Write-Json $bootFile @{ Arranques = @(foreach ($cpu in 2, 9, 4) { @{ Fecha = (Get-Date).ToString('o'); Segundos = 40; Programas = @(@{ Nombre = 'Charla'; Proceso = 'Charla'; Cpu = $cpu; Leido = 1; A = 1 }) } }) }
+        $costs = Get-StartupCosts @([pscustomobject]@{ Id = 'a'; Nombre = 'Otra cosa'; Encendido = $true; Programa = 'C:\P\Update.exe'; Comando = '"C:\P\Update.exe" --processStart Charla.exe' }, [pscustomobject]@{ Id = 'b'; Nombre = 'Nada'; Encendido = $true; Programa = 'C:\P\nada.exe'; Comando = 'C:\P\nada.exe' }, [pscustomobject]@{ Id = 'c'; Nombre = 'Charla'; Encendido = $false; Programa = ''; Comando = '' })
+        $costs['a'] | Should -Be 4; $costs.Count | Should -Be 1
+    }
     It 'con la PC prendida hace rato no mide' { Measure-Startup 1; [IO.File]::Exists($bootFile) | Should -BeFalse }
 }
 

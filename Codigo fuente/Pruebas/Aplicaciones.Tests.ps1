@@ -494,6 +494,24 @@ Describe 'Programas que arrancan con Windows' {
         Switch-StartupItem $item $true
         (Get-StartupItems @() | Where-Object { $_.Valor -eq 'ZorzalPruebaCIA' }).Encendido | Should -BeTrue
     }
+    It 'lo que se cambia en el Administrador de tareas se ve acá, y al revés' {
+        Install-FakeApp
+        $get = { Get-StartupItems @() | Where-Object { $_.Valor -eq 'ZorzalPruebaCIA' } }
+        $item = & $get; Switch-StartupItem $item $false
+        # La app dejó la misma marca que deja Windows.
+        ((Get-ItemProperty $approvedKey).ZorzalPruebaCIA[0] -band 1) | Should -Be 1
+        $before = [StartupState]::Read()
+        # Encendido desde afuera, como lo hace el Administrador de tareas.
+        Set-ItemProperty -LiteralPath $approvedKey -Name 'ZorzalPruebaCIA' -Value ([byte[]](2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0))
+        [StartupState]::Read() | Should -Not -Be $before
+        $item = & $get; $item.Encendido | Should -BeTrue; Test-StartupChosen $item | Should -BeTrue
+        @((Get-Settings).ArranqueApagado | Where-Object { $_.Valor -eq 'ZorzalPruebaCIA' }).Count | Should -Be 1
+        Sync-StartupChoices @($item)
+        @((Get-Settings).ArranqueApagado | Where-Object { $_.Valor -eq 'ZorzalPruebaCIA' }).Count | Should -Be 0
+        # Sin marca no lo eligió nadie: el programa se anotó solo.
+        Remove-ItemProperty -LiteralPath $approvedKey -Name 'ZorzalPruebaCIA'
+        Test-StartupChosen (& $get) | Should -BeFalse
+    }
     It 'aconseja apagar lo que no se usa y lo que ya no existe' {
         Install-FakeApp
         $record = New-AppRecord @{ Corto = $fakeName; Editor = ''; Carpeta = $fakeFolder; Paquete = $null; Nivel = 'Poco'; UltimoUso = (Get-Date).AddDays(-90) }

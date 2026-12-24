@@ -65,7 +65,7 @@ Nada se borra enseguida: va a una **cuarentena** por 14 días, y hasta entonces 
 
 Lista tus programas y los de la Microsoft Store con su ícono, cuánto los usás y cuánto ocupan. Te recomienda desinstalar los que casi no abrís (nunca controladores ni componentes), los actualiza con winget y, al desinstalar, busca lo que dejaron: carpetas, accesos directos, registro, tareas y servicios. Todo eso va a la cuarentena, así que se puede deshacer.
 
-En **Arranque** apagás lo que se abre solo con Windows, sin desinstalar nada.
+En **Arranque** apagás lo que se abre solo con Windows, sin desinstalar nada. Va junto con el Administrador de tareas: lo que cambies en uno se ve en el otro. Si querés, Gemini revisa la lista y te dice qué conviene desactivar y qué dejar activado.
 
 <table>
   <tr>
@@ -98,6 +98,7 @@ Te dice qué le pasa a tu PC, en un renglón por tema, y qué podés hacer:
 
 - **¿Por qué anda lenta?** Cuándo llegaron al límite el procesador, el disco o la memoria, y qué programa fue.
 - **Arranque:** cuánto tarda la PC en quedar tranquila y quién la demora.
+- **Frenos ocultos:** si la memoria, el procesador o el monitor trabajan por debajo de lo que pueden, y cómo arreglarlo.
 - **FPS antes y después:** compara un juego con y sin modo juego en la misma partida, y te dice si no cambia nada.
 - **Internet:** respuesta, cortes, DNS y qué programas usaron la conexión.
 - **Temperatura, controlador de video, cuelgues y batería**, en palabras simples.

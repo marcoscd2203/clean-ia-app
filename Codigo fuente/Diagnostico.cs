@@ -11,6 +11,70 @@ using System.Threading;
 
 // Mediciones de la página Diagnóstico. Todo con funciones públicas de Windows y sin permisos de administrador.
 
+// Cómo está todo lo que se abre con Windows, en un solo texto: si cambia, alguien tocó algo (el Administrador de tareas, Configuración o un instalador).
+public static class StartupState
+{
+    public static string Read()
+    {
+        var text = new System.Text.StringBuilder();
+        const string cv = @"SOFTWARE\Microsoft\Windows\CurrentVersion\";
+        foreach (var hive in new[] { Microsoft.Win32.Registry.CurrentUser, Microsoft.Win32.Registry.LocalMachine })
+            foreach (string path in new[] { cv + "Run", @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run", cv + @"Explorer\StartupApproved\Run", cv + @"Explorer\StartupApproved\Run32", cv + @"Explorer\StartupApproved\StartupFolder" })
+                using (var key = hive.OpenSubKey(path))
+                {
+                    if (key == null) continue;
+                    foreach (string name in key.GetValueNames()) { object value = key.GetValue(name); var bytes = value as byte[]; text.Append(name).Append('=').Append(bytes != null ? (bytes.Length > 0 ? (bytes[0] & 1).ToString() : "") : Convert.ToString(value)).Append('\n'); }
+                }
+        foreach (var folder in new[] { Environment.SpecialFolder.Startup, Environment.SpecialFolder.CommonStartup })
+            try { foreach (string file in Directory.GetFiles(Environment.GetFolderPath(folder))) text.Append(file).Append('\n'); } catch (Exception) { }
+        using (var root = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\SystemAppData"))
+            if (root != null)
+                foreach (string family in root.GetSubKeyNames())
+                    using (var package = root.OpenSubKey(family))
+                    {
+                        if (package == null) continue;
+                        foreach (string task in package.GetSubKeyNames())
+                            using (var key = package.OpenSubKey(task)) { object state = key == null ? null : key.GetValue("State"); if (state != null) text.Append(family).Append('|').Append(task).Append('=').Append(state).Append('\n'); }
+                    }
+        return text.ToString();
+    }
+}
+
+// Cada monitor: a cuántos Hz está y el máximo que admite con la resolución que usa. Solo lee.
+public static class ScreenRates
+{
+    public sealed class Rate { public int Now, Max; }
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] private struct Mode
+    {
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Device; public short Spec, Driver, Size, Extra; public int Fields, X, Y, Orientation, FixedOutput; public short Color, Duplex, YRes, TrueType, Collate;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Form; public short LogPixels; public int Bits, Width, Height, Flags, Hertz, P1, P2, P3, P4, P5, P6, P7, P8;
+    }
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] private struct Device
+    {
+        public int Size; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Name; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Text; public int State;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Id; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Key;
+    }
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern bool EnumDisplaySettingsW(string device, int index, ref Mode mode);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern bool EnumDisplayDevicesW(string device, int index, ref Device found, int flags);
+
+    public static Rate[] All()
+    {
+        var list = new List<Rate>(); var device = new Device();
+        for (int i = 0; ; i++)
+        {
+            device.Size = Marshal.SizeOf(typeof(Device));
+            if (!EnumDisplayDevicesW(null, i, ref device, 0)) break;
+            if ((device.State & 1) == 0) continue;
+            var now = new Mode(); now.Size = (short)Marshal.SizeOf(typeof(Mode));
+            if (!EnumDisplaySettingsW(device.Name, -1, ref now)) continue;
+            int most = now.Hertz; var mode = new Mode(); mode.Size = now.Size;
+            for (int j = 0; EnumDisplaySettingsW(device.Name, j, ref mode); j++) if (mode.Width == now.Width && mode.Height == now.Height) most = Math.Max(most, mode.Hertz);
+            list.Add(new Rate { Now = now.Hertz, Max = most });
+        }
+        return list.ToArray();
+    }
+}
+
 // Uso del procesador entre una llamada y la siguiente. Cada medidor lleva su propia cuenta.
 public sealed class LoadMeter
 {

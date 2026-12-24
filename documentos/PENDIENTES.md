@@ -5,9 +5,18 @@ en [`TRASPASO.md`](TRASPASO.md).
 
 ## 1. Publicación
 
-La **2.26.0** (24/12) hace más efectivo el modo juego. Cómo está hecha y lo medido: TRASPASO, «2.26.0».
+La **2.27.0** (24/12) suma frenos ocultos, Gemini en Arranque y la sincronización con el Administrador de tareas, a pedido del usuario. Cómo está hecha: TRASPASO, «2.27.0».
 
-- [ ] Medir con un juego de verdad («FPS antes y después»), sobre todo la prioridad de la placa de video, que no se pudo medir con el juego simulado, y un video en otro monitor mientras se juega.
+- [ ] Encender y apagar algo en el Administrador de tareas de verdad con Arranque a la vista: probado escribiendo la misma marca en el registro.
+- [ ] Arreglar en una PC que los tenga: memoria virtual apagada, red limitada y tope del procesador. Acá están bien, y los que piden permiso solo se comprobaron sin escribir.
+- [ ] Ver «Frenos ocultos» en una PC con la memoria sin XMP o un monitor por debajo de su máximo: probado con datos armados.
+- [ ] El servidor de Gemini a veces tarda más de 55 s (4 de 6 intentos del 24/12). La app espera hasta 90 s de fondo; mirar si se repite.
+
+La **2.26.0** (24/12, PR 49) está publicada y firmada, y la PC del usuario se actualizó sola a las 04:28, sin errores anotados. Hace más efectivo el modo juego. Cómo está hecha y lo medido: TRASPASO, «2.26.0».
+
+- [ ] Medir con un juego de verdad («FPS antes y después»), incluido uno con antitrampas: sobre todo la prioridad de la placa de video, que no se pudo medir con el juego simulado, y un video en otro monitor mientras se juega.
+- [ ] Ver la memoria que se libera durante una partida con la PC casi llena: probado con un proceso chico.
+- [ ] Probar los núcleos aparte en un procesador con núcleos de bajo consumo: probado con datos armados.
 
 La **2.25.0** (24/12) cuida mejor los datos cuando un archivo está ocupado y abre la ventana donde quedó. Cómo está hecha: TRASPASO, «2.25.0».
 

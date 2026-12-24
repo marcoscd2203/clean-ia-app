@@ -1,6 +1,6 @@
 ﻿# Traspaso del proyecto NitroSweep PC Optimizer (antes «Clean IA App» y «Limpiador de IA»)
 
-Estado al **21/12/2026**. Documento para seguir el trabajo desde otra cuenta u otra sesión de Claude sin perder
+Estado al **24/12/2026**. Documento para seguir el trabajo desde otra cuenta u otra sesión de Claude sin perder
 nada. Leelo entero antes de tocar algo; después, [`PENDIENTES.md`](PENDIENTES.md) (bugs, pruebas sin hacer y plan)
 y [`README.md`](../README.md) (qué hace la app, para el usuario final).
 
@@ -22,7 +22,7 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 | Carpeta principal | `D:\Clean App`: rama `main`. Antes de trabajar ahí, traer lo último de GitHub |
 | GitHub | `https://github.com/marcoscd2203/clean-ia-app` (**público**), rama principal `main` |
 | Nombres viejos del repo | `shana2203/limpiador-ia` y `marcoscd2203/limpiador-ia` (redirigen) |
-| App instalada | `C:\Program Files\Clean IA App` (2.15.0 el 21/12; se actualiza sola desde la bandeja; instalador Inno, para todos los usuarios) |
+| App instalada | `C:\Program Files\Clean IA App` (2.26.0 desde el 24/12 a las 04:28; se actualiza sola desde la bandeja; instalador Inno, para todos los usuarios) |
 | Datos reales del usuario | `%LOCALAPPDATA%\LimpiadorIA` (ajustes, historial, índice de cuarentena, registro, IA) |
 | Cuarentena | Unidad del sistema: `%LOCALAPPDATA%\LimpiadorIA\Cuarentena`. Otras unidades: `X:\LimpiadorIA.Cuarentena` (oculta) |
 | Inno Setup 6 | `%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe` |
@@ -361,6 +361,14 @@ usuarios. No hay forma de frenarlo después.
 - La espera la hace la versión instalada, no la nueva: el arreglo se nota recién en la actualización que sigue a la 2.10.1.
 - GitHub da 60 consultas por hora sin cuenta a cada conexión. Si se agotan, la app espera 15 minutos y vuelve a probar: pasó con la 2.10.1. Al probar, usar `gh` (con cuenta) y no `Invoke-RestMethod` a su API.
 
+### 2.27.0: frenos ocultos, Gemini en Arranque y Administrador de tareas
+
+- **Ajustes «Reparar»** (`Get-TweakCatalog`, con `SoloSiMal`): memoria virtual apagada, `LargeSystemCache`, `Win32PrioritySeparation`, autotuning de red y tope del procesador en el plan. `Get-Tweaks` los muestra solo si están mal o si los cambió la app. Tipos nuevos en `Set-TweakValue`: `Tope` (powercfg, sin permiso) y `Red` (netsh, con permiso); `PagingFiles` es el único `MultiString` y solo acepta `pagefile.sys`.
+- **`Get-HiddenLimits`** no cambia nada: compara velocidad de la memoria con la de fábrica (también la del código de la pieza, porque sin XMP muchos módulos informan la básica), canales, núcleos y memoria limitados desde msconfig, y Hz del monitor (`ScreenRates`, Diagnostico.cs). Sale en Diagnóstico y en los consejos de Optimizar.
+- **`FaltaReiniciar`**: un ajuste con `Reinicio = 'equipo'` cambiado después del último arranque de Windows.
+- **Administrador de tareas:** la app ya escribía en `StartupApproved`, el mismo lugar. Lo nuevo es enterarse: `StartupState.Read` (unos 8 ms) se compara cada 2 s con la página a la vista, y `Sync-StartupChoices` olvida lo que la app había apagado y ahora está encendido. `Watch-OffPrograms` no vuelve a apagar lo que tiene la marca de encendido a mano (`Test-StartupChosen`): un programa que se anota solo en `Run` no la deja.
+- **Gemini en Arranque:** revisión `arranque` (`Get-StartupContext`), a lo sumo cada 6 horas. Usa lo medido en los últimos cinco arranques (`Get-StartupCosts`). Al plan solo entra lo del arranque; lo de seguridad y sonido va sin código. Probado con el servidor real y datos de ejemplo: la primera versión proponía apagar OneDrive, que se usa mucho; el pedido ahora lo excluye.
+
 ### 2.26.0: modo juego más efectivo
 
 - **`GameBooster.Yield`** (después de `Quiet`): prioridad de disco baja, prioridad de placa de video por debajo de lo normal y núcleos aparte (`SpareCores`: los de bajo consumo, o un tercio del total; con menos de cuatro no reparte). Las marcas `DidDisk`, `DidVideo` y `DidCores` van en `Prioridad` de `juego.json`, y `Restore` las deshace. Solo lo usa el modo juego: dormir, límites y modo trabajo siguen con `Quiet`.
@@ -368,6 +376,8 @@ usuarios. No hay forma de frenarlo después.
 - **`Clear-GameMemory`:** desde 80 % de memoria usada, `EmptyWorkingSet` a los frenados, una vez a cada uno por partida.
 - **Repaso** cada 30 segundos en vez de 2 minutos.
 - Un programa que se usa en otro monitor durante la partida también queda en esos núcleos; para excluirlo está «Dejar» en el perfil del juego.
+- **Cómo repetir la medición:** un programa C# aparte que hace de juego (hilos que se esperan en cada cuadro y leen memoria y disco) y otro que hace de fondo. Comparar solo, `Quiet`, `Quiet` + disco, `Quiet` + núcleos y todo, rotando el orden y con varias cargas. Con una sola carga engaña: con fondo al 40 % los núcleos no sumaban. No correrlo a la vez que las pruebas.
+- **Pruebas:** `GameBooster.Shape` devuelve disco, placa, núcleos y prioridad de un proceso; la placa da -1 si el programa no la usa. `PickSpare` recibe los datos de Windows, así se prueban procesadores que no están a mano.
 - Avisos de Windows: no se tocan, porque Windows ya los calla solo con un juego a pantalla completa.
 
 ### 2.25.0: datos más seguros
@@ -613,6 +623,7 @@ Todo está en `Cuidado.ps1` y se ve en Diagnóstico (`Get-CareDiagnosis`), Suger
 | 23/12/2026 | **2.22.0:** actualizaciones sin permiso después de una última vez, y la aceptación de Gemini solo en la primera ejecución |
 | 24/12/2026 | **2.23.0:** página Herramientas con las doce funciones que pidió el usuario, y diálogos que entran en pantallas chicas |
 | 24/12/2026 | **2.26.0:** modo juego más efectivo: núcleos aparte, disco y placa de video para el juego, y memoria cuando falta |
+| 24/12/2026 | **2.27.0:** frenos ocultos en Optimizar y Diagnóstico, Gemini en Arranque y sincronización con el Administrador de tareas |
 | 24/12/2026 | **2.25.0:** datos más seguros cuando un archivo está ocupado, ventana que vuelve a su lugar y ajustes que no se pierden durante la limpieza automática |
 | 24/12/2026 | **2.24.0:** «Quitar juego» de la lista de Juegos, con vuelta atrás, más animaciones, más velocidad, ventana que se acomoda al tamaño y arreglos de aspecto |
 | 23/12/2026 | **2.21.0:** más animaciones, registro de errores y arreglos para otras escalas de pantalla |

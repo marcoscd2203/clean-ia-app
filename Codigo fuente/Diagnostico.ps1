@@ -87,6 +87,23 @@ function Measure-Startup([int]$limit = 240) {
     Write-Json $bootFile @{ Arranques = @(@($records) + $record | Select-Object -Last 60) }
 }
 
+# Cuánto trabajó cada programa del arranque, por la mediana de los últimos cinco: Id -> segundos de procesador.
+function Get-StartupCosts($items) {
+    $costs = @{}
+    $boots = @((Read-Json $bootFile @{}).Arranques | Where-Object { $_ } | Select-Object -Last 5)
+    if (-not $boots.Count) { return $costs }
+    foreach ($item in @($items | Where-Object { $_.Encendido })) {
+        # Algunos se abren con un ayudante («Update.exe --processStart Discord.exe»): vale cualquiera de los dos.
+        $names = @($(if ($item.Programa) { [IO.Path]::GetFileNameWithoutExtension($item.Programa) }); [regex]::Matches([string]$item.Comando, '([^\\/"\s]+)\.exe') | ForEach-Object { $_.Groups[1].Value }) | Where-Object { $_ -and $_ -notin 'update', 'cmd', 'rundll32', 'powershell', 'explorer', 'wscript' } | Select-Object -Unique
+        $seen = @(foreach ($boot in $boots) {
+            $own = @($boot.Programas | Where-Object { $_ -and ($_.Proceso -in $names -or $_.Nombre -eq $item.Nombre) })
+            if ($own.Count) { [double]($own | ForEach-Object { [double]$_.Cpu } | Measure-Object -Sum).Sum }
+        })
+        if ($seen.Count) { $costs[[string]$item.Id] = [Math]::Round((Get-Middle $seen), 1) }
+    }
+    return $costs
+}
+
 # Último arranque medido y, con seis o más, cómo cambió: los tres primeros contra los tres últimos, por la mediana.
 function Get-StartupReport {
     $records = @((Read-Json $bootFile @{}).Arranques | Where-Object { $_ })

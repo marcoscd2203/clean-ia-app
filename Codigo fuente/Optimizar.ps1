@@ -78,6 +78,8 @@ function Set-TweakValue($item, [string]$owner) {
                 "$ccs\Control\Session Manager\Power" = 'HiberbootEnabled'
                 "$ccs\Control\Power\PowerThrottling" = 'PowerThrottlingOff'
                 "$ccs\Control\FileSystem" = 'DisableDeleteNotification'
+                "$ccs\Control\Session Manager\Memory Management" = 'PagingFiles', 'LargeSystemCache'
+                "$ccs\Control\PriorityControl" = 'Win32PrioritySeparation'
             }
             # De los servicios, solo estos y solo su forma de arrancar.
             foreach ($service in 'SysMain', 'WSearch', 'DiagTrack', 'MapsBroker', 'Fax', 'RetailDemo', 'WMPNetworkSvc', 'XblAuthManager', 'XblGameSave', 'XboxNetApiSvc', 'Spooler', 'wuauserv') { $allowed["$ccs\Services\$service"] = 'Start' }
@@ -86,7 +88,9 @@ function Set-TweakValue($item, [string]$owner) {
             # El servicio de Windows Update solo se vuelve a habilitar: apagarlo rompe la Microsoft Store.
             if ($item.Ruta -like '*\wuauserv' -and [string]$item.Dato -ne '3') { throw 'Arranque de servicio no permitido.' }
             if ($isService -and ($item.Borrar -or [string]$item.Dato -notmatch '^[234]$')) { throw 'Arranque de servicio no permitido.' }
-            if (-not $item.Borrar -and [string]$item.Clase -notin 'DWord', 'String') { throw 'Ese ajuste tiene un formato que no conozco, así que no lo toqué.' }
+            $paging = $item.Valor -eq 'PagingFiles'
+            if ($paging -and ($item.Borrar -or $item.Clase -ne 'MultiString' -or [string]$item.Dato -notmatch '^((\?|[A-Za-z]):\\pagefile\.sys( \d{1,7} \d{1,7})?(\n(?!\z)|\z))*\z')) { throw 'Memoria virtual no permitida.' }
+            if (-not $item.Borrar -and -not $paging -and [string]$item.Clase -notin 'DWord', 'String') { throw 'Ese ajuste tiene un formato que no conozco, así que no lo toqué.' }
             if ($item.Probar) { return }
             $sub = ([string]$item.Ruta).Substring(5)
             $hive = if ($item.Ruta -like 'HKLM\*') { [Microsoft.Win32.Registry]::LocalMachine } else { $sub = "$owner\$sub"; [Microsoft.Win32.Registry]::Users }
@@ -100,6 +104,7 @@ function Set-TweakValue($item, [string]$owner) {
             if (-not $key) { return }
             try {
                 if ($item.Borrar) { $key.DeleteValue([string]$item.Valor, $false) }
+                elseif ($paging) { $key.SetValue('PagingFiles', [string[]]@(([string]$item.Dato) -split "`n" | Where-Object { $_ }), 'MultiString') }
                 elseif ($item.Clase -eq 'DWord') { $key.SetValue([string]$item.Valor, [int]$item.Dato, 'DWord') }
                 else { $key.SetValue([string]$item.Valor, [string]$item.Dato, 'String') }
             } finally { $key.Dispose() }
@@ -111,6 +116,24 @@ function Set-TweakValue($item, [string]$owner) {
             # Por cmd, para que un aviso del programa no corte el script.
             & "$env:SystemRoot\System32\cmd.exe" /d /c "powercfg /setactive $plan >nul 2>&1"
             if ($LASTEXITCODE) { throw "Windows no dejó cambiar el plan de energía (código $LASTEXITCODE)." }
+        }
+        # Tope de velocidad del procesador de un plan, enchufada. En Ruta va el plan.
+        'Tope' {
+            $plan = [guid]::Empty
+            if (-not [guid]::TryParse([string]$item.Ruta, [ref]$plan) -or [string]$item.Dato -notmatch '^([5-9]|[1-9]\d|100)$') { throw 'Tope de procesador no permitido.' }
+            if ($item.Probar) { return }
+            & "$env:SystemRoot\System32\cmd.exe" /d /c "powercfg /setacvalueindex $plan 54533251-82be-4824-96c1-47b60b740d00 bc5038f7-23e0-4960-96da-33abaf5935ec $([int]$item.Dato) >nul 2>&1"
+            if ($LASTEXITCODE) { throw "Windows no dejó cambiar el tope del procesador (código $LASTEXITCODE)." }
+            # Si es el plan en uso, recién vale al activarlo de nuevo.
+            $active = (Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Control\Power\User\PowerSchemes' -ErrorAction SilentlyContinue).ActivePowerScheme
+            if ([string]$active -eq "$plan") { & "$env:SystemRoot\System32\cmd.exe" /d /c "powercfg /setactive $plan >nul 2>&1" }
+        }
+        # Cuánto puede recibir Windows de una vez por internet.
+        'Red' {
+            if ([string]$item.Dato -notin 'disabled', 'highlyrestricted', 'restricted', 'normal', 'experimental') { throw 'Ajuste de red no permitido.' }
+            if ($item.Probar) { return }
+            & "$env:SystemRoot\System32\cmd.exe" /d /c "netsh int tcp set global autotuninglevel=$($item.Dato) >nul 2>&1"
+            if ($LASTEXITCODE) { throw "Windows no dejó cambiar la red (código $LASTEXITCODE)." }
         }
         'Tarea' {
             if ("$($item.Ruta)$($item.Valor)" -notin '\Microsoft\Windows\Defrag\ScheduledDefrag', '\Microsoft\Windows\Application Experience\Microsoft Compatibility Appraiser') { throw 'Tarea no permitida.' }
@@ -139,13 +162,21 @@ function Get-TweakValue($item) {
             if ($key) {
                 try {
                     $value = $key.GetValue([string]$item.Valor, $null, 'DoNotExpandEnvironmentNames')
-                    if ($null -ne $value) { $now = @{ Existe = $true; Clase = [string]$key.GetValueKind([string]$item.Valor); Dato = [string]$value } }
+                    if ($null -ne $value) { $now = @{ Existe = $true; Clase = [string]$key.GetValueKind([string]$item.Valor); Dato = $(if ($value -is [string[]]) { $value -join "`n" } else { [string]$value }) } }
                 } finally { $key.Dispose() }
             }
         }
         'Plan' {
             $active = (Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Control\Power\User\PowerSchemes' -ErrorAction SilentlyContinue).ActivePowerScheme
             if ($active) { $now = @{ Existe = $true; Clase = ''; Dato = ([string]$active).ToLower() } }
+        }
+        'Tope' {
+            $limit = (Get-ItemProperty -LiteralPath "HKLM:\SYSTEM\CurrentControlSet\Control\Power\User\PowerSchemes\$($item.Ruta)\54533251-82be-4824-96c1-47b60b740d00\bc5038f7-23e0-4960-96da-33abaf5935ec" -ErrorAction SilentlyContinue).ACSettingIndex
+            if ($null -ne $limit) { $now = @{ Existe = $true; Clase = ''; Dato = [string]$limit } }
+        }
+        'Red' {
+            $level = (Get-CimInstance -Namespace root/StandardCimv2 -ClassName MSFT_NetTCPSetting -Filter "SettingName='Internet'" -ErrorAction SilentlyContinue).AutoTuningLevelLocal
+            if ($null -ne $level -and [int]$level -le 4) { $now = @{ Existe = $true; Clase = ''; Dato = @('disabled', 'highlyrestricted', 'restricted', 'normal', 'experimental')[[int]$level] } }
         }
         'Tarea' {
             $task = Get-ScheduledTask -TaskPath $item.Ruta -TaskName $item.Valor -ErrorAction SilentlyContinue
@@ -156,7 +187,7 @@ function Get-TweakValue($item) {
     return $now
 }
 
-function Test-TweakAdmin($item) { $item.Tipo -eq 'Tarea' -or $item.Ruta -like 'HKLM\*' -or $item.Ruta -like 'HKCU\Software\Policies\*' }
+function Test-TweakAdmin($item) { $item.Tipo -in 'Tarea', 'Red' -or $item.Ruta -like 'HKLM\*' -or $item.Ruta -like 'HKCU\Software\Policies\*' }
 function Get-TweakKey($item) { "$($item.Tipo)|$($item.Ruta)|$($item.Valor)" }
 
 # ---------------------------------------------------------------- Qué tiene esta PC
@@ -437,6 +468,27 @@ function Get-TweakCatalog($pc) {
            Que = 'Windows le avisa al SSD qué espacio quedó libre. Sin eso se vuelve lento y se gasta antes.'; Costo = 'Lo borrado es más difícil de recuperar con programas especiales.'
            Valores = @(New-TweakValue 'HKLM\SYSTEM\CurrentControlSet\Control\FileSystem' 'DisableDeleteNotification' 0 0) }
     }
+
+    # Lo que dejan otros optimizadores o un truco viejo y frena la PC. Solo aparecen si están mal, y vuelven a como viene Windows.
+    $path = 'HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management'
+    @{ Id = 'memoria-virtual'; Grupo = 'Reparar'; Nombre = 'Memoria virtual'; Sugerir = 'Recomendado'; Bien = 'La maneja Windows'; Mal = 'Apagada'; Reinicio = 'equipo'; SoloSiMal = $true
+       Que = 'Alguien la apagó. Sin ella, los juegos y programas grandes se cierran solos cuando falta memoria.'; Costo = 'Windows vuelve a ocupar unos GB del disco.'
+       Valores = @((New-TweakValue $path 'PagingFiles' '?:\pagefile.sys' '?:\pagefile.sys' 'MultiString') + @{ Sirve = { param($v) [bool]([string]$v).Trim() } }) }
+    @{ Id = 'cache-servidor'; Grupo = 'Reparar'; Nombre = 'Memoria repartida como en un servidor'; Sugerir = 'Recomendado'; Bien = 'Normal'; Mal = 'De servidor'; Reinicio = 'equipo'; SoloSiMal = $true
+       Que = 'Windows guarda memoria para archivos y se la saca a tus programas. Vuelve a lo normal.'; Costo = 'No perdés nada: ese modo es para servidores.'
+       Valores = @(New-TweakValue $path 'LargeSystemCache' 0 0) }
+    # Los dos primeros bits: cuánta ventaja lleva el programa que estás usando. Los de 16 y 32: turnos largos (servidor) o cortos.
+    @{ Id = 'turnos'; Grupo = 'Reparar'; Nombre = 'Reparto del procesador'; Sugerir = 'Recomendado'; Bien = 'Normal'; Mal = 'Cambiado'; Reinicio = ''; SoloSiMal = $true
+       Que = 'El programa que estás usando no tiene ventaja sobre los de fondo. Vuelve a tenerla.'; Costo = 'No perdés nada: es como viene Windows.'
+       Valores = @((New-TweakValue 'HKLM\SYSTEM\CurrentControlSet\Control\PriorityControl' 'Win32PrioritySeparation' 2 2) + @{ Sirve = { param($v) $n = [int]$v; ($n -band 3) -ne 0 -and ($n -band 48) -ne 16 } }) }
+    @{ Id = 'red-ventana'; Grupo = 'Reparar'; Nombre = 'Velocidad de descarga'; Sugerir = 'Recomendado'; Bien = 'Normal'; Mal = 'Limitada'; Reinicio = ''; SoloSiMal = $true
+       Que = 'Windows tiene un límite que frena las descargas en conexiones rápidas. Lo saca.'; Costo = 'Con un módem muy viejo puede haber cortes. Se deshace desde acá.'
+       Valores = @(@{ Tipo = 'Red'; Ruta = ''; Valor = 'autotuninglevel'; Clase = ''; Dato = 'normal'; Defecto = 'normal'; Sirve = { param($v) $v -eq 'experimental' } }) }
+    if ($active) {
+        @{ Id = 'tope-procesador'; Grupo = 'Reparar'; Nombre = 'Tope del procesador'; Sugerir = $(if ($pc.Portatil) { 'Opcional' } else { 'Recomendado' }); Bien = 'Sin tope'; Mal = 'Con tope'; Reinicio = ''; SoloSiMal = $true
+           Que = 'Tu plan de energía no deja que el procesador llegue a toda su velocidad. Le saca el tope.'; Costo = 'Calienta y gasta más. Si lo pusiste para que no caliente, dejalo.'
+           Valores = @(@{ Tipo = 'Tope'; Ruta = $active; Valor = 'maximo'; Clase = ''; Dato = '100'; Defecto = '100' }) }
+    }
 }
 
 function Test-TweakValue($value, $now) {
@@ -457,10 +509,13 @@ function Test-TweakKept($entry) {
     return $now.Existe -and $now.Dato -eq [string]$entry.Despues
 }
 
+# Con el inicio rápido, apagar no cuenta: Windows sigue siendo el mismo hasta que se reinicia.
+function Get-BootTime { try { (Get-CimInstance -Query 'SELECT LastBootUpTime FROM Win32_OperatingSystem' -ErrorAction Stop).LastBootUpTime } catch { Get-Date } }
+
 # Estado de cada ajuste. Los que no se aplican a esta PC no aparecen.
 function Get-Tweaks($pc = $null) {
     if (-not $pc) { $pc = Get-PcProfile }
-    $changes = @(Get-TweakChanges)
+    $changes = @(Get-TweakChanges); $boot = $null
     foreach ($tweak in @(Get-TweakCatalog $pc)) {
         $pending = New-Object Collections.Generic.List[object]
         $exists = $false; $absent = 0
@@ -473,10 +528,19 @@ function Get-Tweaks($pc = $null) {
         if (($tweak.SoloSiExiste -and -not $exists) -or $absent -eq @($tweak.Valores).Count) { continue }
         $change = @($changes | Where-Object { $_.Id -eq $tweak.Id })[0]
         $kept = @(if ($change) { $change.Valores | Where-Object { Test-TweakKept $_ } })
+        # Los frenos ocultos son para arreglar: si Windows está como viene, no hay nada que mostrar.
+        if ($tweak.SoloSiMal -and -not $pending.Count -and -not $kept.Count) { continue }
         $state = $(if ($pending.Count) { $tweak.Mal } else { $tweak.Bien })
         if ($pending.Count -and $pending.Count -lt @($tweak.Valores).Count -and $tweak.Id -eq 'sugerencias') { $state = "Falta$(if ($pending.Count -gt 1) { 'n' }) $($pending.Count)" }
+        # Ya está escrito, pero Windows lo lee recién al prender.
+        $restart = $false
+        if ($kept.Count -and -not $pending.Count -and $tweak.Reinicio -eq 'equipo') {
+            if (-not $boot) { $boot = Get-BootTime }
+            try { $restart = [DateTime]::Parse($change.Fecha) -gt $boot } catch { }
+            if ($restart) { $state = 'Falta reiniciar' }
+        }
         [pscustomobject]@{
-            Id = $tweak.Id; Grupo = $tweak.Grupo; Nombre = $tweak.Nombre; Ahora = $state
+            Id = $tweak.Id; Grupo = $tweak.Grupo; Nombre = $tweak.Nombre; Ahora = $state; FaltaReiniciar = $restart
             Estado = $(if ($pending.Count) { $tweak.Sugerir } else { 'Bien' }); Que = $tweak.Que; Costo = $tweak.Costo; Reinicio = $tweak.Reinicio
             Admin = [bool]@($pending | Where-Object { Test-TweakAdmin $_ }).Count
             AdminDeshacer = [bool]@($kept | Where-Object { Test-TweakAdmin $_ }).Count
@@ -528,7 +592,7 @@ function Invoke-Tweaks([string[]]$ids, $progress) {
         $values = @(if ($old) { $old.Valores | Where-Object { (Get-TweakKey $_) -notin $keys -and (Test-TweakKept $_) } })
         foreach ($value in @($tweak.Pendientes)) {
             $before = Get-TweakValue $value
-            if ($value.Tipo -eq 'Registro' -and $before.Existe -and $before.Clase -notin 'DWord', 'String') { $results[$tweak.Id] = 'tiene un formato que no conozco'; continue }
+            if ($value.Tipo -eq 'Registro' -and $before.Existe -and $before.Clase -notin 'DWord', 'String' -and $before.Clase -ne $value.Clase) { $results[$tweak.Id] = 'tiene un formato que no conozco'; continue }
             $values += @{ Tipo = $value.Tipo; Ruta = $value.Ruta; Valor = $value.Valor; Clase = $value.Clase; Existia = $before.Existe; ClaseAntes = $before.Clase; Antes = $before.Dato; Despues = [string]$value.Dato }
             $items.Add(@{ Tipo = $value.Tipo; Ruta = $value.Ruta; Valor = $value.Valor; Clase = $value.Clase; Dato = [string]$value.Dato; Borrar = $false })
         }
@@ -784,6 +848,66 @@ function Get-MemoryUse([int]$top = 12) {
     return [pscustomobject]@{ Total = [long]$os.TotalVisibleMemorySize * 1KB; Libre = [long]$os.FreePhysicalMemory * 1KB; Programas = $list }
 }
 
+# ---------------------------------------------------------------- Frenos ocultos del equipo
+
+# Lo que hace andar a la PC por debajo de lo que puede y ningún ajuste arregla: está en el BIOS, en los módulos o en el monitor.
+function Get-LimitFacts {
+    $facts = @{ Modulos = @(); Ranuras = 0; Portatil = $true; Hilos = 0; Opciones = ''; Visible = 0L; Pantallas = @() }
+    try { $facts.Modulos = @(Get-CimInstance Win32_PhysicalMemory -ErrorAction Stop | ForEach-Object { @{ Bytes = [long]$_.Capacity; Tipo = [int]$_.SMBIOSMemoryType; Nominal = [int]$_.Speed; Ahora = [int]$_.ConfiguredClockSpeed; Pieza = [string]$_.PartNumber; Lugar = "$($_.BankLabel) $($_.DeviceLocator)" } }) } catch { }
+    try { $facts.Ranuras = [int](Get-CimInstance Win32_PhysicalMemoryArray -ErrorAction Stop | Measure-Object MemoryDevices -Sum).Sum } catch { }
+    try { $system = Get-CimInstance Win32_ComputerSystem -ErrorAction Stop; $facts.Portatil = [int]$system.PCSystemType -eq 2; $facts.Visible = [long]$system.TotalPhysicalMemory } catch { }
+    try { $facts.Hilos = [int](Get-CimInstance -Query 'SELECT ThreadCount FROM Win32_Processor' -ErrorAction Stop | Measure-Object ThreadCount -Sum).Sum } catch { }
+    $facts.Opciones = [string](Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Control' -ErrorAction SilentlyContinue).SystemStartOptions
+    try { $facts.Pantallas = @([ScreenRates]::All()) } catch { }
+    return $facts
+}
+
+# Velocidad de fábrica de un módulo: la que informa, o la que dice su código si es mayor (sin XMP, muchos informan la básica).
+function Get-MemoryRating($module) {
+    $known = if ($module.Tipo -eq 34) { 4800, 5200, 5600, 6000, 6200, 6400, 6600, 6800, 7000, 7200, 7600, 7800, 8000 } elseif ($module.Tipo -eq 26) { 2400, 2666, 2800, 2933, 3000, 3200, 3333, 3466, 3600, 3733, 3800, 4000, 4133, 4266, 4400 } else { return 0 }
+    $coded = @([regex]::Matches([string]$module.Pieza, '(?<!\d)\d{4}(?!\d)') | ForEach-Object { [int]$_.Value } | Where-Object { $_ -in $known } | Select-Object -First 1)
+    return [Math]::Max([int]$module.Nominal, [int]$coded[0])
+}
+
+# Uno por cosa revisada: Estado es Bien o Mirar. Lo que no se pudo leer no aparece.
+function Get-HiddenLimits($facts = (Get-LimitFacts)) {
+    $row = { param($id, $name, $bad, $what, $fix) [pscustomobject]@{ Id = $id; Nombre = $name; Estado = $(if ($bad) { 'Mirar' } else { 'Bien' }); Que = $what; Arreglo = $fix } }
+    $modules = @($facts.Modulos | Where-Object { $_ -and $_.Bytes })
+    # En una portátil la velocidad la fija el fabricante, y no siempre se pueden sumar módulos.
+    if (-not $facts.Portatil -and $modules.Count) {
+        $rated = [int](@($modules | ForEach-Object { Get-MemoryRating $_ }) | Measure-Object -Minimum).Minimum
+        # Algunas placas madre informan la mitad: la memoria trabaja dos veces por ciclo.
+        $now = [int](@($modules | ForEach-Object { $floor = if ($_.Tipo -eq 34) { 4000 } else { 2133 }; if ($_.Ahora -and $_.Ahora -lt $floor) { 2 * $_.Ahora } else { $_.Ahora } }) | Measure-Object -Minimum).Minimum
+        if ($rated -and $now) {
+            if ($now -lt 0.95 * $rated) { & $row 'velocidad' 'Velocidad de la memoria' $true "Tu memoria trabaja a $now y puede llegar a $rated." 'Entrá al BIOS al prender la PC y activá el perfil XMP, EXPO o DOCP. Si no aparece, tu placa madre o tu procesador no lo permiten.' }
+            else { & $row 'velocidad' 'Velocidad de la memoria' $false "Trabaja a $now, su velocidad completa." '' }
+        }
+        $channels = @($modules | ForEach-Object { if ($_.Lugar -match '(?i)channel\s*-?([A-H])') { $Matches[1].ToUpper() } })
+        if ($modules.Count -eq 1 -and $facts.Ranuras -ge 2) { & $row 'canal' 'Memoria de a pares' $true 'Hay un solo módulo de memoria: va a la mitad de lo que puede.' 'Sumá otro módulo igual. Se nota sobre todo en juegos.' }
+        elseif ($modules.Count -ge 2 -and $channels.Count -eq $modules.Count) {
+            if (@($channels | Select-Object -Unique).Count -eq 1) { & $row 'canal' 'Memoria de a pares' $true 'Tus módulos están en el mismo canal: van a la mitad de lo que pueden.' 'Con la PC desenchufada, cambiá uno de ranura. El manual de tu placa madre dice cuáles van juntas.' }
+            else { & $row 'canal' 'Memoria de a pares' $false 'Los módulos trabajan de a pares.' '' }
+        }
+    }
+    $total = [long]($modules | ForEach-Object { $_.Bytes } | Measure-Object -Sum).Sum
+    if ($total -and $facts.Visible) {
+        $lost = $total - $facts.Visible
+        if ($lost -ge 0.25 * $total -and $lost -ge 1GB) { & $row 'oculta' 'Memoria que Windows puede usar' $true "Windows no puede usar $(Format-Size $lost) de los $(Format-Size $total) que tenés." 'Con Windows + R abrí msconfig y en Arranque, Opciones avanzadas, destildá Cantidad máxima de memoria. Si el video es integrado, esa memoria es para él.' }
+        else { & $row 'oculta' 'Memoria que Windows puede usar' $false "Usa los $(Format-Size $total) que tenés." '' }
+    }
+    if ($facts.Hilos) {
+        $cap = if ($facts.Opciones -match '(?i)NUMPROC=(\d+)') { [int]$Matches[1] } else { 0 }
+        if ($cap -and $cap -lt $facts.Hilos) { & $row 'nucleos' 'Núcleos del procesador' $true "Windows arranca limitado: usa $cap de los $($facts.Hilos) hilos de tu procesador." 'Apretá Windows + R, escribí msconfig y en Arranque, Opciones avanzadas, destildá Número de procesadores. Después reiniciá.' }
+        else { & $row 'nucleos' 'Núcleos del procesador' $false "Windows usa los $($facts.Hilos) hilos." '' }
+    }
+    $index = 0
+    foreach ($screen in @($facts.Pantallas | Where-Object { $_ })) {
+        $index++; $name = if (@($facts.Pantallas).Count -gt 1) { "Monitor $index" } else { 'Monitor' }
+        if ($screen.Max -ge 75 -and $screen.Now -le $screen.Max - 10) { & $row 'monitor' $name $true "Está a $($screen.Now) Hz y puede mostrar $($screen.Max) Hz: todo se vería más fluido." 'En Configuración de Windows, Pantalla, Pantalla avanzada, elegí la frecuencia más alta.' }
+        elseif ($screen.Now -gt 1) { & $row 'monitor' $name $false "Está a $($screen.Now) Hz, lo más alto que permite con esta resolución." '' }
+    }
+}
+
 # ---------------------------------------------------------------- Análisis del sistema
 
 # Solo lectura. $startup es la lista de Arranque, si ya está hecha.
@@ -807,6 +931,7 @@ function Get-SystemFacts($startup = $null) {
         Usos = @((Get-Settings).Usos)
         EdgePrincipal = [string](Get-ItemProperty -LiteralPath 'HKCU:\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice' -ErrorAction SilentlyContinue).ProgId -like 'MSEdge*'
         Outlook = [bool](Get-Item -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\OUTLOOK.EXE' -ErrorAction SilentlyContinue)
+        Limites = @(try { Get-HiddenLimits } catch { })
     }
 }
 
@@ -888,10 +1013,13 @@ function Get-SystemAnalysis($startup = $null, $progress = $null) {
         [pscustomobject]@{ Tipo = 'Arranque'; Id = "arranque|$($_.Id)"; Grupo = 'Arranque'; Nombre = "Que $($_.Nombre) no se abra solo"; Costo = $_.Motivo; Admin = $_.Admin; Puntaje = 80; Marcado = $true; Elemento = $_ }
     })
     $tips = New-Object Collections.Generic.List[string]
-    if ($facts.Encendida -ge 7) { $tips.Add("Reiniciá la compu: hace $($facts.Encendida) días que no se apaga del todo.") }
+    $waiting = @($tweaks | Where-Object { $_.FaltaReiniciar } | ForEach-Object { $_.Nombre })
+    if ($waiting.Count) { $tips.Add("Reiniciá la compu para que se noten estos cambios: $($waiting -join ', ').") }
+    elseif ($facts.Encendida -ge 7) { $tips.Add("Reiniciá la compu: hace $($facts.Encendida) días que no se apaga del todo.") }
     if ($facts.DiscoLibre -lt 15) { $tips.Add('Liberá espacio desde Limpieza: con el disco lleno, Windows se arrastra.') }
     if ($facts.Disco -eq 'Disco rígido') { $tips.Add('Pasar Windows a un SSD acelera más que todos los ajustes juntos.') }
     elseif ($facts.Ram -le 4.5GB) { $tips.Add('Sumar memoria es lo que más se va a notar.') }
+    foreach ($limit in @($facts.Limites | Where-Object { $_ -and $_.Estado -eq 'Mirar' })) { $tips.Add("$($limit.Que) $($limit.Arreglo)") }
     foreach ($hog in @(Get-BackgroundHogs | Select-Object -First 2)) { $tips.Add("$($hog.Nombre) usa $($hog.Cpu) % del procesador cuando no estás. Si no lo dejás trabajando a propósito, fijate si lo necesitás.") }
     [pscustomobject]@{ Puntaje = Get-TuneScore $load.Puntos @($plan | Where-Object { $_.Marcado }).Count; Hechos = $facts; Carga = $load; Plan = $plan; Consejos = $tips.ToArray(); ConIA = [bool]$trained; Instalada = Test-AIInstalled; Ajustes = $tweaks }
 }
@@ -1583,6 +1711,12 @@ function Watch-OffPrograms($launchers = $null) {
     foreach ($program in $saved) {
         $back = @($program.Piezas | ForEach-Object { $on[(Get-LauncherKey $_)] } | Where-Object { $_ })
         $program.Volvio = $false
+        # Si lo encendiste en el Administrador de tareas, se respeta: ese ya no se vigila.
+        $chosen = @($back | Where-Object { $_.Tipo -in 'Registro', 'Carpeta', 'Store' -and (Test-StartupChosen $_) } | ForEach-Object { Get-LauncherKey $_ })
+        if ($chosen.Count) {
+            $program.Piezas = @($program.Piezas | Where-Object { (Get-LauncherKey $_) -notin $chosen })
+            $back = @($back | Where-Object { (Get-LauncherKey $_) -notin $chosen })
+        }
         if (-not $back.Count) { continue }
         $errors = Write-Launchers @($back | Where-Object { -not $_.Admin }) $false
         if (@($back | Where-Object { $_.Admin }).Count -or $errors.Count) {

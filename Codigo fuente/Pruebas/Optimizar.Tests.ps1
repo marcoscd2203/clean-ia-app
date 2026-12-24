@@ -363,6 +363,58 @@ Describe 'Seguridad y actualizaciones' {
     }
 }
 
+Describe 'Frenos ocultos' {
+    BeforeAll {
+        $repair = @{}; $plan = '381b4222-f694-41f0-9685-ff5bb260df2e'
+        foreach ($tweak in Get-TweakCatalog ($desktop + @{ PlanActivo = $plan; Plan = $plan })) { if ($tweak.Grupo -eq 'Reparar') { $repair[$tweak.Id] = $tweak } }
+        function New-LimitFacts { @{ Modulos = @(@{ Bytes = 8GB; Tipo = 26; Nominal = 3200; Ahora = 3200; Pieza = 'X'; Lugar = 'P0 CHANNEL A DIMM 1' }, @{ Bytes = 8GB; Tipo = 26; Nominal = 3200; Ahora = 3200; Pieza = 'X'; Lugar = 'P0 CHANNEL B DIMM 1' }); Ranuras = 4; Portatil = $false; Hilos = 12; Opciones = ' NOEXECUTE=OPTIN'; Visible = 15.9GB; Pantallas = @(@{ Now = 144; Max = 144 }) } }
+        function Get-Bad($facts) { @(Get-HiddenLimits $facts | Where-Object { $_.Estado -eq 'Mirar' } | ForEach-Object { $_.Id }) -join ',' }
+    }
+    It 'reconoce lo que está bien y lo que frena: <Id> = <Dato>' -ForEach @(
+        @{ Id = 'turnos'; Dato = '2'; Bien = $true }, @{ Id = 'turnos'; Dato = '38'; Bien = $true }, @{ Id = 'turnos'; Dato = '24'; Bien = $false }, @{ Id = 'turnos'; Dato = '22'; Bien = $false }
+        @{ Id = 'memoria-virtual'; Dato = ''; Bien = $false }, @{ Id = 'memoria-virtual'; Dato = 'D:\pagefile.sys 0 0'; Bien = $true }
+        @{ Id = 'cache-servidor'; Dato = '1'; Bien = $false }, @{ Id = 'red-ventana'; Dato = 'disabled'; Bien = $false }, @{ Id = 'red-ventana'; Dato = 'normal'; Bien = $true }
+    ) { [bool](Test-TweakValue $repair[$Id].Valores[0] @{ Existe = $true; Clase = ''; Dato = $Dato }) | Should -Be $Bien }
+    It 'si están como vienen, no ocupan lugar en la lista; si frenan, aparecen' {
+        Mock Get-TweakCatalog { $repair['cache-servidor'] }; Mock Get-TweakChanges { @() }
+        Mock Get-TweakValue { @{ Existe = $true; Clase = 'DWord'; Dato = '0' } }; @(Get-Tweaks).Count | Should -Be 0
+        Mock Get-TweakValue { @{ Existe = $true; Clase = 'DWord'; Dato = '1' } }; @(Get-Tweaks)[0].Ahora | Should -Be 'De servidor'
+    }
+    It 'solo acepta los valores previstos' {
+        $memory = @{ Tipo = 'Registro'; Ruta = 'HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management'; Valor = 'PagingFiles'; Clase = 'MultiString'; Probar = $true }
+        foreach ($good in '', '?:\pagefile.sys', "C:\pagefile.sys 0 0`nD:\pagefile.sys 1024 4096") { { Set-TweakValue ($memory + @{ Dato = $good }) '' } | Should -Not -Throw }
+        foreach ($bad in 'C:\otro.sys', "C:\pagefile.sys`n", '\\servidor\pagefile.sys') { { Set-TweakValue ($memory + @{ Dato = $bad }) '' } | Should -Throw }
+        { Set-TweakValue ($memory + @{ Dato = ''; Borrar = $true }) '' } | Should -Throw
+        { Set-TweakValue @{ Tipo = 'Red'; Dato = 'normal & calc'; Probar = $true } '' } | Should -Throw
+        { Set-TweakValue @{ Tipo = 'Red'; Dato = 'normal'; Probar = $true } '' } | Should -Not -Throw
+        { Set-TweakValue @{ Tipo = 'Tope'; Ruta = $plan; Dato = '100'; Probar = $true } '' } | Should -Not -Throw
+        foreach ($bad in '4', '101', '100 & calc') { { Set-TweakValue @{ Tipo = 'Tope'; Ruta = $plan; Dato = $bad; Probar = $true } '' } | Should -Throw }
+        { Set-TweakValue @{ Tipo = 'Tope'; Ruta = 'x & calc'; Dato = '100'; Probar = $true } '' } | Should -Throw
+    }
+    It 'una PC bien armada no tiene nada para mirar' { Get-Bad (New-LimitFacts) | Should -Be '' }
+    It 'encuentra la memoria sin XMP, aunque el módulo informe la básica o la placa informe la mitad' {
+        $f = New-LimitFacts; foreach ($m in $f.Modulos) { $m.Ahora = 2133 }; Get-Bad $f | Should -Be 'velocidad'
+        foreach ($m in $f.Modulos) { $m.Nominal = 2133; $m.Pieza = 'EJ-3200C16D' }; Get-Bad $f | Should -Be 'velocidad'
+        foreach ($m in $f.Modulos) { $m.Ahora = 1600 }; Get-Bad $f | Should -Be ''
+    }
+    It 'encuentra un solo canal' {
+        $f = New-LimitFacts; $f.Modulos[1].Lugar = 'P0 CHANNEL A DIMM 2'; Get-Bad $f | Should -Be 'canal'
+        $f.Modulos = @($f.Modulos[0]); $f.Visible = 7.9GB; Get-Bad $f | Should -Be 'canal'
+        $f.Portatil = $true; Get-Bad $f | Should -Be ''
+    }
+    It 'encuentra núcleos, memoria y monitor limitados' {
+        $f = New-LimitFacts; $f.Opciones = ' NUMPROC=4'; $f.Visible = 4GB; $f.Pantallas = @(@{ Now = 60; Max = 144 }); Get-Bad $f | Should -Be 'oculta,nucleos,monitor'
+        $f = New-LimitFacts; $f.Opciones = ' NUMPROC=12'; $f.Pantallas = @(@{ Now = 60; Max = 60 }); Get-Bad $f | Should -Be ''
+    }
+    It 'sin datos no inventa' { @(Get-HiddenLimits @{ Modulos = @(); Ranuras = 0; Portatil = $false; Hilos = 0; Opciones = ''; Visible = 0; Pantallas = @() }).Count | Should -Be 0 }
+    It 'dice qué cambios esperan un reinicio' {
+        Mock Get-TweakCatalog { $repair['cache-servidor'] }; Mock Get-TweakValue { @{ Existe = $true; Clase = 'DWord'; Dato = '0' } }; Mock Test-TweakKept { $true }
+        Mock Get-TweakChanges { @{ Id = 'cache-servidor'; Fecha = '2026-05-02T10:00:00'; Valores = @(@{ Tipo = 'Registro'; Valor = 'LargeSystemCache' }) } }
+        Mock Get-BootTime { [DateTime]'2026-05-01' }; @(Get-Tweaks)[0].Ahora | Should -Be 'Falta reiniciar'
+        Mock Get-BootTime { [DateTime]'2026-05-03' }; @(Get-Tweaks)[0].FaltaReiniciar | Should -BeFalse
+    }
+}
+
 Describe 'Análisis del sistema' {
     BeforeEach {
         $script:facts = @{ Pc = $desktop; Windows = 'Windows 11 25H2'; Insider = $false; Ram = 8GB; RamLibre = 1GB; Nucleos = 4; Procesador = 10; Disco = 'SSD'; DiscoLibre = 40; Encendida = 1; Arranque = 4; Xbox = $false; Outlook = $false; Usos = @(); EdgePrincipal = $false }
@@ -874,6 +926,15 @@ Describe 'Quitar procesos que no se usan' {
         Remove-OffPiece $pieces[2]
         $calls.Clear(); [void](Watch-OffPrograms @($pieces[2]))
         $calls.Count | Should -Be 0
+    }
+    It 'si lo encendés en el Administrador de tareas, se respeta' {
+        [void](Disable-Programs @(Get-RemovablePrograms @() $pieces) $null)
+        Mock Test-StartupChosen { $true }
+        $calls.Clear(); [void](Watch-OffPrograms @($pieces[2])); $calls.Count | Should -Be 0
+        # Y no vuelve a vigilarlo, aunque después no quede la marca. Lo demás del programa sigue vigilado.
+        Mock Test-StartupChosen { $false }
+        [void](Watch-OffPrograms @($pieces[2])); $calls.Count | Should -Be 0
+        @(@(Get-OffPrograms)[0].Piezas).Count | Should -Be 2
     }
     It 'todos los servicios de Windows que ofrece están permitidos y explicados' {
         $source = Get-Content (Join-Path (Split-Path $PSScriptRoot) 'Optimizar.ps1') -Raw -Encoding UTF8
