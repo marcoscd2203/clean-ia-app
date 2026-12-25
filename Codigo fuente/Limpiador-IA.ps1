@@ -7866,12 +7866,13 @@ function Show-Balloon([string]$title, [string]$text, [string]$page = '') {
     $UI.Tray.ShowBalloonTip(8000)
 }
 
-# Cómo salió la actualización se avisa siempre, con la ventana abierta o no. Si estás jugando o hay algo en pantalla completa, espera.
+# Cómo salió la actualización se avisa siempre, con la ventana abierta o no. Si estás jugando, hay algo en pantalla completa o no estás, espera.
 # Si Windows no acepta el aviso, va un globo de la bandeja. Sin ícono no hay globo: si no lo usás, aparece solo por un momento.
 $UI.NoteTimer = New-Object Windows.Forms.Timer
 $UI.NoteTimer.Add_Tick({
     if ($App.UpdateNote) {
         if (Test-DoNotDisturb) { $this.Interval = 30 * 1000; return }
+        if (Test-UserAway) { $this.Interval = 2000; return }
         $note = $App.UpdateNote; $App.UpdateNote = $null
         if (Show-Toast $note.Titulo $note.Texto $(if ($note.Etiqueta) { $note.Etiqueta } else { 'version' }) $launcherPath $launcherIcon) { $this.Stop(); return }
         $this.Interval = 20 * 1000

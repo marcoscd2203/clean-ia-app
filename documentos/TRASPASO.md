@@ -376,7 +376,7 @@ usuarios. No hay forma de frenarlo después.
 ### 2.29.0: avisos de Windows al actualizar
 
 - **`Show-Toast` (`Motor.ps1`)** muestra un aviso moderno. No depende del ícono de la bandeja, así que sigue a la vista con la app cerrada. Los globos quedan de reserva: el 25/12, después de cuatro actualizaciones con aviso final, Windows no tenía registro de ninguno.
-- **Al empezar**, `Install-Update` muestra «Actualizando a la versión…», que se borra solo a los 10 minutos. **Al terminar**, `Send-UpdateNote` lo reemplaza: los dos usan la etiqueta `version`. El final espera si hay un juego o pantalla completa.
+- **Al empezar**, `Install-Update` muestra «Actualizando a la versión…», que se borra solo a los 10 minutos. **Al terminar**, `Send-UpdateNote` lo reemplaza: los dos usan la etiqueta `version`. El final espera si hay un juego o pantalla completa y, desde la 2.30.1, a que el usuario toque el teclado o el mouse (`Test-UserAway`): la app se actualiza justo cuando no la usan.
 - **Qué registra, en la cuenta:** `Software\Classes\AppUserModelId\NitroSweep.PCOptimizer` (nombre e ícono) y el enlace `nitrosweep:`, que abre la app sin pasarle nada de lo que diga el enlace. No agregarle `%1`: una página web podría mandarle órdenes. El desinstalador Inno quita las dos; el MSI y la portátil no.
 - **Pruebas:** reemplazar siempre `Show-Toast` por una función vacía, o usar otro `$toastId` y `$hidden`. Si no, los avisos aparecen en la pantalla de quien prueba. En un escritorio oculto Windows dice que hay algo en pantalla completa: para probar el aviso final va `NoMolestar` apagado.
 - Los demás avisos (limpieza, disco lleno, resúmenes) siguen con `Show-Balloon`.

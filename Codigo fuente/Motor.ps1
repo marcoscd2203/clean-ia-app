@@ -2981,6 +2981,9 @@ function Show-Toast([string]$title, [string]$text, [string]$tag, [string]$exe = 
 
 function Hide-Toast([string]$tag) { try { [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]::History.Remove($tag, $toastLink, $toastId) } catch { } }
 
+# La app se actualiza cuando no la usás: el aviso de cómo salió espera a que toques el teclado o el mouse. Sin ese dato, no espera.
+function Test-UserAway { try { return [Presence]::IdleSeconds() -ge 30 } catch { return $false } }
+
 # El aviso de cuando empieza: la app se cierra enseguida, así que dice qué está pasando y que vuelve sola.
 function Get-UpdateStartNote($update, [bool]$permission) {
     @{ Titulo = $(if ($update.Anterior) { "Volviendo a la versión $($update.Version)…" } else { "Actualizando a la versión $($update.Version)…" })

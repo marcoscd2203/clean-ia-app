@@ -1,4 +1,6 @@
 ﻿# Novedades de cada versión. La app las muestra después de actualizarse y salen en el Release de GitHub.
+## 2.30.1
+- El aviso de Windows de que la app se actualizó espera a que vuelvas a la PC: antes salía aunque no estuvieras y te lo perdías.
 ## 2.30.0
 - Rendimiento tiene una pieza nueva, «Ventiladores»: uno animado por cada ventilador que informa tu PC, con sus vueltas por minuto y si está girando o parado. El que gira el doble de rápido en la PC, gira el doble en la pantalla.
 - Para ver los de la placa madre se instala una sola vez un lector chico, basado en LibreHardwareMonitor y PawnIO, que son libres. Trabaja solo mientras mirás la página y nunca cambia la velocidad.
