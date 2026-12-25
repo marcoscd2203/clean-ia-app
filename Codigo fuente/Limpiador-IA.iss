@@ -128,6 +128,9 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 [Registry]
 ; La app crea este valor si activás «arrancar con Windows»; al desinstalar se quita.
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "LimpiadorIA"; Flags: dontcreatekey uninsdeletevalue
+; El nombre y el enlace que usan los avisos de Windows: los crea la app y se van con ella.
+Root: HKCU; Subkey: "Software\Classes\AppUserModelId\NitroSweep.PCOptimizer"; ValueType: none; Flags: dontcreatekey uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\nitrosweep"; ValueType: none; Flags: dontcreatekey uninsdeletekey
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "{cm:Launch}"; Flags: nowait postinstall skipifsilent

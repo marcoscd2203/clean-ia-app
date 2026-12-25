@@ -5,6 +5,10 @@ en [`TRASPASO.md`](TRASPASO.md).
 
 ## 1. Publicación
 
+La **2.29.0** (sin publicar) avisa por Windows cuando la app empieza a actualizarse y cuando termina, a pedido del usuario. El aviso del comienzo lo da la versión que se va: se ve recién al pasar de la 2.29.0 a la siguiente.
+
+- [ ] Ver los dos avisos en una actualización de verdad.
+
 La **2.28.0** (25/12, PR 51) está publicada y firmada. Mejora la lectura de las métricas sobre el juego, les agrega la hora y suma la página Rendimiento, con animaciones y una turbina hecha en Blender, a pedido del usuario. Cómo está hecha: TRASPASO, «2.28.0».
 
 - [ ] Ver la página en una PC con placa AMD o Intel y en una portátil: probada solo con NVIDIA.

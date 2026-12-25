@@ -361,6 +361,14 @@ usuarios. No hay forma de frenarlo después.
 - La espera la hace la versión instalada, no la nueva: el arreglo se nota recién en la actualización que sigue a la 2.10.1.
 - GitHub da 60 consultas por hora sin cuenta a cada conexión. Si se agotan, la app espera 15 minutos y vuelve a probar: pasó con la 2.10.1. Al probar, usar `gh` (con cuenta) y no `Invoke-RestMethod` a su API.
 
+### 2.29.0: avisos de Windows al actualizar
+
+- **`Show-Toast` (`Motor.ps1`)** muestra un aviso moderno. No depende del ícono de la bandeja, así que sigue a la vista con la app cerrada. Los globos quedan de reserva: el 25/12, después de cuatro actualizaciones con aviso final, Windows no tenía registro de ninguno.
+- **Al empezar**, `Install-Update` muestra «Actualizando a la versión…», que se borra solo a los 10 minutos. **Al terminar**, `Send-UpdateNote` lo reemplaza: los dos usan la etiqueta `version`. El final espera si hay un juego o pantalla completa.
+- **Qué registra, en la cuenta:** `Software\Classes\AppUserModelId\NitroSweep.PCOptimizer` (nombre e ícono) y el enlace `nitrosweep:`, que abre la app sin pasarle nada de lo que diga el enlace. No agregarle `%1`: una página web podría mandarle órdenes. El desinstalador Inno quita las dos; el MSI y la portátil no.
+- **Pruebas:** reemplazar siempre `Show-Toast` por una función vacía, o usar otro `$toastId` y `$hidden`. Si no, los avisos aparecen en la pantalla de quien prueba. En un escritorio oculto Windows dice que hay algo en pantalla completa: para probar el aviso final va `NoMolestar` apagado.
+- Los demás avisos (limpieza, disco lleno, resúmenes) siguen con `Show-Balloon`.
+
 ### 2.28.0: página Rendimiento
 
 - **Medir (`PerfMonitor`, `Herramientas.cs`):** un hilo aparte, una vez por segundo y solo con la página a la vista (`Watch-PerfPage` lo frena al salir, al minimizar o en la bandeja). Guarda 60 lecturas y las borra si pasaron más de 5 s sin medir. Reusa `Sensors`; el disco sale de `IOCTL_DISK_PERFORMANCE` (el más ocupado, sin permisos) y la red, de la conexión que más mueve, para no contar dos veces una VPN.

@@ -1,4 +1,8 @@
 ﻿# Novedades de cada versión. La app las muestra después de actualizarse y salen en el Release de GitHub.
+## 2.29.0
+- Windows te avisa cuando la app se empieza a actualizar y cuando termina.
+- El primer aviso queda a la vista mientras la app está cerrada, y el del final lo reemplaza. Tocalo para abrir la app.
+- Si estás jugando o hay algo en pantalla completa, el aviso del final espera a que termines.
 ## 2.28.0
 - Página nueva, «Rendimiento»: cómo trabajan en vivo el procesador, la memoria, la placa de video, el disco y la red, con su último minuto en un gráfico. Tocá una pieza para ver su temperatura, su velocidad y lo que tenga para contar.
 - Abajo ves qué programas usan más cada pieza, y podés limitar uno que consuma de más.
