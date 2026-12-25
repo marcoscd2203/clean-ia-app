@@ -1,4 +1,12 @@
 ﻿# What changed in each version, for the app in English. The Spanish list is in Novedades.txt.
+## 2.28.0
+- New page, "Performance": the processor, memory, graphics card, disk and network working live, with their last minute in a chart. Click a part to see its temperature, speed and more.
+- Below you see which programs use each part the most, and you can limit one that uses too much.
+- A 3D turbine spins faster the harder your PC works. Numbers count, the chart slides and programs change places with animation. You can turn animations off in Settings.
+- It measures only while the page is on screen: when you leave it, minimize it or send it to the tray it uses nothing.
+- On-screen metrics, much easier to read: large, solid numbers with small units beside them, FPS that stand out and a dark edge on every letter, so you can read them over snow or a bright sky too. Only the background is see-through. A very high temperature turns orange.
+- The metrics can show the time: check "Time" in Games, "On-screen metrics". The preview now shows them over a landscape, in the corner you choose.
+- The metrics no longer change size every second or take a while to appear the first time.
 ## 2.27.0
 - Startup, with help from Gemini: when you open the page it reviews what opens with Windows and tells you what to turn off and what to leave on, and why. It builds a plan that you confirm. It considers how much each program works at startup and whether you use it.
 - Startup and the Windows Task Manager work together: if you turn something off or on there, it shows here within seconds, and what you change here stays the same there. If you turn on in Windows a program you had removed, the app respects your choice.

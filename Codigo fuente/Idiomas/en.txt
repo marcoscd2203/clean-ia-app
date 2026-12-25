@@ -6731,6 +6731,9 @@ en> Didn't respond
 es> Hora
 en> Time
 
+es> HORA
+en> TIME
+
 es> momento
 en> moment
 
@@ -10226,3 +10229,119 @@ en> Your memory runs at 2133 and can reach 3200.
 
 es> Conviene desactivar Programa de ejemplo: usa 9 segundos de procesador al prender y casi no lo abrís. También Tienda de ejemplo, que podés abrir cuando la necesites. Dejá activados el sonido y la seguridad de Windows, y Nube de ejemplo, que usás todos los días para guardar tus archivos.
 en> Better to turn off Sample program: it uses 9 seconds of processor at startup and you hardly open it. Also Sample store, which you can open when you need it. Leave Windows sound and security on, and Sample cloud, which you use every day to store your files.
+
+es> Cómo está trabajando tu PC en este momento. Tocá una pieza para verla en detalle.
+en> How your PC is working right now. Click a part to see it in detail.
+
+es> Verlo mientras juego
+en> Show while gaming
+
+es> Muestra FPS, temperatura y uso arriba del juego
+en> Shows FPS, temperature and usage on top of the game
+
+es> Midiendo…
+en> Measuring…
+
+es> Limitar un programa
+en> Limit a program
+
+es> Uso en vivo del procesador, la placa y la memoria
+en> Live processor, graphics card and memory usage
+
+es> ¿Qué está frenando mi PC ahora y qué puedo hacer?
+en> What is slowing my PC down right now and what can I do?
+
+es> Hilos
+en> Threads
+
+es> Lee
+en> Reads
+
+es> Escribe
+en> Writes
+
+es> Libre en $env:SystemDrive
+en> Free on $env:SystemDrive
+
+es> Descarga
+en> Download
+
+es> Subida
+en> Upload
+
+es> Bastante llena
+en> Fairly full
+
+es> A pleno
+en> Full power
+
+es> Casi llena
+en> Almost full
+
+es> Bajando
+en> Downloading
+
+es> Tranquila
+en> Quiet
+
+es> Trabajando mucho
+en> Working hard
+
+es> Trabajando
+en> Working
+
+es> Con lugar de sobra
+en> Plenty of room
+
+es> El disco que más trabaja
+en> The busiest disk
+
+es> $sticks módulos
+en> $sticks modules
+
+es> 1 módulo
+en> 1 module
+
+es> Esta PC no informa este dato.
+en> This PC doesn't report this.
+
+es> Lo que más usa el procesador
+en> Using the processor the most
+
+es> Lo que más memoria ocupa
+en> Using the most memory
+
+es> Lo que más usa la placa de video
+en> Using the graphics card the most
+
+es> Lo que más lee y escribe
+en> Reading and writing the most
+
+es> Programas que usan la red
+en> Programs using the network
+
+es> Ventanas de Windows
+en> Windows desktop
+
+es> Windows no dice cuánto usa cada programa sin permisos de administrador.
+en> Windows doesn't say how much each program uses without administrator permission.
+
+es> Ningún programa lo está usando.
+en> No program is using it.
+
+es> Procesador de ejemplo de 8 núcleos
+en> Sample 8-core processor
+
+es> Música de ejemplo
+en> Sample music
+
+es> Nube de ejemplo
+en> Sample cloud
+
+es> Hace 1 minuto
+en> 1 minute ago
+
+es> hace {0} s
+en> {0} s ago
+
+igual> Icono ; cpu gpu ram red disco grafico temperatura monitor task manager performance ; {0:0.0} GB ; Ethernet ; disco-libre

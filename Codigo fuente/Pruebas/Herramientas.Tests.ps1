@@ -141,6 +141,29 @@ Describe 'Panel durante el juego' {
         $look = New-Object PanelLook; $look.Items = 'gpu-uso', 'ram-uso'; $list = [GamePanel]::Preview($data, $look, 1); $look.Bar = $true; $bar = [GamePanel]::Preview($data, $look, 1); $look.Size = 1.6; $big = [GamePanel]::Preview($data, $look, 1)
         try { $bar.Width | Should -BeGreaterThan $list.Width; $bar.Height | Should -BeLessThan $list.Height; $big.Height | Should -BeGreaterThan $bar.Height } finally { $list.Dispose(); $bar.Dispose(); $big.Dispose() }
     }
+    It 'escribe la hora como la tenga Windows' {
+        $data = New-Object 'Collections.Generic.Dictionary[string,double]'; $data['hora'] = 21 * 60 + 34; $was = [Threading.Thread]::CurrentThread.CurrentCulture
+        try {
+            [Threading.Thread]::CurrentThread.CurrentCulture = 'en-GB'; [GamePanel]::Format($data, 'hora') | Should -Be '21:34'
+            [Threading.Thread]::CurrentThread.CurrentCulture = 'en-US'; [GamePanel]::Format($data, 'hora') | Should -Be '9:34 PM'
+        } finally { [Threading.Thread]::CurrentThread.CurrentCulture = $was }
+        @([GamePanel]::Read($data, [string[]]@('hora'))).Count | Should -Be 1; @([GamePanel]::Read($data, [string[]]@('ram-uso'))).Count | Should -Be 0
+    }
+    It 'el panel no cambia de ancho cuando cambian los números' {
+        $look = New-Object PanelLook; $look.Items = 'fps', 'gpu-uso', 'gpu-temp', 'cpu-uso', 'hora'
+        foreach ($bar in $false, $true) {
+            $look.Bar = $bar; $sizes = foreach ($case in @(7, 1, 40, 3, 61), @(144, 100, 87, 98, 1368)) {
+                $data = New-Object 'Collections.Generic.Dictionary[string,double]'; foreach ($i in 0..4) { $data[$look.Items[$i]] = $case[$i] }
+                $image = [GamePanel]::Preview($data, $look, 1); "$($image.Size)"; $image.Dispose()
+            }
+            $sizes[0] | Should -Be $sizes[1]
+        }
+    }
+    It 'sin fondo, lo único que se ve son las letras, y son opacas' {
+        $data = New-Object 'Collections.Generic.Dictionary[string,double]'; $data['gpu-uso'] = 97
+        $look = New-Object PanelLook; $look.Items = , 'gpu-uso'; $look.Back = 0; $image = [GamePanel]::Preview($data, $look, 1)
+        try { $image.GetPixel(0, 0).A | Should -Be 0; $solid = 0; foreach ($x in 0..($image.Width - 1)) { foreach ($y in 0..($image.Height - 1)) { $c = $image.GetPixel($x, $y); if ($c.A -eq 255 -and $c.R -gt 240 -and $c.G -gt 240 -and $c.B -gt 240) { $solid++ } } }; $solid | Should -BeGreaterThan 20 } finally { $image.Dispose() }
+    }
     It 'cuenta los FPS del último segundo' {
         $now = [DateTime]::UtcNow.ToFileTimeUtc(); $queue = New-Object 'Collections.Generic.Queue[long]'
         for ($i = 60; $i -ge 1; $i--) { $queue.Enqueue($now - [long]($i * 10000000 / 60)) }

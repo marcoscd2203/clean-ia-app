@@ -17,12 +17,12 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 
 | Qué | Dónde |
 |---|---|
-| Código al día | `main` en GitHub, con la 2.26.0 |
+| Código al día | `main` en GitHub, con la 2.27.0 |
 | Copia vieja | `D:\Clean App\.claude\worktrees\project-status-check-0de100`: quedó en la 2.8.2, no trabajar ahí |
 | Carpeta principal | `D:\Clean App`: rama `main`. Antes de trabajar ahí, traer lo último de GitHub |
 | GitHub | `https://github.com/marcoscd2203/clean-ia-app` (**público**), rama principal `main` |
 | Nombres viejos del repo | `shana2203/limpiador-ia` y `marcoscd2203/limpiador-ia` (redirigen) |
-| App instalada | `C:\Program Files\Clean IA App` (2.26.0 desde el 24/12 a las 04:28; se actualiza sola desde la bandeja; instalador Inno, para todos los usuarios) |
+| App instalada | `C:\Program Files\Clean IA App` (2.27.0 desde el 24/12 a las 05:24; se actualiza sola desde la bandeja; instalador Inno, para todos los usuarios) |
 | Datos reales del usuario | `%LOCALAPPDATA%\LimpiadorIA` (ajustes, historial, índice de cuarentena, registro, IA) |
 | Cuarentena | Unidad del sistema: `%LOCALAPPDATA%\LimpiadorIA\Cuarentena`. Otras unidades: `X:\LimpiadorIA.Cuarentena` (oculta) |
 | Inno Setup 6 | `%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe` |
@@ -360,6 +360,18 @@ usuarios. No hay forma de frenarlo después.
   esa versión quedaba en pausa 3 días. Ahora pregunta con `Get-Process` hasta que no esté, con un tope de 60 segundos. No volver a `Wait-Process`.
 - La espera la hace la versión instalada, no la nueva: el arreglo se nota recién en la actualización que sigue a la 2.10.1.
 - GitHub da 60 consultas por hora sin cuenta a cada conexión. Si se agotan, la app espera 15 minutos y vuelve a probar: pasó con la 2.10.1. Al probar, usar `gh` (con cuenta) y no `Invoke-RestMethod` a su API.
+
+### 2.28.0: página Rendimiento
+
+- **Medir (`PerfMonitor`, `Herramientas.cs`):** un hilo aparte, una vez por segundo y solo con la página a la vista (`Watch-PerfPage` lo frena al salir, al minimizar o en la bandeja). Guarda 60 lecturas y las borra si pasaron más de 5 s sin medir. Reusa `Sensors`; el disco sale de `IOCTL_DISK_PERFORMANCE` (el más ocupado, sin permisos) y la red, de la conexión que más mueve, para no contar dos veces una VPN.
+- **Programas:** cada 2 s, por diferencia (`PerfMonitor.Compare`). La placa por programa cuesta más y se lee solo con «Video» elegido (`Focus`). La red por programa pide administrador: la página lo dice y no inventa.
+- **Dibujo (`Ayudantes.cs`):** `PerfTile`, `PerfTurbine`, `PerfChart` y `PerfRows`. `PerfPaint.Curve` es monótona: no dibuja picos que no hubo. Los colores por pieza están en `$perfHues`, medidos para daltonismo; no reordenarlos.
+- **La turbina** es una hoja de 24 cuadros en grises (`Icono\Turbina.png`) hecha con `Icono\turbina.py`; la app la tiñe. Blender está instalado desde la Store: se corre con `blender-launcher.exe -b -P`, porque `blender.exe` directo da acceso denegado.
+- **Gasto:** 100 ms de procesador por segundo con animaciones, 33 sin ellas y 7 solo midiendo. Antes de acotar el redibujo eran 300: `MotionValue.Pace` limita los cuadros y `slide.Changed` invalida solo la zona que se mueve.
+- **`Sensors.Speed`** abre su contador aparte: en frío tardaba más de 5 s y frenaba la primera lectura, también en las métricas en pantalla.
+- **Capturas:** usan `$App.PerfSample`, datos inventados.
+- **Métricas sobre el juego (`GamePanel`):** se dibujan en una imagen con transparencia por punto y se entregan con `UpdateLayeredWindow`. No volver a `Opacity` ni `TransparencyKey`: transparentaban las letras y les dejaban un borde sucio. Letra Bahnschrift, con Segoe UI de reserva. `widest` guarda el lugar del valor más ancho para que el panel no cambie de tamaño; un dato nuevo tiene que estar ahí. Si nada cambió, no se redibuja.
+- **La hora** es el dato `hora`, en minutos desde la medianoche, y se escribe con el formato corto de Windows. Viene sin tildar.
 
 ### 2.27.0: frenos ocultos, Gemini en Arranque y Administrador de tareas
 

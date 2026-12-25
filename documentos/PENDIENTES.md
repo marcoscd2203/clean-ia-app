@@ -1,11 +1,17 @@
 ﻿# Pendientes de NitroSweep PC Optimizer (antes Clean IA App)
 
-Actualizado el **24/12/2026**. Versión publicada: **2.26.0**. El contexto general está
+Actualizado el **24/12/2026**. Versión publicada: **2.27.0**. El contexto general está
 en [`TRASPASO.md`](TRASPASO.md).
 
 ## 1. Publicación
 
-La **2.27.0** (24/12) suma frenos ocultos, Gemini en Arranque y la sincronización con el Administrador de tareas, a pedido del usuario. Cómo está hecha: TRASPASO, «2.27.0».
+La **2.28.0** (25/12) suma la página Rendimiento, con animaciones y una turbina hecha en Blender, a pedido del usuario. Cómo está hecha: TRASPASO, «2.28.0».
+
+- [ ] Ver la página en una PC con placa AMD o Intel y en una portátil: probada solo con NVIDIA.
+- [ ] Mirarla durante un juego de verdad, en otro monitor.
+- [ ] Ver las métricas nuevas, con la hora, sobre un juego de verdad: probadas en un escritorio oculto y sobre imágenes.
+
+La **2.27.0** (24/12, PR 50) está publicada y firmada, y la PC del usuario se actualizó sola a las 05:24. Suma frenos ocultos, Gemini en Arranque y la sincronización con el Administrador de tareas, a pedido del usuario. Cómo está hecha: TRASPASO, «2.27.0».
 
 - [ ] Encender y apagar algo en el Administrador de tareas de verdad con Arranque a la vista: probado escribiendo la misma marca en el registro.
 - [ ] Arreglar en una PC que los tenga: memoria virtual apagada, red limitada y tope del procesador. Acá están bien, y los que piden permiso solo se comprobaron sin escribir.

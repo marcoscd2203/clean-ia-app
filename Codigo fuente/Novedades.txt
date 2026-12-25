@@ -1,4 +1,12 @@
 ﻿# Novedades de cada versión. La app las muestra después de actualizarse y salen en el Release de GitHub.
+## 2.28.0
+- Página nueva, «Rendimiento»: cómo trabajan en vivo el procesador, la memoria, la placa de video, el disco y la red, con su último minuto en un gráfico. Tocá una pieza para ver su temperatura, su velocidad y lo que tenga para contar.
+- Abajo ves qué programas usan más cada pieza, y podés limitar uno que consuma de más.
+- Una turbina 3D gira más rápido cuanto más trabaja tu PC. Los números cuentan, el gráfico se desliza y los programas cambian de puesto con animación. Se apagan en Ajustes.
+- Mide solo con la página a la vista: al salir, al minimizar o en la bandeja no gasta nada.
+- Métricas en pantalla, mucho más fáciles de leer: números grandes y firmes con las unidades chicas al lado, los FPS destacados y borde oscuro en cada letra, para que se lean también sobre nieve o cielo claro. La transparencia es solo del fondo. Una temperatura muy alta se pone naranja.
+- Las métricas pueden mostrar la hora: tildá «Hora» en Juegos, «Métricas en pantalla». La vista previa ahora las muestra sobre un paisaje, en la esquina que elijas.
+- Las métricas ya no cambian de tamaño a cada segundo ni se demoran en aparecer la primera vez.
 ## 2.27.0
 - Arranque, con ayuda de Gemini: al abrir la página revisa lo que se abre con Windows y te dice qué conviene desactivar y qué dejar activado, y por qué. Arma un plan que vos confirmás. Tiene en cuenta cuánto trabaja cada programa al prender y si lo usás.
 - Arranque y el Administrador de tareas de Windows van juntos: si apagás o encendés algo ahí, aparece acá en unos segundos, y lo que cambies acá queda igual allá. Si encendés en Windows un programa que habías quitado, la app respeta tu elección.

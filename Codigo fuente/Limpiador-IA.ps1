@@ -186,6 +186,12 @@ $Palettes = @{
     }
 }
 
+# Cada pieza de la página Rendimiento tiene su color, siempre el mismo. Se distinguen entre vecinos también con daltonismo.
+$perfHues = @{
+    Light = @{ cpu = C '#0A8F82'; ram = C '#7A4FD8'; gpu = C '#D6409F'; disco = C '#B36B00'; red = C '#2478D0' }
+    Dark = @{ cpu = C '#14A896'; ram = C '#8F6BEB'; gpu = C '#D9519F'; disco = C '#C27F1A'; red = C '#3987E5' }
+}
+
 function New-AppFont([string[]]$families, [single]$size, [string]$style = 'Regular') {
     $size = [single]($size * $App.FontScale)
     foreach ($family in $families) {
@@ -217,6 +223,7 @@ $G = @{
     Robot = Glyph 0xE99A; Document = Glyph 0xE8A5; Move = Glyph 0xE8DE; Chart = Glyph 0xE9D2; Save = Glyph 0xE74E
     ViewList = Glyph 0xE8FD; ViewGrid = Glyph 0xE80A; ViewIcons = Glyph 0xF0E2; Store = Glyph 0xE719
     Apps = Glyph 0xE71D; Power = Glyph 0xE7E8; Photo = Glyph 0xE91B; Compare = Glyph 0xE89A; History = Glyph 0xE81C; Gauge = Glyph 0xEC4A; Download = Glyph 0xE896; Game = Glyph 0xE7FC; Pulse = Glyph 0xE9D9; Chat = Glyph 0xE8BD; Send = Glyph 0xE724
+    Cpu = Glyph 0xEEA1; Ram = Glyph 0xEEA0; Screen = Glyph 0xE7F4; Net = Glyph 0xE774; Down = Glyph 0xE74B
 }
 
 function Get-SystemDark {
@@ -553,6 +560,15 @@ function Set-Colors($control) {
         $control.ForeColor = if ($role -eq 'warn') { $p.Warn } else { $p.Accent }
     } elseif ($control -is [TreeMap]) {
         $control.BackColor = $p.Surface; $control.ForeColor = $p.Ink; $control.AccentColor = $p.Accent; $control.MutedColor = $p.Muted
+        $control.Invalidate()
+    } elseif ($control -is [PerfTile] -or $control -is [PerfTurbine] -or $control -is [PerfChart] -or $control -is [PerfRows]) {
+        $control.BackColor = if ($control -is [PerfTile]) { $p.Surface } else { $parentBack }
+        $control.ForeColor = $p.Ink; $control.MutedColor = $p.Muted
+        $hues = $(if ($App.Dark) { $perfHues.Dark } else { $perfHues.Light })
+        $control.Hue = if ($control -is [PerfTile]) { $hues[$control.Name] } else { $hues[$App.PerfPart] }
+        if ($control -is [PerfTile]) { $control.BorderColor = $p.Border } else { $control.TrackColor = $p.Track }
+        if ($control -is [PerfChart]) { $control.LineColor = $p.Border }
+        if ($control -is [PerfTurbine]) { $control.WarnColor = $p.Warn }
         $control.Invalidate()
     } elseif ($control -is [HistoryChart]) {
         $control.BackColor = $parentBack; $control.ForeColor = $p.Ink; $control.AccentColor = $p.Accent
@@ -946,7 +962,7 @@ $UI.Nav = [ordered]@{}
 $navItems = @(
     @('Inicio', $G.Home), @('Asistente', $G.Chat), @('Diagnóstico', $G.Pulse),
     @('Limpieza', $G.Clean, 'Liberar espacio'), @('Sugerencias', $G.Idea), @('Aplicaciones', $G.Apps), @('Disco', $G.Disk), @('Cuarentena', $G.Shield),
-    @('Arranque', $G.Power, 'Que ande más rápido'), @('Optimizar', $G.Gauge), @('Juegos', $G.Game), @('Herramientas', $G.Tools),
+    @('Arranque', $G.Power, 'Que ande más rápido'), @('Optimizar', $G.Gauge), @('Juegos', $G.Game), @('Rendimiento', $G.Chart), @('Herramientas', $G.Tools),
     @('Historial', $G.History, 'La app'), @('Ajustes', $G.Settings)
 )
 $navControls = @(); $navTitles = @()
@@ -959,7 +975,7 @@ foreach ($entry in $navItems) {
     $nav = New-Object NavButton
     $nav.Text = $entry[0]; $nav.Glyph = $entry[1]; $nav.Name = $entry[0]
     $nav.Font = $Fonts.Body; $nav.GlyphFont = $Fonts.Icon
-    # Con 29 entran las catorce páginas en la ventana más chica.
+    # Con 29 entran las quince páginas en la ventana más chica, achicando el pie del menú.
     $nav.Dock = 'Top'; $nav.Height = S 29
     $nav.Add_Click({ Show-Page $this.Name })
     $UI.Nav[$entry[0]] = $nav
@@ -1190,6 +1206,7 @@ function Update-Shape([string]$name, [bool]$again = $false) {
             Set-DetailRoom $UI.TweakDetail 84
         }
         'Juegos' { $panelCard.Height = if ($narrow) { S 86 } else { S 70 }; $UI.GameHero.Height = if ($narrow) { S 212 } else { S 152 }; Set-GameHeroLayout }
+        'Rendimiento' { $UI.PerfTurbine.Width = if ($narrow) { S 150 } else { S 210 } }
         'Herramientas' { Set-DetailRoom $UI.ToolDetail 112 }
         'Diagnóstico' {
             $diagCheck.Dock = if ($narrow) { 'Bottom' } else { 'Right' }
@@ -1849,6 +1866,64 @@ $toolSide.Controls.Add($UI.ToolAction)
 Add-Stack $toolCard @($toolSide, $UI.ToolTitle, $UI.ToolDetail)
 Add-Stack $page @($header.Panel, (New-Box 'Bottom' 8), $toolCard, (New-Box 'Bottom' 10), $card)
 Set-PageScroll $page 170
+
+# ---------------------------------------------------------------- Rendimiento
+
+$perfParts = [ordered]@{
+    cpu = @('Procesador', $G.Cpu); ram = @('Memoria', $G.Ram); gpu = @('Video', $G.Screen); disco = @('Disco', $G.Disk); red = @('Red', $G.Net)
+}
+$App.PerfPart = 'cpu'; $App.PerfSeen = -1; $App.PerfNames = @{}
+if (-not $launcherPath) { [PerfTurbine]::Folder = Join-Path $sourceFolder 'Icono' }
+
+$page = New-Page 'Rendimiento'
+$header = New-PageHeader 'Rendimiento' 'Cómo está trabajando tu PC en este momento. Tocá una pieza para verla en detalle.'
+$perfTest = New-Button 'Prueba de velocidad' $G.Gauge $false $false
+$perfTest.Add_Click({ Open-Tool 'velocidad' })
+$perfPanel = New-Button 'Verlo mientras juego' $G.Game $false $false
+$UI.Tips.SetToolTip($perfPanel, [Idioma]::T('Muestra FPS, temperatura y uso arriba del juego'))
+$perfPanel.Add_Click({ Show-PanelDialog })
+$header.Actions.Controls.AddRange(@((New-AskButton 'Rendimiento'), $perfTest, $perfPanel))
+
+$perfTiles = New-Object Windows.Forms.TableLayoutPanel
+$perfTiles.Dock = 'Top'; $perfTiles.Height = S 106; $perfTiles.Tag = 'page'; $perfTiles.ColumnCount = $perfParts.Count; $perfTiles.RowCount = 1
+[void]$perfTiles.RowStyles.Add((New-Object Windows.Forms.RowStyle('Percent', 100)))
+$UI.PerfTiles = [ordered]@{}
+foreach ($id in $perfParts.Keys) {
+    $tile = New-Object PerfTile
+    $tile.Name = $id; $tile.Text = $perfParts[$id][0]; $tile.Glyph = $perfParts[$id][1]; $tile.Order = $UI.PerfTiles.Count; $tile.Zoom = $App.Scale
+    $tile.Font = $Fonts.Section; $tile.ValueFont = $Fonts.Value; $tile.SmallFont = $Fonts.Small; $tile.GlyphFont = $Fonts.Icon
+    if ($id -eq 'red') { $tile.Unit = 'red' }
+    $tile.Dock = 'Fill'; $tile.Chosen = $id -eq $App.PerfPart
+    $tile.Margin = Pad 0 0 $(if ($UI.PerfTiles.Count -lt $perfParts.Count - 1) { 10 } else { 0 }) 0
+    $tile.Add_Click({ Select-PerfPart $this.Name })
+    [void]$perfTiles.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle('Percent', (100 / $perfParts.Count))))
+    $perfTiles.Controls.Add($tile, $UI.PerfTiles.Count, 0); $UI.PerfTiles[$id] = $tile
+}
+
+$perfCard = New-Card 18
+$perfCard.Dock = 'Fill'; $perfCard.Padding = Pad 14 14 20 10
+$UI.PerfTurbine = New-Object PerfTurbine
+$UI.PerfTurbine.Dock = 'Left'; $UI.PerfTurbine.Width = S 210; $UI.PerfTurbine.Zoom = $App.Scale
+$UI.PerfTurbine.Font = $Fonts.Section; $UI.PerfTurbine.ValueFont = $Fonts.Hero; $UI.PerfTurbine.SmallFont = $Fonts.Small
+$UI.PerfChart = New-Object PerfChart
+$UI.PerfChart.Dock = 'Fill'; $UI.PerfChart.Zoom = $App.Scale; $UI.PerfChart.EmptyText = [Idioma]::T('Midiendo…')
+$UI.PerfChart.Font = $Fonts.Body; $UI.PerfChart.HeadingFont = $Fonts.Section; $UI.PerfChart.StrongFont = $Fonts.Strong; $UI.PerfChart.SmallFont = $Fonts.Small
+$perfSpace = New-Box 'Left' 0; $perfSpace.Width = S 18
+Add-Stack $perfCard @($UI.PerfTurbine, $perfSpace, $UI.PerfChart)
+
+$perfUse = New-Card 16
+$perfUse.Dock = 'Bottom'; $perfUse.Height = S 196; $perfUse.Padding = Pad 18 10 18 6
+$perfUseTop = New-Box 'Top' 38
+$UI.PerfUseTitle = New-Label '' $Fonts.Strong '' $false
+$UI.PerfUseTitle.Dock = 'Fill'; $UI.PerfUseTitle.TextAlign = 'MiddleLeft'; $UI.PerfUseTitle.AutoEllipsis = $true
+$perfLimit = New-Button 'Limitar un programa' $G.Down $false $false
+$perfLimit.Dock = 'Right'; $perfLimit.Add_Click({ Show-ProgramLimits })
+Add-Stack $perfUseTop @($perfLimit, $UI.PerfUseTitle)
+$UI.PerfRows = New-Object PerfRows
+$UI.PerfRows.Dock = 'Fill'; $UI.PerfRows.Zoom = $App.Scale; $UI.PerfRows.Font = $Fonts.Body; $UI.PerfRows.SmallFont = $Fonts.Strong
+Add-Stack $perfUse @($perfUseTop, $UI.PerfRows)
+Add-Stack $page @($header.Panel, $perfTiles, (New-Box 'Top' 12), (New-Box 'Bottom' 8), $perfUse, (New-Box 'Bottom' 12), $perfCard)
+Set-PageScroll $page 226
 
 # ---------------------------------------------------------------- Diagnóstico
 
@@ -2574,6 +2649,7 @@ function Switch-Page([string]$name) {
     if ($name -eq 'Arranque') { Update-StartupIcons; if (-not $captureDir) { Watch-StartupPage; $UI.StartupTimer.Start() }; if (@($App.Startup | Where-Object { $_.Encendido }).Count) { [void](Start-GeminiReview 'arranque') } }
     if ($name -eq 'Optimizar') { Open-TweakPage; [void](Start-GeminiReview 'optimizar') }
     if ($name -eq 'Juegos') { Open-GamePage; [void](Start-GeminiReview 'juegos') }
+    if ($name -eq 'Rendimiento') { Open-PerfPage }
     if ($name -eq 'Herramientas') { Fill-ToolList }
     if ($name -eq 'Diagnóstico') { Open-DiagPage }
     if ($name -eq 'Asistente') { Open-AssistantPage }
@@ -4558,7 +4634,7 @@ $searchActions = @(
     @('Ping por región', 'Juegos', 'lag latencia servidores', { Start-RegionTest }), @('Cerrar programas al jugar', 'Juegos', '', { Show-GameClose }), @('Juegos quitados', 'Juegos', 'recuperar volver mostrar ocultos lista hidden', { Show-Page 'Juegos'; Show-HiddenGames })
     @('Probar la conexión a internet', 'Diagnóstico', 'wifi lenta dns cortes velocidad', { Open-DiagRow 'internet'; Start-InternetTest }), @('Copia de tus carpetas', 'Diagnóstico', 'backup respaldo seguridad', { Show-Copies })
     @('Volver todo como estaba', 'Diagnóstico', 'deshacer restaurar undo', { Show-RestoreAll }), @('Informe para pedir ayuda', 'Diagnóstico', 'reporte soporte', { Show-Page 'Diagnóstico'; Save-HelpReport })
-    @('Compartir lo que ganó mi PC', 'Historial', 'imagen resultados', { Show-Share }), @('Por qué ese puntaje', 'Inicio', 'estado numero score', { Show-Score })
+    @('Uso en vivo del procesador, la placa y la memoria', 'Rendimiento', 'cpu gpu ram red disco grafico temperatura monitor task manager performance', { Show-Page 'Rendimiento' }), @('Compartir lo que ganó mi PC', 'Historial', 'imagen resultados', { Show-Share }), @('Por qué ese puntaje', 'Inicio', 'estado numero score', { Show-Score })
     # La coma: un renglón con una sola se desarma y sus partes quedan sueltas.
     , @('Novedades de esta versión', 'Ajustes', 'changelog version', { Show-News '' })
 )
@@ -5267,7 +5343,7 @@ $assistantPageQuestions = @{
     Limpieza = '¿Qué me conviene limpiar? Prepará el plan.'; Sugerencias = '¿Qué me conviene sacar para liberar espacio? Prepará el plan.'
     Aplicaciones = '¿Qué programas me conviene desinstalar?'; Arranque = 'Sacá del arranque lo que me conviene.'
     Optimizar = 'Optimizá mi PC para que ande más rápido.'; Juegos = 'Prepará mi PC para jugar.'; Disco = '¿Cómo están mis discos y cómo libero espacio?'
-    'Diagnóstico' = '¿Por qué anda lenta mi PC y qué puedo hacer?'
+    'Diagnóstico' = '¿Por qué anda lenta mi PC y qué puedo hacer?'; Rendimiento = '¿Qué está frenando mi PC ahora y qué puedo hacer?'
 }
 
 function Update-AssistantOffers([bool]$on) {
@@ -5702,6 +5778,125 @@ function Add-DefenderExclusion([string]$path) {
     try { [Windows.Forms.Clipboard]::SetText($path) } catch { }
     Start-Process 'windowsdefender://threatsettings'
     Set-Status 'Copié la ruta: pegala en las exclusiones de Windows.' 'accent'
+}
+
+# ---- Rendimiento en vivo
+
+# Mide aparte y solo con la página a la vista: al irse, al minimizar o en la bandeja no gasta nada.
+$UI.PerfTimer = New-Object Windows.Forms.Timer
+$UI.PerfTimer.Interval = 250
+$UI.PerfTimer.Add_Tick({ Watch-PerfPage })
+$UI.Pages['Rendimiento'].Add_VisibleChanged({ if ($this.Visible -and $App.Perf -and -not $captureDir) { $UI.PerfTimer.Start() } })
+
+function Open-PerfPage {
+    if ($captureDir) { return }
+    if (-not $App.Perf) { $App.Perf = New-Object PerfMonitor }
+    if (-not $App.PerfNames.Count) {
+        $App.PerfNames.cpu = ([string](Get-ItemProperty 'HKLM:\HARDWARE\DESCRIPTION\System\CentralProcessor\0' -ErrorAction SilentlyContinue).ProcessorNameString).Trim()
+        Start-QuietWork 'piezas' 'Get-Hardware' { param($r) $found = @($r | Where-Object { $_ })[-1]; if ($found) { $App.PerfNames.gpu = [string]$found.Placa; $App.PerfNames.modulos = [int]$found.Modulos; if ($App.Perf) { Update-PerfPage $false $false } } }
+    }
+    $UI.PerfTimer.Start(); Watch-PerfPage
+}
+
+function Watch-PerfPage {
+    $shown = $form.Visible -and $UI.Pages['Rendimiento'].Visible
+    if ($shown -and $form.WindowState -ne 'Minimized') {
+        $App.Perf.Start(); $UI.PerfTurbine.Spinning = $true
+        $count = $App.Perf.Count
+        if ($count -ne $App.PerfSeen) { $App.PerfSeen = $count; Update-PerfPage $true $false }
+        return
+    }
+    $App.Perf.Stop(); $UI.PerfTurbine.Spinning = $false
+    # Minimizada, el reloj queda para notar cuándo vuelve.
+    if (-not $shown) { $UI.PerfTimer.Stop() }
+}
+
+function Select-PerfPart([string]$id) {
+    if ($App.PerfPart -eq $id) { return }
+    $App.PerfPart = $id
+    foreach ($tile in $UI.PerfTiles.Values) { $tile.Chosen = $tile.Name -eq $id }
+    foreach ($part in $UI.PerfTurbine, $UI.PerfChart, $UI.PerfRows) { Set-Colors $part }
+    if ($App.Perf) { $App.Perf.Focus = $id }
+    Update-PerfPage $false $true
+}
+
+# Lo medido, o los datos de ejemplo de las capturas: Datos (lo último), Series, Nucleos, Red y Programas.
+function Get-PerfReading([string]$id) {
+    if ($App.PerfSample) { return $App.PerfSample }
+    $perf = $App.Perf; $series = @{}
+    foreach ($key in 'cpu-uso', 'ram-uso', 'gpu-uso', 'disco-uso', 'red-baja', 'red-sube') { $series[$key] = $perf.Series($key) }
+    return @{ Datos = $perf.Last; Series = $series; Nucleos = $perf.Cores; Red = $perf.Network; Programas = $perf.Top($id, 5) }
+}
+
+# Los datos sueltos de cada pieza. Lo que la PC no informa no figura.
+function Get-PerfFacts([string]$id, $data, $series, [string]$network) {
+    $peak = { param($key) $all = @($series[$key]); if ($all.Count) { ($all | Measure-Object -Maximum).Maximum } else { 0 } }
+    switch ($id) {
+        'cpu' {
+            if ($data['cpu-mhz']) { , @('Velocidad', ('{0:0.0} GHz' -f ($data['cpu-mhz'] / 1000))) }
+            if ($data['cpu-temp']) { , @('Temperatura', ('{0:0} °C' -f $data['cpu-temp'])) }
+            , @('Hilos', [string][Environment]::ProcessorCount)
+            , @('Lo más alto', ('{0:0} %' -f (& $peak 'cpu-uso')))
+        }
+        'ram' {
+            if ($data['ram-total']) { , @('En uso', ('{0:0.0} GB' -f $data['ram-gb'])); , @('Libre', ('{0:0.0} GB' -f ($data['ram-total'] - $data['ram-gb']))); , @('Total', ('{0:0.0} GB' -f $data['ram-total'])) }
+            , @('Lo más alto', ('{0:0} %' -f (& $peak 'ram-uso')))
+        }
+        'gpu' {
+            if ($data['gpu-temp']) { , @('Temperatura', ('{0:0} °C' -f $data['gpu-temp'])) }
+            if ($data['gpu-mhz']) { , @('Velocidad', ('{0:0} MHz' -f $data['gpu-mhz'])) }
+            if ($data['gpu-mem']) { , @('Memoria de video', ('{0:0.0} GB' -f $data['gpu-mem'])) }
+            if ($data['gpu-watts']) { , @('Consumo', ('{0:0} W' -f $data['gpu-watts'])) } else { , @('Lo más alto', ('{0:0} %' -f (& $peak 'gpu-uso'))) }
+        }
+        'disco' {
+            , @('Lee', [PerfMonitor]::Bytes([double]$data['disco-lee'])); , @('Escribe', [PerfMonitor]::Bytes([double]$data['disco-escribe']))
+            if ($null -ne $data['disco-libre']) { , @("Libre en $env:SystemDrive", (Format-Size $data['disco-libre'])) }
+            , @('Lo más alto', ('{0:0} %' -f (& $peak 'disco-uso')))
+        }
+        'red' {
+            , @('Descarga', [PerfMonitor]::Bits([double]$data['red-baja'])); , @('Subida', [PerfMonitor]::Bits([double]$data['red-sube']))
+            , @('Lo más alto', [PerfMonitor]::Bits((& $peak 'red-baja')))
+        }
+    }
+}
+
+# fresh: llegó una lectura nueva. switched: se eligió otra pieza.
+function Update-PerfPage([bool]$fresh, [bool]$switched) {
+    $id = $App.PerfPart; $now = Get-PerfReading $id
+    $data = @{}; foreach ($key in $now.Datos.Keys) { $data[$key] = $now.Datos[$key] }
+    $key = @{ cpu = 'cpu-uso'; ram = 'ram-uso'; gpu = 'gpu-uso'; disco = 'disco-uso'; red = 'red-baja' }
+    $netTop = [PerfMonitor]::Ceiling([double[]]$now.Series['red-baja'], [double[]]$now.Series['red-sube'])
+    foreach ($part in $perfParts.Keys) {
+        $value = if ($data.ContainsKey($key[$part])) { [double]$data[$key[$part]] } else { -1 }
+        $UI.PerfTiles[$part].Show([double[]]$now.Series[$key[$part]], $(if ($part -eq 'red') { $netTop } else { 100 }), $value, $fresh)
+    }
+    $value = if ($data.ContainsKey($key[$id])) { [double]$data[$key[$id]] } else { -1 }
+    $measured = [bool]$data.Count
+    $top = if ($id -eq 'red') { $netTop } else { 100 }; $share = 100 * $value / $top
+    # La red al tope de su gráfico no es un problema: ese tope se acomoda solo.
+    # Una placa de video a pleno mientras jugás es lo esperado: tampoco se marca.
+    $tight = $id -notin 'red', 'gpu' -and $share -ge 90
+    $word = if ($value -lt 0) { if ($measured) { 'Sin datos' } else { 'Midiendo…' } } elseif ($tight) { if ($id -eq 'ram') { 'Casi llena' } else { 'Al límite' } } elseif ($id -eq 'red') { if ($value -ge 12500) { 'Bajando' } else { 'Tranquila' } } elseif ($id -eq 'ram') { if ($share -ge 70) { 'Bastante llena' } else { 'Con lugar de sobra' } } elseif ($share -ge 90) { 'A pleno' } elseif ($share -ge 60) { 'Trabajando mucho' } elseif ($share -ge 25) { 'Trabajando' } else { 'Con lugar de sobra' }
+    $unit = if ($id -eq 'red') { 'red' } else { '%' }
+    $UI.PerfTurbine.Show($share, $value, $unit, [Idioma]::T($word), $tight, $switched)
+    if ($id -eq 'disco' -and -not $App.PerfSample) { try { $data['disco-libre'] = (New-Object IO.DriveInfo($env:SystemDrive)).AvailableFreeSpace } catch { } }
+    $facts = @(if ($measured) { Get-PerfFacts $id $data $now.Series $now.Red })
+    $sticks = [int]$App.PerfNames.modulos
+    $about = switch ($id) {
+        'cpu' { $App.PerfNames.cpu } 'gpu' { $App.PerfNames.gpu } 'red' { $now.Red } 'disco' { 'El disco que más trabaja' }
+        'ram' { if ($sticks -gt 1) { "$sticks módulos" } elseif ($sticks) { '1 módulo' } }
+    }
+    $UI.PerfChart.EmptyText = [Idioma]::T($(if ($measured -and $value -lt 0) { 'Esta PC no informa este dato.' } else { 'Midiendo…' }))
+    $UI.PerfChart.SetTexts([Idioma]::T(@{ cpu = 'Procesador'; ram = 'Memoria'; gpu = 'Placa de video'; disco = 'Disco'; red = 'Red' }[$id]), [Idioma]::T([string]$about), [string[]]@($facts | ForEach-Object { [Idioma]::T($_[0]) }), [string[]]@($facts | ForEach-Object { $_[1] }))
+    $UI.PerfChart.Show([double[]]$now.Series[$key[$id]], $(if ($id -eq 'red') { [double[]]$now.Series['red-sube'] } else { [double[]]@() }), $top, $unit, $(if ($id -eq 'cpu') { [double[]]$now.Nucleos } else { [double[]]@() }), $fresh, $switched)
+
+    $UI.PerfUseTitle.Text = switch ($id) { 'cpu' { 'Lo que más usa el procesador' } 'ram' { 'Lo que más memoria ocupa' } 'gpu' { 'Lo que más usa la placa de video' } 'disco' { 'Lo que más lee y escribe' } 'red' { 'Programas que usan la red' } }
+    if ($perfLimit.Visible -ne ($id -ne 'red') -and $perfUse.Visible) { Set-Shown $perfLimit ($id -ne 'red') }
+    $UI.PerfRows.EmptyText = [Idioma]::T($(if ($id -eq 'red') { 'Windows no dice cuánto usa cada programa sin permisos de administrador.' } elseif (-not $measured -or $switched) { 'Midiendo…' } else { 'Ningún programa lo está usando.' }))
+    $programs = @(if ($id -ne 'red') { $now.Programas | Where-Object { $_ } })
+    # Las barras se comparan con el que más usa, pero con un piso: un 1 % no tiene que llenar la barra.
+    $most = [Math]::Max([double]$(switch ($id) { 'ram' { [Math]::Max(1, $data['ram-total']) * 1GB / 6 } 'disco' { 5MB } default { 20 } }), [double](@($programs | ForEach-Object { [PerfMonitor]::Value($_, $id) }) + 0 | Measure-Object -Maximum).Maximum)
+    $UI.PerfRows.SetRows([string[]]@($programs | ForEach-Object { $_.Title }), [string[]]@($programs | ForEach-Object { $used = [PerfMonitor]::Value($_, $id); switch ($id) { 'ram' { Format-Size $used } 'disco' { [PerfMonitor]::Bytes($used) } default { '{0:0.0} %' -f $used } } }), [double[]]@($programs | ForEach-Object { [PerfMonitor]::Value($_, $id) / $most }), (-not $switched))
 }
 
 # ---- Modo juego
@@ -7223,7 +7418,7 @@ $panelFps = 'fps', 'fps-bajo', 'cuadro'
 # Un ejemplo para la vista previa y las capturas.
 function New-PanelSample {
     $data = New-Object 'Collections.Generic.Dictionary[string,double]'
-    foreach ($pair in @('fps', 144), @('fps-bajo', 98), @('cuadro', 6.9), @('gpu-uso', 97), @('gpu-temp', 64), @('gpu-vent', 48), @('gpu-mhz', 1905), @('gpu-mem', 6.2), @('gpu-watts', 212), @('cpu-uso', 38), @('cpu-temp', 61), @('cpu-mhz', 4550), @('ram-uso', 62), @('ram-gb', 9.9)) { $data[$pair[0]] = $pair[1] }
+    foreach ($pair in @('fps', 144), @('fps-bajo', 98), @('cuadro', 6.9), @('gpu-uso', 97), @('gpu-temp', 64), @('gpu-vent', 48), @('gpu-mhz', 1905), @('gpu-mem', 6.2), @('gpu-watts', 212), @('cpu-uso', 38), @('cpu-temp', 61), @('cpu-mhz', 4550), @('ram-uso', 62), @('ram-gb', 9.9), @('hora', 1294)) { $data[$pair[0]] = $pair[1] }
     , $data
 }
 
@@ -7244,18 +7439,19 @@ function Format-Keys([int]$keys) {
 function Show-PanelDialog {
     $settings = Get-Settings
     $panel = New-Box 'None' 0 ''
-    $panel.Dock = 'None'; $panel.Size = New-Object Drawing.Size((S 790), (S 462))
+    $panel.Dock = 'None'; $panel.Size = New-Object Drawing.Size((S 790), (S 498))
     $App.PanelChoice = $settings; $App.PanelValues = @{}
     $App.PanelChoice.PanelTeclas = [bool]$settings.PanelTeclas -or -not $settings.PanelVisto
     if (-not $settings.PanelVisto) { $App.PanelChoice.PanelJuego = $true }
     $columns = @(
         @('Placa de video', @('gpu-uso', 'Uso'), @('gpu-temp', 'Temperatura'), @('gpu-vent', 'Ventilador'), @('gpu-mhz', 'Velocidad'), @('gpu-mem', 'Memoria de video'), @('gpu-watts', 'Consumo')),
         @('Juego', @('fps', 'FPS'), @('fps-bajo', 'FPS mínimos'), @('cuadro', 'Tiempo por imagen'), 'Memoria RAM', @('ram-uso', 'Uso'), @('ram-gb', 'Ocupada')),
-        @('Procesador', @('cpu-uso', 'Uso'), @('cpu-temp', 'Temperatura'), @('cpu-mhz', 'Velocidad')))
+        @('Procesador', @('cpu-uso', 'Uso'), @('cpu-temp', 'Temperatura'), @('cpu-mhz', 'Velocidad'), @('hora', 'Hora')))
     for ($i = 0; $i -lt 3; $i++) {
         $y = 0
         foreach ($entry in $columns[$i]) {
             if ($entry -is [string]) { $title = New-Label $entry $Fonts.Strong; $title.Location = New-Object Drawing.Point((S (266 * $i)), (S ($y + 2))); $panel.Controls.Add($title); $y += 28; continue }
+            if ($entry[0] -eq 'hora') { $y += 10 } # No es un dato del procesador: va aparte.
             $check = New-Check $entry[1] (266 * $i) $y
             $check.Tag = $entry[0]; $check.Checked = $entry[0] -in @($App.PanelChoice.PanelDatos)
             $check.Add_CheckedChanged({ $id = [string]$this.Tag; $App.PanelChoice.PanelDatos = @(@($App.PanelChoice.PanelDatos | Where-Object { $_ -ne $id }) + $(if ($this.Checked) { $id })); Update-PanelPreview })
@@ -7264,9 +7460,9 @@ function Show-PanelDialog {
             $panel.Controls.AddRange(@($check, $value)); $App.PanelValues[$entry[0]] = $value; $y += 28
         }
     }
-    $on = New-Check 'Mostrarlas cuando juego' 532 140
+    $on = New-Check 'Mostrarlas cuando juego' 532 150
     $on.Checked = [bool]$App.PanelChoice.PanelJuego; $on.Add_CheckedChanged({ $App.PanelChoice.PanelJuego = $this.Checked })
-    $useKeys = New-Check 'Usar las teclas' 532 168
+    $useKeys = New-Check 'Usar las teclas' 532 178
     $useKeys.Checked = [bool]$App.PanelChoice.PanelTeclas; $useKeys.Add_CheckedChanged({ $App.PanelChoice.PanelTeclas = $this.Checked })
     $panel.Controls.AddRange(@($on, $useKeys))
     $x = 0
@@ -7274,8 +7470,8 @@ function Show-PanelDialog {
         @('Dónde', 'PanelEsquina', 'Arriba a la izquierda', 'Arriba a la derecha', 'Abajo a la izquierda', 'Abajo a la derecha'), @('Forma', 'PanelBarra', 'Lista', 'Barra'), @('Tamaño', 'PanelTamano', 'Chico', 'Normal', 'Grande', 'Muy grande'),
         @('Color', 'PanelColor', 'Violeta', 'Turquesa', 'Verde', 'Naranja', 'Rosa', 'Blanco'), @('Fondo', 'PanelFondo', 'Oscuro', 'Suave', 'Sin fondo'))) {
         $width = if ($x) { 136 } else { 198 }
-        $label = New-Label $option[0] $Fonts.Small 'muted'; $label.Location = New-Object Drawing.Point((S $x), (S 206))
-        $combo = New-Combo $width; $combo.Location = New-Object Drawing.Point((S $x), (S 226)); $combo.AccessibleName = $option[0]; $combo.Tag = $option[1]
+        $label = New-Label $option[0] $Fonts.Small 'muted'; $label.Location = New-Object Drawing.Point((S $x), (S 214))
+        $combo = New-Combo $width; $combo.Location = New-Object Drawing.Point((S $x), (S 234)); $combo.AccessibleName = $option[0]; $combo.Tag = $option[1]
         foreach ($name in $option[2..9]) { if ($name) { [void]$combo.Items.Add($name) } }
         $now = $App.PanelChoice[$option[1]]
         $combo.SelectedIndex = if ($option[1] -eq 'PanelEsquina') { [Math]::Max(0, [array]::IndexOf($panelCorners, [string]$now)) } else { [Math]::Max(0, [Math]::Min($combo.Items.Count - 1, [int]$now)) }
@@ -7287,7 +7483,7 @@ function Show-PanelDialog {
     }
     $x = 0
     foreach ($entry in @(@('Activar o apagar', 'TeclaActivar'), @('Mostrar u ocultar', 'TeclaMostrar'), @('Cambiar de esquina', 'TeclaEsquina'))) {
-        $label = New-Label $entry[0] $Fonts.Small 'muted'; $label.Location = New-Object Drawing.Point((S $x), (S 270))
+        $label = New-Label $entry[0] $Fonts.Small 'muted'; $label.Location = New-Object Drawing.Point((S $x), (S 278))
         $box = New-Object Windows.Forms.TextBox
         $box.ReadOnly = $true; $box.Font = $Fonts.Body; $box.Tag = $entry[1]; $box.AccessibleName = $entry[0]; $box.ShortcutsEnabled = $false; $box.Text = [Idioma]::T((Format-Keys $App.PanelChoice[$entry[1]]))
         $box.Add_KeyDown({
@@ -7297,12 +7493,12 @@ function Show-PanelDialog {
             if ($code -in 8, 46) { $all = 0 } elseif (-not ($all -band 0x60000) -and ($code -lt 112 -or $code -gt 135)) { $this.Text = [Idioma]::T('Sumale Ctrl o Alt'); return }
             $App.PanelChoice[[string]$this.Tag] = $all; $this.Text = [Idioma]::T((Format-Keys $all))
         })
-        $field = New-Field $box 10 7; $field.SetBounds((S $x), (S 290), (S 198), (S 34))
+        $field = New-Field $box 10 7; $field.SetBounds((S $x), (S 298), (S 198), (S 34))
         $panel.Controls.AddRange(@($label, $field)); $x += 210
     }
-    $hint = New-Label "Tocá un cuadro`ny apretá las teclas." $Fonts.Small 'muted'; $hint.Location = New-Object Drawing.Point((S 640), (S 290)); $panel.Controls.Add($hint)
+    $hint = New-Label "Tocá un cuadro`ny apretá las teclas." $Fonts.Small 'muted'; $hint.Location = New-Object Drawing.Point((S 640), (S 298)); $panel.Controls.Add($hint)
     $App.PanelPicture = New-Object Windows.Forms.PictureBox
-    $App.PanelPicture.SetBounds(0, (S 336), (S 790), (S 124)); $App.PanelPicture.SizeMode = 'CenterImage'; $App.PanelPicture.BackColor = [Drawing.Color]::FromArgb(15, 12, 28); $App.PanelPicture.AccessibleName = 'Vista previa'
+    $App.PanelPicture.SetBounds(0, (S 344), (S 790), (S 152)); $App.PanelPicture.SizeMode = 'CenterImage'; $App.PanelPicture.BackColor = [Drawing.Color]::FromArgb(15, 12, 28); $App.PanelPicture.AccessibleName = 'Vista previa'
     $panel.Controls.Add($App.PanelPicture)
     # Una copia escondida mide mientras tanto, para mostrar al lado de cada dato lo que da en esta PC.
     $App.PanelProbe = $null; $App.PanelKnown = $captureDir -as [bool]
@@ -7317,7 +7513,7 @@ function Show-PanelDialog {
 function Update-PanelPreview {
     if (-not $App.PanelPicture) { return }
     $old = $App.PanelPicture.Image
-    $App.PanelPicture.Image = [GamePanel]::Preview((New-PanelSample), (New-PanelLook $App.PanelChoice), [single]$App.Scale)
+    $App.PanelPicture.Image = [GamePanel]::Mock((New-PanelSample), (New-PanelLook $App.PanelChoice), [single]$App.Scale, $App.PanelPicture.Width, $App.PanelPicture.Height)
     if ($old) { $old.Dispose() }
 }
 
@@ -7768,7 +7964,7 @@ function Exit-App {
     $UI.ToolTimer.Stop()
     if ($App.Work) { try { [void](Stop-WorkMode) } catch { }; $App.Work = $null }
     if ($App.Limits.Count) { try { Sync-ProgramLimits @() $App.Limits } catch { } }
-    $UI.GameTimer.Stop(); $UI.MeterTimer.Stop(); $UI.StartupTimer.Stop(); $UI.AskTimer.Stop(); Stop-Assistant
+    $UI.GameTimer.Stop(); $UI.MeterTimer.Stop(); $UI.PerfTimer.Stop(); if ($App.Perf) { $App.Perf.Dispose() }; $UI.StartupTimer.Stop(); $UI.AskTimer.Stop(); Stop-Assistant
     try { Stop-Sleeper } catch { }
     try { Close-GamePanel; Stop-FrameLink } catch { }
     if ($App.Game -or $App.Quiet['juego']) { try { [void](Stop-GameMode) } catch { } }
@@ -8191,6 +8387,12 @@ if ($captureDir) {
         @('frenos', 'Frenos ocultos', 'Mirar', 'Tu memoria trabaja a 2133 y puede llegar a 3200.', 'Entrá al BIOS al prender la PC y activá el perfil XMP, EXPO o DOCP. Si no aparece, tu placa madre o tu procesador no lo permiten.', 'Ver qué revisé'),
         @('extensiones', 'Extensiones del navegador', 'Info', '6 activas; 2 ven todas las páginas', 'Una extensión que ve todas las páginas también ve lo que escribís en ellas. Quitá las que no uses o no reconozcas, desde el navegador.', 'Ver la lista'), @('instalaciones', 'Qué deja cada instalación', 'Info', '3 programas anotados', 'Cuando instalás un programa anoto qué carpetas y claves aparecen, para encontrar sus restos el día que lo quites. Solo cuento mientras estoy abierto.', 'Ver lo anotado') | ForEach-Object { [pscustomobject]@{ Id = $_[0]; Nombre = $_[1]; Estado = $_[2]; Resultado = $_[3]; Detalle = $_[4]; Boton = $_[5]; Datos = $null } })
     $App.Diagnosis = $App.DiagSample
+    $wave = { param($base, $swing, $phase) , [double[]]@(foreach ($i in 0..59) { [Math]::Max(0, $base + $swing * ([Math]::Sin($i / 5.5 + $phase) * 0.6 + [Math]::Sin($i / 2.1 + 2 * $phase) * 0.3)) }) }
+    $App.PerfNames = @{ cpu = 'Procesador de ejemplo de 8 núcleos'; gpu = 'Placa de ejemplo'; modulos = 2 }
+    $App.PerfSample = @{ Red = 'Ethernet'; Nucleos = [double[]](62, 38, 81, 24, 47, 55, 12, 30, 71, 44, 19, 66, 28, 9, 52, 35)
+        Series = @{ 'cpu-uso' = & $wave 44 26 0; 'ram-uso' = & $wave 61 5 1; 'gpu-uso' = & $wave 76 22 2; 'disco-uso' = & $wave 18 18 3; 'red-baja' = & $wave 4200000 3600000 4; 'red-sube' = & $wave 700000 500000 5 }
+        Datos = @{ 'cpu-uso' = 43; 'cpu-mhz' = 4310; 'cpu-temp' = 58; 'ram-uso' = 62; 'ram-gb' = 9.9; 'ram-total' = 15.9; 'gpu-uso' = 94; 'gpu-temp' = 71; 'gpu-mhz' = 1890; 'gpu-mem' = 6.3; 'gpu-watts' = 212; 'disco-uso' = 14; 'disco-lee' = 48e6; 'disco-escribe' = 9e6; 'disco-libre' = 128849018880; 'red-baja' = 5200000; 'red-sube' = 640000 }
+        Programas = @(foreach ($one in @('Juego de ejemplo', 27.4, 5.1, 88, 31), @('Navegador de ejemplo', 8.2, 2.4, 4.1, 6), @('Programa de ejemplo', 3.6, 1.2, 0.9, 2), @('Música de ejemplo', 1.1, 0.4, 0.3, 0.4), @('Nube de ejemplo', 0.6, 0.3, 0.1, 0.2)) { $use = New-Object PerfProgram; $use.Name = $use.Title = $one[0]; $use.Cpu = $one[1]; $use.Memory = $one[2] * 1GB; $use.Gpu = $one[3]; $use.Disk = $one[4] * 1MB; $use }) }
     $App.DiskResult = [DriveUsage]::ScanAsync((Get-DownloadsFolder)).GetAwaiter().GetResult()
     $App.DiskFolder = $App.DiskResult.Folder
     $issues = New-Object Collections.Generic.List[string]
@@ -8219,6 +8421,7 @@ if ($captureDir) {
                 if ($name -eq 'Optimizar') { Show-GeminiCard 'Optimizar' 'Gemini revisó el análisis' 'Lo que más la frena son los 12 programas que se abren solos y la grabación de juegos de fondo. Te armé el plan: primero el arranque y después los ajustes de Windows.' @(1) }
                 if ($name -eq 'Arranque') { $App.StartupAdvice = @($App.Startup | Where-Object { $_.Encendido -and -not $_.Cuidado } | Select-Object -First 1 | ForEach-Object { $_.Id }); Fill-StartupList; Show-GeminiCard 'Arranque' 'Gemini revisó tu arranque' 'Conviene desactivar Programa de ejemplo: usa 9 segundos de procesador al prender y casi no lo abrís. También Tienda de ejemplo, que podés abrir cuando la necesites. Dejá activados el sonido y la seguridad de Windows, y Nube de ejemplo, que usás todos los días para guardar tus archivos.' @(1) }
                 if ($name -eq 'Juegos') { Show-GeminiCard 'Juegos' 'Gemini revisó tu partida de Juego de ejemplo' 'Promediaste 87 FPS, pero en los peores momentos bajaste a 51 con la memoria casi llena. Dormir lo que no usás y apagar la grabación de fondo es lo que más se va a notar.' @(1) }
+                if ($name -eq 'Rendimiento') { Select-PerfPart $(if ($shot.Nombre -eq 'media-') { 'ram' } elseif ($shot.Nombre -eq 'chica-') { 'red' } elseif ($shot.Nombre -eq 'grande-') { 'cpu' } elseif ($theme) { 'gpu' } else { 'disco' }); Update-PerfPage $false $false }
                 Set-Status 'Vista previa de captura.'
                 if ($notices) {
                     $UI.UpdateTitle.Text = 'Hay una versión nueva: 9.9.9'; $UI.UpdateText.Text = 'Me cierro, la instalo y vuelvo. Windows te pide permiso.'
