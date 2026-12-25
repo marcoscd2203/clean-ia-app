@@ -40,7 +40,7 @@ using System.Reflection;
             /reference:System.Windows.Forms.dll /reference:System.Drawing.dll "/reference:$automation" `
             /win32icon:Limpiador-IA.ico "/win32manifest:$manifest" `
             $texts /resource:Limpiador-IA.ico,Limpiador.ico `
-            /resource:Icono\Fondo.png,Icono.Fondo.png /resource:Icono\Letra.png,Icono.Letra.png /resource:Icono\Estrella.png,Icono.Estrella.png `
+            /resource:Icono\Fondo.png,Icono.Fondo.png /resource:Icono\Letra.png,Icono.Letra.png /resource:Icono\Estrella.png,Icono.Estrella.png /resource:Icono\Turbina.png,Icono.Turbina.png `
             "/out:$output" Launcher.cs Ayudantes.cs Diagnostico.cs Herramientas.cs $assemblyInfo
         if ($LASTEXITCODE) { throw "Error al compilar ($LASTEXITCODE)." }
     } finally {

@@ -361,6 +361,16 @@ usuarios. No hay forma de frenarlo después.
 - La espera la hace la versión instalada, no la nueva: el arreglo se nota recién en la actualización que sigue a la 2.10.1.
 - GitHub da 60 consultas por hora sin cuenta a cada conexión. Si se agotan, la app espera 15 minutos y vuelve a probar: pasó con la 2.10.1. Al probar, usar `gh` (con cuenta) y no `Invoke-RestMethod` a su API.
 
+### 2.28.0: página Rendimiento
+
+- **Medir (`PerfMonitor`, `Herramientas.cs`):** un hilo aparte, una vez por segundo y solo con la página a la vista (`Watch-PerfPage` lo frena al salir, al minimizar o en la bandeja). Guarda 60 lecturas y las borra si pasaron más de 5 s sin medir. Reusa `Sensors`; el disco sale de `IOCTL_DISK_PERFORMANCE` (el más ocupado, sin permisos) y la red, de la conexión que más mueve, para no contar dos veces una VPN.
+- **Programas:** cada 2 s, por diferencia (`PerfMonitor.Compare`). La placa por programa cuesta más y se lee solo con «Video» elegido (`Focus`). La red por programa pide administrador: la página lo dice y no inventa.
+- **Dibujo (`Ayudantes.cs`):** `PerfTile`, `PerfTurbine`, `PerfChart` y `PerfRows`. `PerfPaint.Curve` es monótona: no dibuja picos que no hubo. Los colores por pieza están en `$perfHues`, medidos para daltonismo; no reordenarlos.
+- **La turbina** es una hoja de 24 cuadros en grises (`Icono\Turbina.png`) hecha con `Icono\turbina.py`; la app la tiñe. Blender está instalado desde la Store: se corre con `blender-launcher.exe -b -P`, porque `blender.exe` directo da acceso denegado.
+- **Gasto:** 100 ms de procesador por segundo con animaciones, 33 sin ellas y 7 solo midiendo. Antes de acotar el redibujo eran 300: `MotionValue.Pace` limita los cuadros y `slide.Changed` invalida solo la zona que se mueve.
+- **`Sensors.Speed`** abre su contador aparte: en frío tardaba más de 5 s y frenaba la primera lectura, también en las métricas en pantalla.
+- **Capturas:** usan `$App.PerfSample`, datos inventados.
+
 ### 2.27.0: frenos ocultos, Gemini en Arranque y Administrador de tareas
 
 - **Ajustes «Reparar»** (`Get-TweakCatalog`, con `SoloSiMal`): memoria virtual apagada, `LargeSystemCache`, `Win32PrioritySeparation`, autotuning de red y tope del procesador en el plan. `Get-Tweaks` los muestra solo si están mal o si los cambió la app. Tipos nuevos en `Set-TweakValue`: `Tope` (powercfg, sin permiso) y `Red` (netsh, con permiso); `PagingFiles` es el único `MultiString` y solo acepta `pagefile.sys`.

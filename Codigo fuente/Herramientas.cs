@@ -305,7 +305,7 @@ public sealed class Sensors : IDisposable
     [DllImport("nvml.dll"), DefaultDllImportSearchPaths(DllImportSearchPath.System32)] private static extern int nvmlDeviceGetMemoryInfo(IntPtr card, out Video memory);
     [DllImport("nvml.dll"), DefaultDllImportSearchPaths(DllImportSearchPath.System32)] private static extern int nvmlDeviceGetPowerUsage(IntPtr card, out uint milliwatts);
 
-    private readonly LoadMeter meter = new LoadMeter(); private readonly bool nvidia; private PerformanceCounter speed; private double baseMhz; private bool started, noSpeed, noEngines;
+    private readonly LoadMeter meter = new LoadMeter(); private readonly bool nvidia; private volatile PerformanceCounter speed; private double baseMhz; private volatile bool noSpeed; private bool started, noEngines, opening, closed; private readonly object closing = new object();
     private Dictionary<string, CounterSample> engines = new Dictionary<string, CounterSample>();
 
     public Sensors() { try { nvidia = nvmlInit_v2() == 0; } catch (DllNotFoundException) { } catch (EntryPointNotFoundException) { } catch (BadImageFormatException) { } }
@@ -323,7 +323,7 @@ public sealed class Sensors : IDisposable
         double mhz = started ? Speed() : 0; started = true; if (mhz > 0) data["cpu-mhz"] = mhz;
         double heat = CpuHeat(); if (heat > 0) data["cpu-temp"] = heat;
         var memory = new Memory { Length = (uint)Marshal.SizeOf(typeof(Memory)) };
-        if (GlobalMemoryStatusEx(ref memory)) { data["ram-uso"] = memory.Load; data["ram-gb"] = (memory.Total - memory.Free) / 1073741824.0; }
+        if (GlobalMemoryStatusEx(ref memory)) { data["ram-uso"] = memory.Load; data["ram-gb"] = (memory.Total - memory.Free) / 1073741824.0; data["ram-total"] = memory.Total / 1073741824.0; }
         if (!nvidia || !Nvidia(data)) Other(data);
         return data;
     }
@@ -380,12 +380,20 @@ public sealed class Sensors : IDisposable
         if (noSpeed) return 0;
         try
         {
-            if (speed == null)
+            var ready = speed; if (ready != null) return baseMhz * ready.NextValue() / 100;
+            if (opening) return 0; opening = true;
+            // Aparte: la primera vez puede tardar varios segundos y lo demás no tiene por qué esperar.
+            ThreadPool.QueueUserWorkItem(delegate
             {
-                baseMhz = Convert.ToDouble(Microsoft.Win32.Registry.GetValue(@"HKEY_LOCAL_MACHINE\HARDWARE\DESCRIPTION\System\CentralProcessor\0", "~MHz", 0));
-                speed = new PerformanceCounter("Processor Information", "% Processor Performance", "_Total"); speed.NextValue(); return 0;
-            }
-            return baseMhz * speed.NextValue() / 100;
+                try
+                {
+                    baseMhz = Convert.ToDouble(Microsoft.Win32.Registry.GetValue(@"HKEY_LOCAL_MACHINE\HARDWARE\DESCRIPTION\System\CentralProcessor\0", "~MHz", 0));
+                    var made = new PerformanceCounter("Processor Information", "% Processor Performance", "_Total"); made.NextValue();
+                    lock (closing) { if (closed) made.Dispose(); else speed = made; }
+                }
+                catch (Exception) { noSpeed = true; }
+            });
+            return 0;
         }
         catch (Exception) { noSpeed = true; return 0; }
     }
@@ -433,7 +441,7 @@ public sealed class Sensors : IDisposable
         return 0;
     }
 
-    public void Dispose() { if (nvidia) nvmlShutdown(); if (speed != null) speed.Dispose(); }
+    public void Dispose() { if (nvidia) nvmlShutdown(); lock (closing) { closed = true; if (speed != null) speed.Dispose(); } }
 }
 
 // Cómo quieren verse las métricas.
@@ -975,5 +983,228 @@ public static class SecureErase
         catch (UnauthorizedAccessException) { return "Windows no me dejó"; }
         catch (System.IO.FileNotFoundException) { return "ya no está"; }
         catch (System.IO.IOException) { return "algún programa lo está usando"; }
+    }
+}
+
+// ---------------------------------------------------------------- Página Rendimiento
+
+// Lo que un programa está usando ahora. Disco es lo que lee y escribe por segundo.
+public sealed class PerfProgram { public string Name = "", Title = ""; public double Cpu, Memory, Disk, Gpu; }
+
+// Mide la PC una vez por segundo mientras la página está a la vista. Todo se lee sin permisos y sin cambiar nada.
+public sealed class PerfMonitor : IDisposable
+{
+    public const int Length = 60;
+    [StructLayout(LayoutKind.Sequential)] private struct Core { public long Idle, Kernel, User, Dpc, Interrupt; public uint Count; }
+    [DllImport("ntdll.dll")] private static extern int NtQuerySystemInformation(int kind, [Out] Core[] data, int size, out int needed);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFileW(string name, uint access, uint share, IntPtr security, uint mode, uint flags, IntPtr template);
+    [DllImport("kernel32.dll", SetLastError = true)] private static extern bool DeviceIoControl(Microsoft.Win32.SafeHandles.SafeFileHandle file, uint code, IntPtr input, int inputSize, [Out] byte[] output, int outputSize, out int got, IntPtr overlapped);
+
+    private readonly object work = new object(), gate = new object(); private readonly System.Threading.Timer timer; private volatile bool on; private Sensors sensors;
+    private readonly Dictionary<string, List<double>> history = new Dictionary<string, List<double>>(); private Dictionary<string, double> last = new Dictionary<string, double>();
+    private double[] cores = new double[0]; private PerfProgram[] programs = new PerfProgram[0]; private string network = ""; private int count; private long lastTime = -1;
+    private readonly Stopwatch watch = Stopwatch.StartNew();
+
+    // De quién se mira el detalle: la placa de video por programa cuesta más y se lee solo si hace falta.
+    public volatile string Focus = "cpu";
+    public int Count { get { lock (gate) return count; } }
+    public bool Running { get { return on; } }
+    public string Network { get { lock (gate) return network; } }
+    public Dictionary<string, double> Last { get { lock (gate) return new Dictionary<string, double>(last); } }
+    public double[] Cores { get { lock (gate) return (double[])cores.Clone(); } }
+    public double[] Series(string id) { lock (gate) { List<double> list; return history.TryGetValue(id, out list) ? list.ToArray() : new double[0]; } }
+
+    public PerfMonitor() { timer = new System.Threading.Timer(delegate { Tick(); }, null, Timeout.Infinite, Timeout.Infinite); }
+
+    public void Start() { if (on) return; on = true; timer.Change(0, 1000); }
+    public void Stop()
+    {
+        if (!on) return; on = false; timer.Change(Timeout.Infinite, Timeout.Infinite);
+        // Si está midiendo, se suelta todo cuando termina: la ventana no espera.
+        ThreadPool.QueueUserWorkItem(delegate { lock (work) if (!on) Release(); });
+    }
+    public void Dispose() { Stop(); timer.Dispose(); }
+
+    private void Release()
+    {
+        if (sensors != null) { sensors.Dispose(); sensors = null; }
+        if (disks != null) foreach (var disk in disks) disk.File.Dispose(); disks = null; cards = null; oldCores = null; oldUse = null; engines = null;
+    }
+
+    private void Tick()
+    {
+        if (!Monitor.TryEnter(work)) return;
+        try { if (on) Measure(); } catch (Exception) { } finally { Monitor.Exit(work); }
+    }
+
+    private void Measure()
+    {
+        bool first = sensors == null; if (first) { sensors = new Sensors(); OpenDisks(); }
+        var data = sensors.Read(null); double[] load = ReadCores(); ReadDisks(data); string net = ReadNetwork(data);
+        // La primera lectura no tiene con qué compararse: el uso saldría inventado.
+        if (first) { ReadPrograms(); return; }
+        PerfProgram[] use = ReadPrograms();
+        lock (gate)
+        {
+            long now = watch.ElapsedMilliseconds; if (lastTime >= 0 && now - lastTime > 5000) history.Clear(); lastTime = now;
+            foreach (string id in new[] { "cpu-uso", "ram-uso", "gpu-uso", "disco-uso", "red-baja", "red-sube" }) { double value; if (data.TryGetValue(id, out value)) Push(id, value); }
+            last = data; cores = load; network = net; if (use != null) programs = use; count++;
+        }
+    }
+
+    private void Push(string id, double value)
+    {
+        List<double> list; if (!history.TryGetValue(id, out list)) history[id] = list = new List<double>();
+        list.Add(value); if (list.Count > Length + 1) list.RemoveAt(0);
+    }
+
+    // ---- Núcleos
+    private Core[] oldCores;
+    private double[] ReadCores()
+    {
+        var now = new Core[Environment.ProcessorCount]; int needed; var load = new double[now.Length];
+        if (NtQuerySystemInformation(8, now, now.Length * Marshal.SizeOf(typeof(Core)), out needed) != 0) return new double[0];
+        if (oldCores != null) for (int i = 0; i < now.Length; i++) { long all = now[i].Kernel + now[i].User - oldCores[i].Kernel - oldCores[i].User; load[i] = all <= 0 ? 0 : Math.Max(0, Math.Min(100, 100 - 100.0 * (now[i].Idle - oldCores[i].Idle) / all)); }
+        oldCores = now; return load;
+    }
+
+    // ---- Discos
+    private sealed class Disk { public Microsoft.Win32.SafeHandles.SafeFileHandle File; public long Read, Written, Idle, Time; public bool Known; }
+    private List<Disk> disks;
+    private void OpenDisks()
+    {
+        disks = new List<Disk>();
+        for (int i = 0; i < 16; i++) { var file = CreateFileW(@"\\.\PhysicalDrive" + i, 0, 3, IntPtr.Zero, 3, 0, IntPtr.Zero); if (file.IsInvalid) file.Dispose(); else disks.Add(new Disk { File = file }); }
+    }
+
+    // El que más trabaja, como en el Administrador de tareas, y lo que leen y escriben entre todos.
+    private void ReadDisks(Dictionary<string, double> data)
+    {
+        double most = 0, read = 0, written = 0; bool any = false; var raw = new byte[88];
+        foreach (var disk in disks)
+        {
+            int got; if (!DeviceIoControl(disk.File, 0x70020, IntPtr.Zero, 0, raw, raw.Length, out got, IntPtr.Zero) || got < 64) continue;
+            long r = BitConverter.ToInt64(raw, 0), w = BitConverter.ToInt64(raw, 8), idle = BitConverter.ToInt64(raw, 32), time = BitConverter.ToInt64(raw, 56), spent = time - disk.Time;
+            if (disk.Known && spent > 0) { any = true; most = Math.Max(most, 100 - 100.0 * (idle - disk.Idle) / spent); read += Math.Max(0, r - disk.Read) * 1e7 / spent; written += Math.Max(0, w - disk.Written) * 1e7 / spent; }
+            disk.Read = r; disk.Written = w; disk.Idle = idle; disk.Time = time; disk.Known = true;
+        }
+        if (any) { data["disco-uso"] = Math.Max(0, Math.Min(100, most)); data["disco-lee"] = read; data["disco-escribe"] = written; }
+    }
+
+    // ---- Red
+    private sealed class Card { public NetworkInterface Item; public long In, Out; }
+    private List<Card> cards; private long cardsTime, netTime;
+    // La conexión que más mueve: sumar todas contaría dos veces lo que pasa por una VPN o una máquina virtual.
+    private string ReadNetwork(Dictionary<string, double> data)
+    {
+        long now = watch.ElapsedMilliseconds; string name = "";
+        if (cards == null || now - cardsTime > 15000)
+        {
+            var old = cards; cards = new List<Card>(); cardsTime = now;
+            foreach (var item in NetworkInterface.GetAllNetworkInterfaces())
+            {
+                if (item.OperationalStatus != OperationalStatus.Up || item.NetworkInterfaceType == NetworkInterfaceType.Loopback || item.NetworkInterfaceType == NetworkInterfaceType.Tunnel) continue;
+                var kept = old == null ? null : old.Find(c => c.Item.Id == item.Id); cards.Add(new Card { Item = item, In = kept == null ? -1 : kept.In, Out = kept == null ? -1 : kept.Out });
+            }
+        }
+        double seconds = (now - netTime) / 1000.0, most = -1, down = 0, up = 0; netTime = now;
+        foreach (var card in cards)
+        {
+            IPv4InterfaceStatistics s; try { s = card.Item.GetIPv4Statistics(); } catch (NetworkInformationException) { continue; }
+            long i = s.BytesReceived, o = s.BytesSent;
+            if (card.In >= 0 && seconds > 0) { double a = Math.Max(0, i - card.In) / seconds, b = Math.Max(0, o - card.Out) / seconds; if (a + b > most) { most = a + b; down = a; up = b; name = card.Item.Name; } }
+            card.In = i; card.Out = o;
+        }
+        if (most >= 0) { data["red-baja"] = down; data["red-sube"] = up; }
+        return name;
+    }
+
+    // ---- Programas
+    private Dictionary<int, ProgramUse> oldUse; private long useTime; private readonly Dictionary<string, string> titles = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+    private Dictionary<string, CounterSample> engines; private bool noEngines, cardShown;
+
+    private PerfProgram[] ReadPrograms()
+    {
+        long now = watch.ElapsedMilliseconds; bool waiting = engines == null; var gpu = Focus == "gpu" ? ReadEngines() : null; if (gpu == null) engines = null;
+        // Cada dos segundos, y apenas hay con qué comparar la placa.
+        if (oldUse != null && now - useTime < 1900 && !(gpu != null && !waiting && !cardShown)) return null;
+        cardShown = gpu != null && !waiting; var use = ProgramUse.All(); PerfProgram[] made = null;
+        if (oldUse != null) made = Compare(oldUse, use, (now - useTime) / 1000.0, Environment.ProcessorCount, gpu);
+        oldUse = use; useTime = now;
+        if (made != null) foreach (var program in made) program.Title = TitleOf(program.Name, use);
+        return made;
+    }
+
+    // Junta los procesos de cada programa. Un número repetido con otra hora de inicio es otro proceso.
+    public static PerfProgram[] Compare(Dictionary<int, ProgramUse> before, Dictionary<int, ProgramUse> after, double seconds, int processors, Dictionary<int, double> gpu)
+    {
+        var found = new Dictionary<string, PerfProgram>(StringComparer.OrdinalIgnoreCase);
+        foreach (var use in after.Values)
+        {
+            if (use.Name == "Memory Compression" || use.Name == "Registry") continue;
+            PerfProgram program; if (!found.TryGetValue(use.Name, out program)) found[use.Name] = program = new PerfProgram { Name = use.Name, Title = use.Name };
+            program.Memory += use.Memory; double card; if (gpu != null && gpu.TryGetValue(use.Id, out card)) program.Gpu += card;
+            ProgramUse old; if (seconds <= 0 || !before.TryGetValue(use.Id, out old) || old.Started != use.Started) continue;
+            program.Cpu += 100 * Math.Max(0, use.Seconds - old.Seconds) / seconds / processors;
+            program.Disk += Math.Max(0, use.Read + use.Written - old.Read - old.Written) / seconds;
+        }
+        foreach (var program in found.Values) { program.Cpu = Math.Min(100, program.Cpu); program.Gpu = Math.Min(100, program.Gpu); }
+        var list = new PerfProgram[found.Count]; found.Values.CopyTo(list, 0); return list;
+    }
+
+    private string TitleOf(string name, Dictionary<int, ProgramUse> all)
+    {
+        string title; if (titles.TryGetValue(name, out title)) return title;
+        title = name;
+        if (name == "svchost") title = Idioma.T("Servicios de Windows"); else if (name == "dwm") title = Idioma.T("Ventanas de Windows"); else if (name == "csrss") title = "Windows";
+        else foreach (var use in all.Values)
+            if (use.Name == name)
+            {
+                string path = GameBooster.PathOf(use.Id); if (path == "") break;
+                try { string text = (FileVersionInfo.GetVersionInfo(path).FileDescription ?? "").Trim(); if (text != "") title = text; } catch (Exception) { } break;
+            }
+        titles[name] = title; return title;
+    }
+
+    // Lo que cada proceso le pide a la placa de video: su motor más ocupado.
+    private Dictionary<int, double> ReadEngines()
+    {
+        if (noEngines) return null;
+        try
+        {
+            var next = new Dictionary<string, CounterSample>(); var used = new Dictionary<int, double>();
+            foreach (System.Collections.DictionaryEntry entry in new PerformanceCounterCategory("GPU Engine").ReadCategory()["Utilization Percentage"])
+            {
+                string name = (string)entry.Key; int end, id; if (!name.StartsWith("pid_") || (end = name.IndexOf('_', 4)) < 0 || !int.TryParse(name.Substring(4, end - 4), out id)) continue;
+                var sample = ((InstanceData)entry.Value).Sample; next[name] = sample; CounterSample old; if (engines == null || !engines.TryGetValue(name, out old)) continue;
+                double most; used.TryGetValue(id, out most); used[id] = Math.Max(most, CounterSample.Calculate(old, sample));
+            }
+            engines = next; return used;
+        }
+        catch (Exception) { noEngines = true; return null; }
+    }
+
+    // Los que más usan esa pieza, de mayor a menor. Lo que no llega a verse no figura.
+    public PerfProgram[] Top(string id, int most) { PerfProgram[] all; lock (gate) all = programs; return Pick(all, id, most); }
+    public static double Value(PerfProgram program, string id) { return id == "ram" ? program.Memory : id == "gpu" ? program.Gpu : id == "disco" ? program.Disk : program.Cpu; }
+    public static PerfProgram[] Pick(PerfProgram[] all, string id, int most)
+    {
+        double least = id == "ram" ? 1048576 : id == "disco" ? 10240 : 0.05; var list = new List<PerfProgram>();
+        foreach (var program in all) if (Value(program, id) >= least) list.Add(program);
+        list.Sort((a, b) => { int order = Value(b, id).CompareTo(Value(a, id)); return order != 0 ? order : string.CompareOrdinal(a.Name, b.Name); });
+        if (list.Count > most) list.RemoveRange(most, list.Count - most); return list.ToArray();
+    }
+
+    // ---- Cómo se leen los números
+    public static string Bits(double bytes) { double bits = bytes * 8; return bits >= 999500000 ? (bits / 1e9).ToString("0.0") + " Gb/s" : bits >= 99950000 ? (bits / 1e6).ToString("0") + " Mb/s" : bits >= 100000 ? (bits / 1e6).ToString("0.0") + " Mb/s" : (bits / 1000).ToString("0") + " kb/s"; }
+    public static string Bytes(double bytes) { return bytes >= 1073741824 ? (bytes / 1073741824).ToString("0.0") + " GB/s" : bytes >= 104857600 ? (bytes / 1048576).ToString("0") + " MB/s" : bytes >= 104857.6 ? (bytes / 1048576).ToString("0.0") + " MB/s" : (bytes / 1024).ToString("0") + " KB/s"; }
+
+    // Tope redondo para el gráfico de red, en bytes: 1, 2 o 5 por una potencia de diez, en Mb/s.
+    public static double Ceiling(double[] first, double[] second)
+    {
+        double most = 0; foreach (double v in first) most = Math.Max(most, v); foreach (double v in second) most = Math.Max(most, v);
+        double wanted = Math.Max(1, most * 8 / 1e6 * 1.1), power = Math.Pow(10, Math.Floor(Math.Log10(wanted)));
+        foreach (double nice in new double[] { 1, 2, 5, 10 }) if (wanted <= nice * power * 1.0000001) return nice * power * 1e6 / 8;
+        return 10 * power * 1e6 / 8;
     }
 }
