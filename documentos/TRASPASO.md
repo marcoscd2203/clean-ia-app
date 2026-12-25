@@ -17,7 +17,7 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 
 | Qué | Dónde |
 |---|---|
-| Código al día | `main` en GitHub, con la 2.29.0; la 2.30.0, en `claude/rendimiento-animaciones` |
+| Código al día | `main` en GitHub, con la 2.30.0 |
 | Copia vieja | `D:\Clean App\.claude\worktrees\project-status-check-0de100`: quedó en la 2.8.2, no trabajar ahí |
 | Carpeta principal | `D:\Clean App`: rama `main`. Antes de trabajar ahí, traer lo último de GitHub |
 | GitHub | `https://github.com/marcoscd2203/clean-ia-app` (**público**), rama principal `main` |
@@ -658,6 +658,7 @@ Todo está en `Cuidado.ps1` y se ve en Diagnóstico (`Get-CareDiagnosis`), Suger
 | 24/12/2026 | **2.27.0:** frenos ocultos en Optimizar y Diagnóstico, Gemini en Arranque y sincronización con el Administrador de tareas |
 | 25/12/2026 | **2.28.0:** página Rendimiento, con la turbina 3D, y métricas sobre el juego más legibles, con la hora |
 | 25/12/2026 | **2.29.0:** avisos de Windows al empezar y al terminar de actualizar |
+| 25/12/2026 | **2.30.0:** ventiladores reales, estado de la refrigeración, una animación por pieza y tutorial de conexión |
 | 24/12/2026 | **2.25.0:** datos más seguros cuando un archivo está ocupado, ventana que vuelve a su lugar y ajustes que no se pierden durante la limpieza automática |
 | 24/12/2026 | **2.24.0:** «Quitar juego» de la lista de Juegos, con vuelta atrás, más animaciones, más velocidad, ventana que se acomoda al tamaño y arreglos de aspecto |
 | 23/12/2026 | **2.21.0:** más animaciones, registro de errores y arreglos para otras escalas de pantalla |
