@@ -117,7 +117,11 @@ Describe 'Aviso de versión nueva' {
     BeforeEach {
         . ([scriptblock]::Create($code))
         $script:installed = 0; $script:noticed = 0; $script:busy = $false; $script:alone = $true
-        function Start-UpdateInstall($update) { $script:installed++; $script:last = $update }
+        # Los avisos de Windows de verdad aparecerían en la pantalla de quien corre las pruebas.
+        $script:toasts = @(); $script:breaks = $false
+        function Show-Toast($title, $text, $tag) { $script:toasts += "$tag|$title|$($script:installed)"; $true }
+        function Hide-Toast($tag) { $script:toasts += "borrado|$tag" }
+        function Start-UpdateInstall($update) { if ($script:breaks) { throw 'no se pudo' }; $script:installed++; $script:last = $update }
         function Test-DoNotDisturb { $script:busy }
         $script:asks = $true; $script:using = $false
         function Test-ElevationPrompt { $script:asks }
@@ -207,6 +211,15 @@ Describe 'Aviso de versión nueva' {
         $App.Job = $null
         Install-Update $false
         $script:installed | Should -Be 1
+    }
+    It 'avisa que empieza justo antes de instalar, y no mientras espera' {
+        $script:using = $true; Install-Update $false; $script:toasts.Count | Should -Be 0
+        $script:using = $false; $App.UpdateAt = (Get-Date).AddSeconds(-1); Install-Update $false
+        $script:toasts -join ';' | Should -Be 'version|Actualizando a la versión 9.9.9…|0'
+    }
+    It 'si no pudo empezar, borra el aviso' {
+        $script:breaks = $true; Install-Update $true
+        $script:toasts[-1] | Should -Be 'borrado|version'
     }
     It 'si lo pedís, se instala sin esperar' {
         $App.PendingUpdate.Todos = $true

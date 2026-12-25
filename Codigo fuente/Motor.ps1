@@ -2925,6 +2925,67 @@ function Get-ReleaseNotes([string]$text, [string]$current, [string]$since = '') 
     return @($all | Where-Object { $v = [version]$_.Version; $_.Cambios.Count -and $v -le $now -and $(if ($from) { $v -gt $from } else { $v -eq $now }) } | Sort-Object { [version]$_.Version } -Descending)
 }
 
+# ---- Avisos de Windows que siguen a la vista aunque la app se cierre. Los globos de la bandeja se van con su ícono, y Windows no siempre los muestra.
+
+$toastId = 'NitroSweep.PCOptimizer'
+$toastLink = 'nitrosweep'
+
+# Windows pide un nombre y un ícono registrados para la cuenta. Tocar el aviso abre la app por su propio enlace, que no recibe nada de afuera.
+function Register-Toast([string]$exe, $icon) {
+    $classes = 'HKCU:\Software\Classes'; $key = "$classes\AppUserModelId\$toastId"
+    if (-not (Test-Path -LiteralPath $key)) { [void](New-Item -Path $key -Force) }
+    Set-ItemProperty -LiteralPath $key -Name 'DisplayName' -Value 'NitroSweep PC Optimizer'
+    if ($icon) {
+        $picture = Join-Path $dataFolder 'aviso.png'
+        if (-not [IO.File]::Exists($picture)) {
+            [void][IO.Directory]::CreateDirectory($dataFolder)
+            $large = New-Object Drawing.Icon($icon, 64, 64); $bitmap = $large.ToBitmap()
+            try { $bitmap.Save($picture, [Drawing.Imaging.ImageFormat]::Png) } finally { $bitmap.Dispose(); $large.Dispose() }
+        }
+        Set-ItemProperty -LiteralPath $key -Name 'IconUri' -Value $picture
+    }
+    if ($exe) {
+        $command = "$classes\$toastLink\shell\open\command"
+        if (-not (Test-Path -LiteralPath $command)) { [void](New-Item -Path $command -Force) }
+        Set-ItemProperty -LiteralPath "$classes\$toastLink" -Name '(default)' -Value 'URL:NitroSweep'
+        Set-ItemProperty -LiteralPath "$classes\$toastLink" -Name 'URL Protocol' -Value ''
+        Set-ItemProperty -LiteralPath $command -Name '(default)' -Value ('"{0}"' -f $exe)
+    }
+}
+
+function Get-ToastXml([string]$title, [string]$text, [bool]$opens) {
+    $xml = New-Object Xml.XmlDocument; $parent = $xml
+    foreach ($name in 'toast', 'visual', 'binding') { $parent = $parent.AppendChild($xml.CreateElement($name)) }
+    $parent.SetAttribute('template', 'ToastGeneric')
+    if ($opens) { $xml.DocumentElement.SetAttribute('activationType', 'protocol'); $xml.DocumentElement.SetAttribute('launch', "${toastLink}:abrir") }
+    foreach ($line in $title, $text) { if ($line) { $item = $xml.CreateElement('text'); $item.InnerText = $line; [void]$parent.AppendChild($item) } }
+    $xml.OuterXml
+}
+
+# Un aviso con la misma etiqueta reemplaza al anterior. Con $minutes, se borra solo. Devuelve si Windows lo aceptó.
+function Show-Toast([string]$title, [string]$text, [string]$tag, [string]$exe = '', $icon = $null, [int]$minutes = 0, [bool]$hidden = $false) {
+    try {
+        Register-Toast $exe $icon
+        [void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
+        [void][Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom, ContentType = WindowsRuntime]
+        $xml = New-Object Windows.Data.Xml.Dom.XmlDocument
+        $xml.LoadXml((Get-ToastXml $title $text ([bool]$exe)))
+        $toast = New-Object Windows.UI.Notifications.ToastNotification $xml
+        $toast.Tag = $tag; $toast.Group = $toastLink; $toast.SuppressPopup = $hidden
+        if ($minutes) { $toast.ExpirationTime = [DateTimeOffset]::Now.AddMinutes($minutes) }
+        [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($toastId).Show($toast)
+        return $true
+    } catch { return $false }
+}
+
+function Hide-Toast([string]$tag) { try { [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]::History.Remove($tag, $toastLink, $toastId) } catch { } }
+
+# El aviso de cuando empieza: la app se cierra enseguida, así que dice qué está pasando y que vuelve sola.
+function Get-UpdateStartNote($update, [bool]$permission) {
+    @{ Titulo = $(if ($update.Anterior) { "Volviendo a la versión $($update.Version)…" } else { "Actualizando a la versión $($update.Version)…" })
+        Texto = $(if ($permission) { 'Me cierro, la instalo y vuelvo. Windows te pide permiso.' } else { 'Me cierro, la instalo y vuelvo. Tarda unos segundos.' }) }
+}
+
 # El aviso de Windows después de actualizarse: la versión y lo primero que cambió. Windows corta en 255 letras.
 function Get-UpdateNote([string]$news, [string]$version, [bool]$back) {
     if ($back) { return @{ Titulo = "Volví a la versión $version"; Texto = 'Tus ajustes y la cuarentena siguen igual.' } }

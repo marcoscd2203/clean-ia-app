@@ -325,6 +325,36 @@ Describe 'Get-UpdateNote' {
     }
 }
 
+Describe 'Avisos de Windows al actualizar' {
+    It 'dice que empieza, y si vuelve a una anterior o hace falta permiso' {
+        $note = Get-UpdateStartNote @{ Version = '2.0.0' } $false
+        $note.Titulo | Should -Be 'Actualizando a la versión 2.0.0…'; $note.Texto | Should -Not -Match 'permiso'
+        (Get-UpdateStartNote @{ Version = '1.0.0'; Anterior = $true } $false).Titulo | Should -Be 'Volviendo a la versión 1.0.0…'
+        (Get-UpdateStartNote @{ Version = '2.0.0' } $true).Texto | Should -Match 'permiso'
+    }
+    It 'arma un aviso válido aunque el texto tenga signos' {
+        $xml = [xml](Get-ToastXml 'A & B <c>' 'Dice "hola"' $true)
+        $xml.toast.visual.binding.text[0] | Should -Be 'A & B <c>'; $xml.toast.visual.binding.text[1] | Should -Be 'Dice "hola"'
+        $xml.toast.launch | Should -Be 'nitrosweep:abrir'
+        ([xml](Get-ToastXml 'A' 'B' $false)).toast.HasAttribute('launch') | Should -BeFalse
+    }
+    It 'el del final reemplaza al del principio, y se puede borrar' {
+        # Con otro nombre y sin mostrarse: solo se mira que Windows lo reciba.
+        $toastId = 'NitroSweep.Prueba' + [guid]::NewGuid().ToString('N'); $toastLink = $toastId.ToLowerInvariant(); $classes = 'HKCU:\Software\Classes'; $dataFolder = Join-Path $TestDrive 'avisos'
+        try {
+            if (-not (Show-Toast 'Empieza' 'Uno' 'version' 'C:\Con espacio\a.exe' ([Drawing.SystemIcons]::Application) 10 $true)) { Set-ItResult -Skipped -Because 'este Windows no recibe avisos'; return }
+            (Get-ItemProperty "$classes\$toastLink\shell\open\command").'(default)' | Should -Be '"C:\Con espacio\a.exe"'
+            [IO.File]::Exists((Get-ItemProperty "$classes\AppUserModelId\$toastId").IconUri) | Should -BeTrue
+            Start-Sleep -Milliseconds 700; Show-Toast 'Termina' 'Dos' 'version' '' $null 0 $true | Should -BeTrue; Start-Sleep -Milliseconds 700
+            $seen = @([Windows.UI.Notifications.ToastNotificationManager]::History.GetHistory($toastId))
+            if (-not $seen.Count) { Set-ItResult -Skipped -Because 'este Windows no guarda avisos'; return }
+            $seen.Count | Should -Be 1; $seen[0].Content.GetXml() | Should -Match 'Termina'
+            Hide-Toast 'version'; Start-Sleep -Milliseconds 700
+            @([Windows.UI.Notifications.ToastNotificationManager]::History.GetHistory($toastId) | Where-Object { $_ }).Count | Should -Be 0
+        } finally { foreach ($key in "$classes\AppUserModelId\$toastId", "$classes\$toastLink") { Remove-Item -LiteralPath $key -Recurse -Force -ErrorAction SilentlyContinue } }
+    }
+}
+
 Describe 'Get-UpdaterScript' {
     It 'genera un script válido aunque las rutas tengan comillas' {
         $update = @{ Version = '9.9.9'; Tipo = 'Inno'; Todos = $true; Archivo = "C:\Users\O'Neil\Setup.exe" }

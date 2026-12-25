@@ -6839,7 +6839,7 @@ function Start-FpsTest($tests) {
         Update-GamePage
         $text = if ($answer.Ok) { Format-FpsResult $answer.Prueba } else { [string]$answer.Motivo }
         Set-Status $text $(if ($answer.Ok) { 'accent' } else { 'warn' })
-        Send-UpdateNote @{ Titulo = $(if ($answer.Ok) { 'Listo: medí los FPS' } else { 'No pude medir los FPS' }); Texto = $text }
+        Send-UpdateNote @{ Titulo = $(if ($answer.Ok) { 'Listo: medí los FPS' } else { 'No pude medir los FPS' }); Texto = $text; Etiqueta = 'fps' }
         $App.DiagTime = [DateTime]::MinValue
         if ($form.Visible -and $App.Page -eq 'Diagnóstico') { Start-Diagnosis }
     }
@@ -7745,12 +7745,13 @@ function Show-Balloon([string]$title, [string]$text, [string]$page = '') {
 }
 
 # Cómo salió la actualización se avisa siempre, con la ventana abierta o no. Si estás jugando o hay algo en pantalla completa, espera.
-# Sin el ícono de la bandeja Windows no muestra avisos: si no lo usás, aparece solo por un momento.
+# Si Windows no acepta el aviso, va un globo de la bandeja. Sin ícono no hay globo: si no lo usás, aparece solo por un momento.
 $UI.NoteTimer = New-Object Windows.Forms.Timer
 $UI.NoteTimer.Add_Tick({
     if ($App.UpdateNote) {
         if (Test-DoNotDisturb) { $this.Interval = 30 * 1000; return }
         $note = $App.UpdateNote; $App.UpdateNote = $null
+        if (Show-Toast $note.Titulo $note.Texto $(if ($note.Etiqueta) { $note.Etiqueta } else { 'version' }) $launcherPath $launcherIcon) { $this.Stop(); return }
         $this.Interval = 20 * 1000
         $UI.Tray.Visible = $true
         Show-Balloon $note.Titulo $note.Texto
@@ -8273,8 +8274,11 @@ function Install-Update([bool]$asked) {
     Stop-UpdateCount
     $reopen = if ($form.Visible -or $App.Opening) { '' } else { '--bandeja' }
     if (Test-UpdateMoves $update) { $update.Mudar = $true }
+    # Queda a la vista mientras se instala, con la app cerrada; el de cómo salió lo reemplaza. Si algo la frena, se borra a los 10 minutos.
+    $note = Get-UpdateStartNote $update (Test-UpdateNeedsAdmin $update)
+    [void](Show-Toast $note.Titulo $note.Texto 'version' $launcherPath $launcherIcon 10)
     try { Start-UpdateInstall $update $launcherPath $reopen $PID $asked }
-    catch { Update-UpdateBanner; Set-Status "No pude instalar la versión $($update.Version): $($_.Exception.Message)" 'warn'; return }
+    catch { Hide-Toast 'version'; Update-UpdateBanner; Set-Status "No pude instalar la versión $($update.Version): $($_.Exception.Message)" 'warn'; return }
     Exit-App
 }
 
