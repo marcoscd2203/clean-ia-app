@@ -1,11 +1,11 @@
 ﻿# Pendientes de NitroSweep PC Optimizer (antes Clean IA App)
 
-Actualizado el **25/12/2026**. Versión publicada: **2.29.0**. El contexto general está
+Actualizado el **25/12/2026**. Versión publicada: **2.30.0**. El contexto general está
 en [`TRASPASO.md`](TRASPASO.md).
 
 ## 1. Publicación
 
-La **2.30.0** (sin publicar) suma los ventiladores reales, el estado de la refrigeración, una animación por pieza y el tutorial para conectar los del gabinete, a pedido del usuario. Cómo está hecha: TRASPASO, «2.30.0».
+La **2.30.0** (25/12, PR 54) está publicada y firmada. Suma los ventiladores reales, el estado de la refrigeración, una animación por pieza y el tutorial para conectar los del gabinete, a pedido del usuario. Cómo está hecha: TRASPASO, «2.30.0».
 
 - [ ] Ver el lector con juegos que traen antitrampas: no se probó si alguno rechaza PawnIO.
 - [ ] Ver la fila del lector en la ventana del instalador: compila, falta mirarla.
