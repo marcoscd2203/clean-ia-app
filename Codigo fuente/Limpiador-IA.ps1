@@ -7418,7 +7418,7 @@ $panelFps = 'fps', 'fps-bajo', 'cuadro'
 # Un ejemplo para la vista previa y las capturas.
 function New-PanelSample {
     $data = New-Object 'Collections.Generic.Dictionary[string,double]'
-    foreach ($pair in @('fps', 144), @('fps-bajo', 98), @('cuadro', 6.9), @('gpu-uso', 97), @('gpu-temp', 64), @('gpu-vent', 48), @('gpu-mhz', 1905), @('gpu-mem', 6.2), @('gpu-watts', 212), @('cpu-uso', 38), @('cpu-temp', 61), @('cpu-mhz', 4550), @('ram-uso', 62), @('ram-gb', 9.9)) { $data[$pair[0]] = $pair[1] }
+    foreach ($pair in @('fps', 144), @('fps-bajo', 98), @('cuadro', 6.9), @('gpu-uso', 97), @('gpu-temp', 64), @('gpu-vent', 48), @('gpu-mhz', 1905), @('gpu-mem', 6.2), @('gpu-watts', 212), @('cpu-uso', 38), @('cpu-temp', 61), @('cpu-mhz', 4550), @('ram-uso', 62), @('ram-gb', 9.9), @('hora', 1294)) { $data[$pair[0]] = $pair[1] }
     , $data
 }
 
@@ -7439,18 +7439,19 @@ function Format-Keys([int]$keys) {
 function Show-PanelDialog {
     $settings = Get-Settings
     $panel = New-Box 'None' 0 ''
-    $panel.Dock = 'None'; $panel.Size = New-Object Drawing.Size((S 790), (S 462))
+    $panel.Dock = 'None'; $panel.Size = New-Object Drawing.Size((S 790), (S 498))
     $App.PanelChoice = $settings; $App.PanelValues = @{}
     $App.PanelChoice.PanelTeclas = [bool]$settings.PanelTeclas -or -not $settings.PanelVisto
     if (-not $settings.PanelVisto) { $App.PanelChoice.PanelJuego = $true }
     $columns = @(
         @('Placa de video', @('gpu-uso', 'Uso'), @('gpu-temp', 'Temperatura'), @('gpu-vent', 'Ventilador'), @('gpu-mhz', 'Velocidad'), @('gpu-mem', 'Memoria de video'), @('gpu-watts', 'Consumo')),
         @('Juego', @('fps', 'FPS'), @('fps-bajo', 'FPS mínimos'), @('cuadro', 'Tiempo por imagen'), 'Memoria RAM', @('ram-uso', 'Uso'), @('ram-gb', 'Ocupada')),
-        @('Procesador', @('cpu-uso', 'Uso'), @('cpu-temp', 'Temperatura'), @('cpu-mhz', 'Velocidad')))
+        @('Procesador', @('cpu-uso', 'Uso'), @('cpu-temp', 'Temperatura'), @('cpu-mhz', 'Velocidad'), @('hora', 'Hora')))
     for ($i = 0; $i -lt 3; $i++) {
         $y = 0
         foreach ($entry in $columns[$i]) {
             if ($entry -is [string]) { $title = New-Label $entry $Fonts.Strong; $title.Location = New-Object Drawing.Point((S (266 * $i)), (S ($y + 2))); $panel.Controls.Add($title); $y += 28; continue }
+            if ($entry[0] -eq 'hora') { $y += 10 } # No es un dato del procesador: va aparte.
             $check = New-Check $entry[1] (266 * $i) $y
             $check.Tag = $entry[0]; $check.Checked = $entry[0] -in @($App.PanelChoice.PanelDatos)
             $check.Add_CheckedChanged({ $id = [string]$this.Tag; $App.PanelChoice.PanelDatos = @(@($App.PanelChoice.PanelDatos | Where-Object { $_ -ne $id }) + $(if ($this.Checked) { $id })); Update-PanelPreview })
@@ -7459,9 +7460,9 @@ function Show-PanelDialog {
             $panel.Controls.AddRange(@($check, $value)); $App.PanelValues[$entry[0]] = $value; $y += 28
         }
     }
-    $on = New-Check 'Mostrarlas cuando juego' 532 140
+    $on = New-Check 'Mostrarlas cuando juego' 532 150
     $on.Checked = [bool]$App.PanelChoice.PanelJuego; $on.Add_CheckedChanged({ $App.PanelChoice.PanelJuego = $this.Checked })
-    $useKeys = New-Check 'Usar las teclas' 532 168
+    $useKeys = New-Check 'Usar las teclas' 532 178
     $useKeys.Checked = [bool]$App.PanelChoice.PanelTeclas; $useKeys.Add_CheckedChanged({ $App.PanelChoice.PanelTeclas = $this.Checked })
     $panel.Controls.AddRange(@($on, $useKeys))
     $x = 0
@@ -7469,8 +7470,8 @@ function Show-PanelDialog {
         @('Dónde', 'PanelEsquina', 'Arriba a la izquierda', 'Arriba a la derecha', 'Abajo a la izquierda', 'Abajo a la derecha'), @('Forma', 'PanelBarra', 'Lista', 'Barra'), @('Tamaño', 'PanelTamano', 'Chico', 'Normal', 'Grande', 'Muy grande'),
         @('Color', 'PanelColor', 'Violeta', 'Turquesa', 'Verde', 'Naranja', 'Rosa', 'Blanco'), @('Fondo', 'PanelFondo', 'Oscuro', 'Suave', 'Sin fondo'))) {
         $width = if ($x) { 136 } else { 198 }
-        $label = New-Label $option[0] $Fonts.Small 'muted'; $label.Location = New-Object Drawing.Point((S $x), (S 206))
-        $combo = New-Combo $width; $combo.Location = New-Object Drawing.Point((S $x), (S 226)); $combo.AccessibleName = $option[0]; $combo.Tag = $option[1]
+        $label = New-Label $option[0] $Fonts.Small 'muted'; $label.Location = New-Object Drawing.Point((S $x), (S 214))
+        $combo = New-Combo $width; $combo.Location = New-Object Drawing.Point((S $x), (S 234)); $combo.AccessibleName = $option[0]; $combo.Tag = $option[1]
         foreach ($name in $option[2..9]) { if ($name) { [void]$combo.Items.Add($name) } }
         $now = $App.PanelChoice[$option[1]]
         $combo.SelectedIndex = if ($option[1] -eq 'PanelEsquina') { [Math]::Max(0, [array]::IndexOf($panelCorners, [string]$now)) } else { [Math]::Max(0, [Math]::Min($combo.Items.Count - 1, [int]$now)) }
@@ -7482,7 +7483,7 @@ function Show-PanelDialog {
     }
     $x = 0
     foreach ($entry in @(@('Activar o apagar', 'TeclaActivar'), @('Mostrar u ocultar', 'TeclaMostrar'), @('Cambiar de esquina', 'TeclaEsquina'))) {
-        $label = New-Label $entry[0] $Fonts.Small 'muted'; $label.Location = New-Object Drawing.Point((S $x), (S 270))
+        $label = New-Label $entry[0] $Fonts.Small 'muted'; $label.Location = New-Object Drawing.Point((S $x), (S 278))
         $box = New-Object Windows.Forms.TextBox
         $box.ReadOnly = $true; $box.Font = $Fonts.Body; $box.Tag = $entry[1]; $box.AccessibleName = $entry[0]; $box.ShortcutsEnabled = $false; $box.Text = [Idioma]::T((Format-Keys $App.PanelChoice[$entry[1]]))
         $box.Add_KeyDown({
@@ -7492,12 +7493,12 @@ function Show-PanelDialog {
             if ($code -in 8, 46) { $all = 0 } elseif (-not ($all -band 0x60000) -and ($code -lt 112 -or $code -gt 135)) { $this.Text = [Idioma]::T('Sumale Ctrl o Alt'); return }
             $App.PanelChoice[[string]$this.Tag] = $all; $this.Text = [Idioma]::T((Format-Keys $all))
         })
-        $field = New-Field $box 10 7; $field.SetBounds((S $x), (S 290), (S 198), (S 34))
+        $field = New-Field $box 10 7; $field.SetBounds((S $x), (S 298), (S 198), (S 34))
         $panel.Controls.AddRange(@($label, $field)); $x += 210
     }
-    $hint = New-Label "Tocá un cuadro`ny apretá las teclas." $Fonts.Small 'muted'; $hint.Location = New-Object Drawing.Point((S 640), (S 290)); $panel.Controls.Add($hint)
+    $hint = New-Label "Tocá un cuadro`ny apretá las teclas." $Fonts.Small 'muted'; $hint.Location = New-Object Drawing.Point((S 640), (S 298)); $panel.Controls.Add($hint)
     $App.PanelPicture = New-Object Windows.Forms.PictureBox
-    $App.PanelPicture.SetBounds(0, (S 336), (S 790), (S 124)); $App.PanelPicture.SizeMode = 'CenterImage'; $App.PanelPicture.BackColor = [Drawing.Color]::FromArgb(15, 12, 28); $App.PanelPicture.AccessibleName = 'Vista previa'
+    $App.PanelPicture.SetBounds(0, (S 344), (S 790), (S 152)); $App.PanelPicture.SizeMode = 'CenterImage'; $App.PanelPicture.BackColor = [Drawing.Color]::FromArgb(15, 12, 28); $App.PanelPicture.AccessibleName = 'Vista previa'
     $panel.Controls.Add($App.PanelPicture)
     # Una copia escondida mide mientras tanto, para mostrar al lado de cada dato lo que da en esta PC.
     $App.PanelProbe = $null; $App.PanelKnown = $captureDir -as [bool]
@@ -7512,7 +7513,7 @@ function Show-PanelDialog {
 function Update-PanelPreview {
     if (-not $App.PanelPicture) { return }
     $old = $App.PanelPicture.Image
-    $App.PanelPicture.Image = [GamePanel]::Preview((New-PanelSample), (New-PanelLook $App.PanelChoice), [single]$App.Scale)
+    $App.PanelPicture.Image = [GamePanel]::Mock((New-PanelSample), (New-PanelLook $App.PanelChoice), [single]$App.Scale, $App.PanelPicture.Width, $App.PanelPicture.Height)
     if ($old) { $old.Dispose() }
 }
 

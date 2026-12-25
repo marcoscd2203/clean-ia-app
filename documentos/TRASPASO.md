@@ -370,6 +370,8 @@ usuarios. No hay forma de frenarlo después.
 - **Gasto:** 100 ms de procesador por segundo con animaciones, 33 sin ellas y 7 solo midiendo. Antes de acotar el redibujo eran 300: `MotionValue.Pace` limita los cuadros y `slide.Changed` invalida solo la zona que se mueve.
 - **`Sensors.Speed`** abre su contador aparte: en frío tardaba más de 5 s y frenaba la primera lectura, también en las métricas en pantalla.
 - **Capturas:** usan `$App.PerfSample`, datos inventados.
+- **Métricas sobre el juego (`GamePanel`):** se dibujan en una imagen con transparencia por punto y se entregan con `UpdateLayeredWindow`. No volver a `Opacity` ni `TransparencyKey`: transparentaban las letras y les dejaban un borde sucio. Letra Bahnschrift, con Segoe UI de reserva. `widest` guarda el lugar del valor más ancho para que el panel no cambie de tamaño; un dato nuevo tiene que estar ahí. Si nada cambió, no se redibuja.
+- **La hora** es el dato `hora`, en minutos desde la medianoche, y se escribe con el formato corto de Windows. Viene sin tildar.
 
 ### 2.27.0: frenos ocultos, Gemini en Arranque y Administrador de tareas
 

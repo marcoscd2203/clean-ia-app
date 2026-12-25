@@ -6731,6 +6731,9 @@ en> Didn't respond
 es> Hora
 en> Time
 
+es> HORA
+en> TIME
+
 es> momento
 en> moment
 

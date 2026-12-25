@@ -455,20 +455,29 @@ public sealed class GamePanel : Form
 {
     [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
-    private static readonly Color Clear = Color.FromArgb(2, 2, 4);
-    private readonly System.Threading.Timer timer; private readonly Sensors sensors = new Sensors(); private Font big, small;
+    [StructLayout(LayoutKind.Sequential)] private struct Spot { public int X, Y; }
+    [StructLayout(LayoutKind.Sequential, Pack = 1)] private struct Blend { public byte Op, Flags, Alpha, Format; }
+    [DllImport("user32.dll", SetLastError = true)] private static extern bool UpdateLayeredWindow(IntPtr window, IntPtr screen, IntPtr place, ref Spot size, IntPtr source, ref Spot from, int key, ref Blend blend, int flags);
+    [DllImport("user32.dll")] private static extern IntPtr GetDC(IntPtr window);
+    [DllImport("user32.dll")] private static extern int ReleaseDC(IntPtr window, IntPtr dc);
+    [DllImport("gdi32.dll")] private static extern IntPtr CreateCompatibleDC(IntPtr dc);
+    [DllImport("gdi32.dll")] private static extern bool DeleteDC(IntPtr dc);
+    [DllImport("gdi32.dll")] private static extern IntPtr SelectObject(IntPtr dc, IntPtr thing);
+    [DllImport("gdi32.dll")] private static extern bool DeleteObject(IntPtr thing);
+    private readonly System.Threading.Timer timer; private readonly Sensors sensors = new Sensors(); private Font huge, big, small;
     private readonly float zoom; private int working; private PanelLook look; private volatile bool ended;
-    private List<string[]> rows = new List<string[]>(); private bool wanted;
+    private List<Row> rows = new List<Row>(); private bool wanted; private string drawn;
     public FrameLink Link; public volatile bool Hushed; public volatile int Game;
     // La copia escondida de la configuración: mide, pero no le cambia a la otra qué juego mirar.
     public volatile bool Probe;
+    public bool Painted { get; private set; }
     public Dictionary<string, double> Last = new Dictionary<string, double>();
 
     // game en 0: se ve sobre cualquier programa, y los FPS son los del que esté adelante.
     public GamePanel(int game, PanelLook look, FrameLink link, float zoom)
     {
         Game = game; this.zoom = zoom; Link = link;
-        FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual; TopMost = true; AutoScaleMode = AutoScaleMode.None; DoubleBuffered = true; Text = "NitroSweep";
+        FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual; TopMost = true; AutoScaleMode = AutoScaleMode.None; Text = "NitroSweep";
         Apply(look);
         IntPtr made = Handle; // El reloj trabaja en otro hilo: necesita la ventana creada.
         timer = new System.Threading.Timer(delegate { if (Interlocked.Exchange(ref working, 1) == 1) return; try { Tick(); } catch { } finally { working = 0; } }, null, 100, 1000);
@@ -479,11 +488,17 @@ public sealed class GamePanel : Form
 
     public void Apply(PanelLook next)
     {
-        look = next; var oldBig = big; var oldSmall = small;
-        big = new Font("Segoe UI Semibold", 11.5f * next.Size); small = new Font("Segoe UI Semibold", 9f * next.Size);
-        if (oldBig != null) { oldBig.Dispose(); oldSmall.Dispose(); }
-        bool none = next.Back <= 0; BackColor = none ? Clear : Color.FromArgb(15, 12, 28); TransparencyKey = none ? Clear : Color.Empty; Opacity = none ? 1 : next.Back;
-        SetRows(Read(Last, look.Items)); if (wanted) Place();
+        look = next; var old = new[] { huge, big, small }; float k = zoom * next.Size;
+        huge = Letter(27 * k); big = Letter(19 * k); small = Letter(13 * k);
+        foreach (var font in old) if (font != null) font.Dispose();
+        drawn = null; SetRows(Cells(Last, look.Items)); if (wanted) Place();
+    }
+
+    // Bahnschrift es la letra de las señales de tránsito: números anchos y parejos, que se leen de un vistazo. Windows la trae desde 2017.
+    private static Font Letter(float pixels)
+    {
+        var font = new Font("Bahnschrift SemiBold", pixels, FontStyle.Regular, GraphicsUnit.Pixel); if (font.Name.StartsWith("Bahnschrift")) return font;
+        font.Dispose(); return new Font("Segoe UI Semibold", pixels, FontStyle.Regular, GraphicsUnit.Pixel);
     }
 
     private static string Show(Dictionary<string, double> data, string id)
@@ -502,21 +517,40 @@ public sealed class GamePanel : Form
             case "gpu-watts": return value.ToString("0", culture) + " W";
             case "gpu-mem": return "VRAM " + value.ToString("0.0", culture) + " GB";
             case "ram-gb": return value.ToString("0.0", culture) + " GB";
+            // La hora viaja en minutos desde la medianoche y se escribe como la tenga Windows: 21:34 o 9:34 p. m.
+            case "hora": return DateTime.Today.AddMinutes(value).ToString("t", culture).Replace('\u00A0', ' ').Replace('\u202F', ' ');
             default: return value.ToString("0", culture) + " %";
         }
     }
     public static string Format(Dictionary<string, double> data, string id) { return Show(data, id) ?? ""; }
 
     // Un renglón por pieza: nombre y valores. Lo que no se sabe no se muestra.
+    private sealed class Cell { public string Id, Text, Widest; public bool Hot; }
+    private sealed class Row { public string Name; public List<Cell> Cells = new List<Cell>(); public bool Alone { get { return Cells[0].Id == "hora" || Name == "FPS"; } } }
+
+    // El valor más ancho de cada dato: se le guarda ese lugar para que el panel no cambie de tamaño a cada segundo.
+    private static readonly Dictionary<string, double> widest = new Dictionary<string, double> { { "fps", 888 }, { "fps-bajo", 888 }, { "cuadro", 88.8 }, { "gpu-uso", 100 }, { "gpu-temp", 88 }, { "gpu-vent", 100 }, { "gpu-mhz", 8888 }, { "gpu-mem", 88.8 }, { "gpu-watts", 888 }, { "cpu-uso", 100 }, { "cpu-temp", 88 }, { "cpu-mhz", 8888 }, { "ram-uso", 100 }, { "ram-gb", 88.8 }, { "hora", 22 * 60 + 48 } };
+
+    private static List<Row> Cells(Dictionary<string, double> data, string[] items)
+    {
+        var list = new List<Row>();
+        foreach (var group in new[] { new[] { "FPS", "fps", "fps-bajo", "cuadro" }, new[] { "GPU", "gpu-uso", "gpu-temp", "gpu-vent", "gpu-mhz", "gpu-mem", "gpu-watts" }, new[] { "CPU", "cpu-uso", "cpu-temp", "cpu-mhz" }, new[] { "RAM", "ram-uso", "ram-gb" }, new[] { Idioma.T("HORA"), "hora" } })
+        {
+            var row = new Row { Name = group[0] };
+            for (int i = 1; i < group.Length; i++)
+            {
+                string id = group[i], text = Array.IndexOf(items, id) >= 0 ? Show(data, id) : null; if (text == null) continue; double value; data.TryGetValue(id, out value);
+                row.Cells.Add(new Cell { Id = id, Text = text, Widest = Show(widest, id), Hot = id == "gpu-temp" && value >= 85 || id == "cpu-temp" && value >= 90 });
+            }
+            if (row.Cells.Count > 0) list.Add(row);
+        }
+        return list;
+    }
+
     public static List<string[]> Read(Dictionary<string, double> data, string[] items)
     {
         var list = new List<string[]>();
-        foreach (var group in new[] { new[] { "FPS", "fps", "fps-bajo", "cuadro" }, new[] { "GPU", "gpu-uso", "gpu-temp", "gpu-vent", "gpu-mhz", "gpu-mem", "gpu-watts" }, new[] { "CPU", "cpu-uso", "cpu-temp", "cpu-mhz" }, new[] { "RAM", "ram-uso", "ram-gb" } })
-        {
-            var row = new List<string> { group[0] };
-            for (int i = 1; i < group.Length; i++) { string text = Array.IndexOf(items, group[i]) >= 0 ? Show(data, group[i]) : null; if (text != null) row.Add(text); }
-            if (row.Count > 1) list.Add(row.ToArray());
-        }
+        foreach (var row in Cells(data, items)) { var line = new List<string> { row.Name }; foreach (var cell in row.Cells) line.Add(cell.Text); list.Add(line.ToArray()); }
         return list;
     }
 
@@ -525,30 +559,124 @@ public sealed class GamePanel : Form
         if (ended) return;
         int front = GameBooster.Foreground().Id, game = Game; bool show = !Hushed && (game == 0 || front == game);
         if (Link != null && !Probe) Link.Target = game != 0 ? game : front;
-        var data = sensors.Read(Link); var next = Read(data, look.Items);
+        var data = sensors.Read(Link); data["hora"] = Math.Floor(DateTime.Now.TimeOfDay.TotalMinutes); var next = Cells(data, look.Items);
         if (!ended && !IsDisposed) BeginInvoke((Action)delegate { if (ended) return; Last = data; wanted = show; SetRows(next); Place(); });
     }
 
     public void Toggle() { Hushed = !Hushed; wanted = !Hushed; Place(); }
 
-    private const TextFormatFlags Flags = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
     private int S(double value) { return (int)Math.Round(value * zoom * look.Size); }
-    private int Wide(string text, Font font) { return TextRenderer.MeasureText(text, font, Size.Empty, Flags).Width; }
 
-    // Lista: un renglón por pieza, con los valores en columnas. Barra: todo en una línea.
-    private int[] Columns()
+    // ---- Dibujo. Cada letra es opaca y lleva borde oscuro: lo único que se transparenta es el fondo.
+    private static readonly StringFormat Tight = new StringFormat(StringFormat.GenericTypographic) { FormatFlags = StringFormatFlags.NoWrap | StringFormatFlags.NoClip | StringFormatFlags.MeasureTrailingSpaces };
+    private static readonly Color Soft = Color.FromArgb(214, 219, 232), Heat = Color.FromArgb(255, 178, 66);
+
+    private static int Wide(Graphics g, string text, Font font) { return (int)Math.Ceiling(g.MeasureString(text, font, PointF.Empty, Tight).Width); }
+    private static bool IsNumber(string word) { return word.Length > 0 && char.IsDigit(word[0]); }
+
+    // El número va grande y su unidad, chica al lado.
+    private int WideCell(Graphics g, string text, Font number)
     {
-        int most = 0; foreach (var row in rows) most = Math.Max(most, row.Length); var wide = new int[most];
-        foreach (var row in rows) for (int i = 0; i < row.Length; i++) wide[i] = Math.Max(wide[i], Wide(row[i], i == 0 ? small : big));
-        return wide;
+        int x = 0; string[] words = text.Split(' ');
+        for (int i = 0; i < words.Length; i++) x += Wide(g, words[i], IsNumber(words[i]) ? number : small) + (i > 0 ? S(3) : 0);
+        return x;
     }
 
-    private void SetRows(List<string[]> next)
+    private static float Rise(Font font) { return font.Size * font.FontFamily.GetCellAscent(font.Style) / font.FontFamily.GetEmHeight(font.Style); }
+
+    // foot: la línea sobre la que se apoyan las letras, para que números y unidades queden parejos.
+    private void Word(Graphics g, string text, Font font, int x, int foot, Color color)
     {
-        rows = next; int x = S(10), line = big.Height + S(1);
-        if (look.Bar) { foreach (var row in rows) { for (int i = 0; i < row.Length; i++) x += Wide(row[i], i == 0 ? small : big) + S(i == 0 ? 6 : 10); x += S(8); } Size = new Size(Math.Max(S(20), x - S(8)), line + S(10)); }
-        else { foreach (int wide in Columns()) x += wide + S(12); Size = new Size(Math.Max(S(20), x - S(2)), line * Math.Max(1, rows.Count) + S(12)); }
-        Invalidate();
+        float y = (float)Math.Round(foot - Rise(font)); bool thick = look.Back < 0.7; int far = Math.Max(1, S(thick ? 1.6 : 1));
+        using (var dark = new SolidBrush(Color.FromArgb(thick ? 150 : 90, 0, 0, 0)))
+        {
+            for (int dx = -far; dx <= far; dx += far) for (int dy = -far; dy <= far; dy += far) if (dx != 0 || dy != 0) g.DrawString(text, font, dark, x + dx, y + dy, Tight);
+        }
+        using (var brush = new SolidBrush(color)) g.DrawString(text, font, brush, x, y, Tight);
+    }
+
+    private void DrawCell(Graphics g, Cell cell, Font number, int x, int foot)
+    {
+        string[] words = cell.Text.Split(' ');
+        for (int i = 0; i < words.Length; i++)
+        {
+            bool value = IsNumber(words[i]) || words.Length == 1; Font font = IsNumber(words[i]) ? number : small; if (i > 0) x += S(3);
+            Word(g, words[i], font, x, foot, cell.Hot ? Heat : value ? Color.White : Soft); x += Wide(g, words[i], font);
+        }
+    }
+
+    // Lista: los FPS arriba, bien grandes, y abajo una pieza por renglón con los valores en columnas. Barra: todo en una línea.
+    // Con g en nulo solo mide.
+    private Size Lay(Graphics g, Graphics measure)
+    {
+        int pad = S(12), x = pad + S(3), gap = S(14), y = S(8), right = 0, line = S(25), tall = S(33), name = 0; var columns = new List<int>();
+        Func<Cell, Font, int> room = (cell, font) => Math.Max(WideCell(measure, cell.Text, font), WideCell(measure, cell.Widest, font));
+        if (look.Bar)
+        {
+            foreach (var row in rows)
+            {
+                if (g != null) Word(g, row.Name, small, x, y + S(19), look.Accent); x += Wide(measure, row.Name, small) + S(7);
+                foreach (var cell in row.Cells) { int wide = room(cell, big); if (g != null) DrawCell(g, cell, big, x + wide - WideCell(measure, cell.Text, big), y + S(19)); x += wide + S(11); }
+                x += S(9);
+            }
+            return new Size(Math.Max(S(20), x - S(20) + pad), S(40));
+        }
+        foreach (var row in rows)
+        {
+            name = Math.Max(name, Wide(measure, row.Name, small)); if (row.Alone) continue;
+            for (int i = 0; i < row.Cells.Count; i++) { int wide = room(row.Cells[i], big); if (i == columns.Count) columns.Add(wide); else columns[i] = Math.Max(columns[i], wide); }
+        }
+        foreach (var row in rows)
+        {
+            bool first = row.Name == "FPS"; int at = x + name + S(11), foot = y + (first ? S(26) : S(19));
+            if (g != null) Word(g, row.Name, small, x, foot, look.Accent);
+            for (int i = 0; i < row.Cells.Count; i++)
+            {
+                var cell = row.Cells[i]; Font font = cell.Id == "fps" ? huge : big; int wide = row.Alone ? room(cell, font) : columns[i], used = WideCell(measure, cell.Text, font);
+                if (g != null) DrawCell(g, cell, font, row.Alone ? at : at + wide - used, foot); at += wide + gap;
+            }
+            right = Math.Max(right, at - gap); y += first ? tall : line;
+        }
+        return new Size(Math.Max(S(20), right + pad), y + S(7));
+    }
+
+    private Bitmap Render()
+    {
+        Size size; using (var probe = new Bitmap(1, 1)) using (var g = Graphics.FromImage(probe)) { g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit; size = Lay(null, g); }
+        var image = new Bitmap(size.Width, size.Height, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+        using (var g = Graphics.FromImage(image))
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias; g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+            if (look.Back > 0)
+            {
+                using (var path = Shapes.Rounded(new RectangleF(0.5f, 0.5f, size.Width - 1.5f, size.Height - 1.5f), S(9)))
+                using (var back = new SolidBrush(Color.FromArgb((int)(255 * look.Back), 11, 10, 20))) using (var edge = new Pen(Color.FromArgb(38, 255, 255, 255), 1)) { g.FillPath(back, path); g.DrawPath(edge, path); }
+                using (var mark = Shapes.Rounded(new RectangleF(S(5), S(9), S(3), size.Height - 2 * S(9)), S(1.5))) using (var brush = new SolidBrush(look.Accent)) g.FillPath(brush, mark);
+            }
+            Lay(g, g);
+        }
+        return image;
+    }
+
+    private void SetRows(List<Row> next)
+    {
+        // Si no cambió nada, no se vuelve a dibujar: el juego tiene mejores cosas que hacer.
+        var said = new System.Text.StringBuilder(); foreach (var row in next) { said.Append(row.Name); foreach (var cell in row.Cells) said.Append('|').Append(cell.Text).Append(cell.Hot ? "!" : ""); said.Append('\n'); }
+        rows = next; if (said.ToString() == drawn) return; drawn = said.ToString();
+        if (timer == null && !IsHandleCreated) return;
+        using (var image = Render()) { Size = image.Size; Put(image); }
+    }
+
+    // Le da a Windows la imagen con la transparencia de cada punto. Con Opacity se transparentaban también las letras.
+    private void Put(Bitmap image)
+    {
+        IntPtr screen = GetDC(IntPtr.Zero), memory = CreateCompatibleDC(screen), bits = image.GetHbitmap(Color.FromArgb(0)), old = SelectObject(memory, bits);
+        try
+        {
+            var size = new Spot { X = image.Width, Y = image.Height }; var from = new Spot(); var blend = new Blend { Alpha = 255, Format = 1 };
+            Painted = UpdateLayeredWindow(Handle, screen, IntPtr.Zero, ref size, memory, ref from, 0, ref blend, 2);
+        }
+        finally { SelectObject(memory, old); DeleteObject(bits); DeleteDC(memory); ReleaseDC(IntPtr.Zero, screen); }
     }
 
     private void Place()
@@ -562,32 +690,36 @@ public sealed class GamePanel : Form
         SetWindowPos(Handle, new IntPtr(-1), x, y, 0, 0, 0x0001 | 0x0010);
     }
 
-    protected override void OnPaint(PaintEventArgs e) { Draw(e.Graphics); }
+    // La misma imagen que se ve en el juego, para la vista previa de la configuración.
+    public static Bitmap Preview(Dictionary<string, double> data, PanelLook look, float zoom) { using (var panel = new GamePanel(look, data, zoom)) return panel.Render(); }
 
-    private void Draw(Graphics g)
+    // Cómo queda en la pantalla: en su esquina y sobre un juego. Si no entra, se achica.
+    public static Bitmap Mock(Dictionary<string, double> data, PanelLook look, float zoom, int width, int height)
     {
-        int x = S(10), y = S(5), line = big.Height + S(1); var columns = look.Bar ? null : Columns();
-        foreach (var row in rows)
+        var image = Scene(width, height); int gap = (int)(8 * zoom);
+        using (var panel = Preview(data, look, zoom)) using (var g = Graphics.FromImage(image))
         {
-            for (int i = 0; i < row.Length; i++)
-            {
-                var font = i == 0 ? small : big; int down = i == 0 ? (big.Height - small.Height) * 3 / 4 : 0;
-                TextRenderer.DrawText(g, row[i], font, new Point(x, y + down), i == 0 ? look.Accent : Color.White, Flags);
-                x += look.Bar ? Wide(row[i], font) + S(i == 0 ? 6 : 10) : columns[i] + S(12);
-            }
-            if (look.Bar) x += S(8); else { x = S(10); y += line; }
+            float fit = Math.Min(1f, Math.Min((width - 2f * gap) / panel.Width, (height - 2f * gap) / panel.Height)); int w = (int)(panel.Width * fit), h = (int)(panel.Height * fit);
+            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            g.DrawImage(panel, new Rectangle(look.Corner.Contains("derecha") ? width - w - gap : gap, look.Corner.Contains("abajo") ? height - h - gap : gap, w, h));
         }
+        return image;
     }
 
-    // La misma imagen que se ve en el juego, para la vista previa de la configuración.
-    public static Bitmap Preview(Dictionary<string, double> data, PanelLook look, float zoom)
+    // Un paisaje inventado, con cielo claro y suelo oscuro: muestra cómo se lee sobre cualquier juego.
+    public static Bitmap Scene(int width, int height)
     {
-        using (var panel = new GamePanel(look, data, zoom))
+        var image = new Bitmap(width, height); var box = new Rectangle(0, 0, width, height);
+        using (var g = Graphics.FromImage(image)) using (var sky = new LinearGradientBrush(box, Color.FromArgb(120, 178, 214), Color.FromArgb(250, 226, 178), LinearGradientMode.Vertical))
         {
-            var image = new Bitmap(panel.Width, panel.Height);
-            using (var g = Graphics.FromImage(image)) { g.Clear(Color.FromArgb(15, 12, 28)); panel.Draw(g); }
-            return image;
+            g.SmoothingMode = SmoothingMode.AntiAlias; g.FillRectangle(sky, box); int layer = 0;
+            foreach (var tone in new[] { Color.FromArgb(142, 156, 150), Color.FromArgb(84, 112, 88), Color.FromArgb(38, 56, 48) })
+            {
+                var hill = new List<PointF> { new PointF(0, height) }; for (int x = 0; x <= width + 8; x += 8) hill.Add(new PointF(x, (float)(height * (0.46 + 0.2 * layer) + height * 0.13 * Math.Sin(x * (0.011 + 0.004 * layer) + 2 * layer) + height * 0.05 * Math.Sin(x * 0.037 + layer)))); hill.Add(new PointF(width, height));
+                using (var brush = new SolidBrush(tone)) g.FillPolygon(brush, hill.ToArray()); layer++;
+            }
         }
+        return image;
     }
     private GamePanel(PanelLook look, Dictionary<string, double> data, float zoom) { this.zoom = zoom; Last = data; Apply(look); }
 
@@ -600,7 +732,7 @@ public sealed class GamePanel : Form
             // Los sensores se sueltan cuando termina la medición en curso, sin hacer esperar a la ventana.
             if (timer == null) sensors.Dispose();
             else ThreadPool.QueueUserWorkItem(delegate { using (var done = new ManualResetEvent(false)) if (timer.Dispose(done)) done.WaitOne(); sensors.Dispose(); });
-            big.Dispose(); small.Dispose();
+            huge.Dispose(); big.Dispose(); small.Dispose();
         }
         base.Dispose(disposing);
     }
