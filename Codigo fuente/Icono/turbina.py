@@ -1,11 +1,11 @@
-# Dibuja con Blender la turbina de la página Rendimiento, en grises: la app le pone el color de cada pieza.
+# Dibuja con Blender los ventiladores de la página Rendimiento, en grises: la app les pone el color. Después, hoja.py los achica y los junta.
 #   blender -b -P turbina.py -- <carpeta de salida> [lado] [cuadros]
 # Tiene nueve aspas iguales: girar 40 grados la deja como estaba, y los cuadros se repiten sin corte.
 import bpy, sys, math
 from mathutils import Vector
 
 args = sys.argv[sys.argv.index('--') + 1:]
-out, side, frames = args[0], int(args[1]) if len(args) > 1 else 192, int(args[2]) if len(args) > 2 else 24
+out, side, frames = args[0], int(args[1]) if len(args) > 1 else 512, int(args[2]) if len(args) > 2 else 24
 BLADES = 9
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
@@ -23,7 +23,7 @@ pivot = bpy.data.objects.new('eje', None); scene.collection.objects.link(pivot)
 
 # Un aspa curva y torcida: más parada cerca del centro, más acostada en la punta.
 def blade(index):
-    rows, across = 22, 9; points, faces = [], []
+    rows, across = 60, 9; points, faces = [], []
     for i in range(rows + 1):
         t = i / rows; r = .27 + .70 * t
         sweep = -.62 * t ** 1.35; chord = .15 + .20 * math.sin(math.pi * min(1, .18 + t * .72)); pitch = math.radians(56 - 30 * t)
@@ -63,10 +63,12 @@ world.node_tree.nodes['Background'].inputs[0].default_value = (.35, .35, .35, 1)
 cam = bpy.data.cameras.new('camara'); cam.type = 'ORTHO'; cam.ortho_scale = 2.06
 eye = bpy.data.objects.new('camara', cam); eye.location = (0, 0, 5); scene.collection.objects.link(eye); scene.camera = eye
 
-scene.render.engine = 'CYCLES'; scene.cycles.samples = 96; scene.cycles.use_denoising = True
+scene.render.engine = 'CYCLES'; scene.cycles.samples = 128
+# Sin quitar el ruido cuadro por cuadro ni reflejos sueltos: cada cuadro quedaba con puntos blancos distintos y al girar titilaban.
+scene.cycles.use_denoising = False; scene.cycles.sample_clamp_indirect = 1; scene.cycles.sample_clamp_direct = 4; scene.cycles.caustics_reflective = scene.cycles.caustics_refractive = False; scene.cycles.seed = 7
 scene.render.film_transparent = True; scene.render.resolution_x = scene.render.resolution_y = side; scene.render.resolution_percentage = 100
 scene.view_settings.view_transform = 'Standard'
 scene.render.image_settings.file_format = 'PNG'; scene.render.image_settings.color_mode = 'RGBA'
-for f in range(frames):
+for f in range(int(args[3]) if len(args) > 3 else 0, int(args[4]) if len(args) > 4 else frames):
     pivot.rotation_euler.z = -2 * math.pi / BLADES * f / frames
     scene.render.filepath = '%s/t%02d.png' % (out, f); bpy.ops.render.render(write_still=True)

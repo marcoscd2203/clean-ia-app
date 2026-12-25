@@ -1,4 +1,11 @@
 ﻿# Novedades de cada versión. La app las muestra después de actualizarse y salen en el Release de GitHub.
+## 2.30.0
+- Rendimiento tiene una pieza nueva, «Ventiladores»: uno animado por cada ventilador que informa tu PC, con sus vueltas por minuto y si está girando o parado. El que gira el doble de rápido en la PC, gira el doble en la pantalla.
+- Para ver los de la placa madre se instala una sola vez un lector chico, basado en LibreHardwareMonitor y PawnIO, que son libres. Trabaja solo mientras mirás la página y nunca cambia la velocidad.
+- Te dice cómo anda la refrigeración del procesador, con ventilador o líquida: si funciona bien, si conviene revisarla o si hay un problema, y qué mirar.
+- «Conectar ventiladores»: un paso a paso con dibujos para llevar los del gabinete, con su módulo, a la placa madre.
+- Cada pieza tiene su propia animación: un chip con sus hilos encendidos, una memoria que se llena, una figura en 3D para la placa de video, los bloques del disco y un globo para la red.
+- Arreglado: la turbina se movía a los saltos, titilaba y le borraba pedazos al anillo.
 ## 2.29.0
 - Windows te avisa cuando la app se empieza a actualizar y cuando termina.
 - El primer aviso queda a la vista mientras la app está cerrada, y el del final lo reemplaza. Tocalo para abrir la app.

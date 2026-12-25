@@ -543,7 +543,7 @@ function Get-Diagnosis($internet = $null) {
     $result = if ($rise -ge 6) { "Al jugar calienta $rise °C más que antes" } elseif ($hot) { "Placa de video a $([int]$hot.Celsius) °C" } elseif ($limit -lt 90) { "Procesador frenado al $limit %" } else { 'Sin frenos por calor' }
     $detail = $(if ($limit -lt 90) { "Ahora Windows deja el procesador al $limit % de su velocidad: puede ser calor, batería o el plan de energía. " } else { 'Windows no está frenando el procesador. ' }) +
         $(if ($past.Count) { "La placa de video pasó los 88 °C $($past.Count) $(if ($past.Count -eq 1) { 'vez' } else { 'veces' }) en 7 días: limpiá los ventiladores y dejale aire. " }) +
-        $(if ($rise -ge 6) { 'Suele ser polvo en los ventiladores o pasta térmica gastada. ' }) + 'Los grados del procesador solo se leen instalando un controlador, y no lo hago.'
+        $(if ($rise -ge 6) { 'Suele ser polvo en los ventiladores o pasta térmica gastada. ' }) + 'Los grados del procesador se ven en Rendimiento, «Ventiladores», instalando su lector.'
     & $row 'calor' 'Temperatura' $state $result $detail $(if ($heat) { 'Ver la historia' } else { '' }) $heat
 
     $video = @(Get-VideoCards); $old = @($video | Where-Object { $_.Viejo })[0]; $first = @($video)[0]

@@ -328,6 +328,41 @@ public sealed class Sensors : IDisposable
         return data;
     }
 
+    // ---- Ventiladores de la placa de video
+    [StructLayout(LayoutKind.Sequential)] private struct FanSpeed { public uint Version, Fan, Speed; }
+    [DllImport("nvml.dll"), DefaultDllImportSearchPaths(DllImportSearchPath.System32)] private static extern int nvmlDeviceGetNumFans(IntPtr card, out uint count);
+    [DllImport("nvml.dll"), DefaultDllImportSearchPaths(DllImportSearchPath.System32)] private static extern int nvmlDeviceGetFanSpeed_v2(IntPtr card, uint fan, out uint percent);
+    [DllImport("nvml.dll"), DefaultDllImportSearchPaths(DllImportSearchPath.System32)] private static extern int nvmlDeviceGetFanSpeedRPM(IntPtr card, ref FanSpeed speed);
+    private bool noFans, noTurns;
+
+    // Todos los que informan las placas. Un controlador viejo de NVIDIA da el porcentaje y no las vueltas.
+    public List<PcFan> CardFans()
+    {
+        var found = new List<PcFan>(); uint cards;
+        if (nvidia && !noFans)
+        {
+            try
+            {
+                if (nvmlDeviceGetCount_v2(out cards) != 0) cards = 0;
+                for (uint i = 0; i < cards; i++)
+                {
+                    IntPtr card; uint many, percent; if (nvmlDeviceGetHandleByIndex_v2(i, out card) != 0 || nvmlDeviceGetNumFans(card, out many) != 0) continue;
+                    for (uint f = 0; f < Math.Min(many, 8); f++)
+                    {
+                        var fan = new PcFan(); if (nvmlDeviceGetFanSpeed_v2(card, f, out percent) == 0) fan.Percent = percent;
+                        if (!noTurns) try { var speed = new FanSpeed { Version = 0x1000000 | (uint)Marshal.SizeOf(typeof(FanSpeed)), Fan = f }; if (nvmlDeviceGetFanSpeedRPM(card, ref speed) == 0) fan.Rpm = speed.Speed; } catch (EntryPointNotFoundException) { noTurns = true; }
+                        if (fan.Rpm >= 0 || fan.Percent >= 0) found.Add(fan);
+                    }
+                }
+            }
+            catch (EntryPointNotFoundException) { noFans = true; }
+        }
+        // AMD e Intel: Windows informa uno por placa. En cero puede estar parado o no informarlo, así que no se muestra.
+        if (found.Count == 0) foreach (var card in HeatProbe.Cards()) if (card.Fan > 0 && card.Fan < 20000) found.Add(new PcFan { Rpm = card.Fan });
+        string name = Idioma.T("Placa de video"); for (int i = 0; i < found.Count; i++) found[i].Name = found.Count == 1 ? name : name + " " + (i + 1);
+        return found;
+    }
+
     private static bool Nvidia(Dictionary<string, double> data)
     {
         uint count, value; if (nvmlDeviceGetCount_v2(out count) != 0) return false;
@@ -1124,6 +1159,107 @@ public static class SecureErase
 public sealed class PerfProgram { public string Name = "", Title = ""; public double Cpu, Memory, Disk, Gpu; }
 
 // Mide la PC una vez por segundo mientras la página está a la vista. Todo se lee sin permisos y sin cambiar nada.
+// Un ventilador de la PC. En -1, ese dato no se informa.
+public sealed class PcFan
+{
+    public string Name = ""; public double Rpm = -1, Percent = -1; public bool Board, Cooler;
+    public bool Spinning { get { return Rpm > 0 || Rpm < 0 && Percent > 0; } }
+    public string Speed { get { return Rpm >= 0 ? Rpm.ToString("0") + " rpm" : Percent >= 0 ? Percent.ToString("0") + " %" : "\u2014"; } }
+}
+
+// Los ventiladores de la placa madre. Leer ese chip pide un controlador y permisos altos: lo hace un servicio aparte (Sensores\Sensores.cs), que escribe
+// lo que lee en una memoria compartida. Acá se lo despierta y se lo lee, sin permisos. Si dejan de pedirle datos, se cierra solo.
+public static class BoardFans
+{
+    public const string Service = "NitroSweepSensores", Map = @"Global\NitroSweepVentiladores";
+    [StructLayout(LayoutKind.Sequential)] private struct Status { public int Kind, State, Controls, Exit, Specific, Check, Wait; }
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern IntPtr OpenSCManagerW(string machine, string database, int access);
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern IntPtr OpenServiceW(IntPtr manager, string name, int access);
+    [DllImport("advapi32.dll", SetLastError = true)] private static extern bool ControlService(IntPtr service, int code, out Status status);
+    [DllImport("advapi32.dll", SetLastError = true)] private static extern bool StartServiceW(IntPtr service, int count, IntPtr arguments);
+    [DllImport("advapi32.dll")] private static extern bool CloseServiceHandle(IntPtr handle);
+
+    // Avisa que alguien está mirando, y si el servicio está cerrado lo abre. Falso: no está instalado.
+    public static bool Wake()
+    {
+        IntPtr manager = OpenSCManagerW(null, null, 1); if (manager == IntPtr.Zero) return false;
+        try
+        {
+            IntPtr service = OpenServiceW(manager, Service, 0x100 | 0x10 | 4); if (service == IntPtr.Zero) return false;
+            try { Status status; if (!ControlService(service, 128, out status) && Marshal.GetLastWin32Error() == 1062) StartServiceW(service, 0, IntPtr.Zero); return true; }
+            finally { CloseServiceHandle(service); }
+        }
+        finally { CloseServiceHandle(manager); }
+    }
+
+    // Null: todavía no hay nada para leer. heat: la temperatura del procesador, o cero.
+    public static List<PcFan> Read(string map, out double heat)
+    {
+        heat = 0;
+        try
+        {
+            using (var shared = MemoryMappedFile.OpenExisting(map, MemoryMappedFileRights.Read)) using (var view = shared.CreateViewAccessor(0, 8192, MemoryMappedFileAccess.Read))
+                for (int i = 0; i < 20; i++)
+                {
+                    int turn = view.ReadInt32(0); if (turn == 0 || turn % 2 != 0) { Thread.Sleep(1); continue; }
+                    int length = view.ReadInt32(4); if (length < 0 || length > 8184) return null;
+                    var text = new byte[length]; view.ReadArray(8, text, 0, length); Thread.MemoryBarrier();
+                    if (view.ReadInt32(0) == turn) return Parse(System.Text.Encoding.UTF8.GetString(text), out heat);
+                }
+        }
+        catch (Exception) { }
+        return null;
+    }
+
+    public static List<PcFan> Parse(string text, out double heat)
+    {
+        heat = 0;
+        var found = new List<PcFan>(); string[] lines = text.Split('\n'); if (lines[0] != "ventiladores 1") return null;
+        for (int i = 1; i < lines.Length; i++)
+        {
+            string[] part = lines[i].Split('\t'); double rpm;
+            if (part.Length != 3 || !double.TryParse(part[2], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out rpm) || rpm < 0 || rpm > 30000) continue;
+            if (part[0] == "t") { if (rpm < 130) heat = rpm; continue; }
+            string name = Title(part[1]); int same = 1; while (found.Exists(f => f.Name == (same == 1 ? name : name + " (" + same + ")"))) same++;
+            found.Add(new PcFan { Name = same == 1 ? name : name + " (" + same + ")", Rpm = rpm, Board = true, Cooler = IsCooler(part[1]) });
+        }
+        return found;
+    }
+
+    // El que enfría el procesador: su ventilador o la bomba.
+    private static bool IsCooler(string name) { string low = name.ToLowerInvariant(); return low.Contains("cpu") || low.Contains("pump") || low.Contains("aio") || low.Contains("water"); }
+
+    // Los nombres vienen en inglés y según la placa: «CPU Fan», «System Fan #1», «Pump Fan».
+    public static string Title(string name)
+    {
+        string low = name.ToLowerInvariant(), number = System.Text.RegularExpressions.Regex.Match(name, @"\d+(?!.*\d)").Value, title;
+        if (low.Contains("pump") || low.Contains("aio") || low.Contains("water")) title = "Bomba de agua";
+        else if (low.Contains("cpu")) { title = "Procesador"; if (number == "" && (low.Contains("opt") || low.Contains("aux"))) number = "2"; }
+        else if (low.Contains("chipset") || low.Contains("pch")) title = "Chipset";
+        else if (low.Contains("system") || low.Contains("chassis") || low.Contains("case") || low.Contains("sys")) title = "Gabinete";
+        else if (low.Contains("power") || low.Contains("psu")) title = "Fuente";
+        else if (System.Text.RegularExpressions.Regex.IsMatch(low, @"^(aux\w* )?fan( #?\d+)?$")) title = "Ventilador";
+        else return name;
+        return (Idioma.T(title) + " " + number).Trim();
+    }
+}
+
+// Si lo que enfría el procesador hace su trabajo. Se mira el resultado, que es la temperatura para lo que está trabajando, y las vueltas del ventilador o de la bomba.
+public static class Cooling
+{
+    // heat y load: promedio de los últimos segundos; en negativo, no se sabe. rpm: el que más gira de los que enfrían el procesador; -1, no se sabe.
+    // stopped: giraba y ahora marca cero. Devuelve Bien, Revisar, Problema o Nada.
+    public static string Judge(double heat, double load, double rpm, bool stopped)
+    {
+        if (stopped) return "Problema";
+        if (heat <= 0) return "Nada";
+        // Muchos procesadores llegan a 90 o 95 grados a pleno y es normal. Así de caliente sin trabajar, no.
+        if (heat >= 97 || heat >= 85 && load < 40) return "Problema";
+        if (heat >= 90 || heat >= 72 && load < 20) return "Revisar";
+        return "Bien";
+    }
+}
+
 public sealed class PerfMonitor : IDisposable
 {
     public const int Length = 60;
@@ -1142,6 +1278,52 @@ public sealed class PerfMonitor : IDisposable
     public int Count { get { lock (gate) return count; } }
     public bool Running { get { return on; } }
     public string Network { get { lock (gate) return network; } }
+
+    // ---- Ventiladores
+    private PcFan[] fans = new PcFan[0]; private bool reader, readerReady; private int wake; private readonly HashSet<string> seen = new HashSet<string>();
+    public PcFan[] Fans { get { lock (gate) return fans; } }
+    // El lector de la placa madre: si está instalado y si ya contestó.
+    public bool Reader { get { return reader; } }
+    public bool ReaderReady { get { return readerReady; } }
+
+    // ---- Refrigeración del procesador
+    private readonly Queue<double> heats = new Queue<double>(), loads = new Queue<double>(); private int still; private string cooling = "Midiendo"; private double coolHeat = -1, coolLoad = -1, coolRpm = -1;
+    public string CoolingState { get { lock (gate) return cooling; } }
+    public double CoolingHeat { get { lock (gate) return coolHeat; } }
+    public double CoolingLoad { get { lock (gate) return coolLoad; } }
+    public double CoolingRpm { get { lock (gate) return coolRpm; } }
+    private static double Mean(Queue<double> all) { double sum = 0; foreach (double one in all) sum += one; return all.Count == 0 ? -1 : sum / all.Count; }
+
+    private void JudgeCooling(Dictionary<string, double> data, List<PcFan> board)
+    {
+        double heat, rpm = -1; bool was = false;
+        if (data.TryGetValue("cpu-temp", out heat)) { heats.Enqueue(heat); while (heats.Count > 5) heats.Dequeue(); } else heats.Clear();
+        // El calor tarda en irse: el uso se promedia por más tiempo, para no culpar a la refrigeración de lo que se acaba de cerrar.
+        loads.Enqueue(data["cpu-uso"]); while (loads.Count > 30) loads.Dequeue();
+        if (board != null) foreach (var fan in board) if (fan.Cooler) { rpm = Math.Max(rpm, fan.Rpm); was |= seen.Contains(fan.Name); }
+        // Una lectura suelta en cero puede ser un error del chip: hacen falta cuatro seguidas.
+        still = rpm == 0 && was ? still + 1 : 0;
+        lock (gate) { coolHeat = Mean(heats); coolLoad = Mean(loads); coolRpm = rpm; cooling = loads.Count < 5 ? "Midiendo" : Cooling.Judge(coolHeat, coolLoad, rpm, still >= 4); }
+    }
+
+    // Un conector de la placa madre que marca cero y nunca se vio girar no tiene un ventilador: no se muestra. Si se suma uno, aparece solo.
+    public static PcFan[] Sort(List<PcFan> board, List<PcFan> card, HashSet<string> seen)
+    {
+        var shown = new List<PcFan>();
+        if (board != null) foreach (var fan in board) { if (fan.Spinning) seen.Add(fan.Name); if (seen.Contains(fan.Name)) shown.Add(fan); }
+        shown.AddRange(card); return shown.ToArray();
+    }
+
+    private void ReadFans(Dictionary<string, double> data)
+    {
+        // Se le avisa cada cinco lecturas; él espera veinte segundos.
+        if (wake++ % 5 == 0) reader = BoardFans.Wake();
+        double heat = 0; var board = reader ? BoardFans.Read(BoardFans.Map, out heat) : null; if (heat > 0 && !data.ContainsKey("cpu-temp")) data["cpu-temp"] = heat; PcFan[] all = Sort(board, sensors.CardFans(), seen); double most = -1, percent = -1;
+        foreach (var fan in all) { most = Math.Max(most, fan.Rpm); percent = Math.Max(percent, fan.Percent); }
+        if (most >= 0) data["vent-rpm"] = most; else if (percent >= 0) data["vent-por"] = percent;
+        lock (gate) { fans = all; readerReady = board != null; }
+        JudgeCooling(data, board);
+    }
     public Dictionary<string, double> Last { get { lock (gate) return new Dictionary<string, double>(last); } }
     public double[] Cores { get { lock (gate) return (double[])cores.Clone(); } }
     public double[] Series(string id) { lock (gate) { List<double> list; return history.TryGetValue(id, out list) ? list.ToArray() : new double[0]; } }
@@ -1172,14 +1354,14 @@ public sealed class PerfMonitor : IDisposable
     private void Measure()
     {
         bool first = sensors == null; if (first) { sensors = new Sensors(); OpenDisks(); }
-        var data = sensors.Read(null); double[] load = ReadCores(); ReadDisks(data); string net = ReadNetwork(data);
+        var data = sensors.Read(null); double[] load = ReadCores(); ReadDisks(data); string net = ReadNetwork(data); ReadFans(data);
         // La primera lectura no tiene con qué compararse: el uso saldría inventado.
         if (first) { ReadPrograms(); return; }
         PerfProgram[] use = ReadPrograms();
         lock (gate)
         {
             long now = watch.ElapsedMilliseconds; if (lastTime >= 0 && now - lastTime > 5000) history.Clear(); lastTime = now;
-            foreach (string id in new[] { "cpu-uso", "ram-uso", "gpu-uso", "disco-uso", "red-baja", "red-sube" }) { double value; if (data.TryGetValue(id, out value)) Push(id, value); }
+            foreach (string id in new[] { "cpu-uso", "ram-uso", "gpu-uso", "disco-uso", "red-baja", "red-sube", "vent-rpm", "vent-por" }) { double value; if (data.TryGetValue(id, out value)) Push(id, value); }
             last = data; cores = load; network = net; if (use != null) programs = use; count++;
         }
     }

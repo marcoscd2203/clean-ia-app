@@ -62,7 +62,7 @@ en.MsiFound=You already have the MSI version of {#AppName} (formerly "Clean IA A
 en.MsiFailed=The MSI version couldn't be uninstalled (code %1). You can remove it from Settings > Apps and open this installer again.
 en.NeedsTitle=What {#AppName} needs
 en.NeedsSub=I checked this PC. What's missing can be installed now.
-en.NeedsNote=Checked items will be installed at the end, from Microsoft Store; by leaving them checked you accept their terms. The app works without the optional ones.
+en.NeedsNote=Checked items will be installed at the end, from Microsoft Store; by leaving them checked you accept their terms. The fan reader comes with this installer: it adds the signed PawnIO driver and asks for permission. The app works without the optional ones.
 en.NeedsAll=This PC has everything it needs. There is nothing to install.
 en.NeedOk=Installed
 en.NeedMissing=Missing
@@ -74,6 +74,7 @@ en.NeedMedia=Windows media features: to compare videos
 en.NeedWebp=WebP photos: to find similar photos
 en.NeedHeif=HEIC photos, the iPhone ones: to find similar photos
 en.NeedWinget=winget: to update and reinstall programs
+en.NeedFans=Fan reader: shows every fan and how the processor cooling is doing
 en.NeedNoShell=Windows PowerShell 5.1 is part of Windows, but it's missing or damaged on this PC, and the app can't open without it.%n%nInstall pending Windows updates and open this installer again.
 en.NetDownload=Downloading .NET Framework from Microsoft...
 en.NetFailed=.NET Framework couldn't be installed (%1). Check your internet connection, or download it from dotnet.microsoft.com, and open this installer again.
@@ -87,7 +88,7 @@ es.MsiFound=Ya tenés instalada la versión de {#AppName} (antes «Clean IA App�
 es.MsiFailed=No se pudo desinstalar la versión MSI (código %1). Podés quitarla desde Configuración > Aplicaciones y volver a abrir este instalador.
 es.NeedsTitle=Lo que necesita {#AppName}
 es.NeedsSub=Revisé esta PC. Lo que falte se puede instalar ahora.
-es.NeedsNote=Lo marcado se instala al final, desde Microsoft Store; al dejarlo marcado aceptás sus condiciones. Sin lo opcional la app funciona igual.
+es.NeedsNote=Lo marcado se instala al final, desde Microsoft Store; al dejarlo marcado aceptás sus condiciones. El lector de ventiladores viene en este instalador: agrega el controlador firmado PawnIO y pide permiso. Sin lo opcional la app funciona igual.
 es.NeedsAll=Esta PC tiene todo lo necesario. No hace falta instalar nada.
 es.NeedOk=Instalado
 es.NeedMissing=Falta
@@ -99,6 +100,7 @@ es.NeedMedia=Funciones multimedia de Windows: para comparar videos
 es.NeedWebp=Fotos WebP: para buscar fotos parecidas
 es.NeedHeif=Fotos HEIC, las del iPhone: para buscar fotos parecidas
 es.NeedWinget=winget: para actualizar y reinstalar programas
+es.NeedFans=Lector de ventiladores: muestra cada uno y cómo anda la refrigeración
 es.NeedNoShell=Windows PowerShell 5.1 es parte de Windows, pero en esta PC falta o está dañado, y sin él la app no puede abrirse.%n%nInstalá las actualizaciones pendientes de Windows y volvé a abrir este instalador.
 es.NetDownload=Bajando .NET Framework de Microsoft...
 es.NetFailed=No se pudo instalar .NET Framework (%1). Revisá la conexión a internet, o bajalo de dotnet.microsoft.com, y volvé a abrir este instalador.
@@ -179,7 +181,7 @@ var
   NeedsPage: TWizardPage;
   NeedsList: TNewCheckListBox;
   NetPage: TDownloadWizardPage;
-  WebpRow, HeifRow, WingetRow, MediaRow: Integer;
+  WebpRow, HeifRow, WingetRow, MediaRow, FansRow: Integer;
 
 function HasNet(): Boolean;
 var
@@ -199,6 +201,11 @@ end;
 function HasMedia(): Boolean;
 begin
   Result := FileExists(ExpandConstant('{sys}\mfplat.dll')) and FileExists(ExpandConstant('{sys}\mfreadwrite.dll'));
+end;
+
+function HasFans(): Boolean;
+begin
+  Result := RegKeyExists(HKLM64, 'SYSTEM\CurrentControlSet\Services\NitroSweepSensores');
 end;
 
 function HasPackage(Name: String): Boolean;
@@ -234,7 +241,7 @@ begin
   NeedsList := TNewCheckListBox.Create(NeedsPage);
   NeedsList.Parent := NeedsPage.Surface;
   NeedsList.Width := NeedsPage.SurfaceWidth;
-  NeedsList.Height := NeedsPage.SurfaceHeight - ScaleY(52);
+  NeedsList.Height := NeedsPage.SurfaceHeight - ScaleY(70);
   NeedsList.Anchors := [akLeft, akTop, akRight, akBottom];
   AddNeed('NeedWindows', True, False);
   AddNeed('NeedNet', HasNet(), False);
@@ -243,15 +250,16 @@ begin
   WebpRow := AddNeed('NeedWebp', HasPackage('Microsoft.WebpImageExtension'), True);
   HeifRow := AddNeed('NeedHeif', HasPackage('Microsoft.HEIFImageExtension'), True);
   WingetRow := AddNeed('NeedWinget', HasPackage('Microsoft.DesktopAppInstaller'), True);
+  FansRow := AddNeed('NeedFans', HasFans(), True);
   Note := TNewStaticText.Create(NeedsPage);
   Note.Parent := NeedsPage.Surface;
   Note.AutoSize := False;
   Note.WordWrap := True;
   Note.Top := NeedsList.Top + NeedsList.Height + ScaleY(8);
   Note.Width := NeedsPage.SurfaceWidth;
-  Note.Height := ScaleY(44);
+  Note.Height := ScaleY(62);
   Note.Anchors := [akLeft, akRight, akBottom];
-  if HasNet() and HasShell() and not (NeedsList.ItemEnabled[MediaRow] or NeedsList.ItemEnabled[WebpRow] or NeedsList.ItemEnabled[HeifRow] or NeedsList.ItemEnabled[WingetRow]) then
+  if HasNet() and HasShell() and not (NeedsList.ItemEnabled[MediaRow] or NeedsList.ItemEnabled[WebpRow] or NeedsList.ItemEnabled[HeifRow] or NeedsList.ItemEnabled[WingetRow] or NeedsList.ItemEnabled[FansRow]) then
     Note.Caption := CustomMessage('NeedsAll')
   else
     Note.Caption := CustomMessage('NeedsNote');
@@ -332,6 +340,7 @@ end;
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   Failed, Page: String;
+  Code: Integer;
 begin
   if (CurStep <> ssPostInstall) or WizardSilent() then
     Exit;
@@ -346,6 +355,14 @@ begin
   begin
     Failed := Failed + '- ' + CustomMessage('NeedHeif') + #13#10;
     Page := 'ms-windows-store://pdp/?ProductId=9PMMSR1CGPWG';
+  end;
+  // El lector viaja adentro de la app. Si no se da el permiso, la página Rendimiento lo vuelve a ofrecer.
+  if Wanted(FansRow) then
+  begin
+    WizardForm.StatusLabel.Caption := FmtMessage(CustomMessage('NeedInstalling'), [CustomMessage('NeedFans')]);
+    if not ShellExec('runas', ExpandConstant('{app}\{#AppExe}'), '--sensores', '', SW_HIDE, ewWaitUntilTerminated, Code) then
+      Code := -1;
+    Log('Instalar NeedFans: ' + IntToStr(Code));
   end;
   // winget no se puede instalar a sí mismo, y lo multimedia de Windows N se agrega desde Configuración.
   if Wanted(WingetRow) then
@@ -372,6 +389,9 @@ begin
     Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM {#AppExe}', '', SW_HIDE, ewWaitUntilTerminated, Code);
   if CurUninstallStep <> usPostUninstall then
     Exit;
+  // El lector de ventiladores se va con la app. En silencio no: así también se muda la app de «para todos» a la cuenta, y ahí tiene que quedar.
+  if not UninstallSilent() and FileExists(ExpandConstant('{commonpf64}\NitroSweep Sensores\NitroSweepSensores.exe')) then
+    ShellExec('runas', ExpandConstant('{commonpf64}\NitroSweep Sensores\NitroSweepSensores.exe'), '--quitar', '', SW_HIDE, ewWaitUntilTerminated, Code);
   DataDir := ExpandConstant('{localappdata}\LimpiadorIA');
   if UninstallSilent() or not DirExists(DataDir) then
     Exit;

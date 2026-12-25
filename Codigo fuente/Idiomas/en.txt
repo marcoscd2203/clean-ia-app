@@ -2975,8 +2975,8 @@ en> Test again
 es> Placa de video a 52 °C
 en> Graphics card at 52 °C
 
-es> Windows no está frenando el procesador. Los grados del procesador solo se leen instalando un controlador, y no lo hago.
-en> Windows isn't slowing down the processor. The processor's temperature can only be read by installing a driver, and I don't do that.
+es> Windows no está frenando el procesador. Los grados del procesador se ven en Rendimiento, «Ventiladores», instalando su lector.
+en> Windows is not slowing down the processor. The processor temperature is shown in Performance, "Fans", once you install its reader.
 
 es> Controlador de video
 en> Video driver
@@ -5714,8 +5714,8 @@ en> Windows isn't slowing down the processor.
 es> La placa de video pasó los 88 °C $($past.Count) {0} en 7 días: limpiá los ventiladores y dejale aire. 
 en> The graphics card went over 88 °C $($past.Count) {0} in 7 days: clean the fans and give it air. 
 
-es> Los grados del procesador solo se leen instalando un controlador, y no lo hago.
-en> The processor's temperature can only be read by installing a driver, and I don't do that.
+es> Los grados del procesador se ven en Rendimiento, «Ventiladores», instalando su lector.
+en> The processor temperature is shown in Performance, "Fans", once you install its reader.
 
 es> Falta el controlador de la placa
 en> The graphics card driver is missing
@@ -10351,3 +10351,232 @@ es> hace {0} s
 en> {0} s ago
 
 igual> Icono ; cpu gpu ram red disco grafico temperatura monitor task manager performance ; {0:0.0} GB ; Ethernet ; disco-libre
+
+es> Ventiladores
+en> Fans
+
+es> Ver los de la placa madre
+en> Show the motherboard ones
+
+es> Tengo refrigeración líquida
+en> I have liquid cooling
+
+es> Ventiladores y refrigeración del procesador
+en> Fans and processor cooling
+
+es> Para leer los ventiladores y la temperatura del procesador hace falta un controlador de Windows. Instalo PawnIO, que es libre y está firmado, y un lector chico basado en LibreHardwareMonitor.\n\nTrabaja solo mientras mirás esta página y nunca cambia la velocidad de un ventilador.\n\nSe quita desde Aplicaciones instaladas de Windows: «NitroSweep - lector de ventiladores».
+en> Reading the fans and the processor temperature needs a Windows driver. I'll install PawnIO, which is free software and signed, and a small reader based on LibreHardwareMonitor.\n\nIt works only while you look at this page and never changes a fan's speed.\n\nYou can remove it from Installed apps in Windows: "NitroSweep - lector de ventiladores".
+
+es> Ver los ventiladores de la placa madre
+en> Show the motherboard fans
+
+es> Instalar
+en> Install
+
+es> No diste permiso: sigo mostrando solo los de la placa de video.
+en> You didn't give permission: I'll keep showing only the graphics card ones.
+
+es> Instalando el lector de ventiladores…
+en> Installing the fan reader…
+
+es> Listo: en unos segundos aparecen los ventiladores de la placa madre.
+en> Done: the motherboard fans will show up in a few seconds.
+
+es> No pude instalar el lector de ventiladores. Probá de nuevo o reiniciá la PC.
+en> I couldn't install the fan reader. Try again or restart the PC.
+
+es> El procesador está a {0:0} °C con {1:0} % de uso.
+en> The processor is at {0:0} °C with {1:0}% usage.
+
+es> Funciona bien
+en> Working well
+
+es> Conviene revisarla
+en> Worth checking
+
+es> Problema
+en> Problem
+
+es> Parece que hay un problema
+en> There seems to be a problem
+
+es> Midiendo
+en> Measuring
+
+es> No hay datos para saberlo
+en> Not enough data to tell
+
+es> La bomba giraba y se detuvo. Guardá lo que estés haciendo, apagá la PC y revisá que siga enchufada: sin la bomba, el procesador se calienta en segundos.
+en> The pump was spinning and stopped. Save your work, turn off the PC and check that it's still plugged in: without the pump, the processor overheats in seconds.
+
+es> El ventilador del procesador giraba y se detuvo. Guardá lo que estés haciendo, apagá la PC y revisá que esté enchufado y que nada lo trabe.
+en> The processor fan was spinning and stopped. Save your work, turn off the PC and check that it's plugged in and nothing is blocking it.
+
+es> Es demasiado. Puede fallar la bomba, aunque marque que gira, o los ventiladores del radiador. Conviene apagar la PC y revisarlos.
+en> That's too hot. The pump may be failing even if it reports spinning, or the radiator fans may be. It's best to turn off the PC and check them.
+
+es> Es demasiado. El disipador puede estar flojo, tapado de polvo o con la pasta térmica seca. Conviene apagar la PC y revisarlo.
+en> That's too hot. The heatsink may be loose, clogged with dust or its thermal paste may be dry. It's best to turn off the PC and check it.
+
+es> Es bastante calor. Fijate que giren los ventiladores del radiador y que no tenga polvo.
+en> That's quite hot. Check that the radiator fans spin and that it has no dust.
+
+es> Es bastante calor. Fijate que el ventilador gire y que el disipador no tenga polvo.
+en> That's quite hot. Check that the fan spins and that the heatsink has no dust.
+
+es> La bomba gira a {0:0} rpm.
+en> The pump spins at {0:0} rpm.
+
+es> Su ventilador gira a {0:0} rpm.
+en> Its fan spins at {0:0} rpm.
+
+es> No veo la bomba: puede estar enchufada en un conector que no informa la velocidad.
+en> I can't see the pump: it may be plugged into a connector that doesn't report its speed.
+
+es> No veo las vueltas de su ventilador, pero la temperatura es buena.
+en> I can't see its fan speed, but the temperature is good.
+
+es> En unos segundos te digo cómo está.
+en> I'll tell you how it is in a few seconds.
+
+es> Falta leer la placa madre. Tocá «Ver los de la placa madre»: se instala una sola vez.
+en> The motherboard isn't being read yet. Click "Show the motherboard ones": it's installed only once.
+
+es> Esta PC no informa la temperatura del procesador.
+en> This PC doesn't report the processor temperature.
+
+es> Bomba del procesador
+en> Processor pump
+
+es> Esta PC no informa sus ventiladores.
+en> This PC doesn't report its fans.
+
+es> Refrigeración del procesador
+en> Processor cooling
+
+es> Gabinete
+en> Case
+
+es> Gabinete 1
+en> Case 1
+
+es> Gabinete 2
+en> Case 2
+
+es> Placa de video 1
+en> Graphics card 1
+
+es> Placa de video 2
+en> Graphics card 2
+
+es> Girando
+en> Spinning
+
+es> Parado
+en> Stopped
+
+es> Parado: no hace falta
+en> Stopped: not needed
+
+es> Bomba de agua
+en> Water pump
+
+es> Fuente
+en> Power supply
+
+igual> fan cooler rpm vueltas bomba liquida watercooler temperatura cooling pump ; Chipset
+
+es> Conectar ventiladores
+en> Connect fans
+
+es> Conectar los ventiladores del gabinete
+en> Connect the case fans
+
+es> Así queda todo
+en> How it all fits together
+
+es> Los ventiladores del gabinete van al módulo. Del módulo salen dos cables: uno a la fuente, que le da corriente, y otro a la placa madre, que maneja la velocidad.
+en> The case fans plug into the hub. Two cables leave the hub: one to the power supply, which powers it, and one to the motherboard, which controls the speed.
+
+es> Si tu gabinete no trae módulo, enchufá cada ventilador a la placa madre: mirá el paso 5.
+en> If your case has no hub, plug each fan into the motherboard: see step 5.
+
+es> Apagá y desenchufá
+en> Turn off and unplug
+
+es> Apagá la PC, poné la llave de la fuente en O y sacá el cable de la pared. Después apretá el botón de encendido unos segundos, para que se descargue.
+en> Turn off the PC, set the power supply switch to O and unplug the cable from the wall. Then hold the power button for a few seconds to discharge it.
+
+es> Tocá una parte de metal del gabinete antes de agarrar los cables: descarga la electricidad estática.
+en> Touch a metal part of the case before handling the cables: it discharges static electricity.
+
+es> Los ventiladores, al módulo
+en> The fans, into the hub
+
+es> El módulo suele estar atrás, del otro lado de la placa madre. Enchufá ahí cada ventilador. La guía del enchufe entra de un solo lado: no hagas fuerza.
+en> The hub is usually at the back, on the other side of the motherboard. Plug each fan in there. The plug's guide fits only one way: don't force it.
+
+es> Usá solo el módulo que vino con tu gabinete. Si el enchufe es de otra forma, es propio de esa marca.
+en> Use only the hub that came with your case. If the plug has a different shape, it's specific to that brand.
+
+es> Corriente para el módulo
+en> Power for the hub
+
+es> Buscá en la fuente un cable SATA de corriente, chato y ancho, y conectalo al módulo. Algunos usan uno de 4 patas grandes, llamado Molex.
+en> Find a SATA power cable from the power supply, flat and wide, and connect it to the hub. Some use one with 4 large pins, called Molex.
+
+es> Si tu módulo no tiene esta entrada, se alimenta de la placa madre. Fijate en su manual cuántos ventiladores soporta.
+en> If your hub doesn't have this input, it's powered by the motherboard. Check its manual for how many fans it supports.
+
+es> El módulo, a la placa madre
+en> The hub, into the motherboard
+
+es> Llevá el cable de 4 agujeros del módulo a un conector que diga SYS_FAN o CHA_FAN. El nombre está impreso al lado. Uno de 3 agujeros también entra, siguiendo la guía.
+en> Run the hub's 4-hole cable to a connector labeled SYS_FAN or CHA_FAN. The name is printed next to it. A 3-hole one fits too, following the guide.
+
+es> No uses CPU_FAN: es para el ventilador o la bomba del procesador.
+en> Don't use CPU_FAN: it's for the processor's fan or pump.
+
+es> Las luces van aparte
+en> Lights go separately
+
+es> Si tienen luces, llevan otro cable. El de 3 pines va al conector de 5V, que suele decir ARGB, ADD_GEN o JRAINBOW.
+en> If they have lights, there's another cable. The 3-pin one goes to the 5V connector, usually labeled ARGB, ADD_GEN or JRAINBOW.
+
+es> Nunca lo enchufes en el de 12V, de 4 pines: puede quemar las luces para siempre.
+en> Never plug it into the 4-pin 12V one: it can burn out the lights for good.
+
+es> Prendé y miralo acá
+en> Turn it on and see it here
+
+es> Cerrá el gabinete, enchufá la PC y prendela. Abrí Rendimiento, «Ventiladores»: el nuevo aparece solo.
+en> Close the case, plug in the PC and turn it on. Open Performance, "Fans": the new one appears by itself.
+
+es> Con un módulo es normal ver uno solo por todos: la mayoría informa las vueltas de uno. Si gira y no aparece, tu módulo no informa la velocidad.
+en> With a hub it's normal to see just one for all of them: most report the speed of a single fan. If it spins but doesn't appear, your hub doesn't report the speed.
+
+es> Paso {0} de {1}
+en> Step {0} of {1}
+
+es> Anterior
+en> Previous
+
+es> Siguiente
+en> Next
+
+es> Si tu gabinete trae ventiladores que no aparecen acá, puede que falte conectarlos a la placa madre.
+en> If your case has fans that don't appear here, they may not be connected to the motherboard.
+
+es> Módulo
+en> Hub
+
+es> Placa madre
+en> Motherboard
+
+es> 3 pines
+en> 3 pins
+
+es> 4 pines
+en> 4 pins
+
+igual> tutorial modulo hub placa madre cables fan argb

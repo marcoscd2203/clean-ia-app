@@ -4637,7 +4637,7 @@ public static class PerfPaint
         using (var pen = new Pen(hue, width) { LineJoin = LineJoin.Round, StartCap = LineCap.Round, EndCap = LineCap.Round }) g.DrawPath(pen, line);
     }
 
-    public static string Text(double value, string unit) { return unit == "%" ? Math.Round(value).ToString("0") + " %" : PerfMonitor.Bits(value); }
+    public static string Text(double value, string unit) { return unit == "%" || unit == "rpm" ? Math.Round(value).ToString("0") + " " + unit : PerfMonitor.Bits(value); }
 }
 
 // Una pieza de la PC: ícono, número que cuenta y su último minuto en chico. Se elige con un clic, con Enter o con las flechas.
@@ -4707,38 +4707,42 @@ public class PerfTile : Control
         if (Width > 118 * k)
         {
             using (var badge = Shapes.Rounded(new RectangleF(x, y, side, side), 7 * k)) using (var fill = new SolidBrush(Motion.Mix(face, hue, 0.18f))) g.FillPath(fill, badge);
-            TextRenderer.DrawText(g, Glyph, GlyphFont ?? Font, new Rectangle(x, y, side, side + (int)k), hue, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+            // Las letras de Windows no traen un ventilador.
+            if (Glyph == "ventilador") { GraphicsState at = g.Save(); g.TranslateTransform(x + side / 2f, y + side / 2f); using (var brush = new SolidBrush(hue)) { for (int i = 0; i < 4; i++) { using (var wing = new GraphicsPath()) { wing.AddBezier(0, 0, -1 * k, -4 * k, -1 * k, -8 * k, 3 * k, -8 * k); wing.AddBezier(3 * k, -8 * k, 6.5f * k, -7.5f * k, 5 * k, -2 * k, 0, 0); g.FillPath(brush, wing); } g.RotateTransform(90); } g.FillEllipse(brush, -2 * k, -2 * k, 4 * k, 4 * k); } g.Restore(at); }
+            else TextRenderer.DrawText(g, Glyph, GlyphFont ?? Font, new Rectangle(x, y, side, side + (int)k), hue, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
             left += side + (int)(8 * k);
         }
         TextRenderer.DrawText(g, Idioma.T(Text), SmallFont ?? Font, new Rectangle(left, y, Width - left - (int)(6 * k), side), muted, flags);
         string shown = amount < 0 ? "—" : PerfPaint.Text(number.Now, Unit); int room = Width - x - (int)(8 * k); Font big = ValueFont ?? Font;
-        if (TextRenderer.MeasureText(shown, big, Size.Empty, TextFormatFlags.NoPadding).Width > room) big = Font;
+        if (TextRenderer.MeasureText(shown, big, Size.Empty, TextFormatFlags.NoPadding).Width > room) big = Font; if (TextRenderer.MeasureText(shown, big, Size.Empty, TextFormatFlags.NoPadding).Width > room) big = SmallFont ?? Font;
         TextRenderer.DrawText(g, shown, big, new Rectangle(x - (int)k, y + side + (int)(3 * k), room, (int)(32 * k)), ink, flags);
     }
 }
 
-// La turbina: gira más rápido cuanto más trabaja la pieza elegida, y el anillo marca cuánto. Los cuadros salen de Icono\turbina.py (Blender).
-public class PerfTurbine : Control
+// Una animación propia para cada pieza, adentro de un anillo que se llena con el uso. Se mueve más rápido cuanto más trabaja.
+//   cpu: un chip que recibe datos, con un cuadrito por hilo encendido según su uso.   ram: un módulo cuyos chips se llenan con lo ocupado.
+//   gpu: una figura en 3D, que es lo que dibuja la placa.   disco: bloques que se leen y se escriben.   red: un globo con lo que baja y lo que sube.
+public class PerfScene : Control
 {
-    private const int Frames = 24, Across = 6;
-    public static string Folder;
-    private static Bitmap sheet; private static bool looked;
-    private Bitmap[] ready; private int readySide; private Color readyHue; private bool spinning, hot; private float place; private double amount = -1; private string state = "";
-    private readonly System.Windows.Forms.Timer clock = new System.Windows.Forms.Timer { Interval = 33 }; private readonly MotionValue ring, number, turn;
-    public string Unit = "%"; public Font ValueFont, SmallFont; public float Zoom = 1; public Color Hue = Color.Teal, MutedColor = Color.Gray, TrackColor = Color.Gainsboro, WarnColor = Color.Orange;
-    // Gira solo mientras se mide y con las animaciones encendidas.
+    private bool spinning, hot; private double amount = -1, phase, last, drawn; private string state = ""; private double[] cores = new double[0], lit = new double[0];
+    private readonly System.Windows.Forms.Timer clock = new System.Windows.Forms.Timer { Interval = 15 }; private readonly MotionValue ring, number, turn;
+    public string Unit = "%", Part = "cpu"; public Font ValueFont, SmallFont; public float Zoom = 1; public Color Hue = Color.Teal, MutedColor = Color.Gray, TrackColor = Color.Gainsboro, WarnColor = Color.Orange;
+    // Se mueve solo mientras se mide y con las animaciones encendidas.
     public bool Spinning { get { return spinning; } set { spinning = value; Sync(); } }
     public bool Turning { get { return clock.Enabled; } }
+    public double Phase { get { return phase; } set { phase = value; Invalidate(); } }
 
-    public PerfTurbine()
+    public PerfScene()
     {
         ring = new MotionValue(this); number = new MotionValue(this); turn = new MotionValue(this); turn.Play(1f, 1f, 1); ring.Pace = number.Pace = 30; clock.Tick += delegate { Turn(); };
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true); AccessibleRole = AccessibleRole.Indicator;
     }
 
-    public void Show(double share, double value, string unit, string word, bool tight, bool switched)
+    // load: el uso de cada hilo, para el chip.
+    public void Show(string part, double share, double value, string unit, string word, bool tight, double[] load, bool switched)
     {
-        bool known = amount >= 0 && !switched; amount = value; Unit = unit; state = word ?? ""; hot = tight; share = Math.Max(0, Math.Min(100, share));
+        bool known = amount >= 0 && !switched; Part = part; amount = value; Unit = unit; state = word ?? ""; hot = tight; share = Math.Max(0, Math.Min(100, share)); cores = load ?? new double[0];
+        if (lit.Length != cores.Length || !clock.Enabled) lit = (double[])cores.Clone();
         AccessibleName = value < 0 ? Idioma.T("Sin datos") : PerfPaint.Text(value, unit) + ", " + state;
         if (switched) turn.Play(0f, 1f, 600); ring.Go((float)share, 700);
         if (known) number.Go((float)Math.Max(0, value), 600); else number.Play(0f, (float)Math.Max(0, value), 700);
@@ -4746,63 +4750,449 @@ public class PerfTurbine : Control
     }
 
     protected override void OnVisibleChanged(EventArgs e) { base.OnVisibleChanged(e); Sync(); if (Visible) { float to = ring.Target; ring.Play(0f, to, 900); } }
-    protected override void Dispose(bool all) { if (all) { clock.Dispose(); Drop(); } base.Dispose(all); }
-    private void Sync() { bool go = spinning && amount >= 0 && Motion.CanMove(this); if (clock.Enabled != go) clock.Enabled = go; }
-    private void Drop() { if (ready != null) foreach (var one in ready) one.Dispose(); ready = null; }
+    protected override void Dispose(bool all) { if (all) clock.Dispose(); base.Dispose(all); }
+    private void Sync() { bool go = spinning && amount >= 0 && Motion.CanMove(this); if (clock.Enabled != go) { clock.Enabled = go; last = Motion.Now; } }
 
+    // Avanza por el tiempo que pasó y no por cuántas veces la llaman: el reloj de Windows no es parejo y se movía a los saltos.
     private void Turn()
     {
         if (!Motion.CanMove(this)) { clock.Stop(); return; }
-        int before = (int)place; place = (place + 0.1f + ring.Now * 0.022f) % Frames;
-        if ((int)place != before) Invalidate(Fan());
+        double now = Motion.Now, gone = Math.Min(100, now - last); last = now; phase = (phase + gone / 1000 * (0.35 + 1.65 * ring.Now / 100)) % 100000;
+        for (int i = 0; i < lit.Length; i++) lit[i] += (cores[i] - lit[i]) * Math.Min(1, gone / 260);
+        if (now - drawn >= 28) { drawn = now; Invalidate(Disc()); }
     }
 
     private Rectangle Disc() { int side = (int)Math.Max(20, Math.Min(Width - 8 * Zoom, Height - 74 * Zoom)); return new Rectangle((Width - side) / 2, (int)(4 * Zoom), side, side); }
-    private Rectangle Fan() { var disc = Disc(); int inset = (int)(disc.Width * 0.115f); disc.Inflate(-inset, -inset); return disc; }
-
-    private static Bitmap Sheet()
-    {
-        if (looked) return sheet; looked = true;
-        string file = Folder == null ? null : Path.Combine(Folder, "Turbina.png");
-        using (Stream data = file != null ? File.OpenRead(file) : System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("Icono.Turbina.png")) if (data != null) using (var full = new Bitmap(data)) sheet = new Bitmap(full);
-        return sheet;
-    }
-
-    // Los cuadros en el tamaño y el color de ahora: se pintan una vez y después solo se copian.
-    private void Prepare(int side)
-    {
-        if (ready != null && readySide == side && readyHue == Hue) return;
-        var from = Sheet(); if (from == null) return; Drop(); readySide = side; readyHue = Hue; ready = new Bitmap[Frames]; int cell = from.Width / Across;
-        Color tint = Motion.Mix(Hue, Color.White, 0.22f); float boost = 1.25f;
-        using (var dye = new System.Drawing.Imaging.ImageAttributes())
-        {
-            dye.SetColorMatrix(new System.Drawing.Imaging.ColorMatrix(new[] { new[] { tint.R / 255f * boost, 0, 0, 0, 0 }, new[] { 0, tint.G / 255f * boost, 0, 0, 0 }, new[] { 0, 0, tint.B / 255f * boost, 0, 0 }, new float[] { 0, 0, 0, 1, 0 }, new float[] { 0, 0, 0, 0, 1 } }));
-            for (int i = 0; i < Frames; i++)
-            {
-                ready[i] = new Bitmap(side, side, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
-                using (var g = Graphics.FromImage(ready[i])) { g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.DrawImage(from, new Rectangle(0, 0, side, side), i % Across * cell, i / Across * cell, cell, cell, GraphicsUnit.Pixel, dye); }
-            }
-        }
-    }
 
     protected override void OnPaint(PaintEventArgs e)
     {
-        Graphics g = e.Graphics; float k = Zoom; g.Clear(Parent != null ? Parent.BackColor : BackColor); var disc = Disc(); var fan = Fan();
-        Prepare(fan.Width); if (ready != null) g.DrawImageUnscaled(ready[Math.Min(Frames - 1, (int)place)], fan.X, fan.Y);
-        // Mientras gira solo hace falta la turbina.
-        if (fan.Contains(e.ClipRectangle)) return;
+        Graphics g = e.Graphics; float k = Zoom; Color page = Parent != null ? Parent.BackColor : BackColor; g.Clear(page); var disc = Disc();
         g.SmoothingMode = SmoothingMode.AntiAlias; float thick = 7 * k; var arc = RectangleF.Inflate(disc, -thick / 2 - k, -thick / 2 - k); Color tone = hot ? WarnColor : Hue; float sweep = 360 * ring.Now / 100 * turn.Now;
+        // El anillo se dibuja siempre, también cuando cambia solo lo de adentro: comparten las esquinas y antes quedaba mordido.
         using (var pen = new Pen(TrackColor, thick)) g.DrawEllipse(pen, arc);
         if (sweep > 0.5f)
         {
             using (var pen = new Pen(Color.FromArgb(45, tone), thick * 1.9f) { StartCap = LineCap.Round, EndCap = LineCap.Round }) g.DrawArc(pen, arc, -90, sweep);
             using (var pen = new Pen(tone, thick) { StartCap = LineCap.Round, EndCap = LineCap.Round }) g.DrawArc(pen, arc, -90, sweep);
         }
+        float r = disc.Width / 2f - thick * 1.5f - 6 * k; if (r > 8)
+        {
+            GraphicsState kept = g.Save(); g.TranslateTransform(disc.X + disc.Width / 2f, disc.Y + disc.Height / 2f); float grow = 0.86f + 0.14f * turn.Now; g.ScaleTransform(grow, grow);
+            if (Part == "ram") Memory(g, r, page); else if (Part == "gpu") Figure(g, r, page); else if (Part == "disco") Blocks(g, r, page); else if (Part == "red") Globe(g, r, page); else Chip(g, r, page);
+            g.Restore(kept);
+        }
+        if (e.ClipRectangle.Bottom <= disc.Bottom) return;
         var flags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis;
         string shown = amount < 0 ? "—" : PerfPaint.Text(number.Now, Unit); Font big = ValueFont ?? Font; if (TextRenderer.MeasureText(shown, big, Size.Empty, TextFormatFlags.NoPadding).Width > Width) big = Font;
         TextRenderer.DrawText(g, shown, big, new Rectangle(0, disc.Bottom + (int)(4 * k), Width, (int)(40 * k)), ForeColor, flags);
         Font small = SmallFont ?? Font; int wide = TextRenderer.MeasureText(state, small, Size.Empty, TextFormatFlags.NoPadding).Width, dot = (int)(7 * k), left = (Width - wide - dot - (int)(6 * k)) / 2, line = disc.Bottom + (int)(44 * k);
         if (state != "") { using (var brush = new SolidBrush(tone)) g.FillEllipse(brush, left, line + (22 * k - dot) / 2, dot, dot); TextRenderer.DrawText(g, state, small, new Rectangle(left + dot + (int)(6 * k), line, wide + 4, (int)(22 * k)), hot ? WarnColor : MutedColor, flags & ~TextFormatFlags.HorizontalCenter); }
+    }
+
+    // Un número fijo entre 0 y 1 para cada cosa que se mueve a su ritmo.
+    private static double Seed(int i) { double x = Math.Sin(i * 12.9898 + 4.1) * 43758.5453; return x - Math.Floor(x); }
+    private static void Box(Graphics g, Color color, float x, float y, float w, float h, float round) { if (w <= 0 || h <= 0) return; using (var path = Shapes.Rounded(new RectangleF(x, y, w, h), Math.Min(round, Math.Min(w, h) / 2))) using (var brush = new SolidBrush(color)) g.FillPath(brush, path); }
+    private static void Dot(Graphics g, Color color, float x, float y, float r, float glow) { using (var soft = new SolidBrush(Color.FromArgb((int)(55 * glow), color))) g.FillEllipse(soft, x - r * 2.2f, y - r * 2.2f, r * 4.4f, r * 4.4f); using (var brush = new SolidBrush(Color.FromArgb((int)(255 * glow), color))) g.FillEllipse(brush, x - r, y - r, r * 2, r * 2); }
+
+    private void Chip(Graphics g, float r, Color page)
+    {
+        float half = r * 0.50f, end = r * 0.88f; Color bright = Motion.Mix(Hue, Color.White, 0.35f);
+        using (var wire = new Pen(Motion.Mix(page, Hue, 0.38f), r * 0.022f)) using (var pin = new Pen(Motion.Mix(page, Hue, 0.75f), r * 0.05f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+            for (int side = 0; side < 4; side++)
+                for (int i = 0; i < 5; i++)
+                {
+                    // Cada pista sale derecha y se abre un poco hacia afuera; los datos entran por unas y salen por otras.
+                    int id = side * 5 + i; float at = (i - 2) * half * 0.36f, wideAt = at * 1.45f, stop = (float)Math.Sqrt(Math.Max(0, end * end - wideAt * wideAt));
+                    PointF a = new PointF(at, -half * 1.04f), b = new PointF(at, -half * 1.2f), c = new PointF(wideAt, -half * 1.36f), d = new PointF(wideAt, -stop);
+                    GraphicsState kept = g.Save(); g.RotateTransform(90 * side); g.DrawLines(wire, new[] { b, c, d }); g.DrawLine(pin, a, b);
+                    double part = (phase * (0.5 + 0.5 * Seed(id)) + Seed(id + 40)) % 1; if (id % 3 == 0) part = 1 - part;
+                    float y = d.Y + (float)part * (c.Y - d.Y); Dot(g, bright, wideAt, y, r * 0.026f, (float)Math.Sin(part * Math.PI));
+                    g.Restore(kept);
+                }
+        Box(g, Motion.Mix(page, Hue, 0.55f), -half, -half, half * 2, half * 2, r * 0.09f); Box(g, Motion.Mix(page, Hue, 0.16f), -half + r * 0.025f, -half + r * 0.025f, half * 2 - r * 0.05f, half * 2 - r * 0.05f, r * 0.07f);
+        int many = Math.Max(1, lit.Length), across = (int)Math.Ceiling(Math.Sqrt(many)), down = (many + across - 1) / across; float room = half * 1.72f, w = room / across, h = room / down, gap = Math.Min(w, h) * 0.16f;
+        for (int i = 0; i < many; i++)
+        {
+            float load = lit.Length == 0 ? ring.Now / 100 : (float)Math.Max(0, Math.Min(1, lit[i] / 100)), beat = 0.06f * (float)Math.Sin(phase * 4 + i * 1.3);
+            Box(g, Motion.Mix(Motion.Mix(page, Hue, 0.28f), bright, Math.Max(0, Math.Min(1, load * 1.1f + beat * (0.3f + load)))), -room / 2 + i % across * w + gap / 2, -room / 2 + i / across * h + gap / 2, w - gap, h - gap, r * 0.03f);
+        }
+    }
+
+    private void Memory(Graphics g, float r, Color page)
+    {
+        float w = r * 1.62f, h = r * 0.66f, x = -w / 2, y = -h * 0.62f; Color bright = Motion.Mix(Hue, Color.White, 0.3f), gold = Motion.Mix(page, Color.FromArgb(232, 184, 74), 0.85f); double share = ring.Now / 100 * 8;
+        Box(g, Motion.Mix(page, Hue, 0.55f), x, y, w, h, r * 0.05f); Box(g, Motion.Mix(page, Hue, 0.20f), x + r * 0.02f, y + r * 0.02f, w - r * 0.04f, h - r * 0.04f, r * 0.04f);
+        // Los contactos, con la muesca de un módulo de verdad.
+        for (int i = 0; i < 26; i++) if (i != 14) Box(g, gold, x + w * 0.03f + i * w * 0.94f / 26, y + h * 0.94f, w * 0.94f / 26 * 0.62f, h * 0.17f, 1);
+        float cell = w * 0.96f / 8, chipW = cell * 0.76f, chipH = h * 0.64f, top = y + h * 0.13f;
+        for (int i = 0; i < 8; i++)
+        {
+            float left = x + w * 0.02f + i * cell + (cell - chipW) / 2, full = (float)Math.Max(0, Math.Min(1, share - i)); Box(g, Motion.Mix(page, Color.Black, 0.35f), left, top, chipW, chipH, r * 0.02f);
+            // El que se está llenando respira.
+            if (full > 0 && full < 1) full = (float)Math.Max(0.04, Math.Min(1, full + 0.05 * Math.Sin(phase * 5)));
+            float high = (chipH - r * 0.03f) * full; if (high > 1) Box(g, Motion.Mix(Hue, bright, 0.35f + 0.35f * (float)Math.Sin(phase * 3 - i * 0.8)), left + r * 0.015f, top + chipH - r * 0.015f - high, chipW - r * 0.03f, high, r * 0.012f);
+        }
+        // Los datos suben desde la placa hasta los chips, y otros bajan.
+        for (int i = 0; i < 14; i++)
+        {
+            double part = (phase * (0.45 + 0.5 * Seed(i)) + Seed(i + 20)) % 1; bool up = i % 3 != 0; float px = x + w * (0.06f + 0.88f * (float)Seed(i + 60)), from = y + h * 1.18f, to = r * 0.80f, py = from + (to - from) * (float)(up ? 1 - part : part);
+            if (px * px + py * py > r * r * 0.86f) continue; Dot(g, up ? bright : Hue, px, py, r * 0.026f, (float)Math.Sin(part * Math.PI));
+        }
+        // Un brillo que recorre el módulo.
+        double pass = phase * 0.45 % 1.6; if (pass < 1) { float sx = x + (float)pass * w; GraphicsState kept = g.Save(); g.SetClip(new RectangleF(x, y, w, h)); using (var brush = new LinearGradientBrush(new RectangleF(sx - r * 0.2f, y, r * 0.4f, h), Color.Transparent, Color.Transparent, 0f)) { brush.InterpolationColors = new ColorBlend { Colors = new[] { Color.FromArgb(0, Color.White), Color.FromArgb(60, Color.White), Color.FromArgb(0, Color.White) }, Positions = new[] { 0f, 0.5f, 1f } }; g.FillRectangle(brush, sx - r * 0.19f, y, r * 0.38f, h); } g.Restore(kept); }
+    }
+
+    // Un icosaedro: doce puntas y veinte caras, con luz fija. Gira en dos ejes.
+    private static readonly double[][] corners = Corners(); private static readonly int[][] faces = Faces();
+    private static double[][] Corners() { double t = (1 + Math.Sqrt(5)) / 2, n = Math.Sqrt(1 + t * t); var all = new List<double[]>(); foreach (int a in new[] { -1, 1 }) foreach (int b in new[] { -1, 1 }) { all.Add(new[] { 0, a / n, b * t / n }); all.Add(new[] { a / n, b * t / n, 0 }); all.Add(new[] { a * t / n, 0, b / n }); } return all.ToArray(); }
+    private static double Far(double[] a, double[] b) { double x = a[0] - b[0], y = a[1] - b[1], z = a[2] - b[2]; return x * x + y * y + z * z; }
+    private static int[][] Faces() { var all = new List<int[]>(); for (int a = 0; a < 12; a++) for (int b = a + 1; b < 12; b++) for (int c = b + 1; c < 12; c++) if (Far(corners[a], corners[b]) < 1.2 && Far(corners[b], corners[c]) < 1.2 && Far(corners[a], corners[c]) < 1.2) all.Add(new[] { a, b, c }); return all.ToArray(); }
+
+    private void Figure(Graphics g, float r, Color page)
+    {
+        double a = phase * 0.9, b = 0.45 + 0.35 * Math.Sin(phase * 0.37); var spun = new double[12][]; var flat = new PointF[12]; float size = r * 0.70f; Color bright = Motion.Mix(Hue, Color.White, 0.72f), dark = Motion.Mix(page, Hue, 0.30f);
+        for (int i = 0; i < 12; i++) { var p = corners[i]; double x = p[0] * Math.Cos(a) + p[2] * Math.Sin(a), z = p[2] * Math.Cos(a) - p[0] * Math.Sin(a), y = p[1] * Math.Cos(b) - z * Math.Sin(b); z = z * Math.Cos(b) + p[1] * Math.Sin(b); spun[i] = new[] { x, y, z }; double near = 3.4 / (3.4 - z); flat[i] = new PointF((float)(x * near * size), (float)(y * near * size)); }
+        // El piso de una escena 3D: una grilla que viene hacia adelante.
+        using (var pen = new Pen(Color.FromArgb(70, Hue), Math.Max(1, r * 0.014f)))
+        {
+            GraphicsState kept = g.Save(); using (var round = new GraphicsPath()) { round.AddEllipse(-r, -r, r * 2, r * 2); g.SetClip(round, CombineMode.Intersect); }
+            float sky = r * 0.42f; for (int i = -5; i <= 5; i++) g.DrawLine(pen, i * r * 0.13f, sky, i * r * 0.52f, r);
+            for (int i = 0; i < 5; i++) { double deep = (i + phase * 0.8 % 1) / 5; float y = sky + (r - sky) * (float)(deep * deep); g.DrawLine(pen, -r, y, r, y); }
+            g.Restore(kept);
+        }
+        using (var glow = new SolidBrush(Color.FromArgb(26, Hue))) g.FillEllipse(glow, -r * 0.86f, -r * 0.86f, r * 1.72f, r * 1.72f);
+        using (var edge = new Pen(Motion.Mix(Hue, Color.White, 0.45f), Math.Max(1, r * 0.013f)) { LineJoin = LineJoin.Round })
+            foreach (var face in faces)
+            {
+                double[] p = spun[face[0]], q = spun[face[1]], s = spun[face[2]]; double nx = p[0] + q[0] + s[0], ny = p[1] + q[1] + s[1], nz = p[2] + q[2] + s[2], long_ = Math.Sqrt(nx * nx + ny * ny + nz * nz); nx /= long_; ny /= long_; nz /= long_;
+                PointF u = flat[face[0]], v = flat[face[1]], w = flat[face[2]]; if (nz * 3.4 < 0.7947) continue; // Las caras de atrás no se ven.
+                double light = Math.Max(0, -0.45 * nx - 0.62 * ny + 0.64 * nz); Color tone = light < 0.6 ? Motion.Mix(dark, Hue, (float)(light / 0.6)) : Motion.Mix(Hue, bright, (float)((light - 0.6) / 0.4));
+                using (var brush = new SolidBrush(tone)) g.FillPolygon(brush, new[] { u, v, w }); g.DrawPolygon(edge, new[] { u, v, w });
+            }
+    }
+
+    private void Blocks(Graphics g, float r, Color page)
+    {
+        const int many = 7; float half = r * 0.62f, cell = half * 2 / many, gap = cell * 0.18f, busy = 0.12f + 0.88f * Math.Min(1, ring.Now / 60); Color bright = Motion.Mix(Hue, Color.White, 0.35f), idle = Motion.Mix(page, Hue, 0.22f);
+        Box(g, Motion.Mix(page, Hue, 0.5f), -half * 1.13f, -half * 1.13f, half * 2.26f, half * 2.26f, r * 0.1f); Box(g, Motion.Mix(page, Hue, 0.1f), -half * 1.13f + r * 0.022f, -half * 1.13f + r * 0.022f, half * 2.26f - r * 0.044f, half * 2.26f - r * 0.044f, r * 0.08f);
+        double head = phase * 0.55 % 1 * many * many;
+        for (int i = 0; i < many * many; i++)
+        {
+            // La lectura recorre los bloques en orden y deja una estela; otros sueltos se encienden al escribir.
+            int row = i / many, col = row % 2 == 0 ? i % many : many - 1 - i % many; double behind = (head - i + many * many) % (many * many); float glow = (float)Math.Max(0, 1 - behind / 9), own = (float)Math.Pow(Math.Max(0, Math.Sin(phase * (1.2 + 2 * Seed(i)) + 6.28 * Seed(i + 90))), 6) * busy;
+            Box(g, Motion.Mix(idle, bright, Math.Max(glow, own)), -half + col * cell + gap / 2, -half + row * cell + gap / 2, cell - gap, cell - gap, cell * 0.2f);
+        }
+    }
+
+    private void Globe(Graphics g, float r, Color page)
+    {
+        float ball = r * 0.60f; Color bright = Motion.Mix(Hue, Color.White, 0.35f); double spin = phase * 0.7;
+        using (var fill = new LinearGradientBrush(new RectangleF(-ball - 1, -ball - 1, ball * 2 + 2, ball * 2 + 2), Motion.Mix(page, Hue, 0.50f), Motion.Mix(page, Hue, 0.14f), 60f)) g.FillEllipse(fill, -ball, -ball, ball * 2, ball * 2);
+        using (var line = new Pen(Color.FromArgb(150, Motion.Mix(Hue, Color.White, 0.2f)), Math.Max(1, r * 0.016f)))
+        {
+            foreach (double lat in new[] { -0.6, 0.0, 0.6 }) { float w = ball * (float)Math.Cos(Math.Asin(lat)), y = ball * (float)lat; g.DrawLine(line, -w, y, w, y); }
+            // Los meridianos de adelante: medio óvalo cada uno, según cuánto giró.
+            for (int i = 0; i < 6; i++) { double turnAt = (spin + i * Math.PI / 6) % Math.PI; float wide = ball * (float)Math.Cos(turnAt); if (Math.Abs(wide) < 0.6f) { g.DrawLine(line, 0, -ball, 0, ball); continue; } g.DrawArc(line, -Math.Abs(wide), -ball, Math.Abs(wide) * 2, ball * 2, wide > 0 ? -90 : 90, 180); }
+        }
+        using (var edge = new Pen(Hue, r * 0.03f)) g.DrawEllipse(edge, -ball, -ball, ball * 2, ball * 2);
+        // Lo que baja llega al globo y lo que sube se va, por dos órbitas inclinadas.
+        for (int orbit = 0; orbit < 2; orbit++)
+        {
+            GraphicsState kept = g.Save(); g.RotateTransform(orbit == 0 ? -28 : 32); float w = r * 0.88f, h = r * 0.26f; using (var path = new Pen(Color.FromArgb(60, Hue), Math.Max(1, r * 0.012f))) g.DrawArc(path, -w, -h, w * 2, h * 2, 0, 180);
+            for (int i = 0; i < 4; i++) { double part = (phase * 0.42 + i / 4.0 + orbit * 0.12) % 1, angle = Math.PI * (orbit == 0 ? part : 1 - part); Dot(g, bright, w * (float)Math.Cos(angle), h * (float)Math.Sin(angle), r * 0.036f, (float)Math.Sin(part * Math.PI)); }
+            g.Restore(kept);
+        }
+    }
+}
+
+// Todos los ventiladores de la PC, cada uno girando según sus vueltas de verdad: el que da el doble de vueltas gira el doble de rápido en la pantalla.
+// Van 45 veces más despacio que en la realidad: a su velocidad el ojo los vería quietos o girando al revés.
+public class PerfFans : Control
+{
+    private const int Frames = 24, Across = 6; private const double Slower = 45;
+    public static string Folder;
+    private static Bitmap sheet; private static bool looked;
+    private sealed class Wheel { public PcFan Fan; public double Place, Speed; public MotionValue Number; }
+    private List<Wheel> wheels = new List<Wheel>(); private Bitmap[] ready; private Bitmap frame; private int readySide; private Color readyHue, readyPage; private bool spinning; private double last;
+    private readonly System.Windows.Forms.Timer clock = new System.Windows.Forms.Timer { Interval = 15 }; private readonly MotionValue appear;
+    public Font ValueFont, SmallFont, StrongFont; public float Zoom = 1; public Color Hue = Color.Teal, MutedColor = Color.Gray, TrackColor = Color.Gainsboro, WarnColor = Color.Orange; public string EmptyText = "";
+    public int Count { get { return wheels.Count; } }
+    public bool Spinning { get { return spinning; } set { spinning = value; Sync(); } }
+    public bool Turning { get { return clock.Enabled; } }
+
+    public PerfFans()
+    {
+        appear = new MotionValue(this); appear.Play(1f, 1f, 1); clock.Tick += delegate { Turn(); };
+        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true); AccessibleRole = AccessibleRole.List;
+    }
+
+    // Grados por segundo en la pantalla. Sin las vueltas, se calcula por el porcentaje: a pleno, unas 3000.
+    public static double Pace(PcFan fan) { double rpm = fan.Rpm >= 0 ? fan.Rpm : Math.Max(0, fan.Percent) * 30; return rpm * 6 / Slower; }
+    // La placa de video apaga los suyos cuando está fría y es normal; en los demás hay que mirar.
+    public static string State(PcFan fan) { return Idioma.T(fan.Spinning ? "Girando" : fan.Board ? "Parado" : "Parado: no hace falta"); }
+
+    public void SetFans(PcFan[] fans)
+    {
+        var next = new List<Wheel>(); var said = new List<string>(); bool same = fans.Length == wheels.Count;
+        for (int i = 0; i < fans.Length; i++)
+        {
+            var wheel = wheels.Find(w => w.Fan.Name == fans[i].Name) ?? new Wheel { Number = new MotionValue(this) { Pace = 60 }, Place = i * 3.7 % Frames }; same = same && wheels[i] == wheel;
+            wheel.Fan = fans[i]; double value = fans[i].Rpm >= 0 ? fans[i].Rpm : Math.Max(0, fans[i].Percent); if (wheel.Number.Target <= 0) wheel.Number.Play(0f, (float)value, 700); else wheel.Number.Go((float)value, 600);
+            next.Add(wheel); said.Add(fans[i].Name + ": " + fans[i].Speed + ", " + State(fans[i]));
+        }
+        wheels = next; AccessibleName = said.Count == 0 ? EmptyText : string.Join("; ", said.ToArray()); Sync(); Invalidate();
+    }
+
+    protected override void OnVisibleChanged(EventArgs e) { base.OnVisibleChanged(e); Sync(); if (Visible) appear.Play(0f, 1f, 500); }
+    protected override void Dispose(bool all) { if (all) { clock.Dispose(); Drop(); } base.Dispose(all); }
+    private void Drop() { if (ready != null) foreach (var one in ready) one.Dispose(); ready = null; if (frame != null) frame.Dispose(); frame = null; }
+    private void Sync()
+    {
+        bool can = Motion.CanMove(this), go = spinning && can && wheels.Exists(w => w.Fan.Spinning || w.Speed > 1); if (clock.Enabled != go) { clock.Enabled = go; last = Motion.Now; }
+        if (!go) foreach (var wheel in wheels) wheel.Speed = 0;
+    }
+
+    private void Turn()
+    {
+        if (!Motion.CanMove(this)) { clock.Stop(); return; }
+        double now = Motion.Now, gone = Math.Min(100, now - last); last = now; var area = Area(); bool any = false;
+        for (int i = 0; i < wheels.Count; i++)
+        {
+            // Acelera y frena de a poco, como uno de verdad.
+            var wheel = wheels[i]; wheel.Speed += (Pace(wheel.Fan) - wheel.Speed) * Math.Min(1, gone / 500); if (wheel.Speed < 1 && !wheel.Fan.Spinning) { wheel.Speed = 0; continue; }
+            any = true; int before = (int)wheel.Place; wheel.Place = (wheel.Place + wheel.Speed * gone / 1000 / (40.0 / Frames)) % Frames; if ((int)wheel.Place != before) Invalidate(Square(i, area));
+        }
+        if (!any) clock.Stop();
+    }
+
+    // Cómo se reparten: ancho y alto de cada lugar, columnas, lado del ventilador y, en 1, con los textos al costado.
+    // Se elige lo que deje el ventilador más grande. Con muchos, los textos pasan al costado y entran igual.
+    private int[] Area()
+    {
+        int many = Math.Max(1, wheels.Count), best = 0, columns = 1, beside = 0, across = 1; float k = Zoom;
+        for (int c = 1; c <= many; c++)
+        {
+            int rows = (many + c - 1) / c, under = (int)Math.Min(Width / c - 14 * k, Height / rows - Words * k), next = (int)Math.Min(Width / c - 128 * k, Height / rows - 8 * k);
+            if (under > best) { best = under; columns = c; } if (next > beside) { beside = next; across = c; }
+        }
+        bool side = best < 88 * k && beside > best; if (side) { best = beside; columns = across; }
+        best = (int)Math.Max(24 * k, Math.Min(best, (side ? 110 : 210) * k)); int down = (many + columns - 1) / columns; return new[] { Width / columns, Height / down, columns, best, side ? 1 : 0 };
+    }
+    private const int Words = 80;
+    private Rectangle Square(int i, int[] area)
+    {
+        int columns = area[2], row = i / columns, side = area[3];
+        // Con los textos al costado quedan en columnas; si no, los de una última fila incompleta van centrados.
+        if (area[4] == 1) return new Rectangle(i % columns * area[0] + (int)(4 * Zoom), row * area[1] + (area[1] - side) / 2, side, side);
+        int inRow = Math.Min(columns, wheels.Count - row * columns), start = (Width - inRow * area[0]) / 2;
+        return new Rectangle(start + i % columns * area[0] + (area[0] - side) / 2, row * area[1] + Math.Max(0, (area[1] - side - (int)(Words * Zoom)) / 2), side, side);
+    }
+
+    private static Bitmap Sheet()
+    {
+        if (looked) return sheet; looked = true; string file = Folder == null ? null : Path.Combine(Folder, "Turbina.png");
+        using (Stream data = file != null ? File.OpenRead(file) : System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("Icono.Turbina.png")) if (data != null) using (var full = new Bitmap(data)) sheet = new Bitmap(full);
+        return sheet;
+    }
+
+    // Los cuadros y el marco en el tamaño y el color de ahora: se pintan una vez y después solo se copian.
+    private void Prepare(int side, Color page)
+    {
+        if (ready != null && readySide == side && readyHue == Hue && readyPage == page) return;
+        var from = Sheet(); if (from == null) return; Drop(); readySide = side; readyHue = Hue; readyPage = page; ready = new Bitmap[Frames]; int cell = from.Width / Across, blade = Blade(side); float boost = 1.25f; Color tint = Motion.Mix(Hue, Color.White, 0.25f);
+        using (var dye = new System.Drawing.Imaging.ImageAttributes())
+        {
+            dye.SetWrapMode(WrapMode.TileFlipXY);
+            dye.SetColorMatrix(new System.Drawing.Imaging.ColorMatrix(new[] { new[] { tint.R / 255f * boost, 0, 0, 0, 0 }, new[] { 0, tint.G / 255f * boost, 0, 0, 0 }, new[] { 0, 0, tint.B / 255f * boost, 0, 0 }, new float[] { 0, 0, 0, 1, 0 }, new float[] { 0, 0, 0, 0, 1 } }));
+            for (int i = 0; i < Frames; i++)
+            {
+                // Primero su celda sola: achicando la hoja entera se metería el borde del cuadro vecino.
+                ready[i] = new Bitmap(blade, blade, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+                using (var one = from.Clone(new Rectangle(i % Across * cell, i / Across * cell, cell, cell), System.Drawing.Imaging.PixelFormat.Format32bppPArgb)) using (var g = Graphics.FromImage(ready[i])) { g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.PixelOffsetMode = PixelOffsetMode.HighQuality; g.DrawImage(one, new Rectangle(0, 0, blade, blade), 0, 0, cell, cell, GraphicsUnit.Pixel, dye); }
+            }
+        }
+        // El marco de un ventilador de gabinete, con sus cuatro tornillos.
+        frame = new Bitmap(side, side, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+        using (var g = Graphics.FromImage(frame))
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias; float s = side; Color body = Motion.Mix(page, Hue, 0.24f), rim = Motion.Mix(page, Hue, 0.55f);
+            using (var path = Shapes.Rounded(new RectangleF(1, 1, s - 3, s - 3), s * 0.13f)) { using (var brush = new LinearGradientBrush(new RectangleF(0, 0, s, s), Motion.Mix(page, Hue, 0.32f), Motion.Mix(page, Hue, 0.15f), 50f)) g.FillPath(brush, path); using (var pen = new Pen(rim, Math.Max(1, s * 0.012f))) g.DrawPath(pen, path); }
+            using (var hole = new SolidBrush(Motion.Mix(page, Color.Black, page.GetBrightness() < 0.5f ? 0.35f : 0.10f))) g.FillEllipse(hole, s * 0.045f, s * 0.045f, s * 0.91f, s * 0.91f); using (var pen = new Pen(rim, Math.Max(1, s * 0.014f))) g.DrawEllipse(pen, s * 0.045f, s * 0.045f, s * 0.91f, s * 0.91f);
+            foreach (float x in new[] { 0.085f, 0.915f }) foreach (float y in new[] { 0.085f, 0.915f }) using (var brush = new SolidBrush(rim)) g.FillEllipse(brush, s * (x - 0.026f), s * (y - 0.026f), s * 0.052f, s * 0.052f);
+        }
+    }
+    private static int Blade(int side) { return Math.Max(8, (int)(side * 0.87f)); }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        Graphics g = e.Graphics; float k = Zoom; Color page = Parent != null ? Parent.BackColor : BackColor; g.Clear(page);
+        if (wheels.Count == 0) { TextRenderer.DrawText(g, EmptyText, Font, ClientRectangle, MutedColor, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix); return; }
+        var area = Area(); Prepare(area[3], page); var flags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis;
+        for (int i = 0; i < wheels.Count; i++)
+        {
+            var wheel = wheels[i]; var box = Square(i, area); int inset = (box.Width - Blade(box.Width)) / 2;
+            if (ready != null && e.ClipRectangle.IntersectsWith(box)) { g.DrawImageUnscaled(frame, box.X, box.Y); g.DrawImageUnscaled(ready[Math.Min(Frames - 1, (int)wheel.Place)], box.X + inset, box.Y + inset); }
+            bool next = area[4] == 1, low = next && area[1] < 62 * k; var words = next ? new Rectangle(box.Right + (int)(10 * k), i / area[2] * area[1], area[0] - box.Width - (int)(18 * k), area[1]) : new Rectangle(box.X + box.Width / 2 - area[0] / 2 + 2, box.Bottom + (int)(4 * k), area[0] - 4, (int)((Words - 4) * k)); if (!e.ClipRectangle.IntersectsWith(words)) continue;
+            var fan = wheel.Fan; bool alarm = !fan.Spinning && fan.Board; string speed = fan.Rpm < 0 && fan.Percent < 0 ? "—" : wheel.Number.Now.ToString("0") + (fan.Rpm >= 0 ? " rpm" : " %"), state = State(fan) + (fan.Rpm > 0 && fan.Percent > 0 ? " · " + fan.Percent.ToString("0") + " %" : "");
+            Font small = SmallFont ?? Font, big = next ? StrongFont ?? Font : ValueFont ?? Font; if (TextRenderer.MeasureText("8888 rpm", big, Size.Empty, TextFormatFlags.NoPadding).Width > words.Width) big = StrongFont ?? Font;
+            var place = next ? flags & ~TextFormatFlags.HorizontalCenter : flags; int bigHigh = (int)((next ? 22 : 34) * k), nameHigh = (int)(19 * k), top = next ? words.Y + (words.Height - nameHigh - bigHigh - (low ? 0 : (int)(20 * k))) / 2 : words.Y;
+            TextRenderer.DrawText(g, fan.Name, small, new Rectangle(words.X, top, words.Width, nameHigh), MutedColor, place); TextRenderer.DrawText(g, speed, big, new Rectangle(words.X, top + nameHigh, words.Width, bigHigh), low && alarm ? WarnColor : ForeColor, place); if (low) continue;
+            // Si el porcentaje no entra, alcanza con decir si gira.
+            g.SmoothingMode = SmoothingMode.AntiAlias; int dot = (int)(7 * k), gap = dot + (int)(6 * k), wide = TextRenderer.MeasureText(state, small, Size.Empty, TextFormatFlags.NoPadding).Width + 2; if (wide > words.Width - gap) { state = Idioma.T(fan.Spinning ? "Girando" : "Parado"); wide = Math.Min(words.Width - gap, TextRenderer.MeasureText(state, small, Size.Empty, TextFormatFlags.NoPadding).Width + 2); }
+            int left = next ? words.X : words.X + (words.Width - wide - gap) / 2, y = top + nameHigh + bigHigh;
+            using (var brush = new SolidBrush(alarm ? WarnColor : fan.Spinning ? Hue : MutedColor)) g.FillEllipse(brush, left, y + (20 * k - dot) / 2, dot, dot); TextRenderer.DrawText(g, state, small, new Rectangle(left + gap, y, wide, (int)(20 * k)), alarm ? WarnColor : MutedColor, flags & ~TextFormatFlags.HorizontalCenter);
+        }
+    }
+}
+
+// Si algo anda bien o hay que mirarlo: un signo, un título y la explicación. El color nunca va solo.
+public class PerfHealth : Control
+{
+    private string level = "Midiendo", title = "", text = ""; private readonly MotionValue change;
+    public Font TitleFont; public float Zoom = 1; public Color MutedColor = Color.Gray, GoodColor = Color.SeaGreen, WarnColor = Color.Orange, BadColor = Color.Firebrick;
+    public string Level { get { return level; } }
+    public PerfHealth() { change = new MotionValue(this) { Pace = 30 }; change.Play(1f, 1f, 1); SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true); AccessibleRole = AccessibleRole.StaticText; }
+    // state: Bien, Revisar, Problema, Nada o Midiendo.
+    public void Show(string state, string heading, string words) { if (state == level && heading == title && words == text) return; bool other = state != level; level = state; title = heading ?? ""; text = words ?? ""; AccessibleName = title + ". " + text; if (other) change.Play(0f, 1f, 450); Invalidate(); }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        Graphics g = e.Graphics; float k = Zoom; Color page = Parent != null ? Parent.BackColor : BackColor; g.Clear(page); g.SmoothingMode = SmoothingMode.AntiAlias;
+        Color tone = level == "Bien" ? GoodColor : level == "Revisar" ? WarnColor : level == "Problema" ? BadColor : MutedColor; float side = 46 * k, x = 3 * k, y = 4 * k, m = side / 2, grow = 0.7f + 0.3f * change.Now;
+        using (var soft = new SolidBrush(Motion.Mix(page, tone, 0.18f))) g.FillEllipse(soft, x, y, side, side); GraphicsState kept = g.Save(); g.TranslateTransform(x + m, y + m); g.ScaleTransform(grow, grow);
+        using (var pen = new Pen(tone, 3.4f * k) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
+        {
+            if (level == "Bien") g.DrawLines(pen, new[] { new PointF(-9 * k, 0.5f * k), new PointF(-3 * k, 7 * k), new PointF(9 * k, -6 * k) });
+            else if (level == "Revisar") { g.DrawLine(pen, 0, -9 * k, 0, 2 * k); g.DrawLine(pen, 0, 9 * k, 0, 9.1f * k); }
+            else if (level == "Problema") { g.DrawLine(pen, -7 * k, -7 * k, 7 * k, 7 * k); g.DrawLine(pen, 7 * k, -7 * k, -7 * k, 7 * k); }
+            else for (int i = -1; i <= 1; i++) g.DrawLine(pen, i * 8 * k, 0, i * 8 * k, 0.1f);
+        }
+        g.Restore(kept); int left = (int)(62 * k), wide = Math.Max(1, Width - left - (int)(4 * k)); var flags = TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.WordBreak; Font strong = TitleFont ?? Font;
+        int high = TextRenderer.MeasureText(title, strong, new Size(wide, 0), flags).Height; TextRenderer.DrawText(g, title, strong, new Rectangle(left, (int)(2 * k), wide, high), ForeColor, flags);
+        TextRenderer.DrawText(g, text, Font, new Rectangle(left, (int)(6 * k) + high, wide, Math.Max(1, Height - high - (int)(6 * k))), MutedColor, flags | TextFormatFlags.EndEllipsis);
+    }
+}
+
+// Los dibujos del tutorial para conectar los ventiladores del gabinete. Todo se dibuja en un lienzo de 420 x 300 y se escala.
+public class FanGuide : Control
+{
+    public const int Steps = 7;
+    private int step; private double at; private readonly System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
+    private readonly System.Windows.Forms.Timer clock = new System.Windows.Forms.Timer { Interval = 33 };
+    public float Zoom = 1; public Font SmallFont, StrongFont; public Color MutedColor = Color.Gray, LineColor = Color.Gainsboro, GoodColor = Color.SeaGreen, WarnColor = Color.Orange, BadColor = Color.Firebrick, PowerColor = Color.DarkOrange;
+    private readonly string[] Names = { Idioma.T("Módulo"), Idioma.T("Fuente"), Idioma.T("Placa madre"), "", Idioma.T("Gabinete") };
+    public int Step { get { return step; } set { step = Math.Max(0, Math.Min(Steps - 1, value)); watch.Restart(); at = 0; Sync(); Invalidate(); } }
+    public bool Moving { get { return clock.Enabled; } }
+
+    public FanGuide()
+    {
+        clock.Tick += delegate { at = watch.Elapsed.TotalSeconds; Invalidate(); };
+        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true); AccessibleRole = AccessibleRole.Graphic;
+    }
+    private void Sync() { clock.Enabled = Visible && IsHandleCreated && !Motion.Off; }
+    protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); Sync(); }
+    protected override void OnVisibleChanged(EventArgs e) { base.OnVisibleChanged(e); Sync(); }
+    protected override void Dispose(bool disposing) { if (disposing) clock.Dispose(); base.Dispose(disposing); }
+
+    // Cuánto falta para que el enchufe entre: baja, se queda puesto y vuelve a empezar. Sin animaciones queda casi adentro.
+    private float Gap() { if (!clock.Enabled) return 0.35f; double t = at % 3.2; if (t > 1.3) return t > 2.9 ? (float)((t - 2.9) / 0.3) : 0; double p = t / 1.3; return (float)(1 - p * p * (3 - 2 * p)); }
+    private float Angle(double speed) { return clock.Enabled ? (float)(at * speed % 360) : 12; }
+
+    private void Box(Graphics g, float x, float y, float w, float h, float r, Color fill, Color line) { using (var path = Shapes.Rounded(new RectangleF(x, y, w, h), r)) { using (var b = new SolidBrush(fill)) g.FillPath(b, path); using (var p = new Pen(line, 1.6f)) g.DrawPath(p, path); } }
+    private void Words(Graphics g, string text, float x, float y, Color color, bool strong) { Font font = strong ? StrongFont ?? Font : SmallFont ?? Font; using (var format = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center }) using (var brush = new SolidBrush(color)) { GraphicsState kept = g.Save(); g.TranslateTransform(x, y); float back = 1 / scale; g.ScaleTransform(back, back); g.DrawString(text, font, brush, 0, 0, format); g.Restore(kept); } }
+    private float scale = 1;
+
+    private void Fan(Graphics g, float x, float y, float r, float turn)
+    {
+        Color page = Under(); Box(g, x - r, y - r, 2 * r, 2 * r, r * 0.2f, Motion.Mix(page, ForeColor, 0.1f), Motion.Mix(page, ForeColor, 0.42f));
+        using (var hole = new SolidBrush(page)) g.FillEllipse(hole, x - r * 0.88f, y - r * 0.88f, r * 1.76f, r * 1.76f);
+        GraphicsState kept = g.Save(); g.TranslateTransform(x, y); g.RotateTransform(turn);
+        using (var blade = new SolidBrush(GoodColor)) for (int i = 0; i < 7; i++) { using (var path = new GraphicsPath()) { path.AddBezier(0, 0, r * 0.1f, -r * 0.5f, r * 0.3f, -r * 0.7f, r * 0.5f, -r * 0.62f); path.AddBezier(r * 0.5f, -r * 0.62f, r * 0.5f, -r * 0.4f, r * 0.3f, -r * 0.15f, 0, 0); g.FillPath(blade, path); } g.RotateTransform(360f / 7); }
+        g.Restore(kept); using (var hub = new SolidBrush(Motion.Mix(page, ForeColor, 0.6f))) g.FillEllipse(hub, x - r * 0.2f, y - r * 0.2f, r * 0.4f, r * 0.4f);
+    }
+    // Un cable, con puntos que lo recorren para que se vea hacia dónde va.
+    private void Cable(Graphics g, Color color, bool flow, PointF a, PointF b, PointF c, PointF d)
+    {
+        using (var pen = new Pen(Color.FromArgb(70, color), 7) { StartCap = LineCap.Round, EndCap = LineCap.Round }) g.DrawBezier(pen, a, b, c, d); using (var pen = new Pen(color, 3) { StartCap = LineCap.Round, EndCap = LineCap.Round }) g.DrawBezier(pen, a, b, c, d);
+        if (!flow) return; using (var dot = new SolidBrush(ForeColor)) for (int i = 0; i < 3; i++) { double t = ((clock.Enabled ? at * 0.45 : 0.15) + i / 3.0) % 1, s = 1 - t; float x = (float)(s * s * s * a.X + 3 * s * s * t * b.X + 3 * s * t * t * c.X + t * t * t * d.X), y = (float)(s * s * s * a.Y + 3 * s * s * t * b.Y + 3 * s * t * t * c.Y + t * t * t * d.Y); g.FillEllipse(dot, x - 3, y - 3, 6, 6); }
+    }
+    // El conector de la placa: las patitas y, atrás, la lengüeta que guía el enchufe. missing: el lugar sin patita.
+    private void Header(Graphics g, float x, float y, float u, int pins, int missing, Color color)
+    {
+        Color page = Under(), steel = Motion.Mix(page, Color.Goldenrod, 0.85f); float w = u * pins; Box(g, x - w / 2, y, w, u * 0.9f, 3, Motion.Mix(page, color, 0.35f), color); if (missing == -1) Box(g, x - w / 2 + u * 0.25f, y - u * 0.95f, u * 1.9f, u * 0.95f, 2, Motion.Mix(page, color, 0.2f), color);
+        using (var pen = new Pen(steel, u * 0.16f)) for (int i = 0; i < pins; i++) if (i != missing) g.DrawLine(pen, x - w / 2 + (i + 0.5f) * u, y - u * 0.8f, x - w / 2 + (i + 0.5f) * u, y);
+    }
+    private void Plug(Graphics g, float x, float y, float u, int holes, int blind, Color cable)
+    {
+        Color page = Under(); float w = u * holes; Box(g, x - w / 2, y, w, u * 1.3f, 3, Motion.Mix(page, ForeColor, 0.75f), ForeColor);
+        using (var hole = new SolidBrush(page)) for (int i = 0; i < holes; i++) if (i != blind) g.FillRectangle(hole, x - w / 2 + (i + 0.32f) * u, y + u * 0.45f, u * 0.36f, u * 0.85f);
+        using (var pen = new Pen(cable, u * 0.24f) { StartCap = LineCap.Round }) for (int i = 0; i < holes; i++) if (i != blind) g.DrawLine(pen, x - w / 2 + (i + 0.5f) * u, y - u * 1.6f, x - w / 2 + (i + 0.5f) * u, y);
+    }
+    private void Arrow(Graphics g, float x, float y, Color color) { using (var pen = new Pen(color, 4) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round }) { g.DrawLine(pen, x, y - 16, x, y + 14); g.DrawLines(pen, new[] { new PointF(x - 9, y + 5), new PointF(x, y + 14), new PointF(x + 9, y + 5) }); } }
+    private void Sign(Graphics g, float x, float y, bool good) { using (var back = new SolidBrush(good ? GoodColor : BadColor)) g.FillEllipse(back, x - 14, y - 14, 28, 28); using (var pen = new Pen(Color.White, 3.6f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round }) if (good) g.DrawLines(pen, new[] { new PointF(x - 6, y), new PointF(x - 2, y + 5), new PointF(x + 7, y - 5) }); else { g.DrawLine(pen, x - 5, y - 5, x + 5, y + 5); g.DrawLine(pen, x + 5, y - 5, x - 5, y + 5); } }
+    private void Hub(Graphics g, float x, float y, float w, float h)
+    {
+        Color page = Under(); Box(g, x, y, w, h, 7, Motion.Mix(page, ForeColor, 0.16f), Motion.Mix(page, ForeColor, 0.6f)); int many = 5; float room = w / many;
+        for (int i = 0; i < many; i++) Box(g, x + i * room + room * 0.2f, y + h * 0.18f, room * 0.6f, h * 0.24f, 2, page, Motion.Mix(page, ForeColor, 0.6f)); Words(g, Names[0], x + w / 2, y + h * 0.7f, ForeColor, true);
+    }
+    private void Supply(Graphics g, float x, float y, float w, float h) { Color page = Under(); Box(g, x, y, w, h, 6, Motion.Mix(page, PowerColor, 0.2f), PowerColor); Words(g, Names[1], x + w / 2, y + h / 2, ForeColor, true); }
+    private void Mother(Graphics g, float x, float y, float w, float h)
+    {
+        Color page = Under(), line = Motion.Mix(page, GoodColor, 0.7f); Box(g, x, y, w, h, 7, Motion.Mix(page, GoodColor, 0.13f), line); Box(g, x + w * 0.24f, y + h * 0.2f, w * 0.34f, w * 0.34f, 4, Motion.Mix(page, ForeColor, 0.2f), Motion.Mix(page, ForeColor, 0.5f));
+        for (int i = 0; i < 2; i++) Box(g, x + w * (0.72f + 0.12f * i), y + h * 0.14f, w * 0.06f, h * 0.42f, 2, Motion.Mix(page, ForeColor, 0.25f), Motion.Mix(page, ForeColor, 0.45f)); Box(g, x + w * 0.12f, y + h * 0.66f, w * 0.6f, h * 0.05f, 2, Motion.Mix(page, ForeColor, 0.25f), Motion.Mix(page, ForeColor, 0.45f));
+    }
+    private Color Under() { return Parent != null ? Motion.Mix(Parent.BackColor, ForeColor, 0.035f) : BackColor; }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        Graphics g = e.Graphics; g.Clear(Parent != null ? Parent.BackColor : BackColor); g.SmoothingMode = SmoothingMode.AntiAlias; g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+        Color page = Under(); using (var path = Shapes.Rounded(new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), 12 * Zoom)) using (var b = new SolidBrush(page)) g.FillPath(b, path);
+        scale = Math.Min(Width / 420f, Height / 300f); if (scale <= 0) return; g.TranslateTransform((Width - 420 * scale) / 2, (Height - 300 * scale) / 2); g.ScaleTransform(scale, scale); float gap = Gap(); Color signal = GoodColor, plain = Motion.Mix(page, ForeColor, 0.6f);
+        if (step == 0)
+        {
+            // Todo junto: los ventiladores van al módulo, y del módulo salen un cable a la fuente y otro a la placa madre.
+            for (int i = 0; i < 3; i++) Cable(g, plain, true, new PointF(76, 56 + 84 * i), new PointF(120, 56 + 84 * i), new PointF(120, 140), new PointF(160, 132 + 8 * i));
+            Cable(g, PowerColor, true, new PointF(215, 240), new PointF(215, 215), new PointF(205, 200), new PointF(205, 172)); Mother(g, 284, 34, 118, 172); Cable(g, signal, true, new PointF(246, 140), new PointF(276, 140), new PointF(290, 188), new PointF(318, 188));
+            for (int i = 0; i < 3; i++) Fan(g, 48, 56 + 84 * i, 32, Angle(170)); Hub(g, 158, 108, 90, 66); Supply(g, 170, 240, 90, 40); Words(g, Names[2], 343, 222, ForeColor, true); Header(g, 322, 186, 8, 4, -1, signal);
+        }
+        else if (step == 1)
+        {
+            // La llave de la fuente en O y el cable de la pared afuera.
+            Box(g, 40, 62, 200, 176, 12, Motion.Mix(page, ForeColor, 0.12f), plain); Words(g, Names[1], 140, 86, ForeColor, true); Box(g, 64, 116, 54, 84, 8, page, plain); Box(g, 70, 156, 42, 38, 5, Motion.Mix(page, BadColor, 0.75f), BadColor); using (var pen = new Pen(Color.White, 3.4f)) g.DrawEllipse(pen, 84, 168, 14, 14); using (var pen = new Pen(MutedColor, 3.4f)) g.DrawLine(pen, 91, 128, 91, 144);
+            Box(g, 144, 128, 74, 58, 8, page, plain); using (var pin = new SolidBrush(plain)) { g.FillRectangle(pin, 160, 146, 7, 22); g.FillRectangle(pin, 177, 140, 7, 22); g.FillRectangle(pin, 194, 146, 7, 22); }
+            float off = 26 + 44 * (1 - gap); Box(g, 226 + off, 132, 58, 50, 8, Motion.Mix(page, ForeColor, 0.75f), ForeColor); using (var pen = new Pen(ForeColor, 8) { StartCap = LineCap.Round }) g.DrawBezier(pen, 284 + off, 157, 330 + off, 157, 330, 250, 420, 262); Sign(g, 258 + off, 108, false);
+        }
+        else if (step == 2)
+        {
+            for (int i = 0; i < 3; i++) { float x = 90 + 120 * i, y = 150 - 34 * (i == 2 ? gap : 0); Cable(g, plain, false, new PointF(x, 92), new PointF(x, 110), new PointF(x, 112), new PointF(x, y)); Fan(g, x, 56, 40, i == 2 ? 12 : Angle(150)); }
+            Hub(g, 50, 184, 320, 84); for (int i = 0; i < 3; i++) Plug(g, 90 + 120 * i, 172 - 34 * (i == 2 ? gap : 0), 11, 4, -1, plain); Arrow(g, 374, 150, signal);
+        }
+        else if (step == 3)
+        {
+            Supply(g, 30, 30, 130, 78); Cable(g, PowerColor, true, new PointF(160, 70), new PointF(250, 70), new PointF(250, 90), new PointF(250, 132 - 34 * gap)); Hub(g, 110, 196, 280, 80);
+            // El conector SATA de corriente: chato, ancho y con forma de L.
+            Box(g, 198, 172, 104, 26, 4, Motion.Mix(page, PowerColor, 0.3f), PowerColor); using (var pin = new SolidBrush(Color.Goldenrod)) for (int i = 0; i < 15; i++) g.FillRectangle(pin, 206 + i * 6, 162, 3, 12);
+            float y = 130 - 34 * gap; Box(g, 194, y, 112, 30, 4, Motion.Mix(page, ForeColor, 0.78f), ForeColor); Words(g, "SATA", 250, y + 15, page, true); Arrow(g, 336, 140, PowerColor);
+        }
+        else if (step == 4)
+        {
+            Mother(g, 22, 30, 170, 240); Header(g, 62, 46, 9, 4, -1, BadColor); Words(g, "CPU_FAN", 64, 65, BadColor, false); Sign(g, 112, 52, false);
+            Header(g, 62, 238, 9, 4, -1, signal); Words(g, "SYS_FAN", 130, 240, signal, true); using (var pen = new Pen(Color.FromArgb(150, signal), 2) { DashStyle = DashStyle.Dash }) { g.DrawEllipse(pen, 34, 212, 56, 52); g.DrawLine(pen, 86, 225, 213, 190); }
+            Box(g, 214, 30, 186, 240, 12, page, signal); Header(g, 307, 204, 28, 4, -1, signal); Plug(g, 307, 144 - 46 * gap, 28, 4, -1, plain); Arrow(g, 382, 130, signal); Words(g, "SYS_FAN / CHA_FAN", 307, 250, ForeColor, true);
+        }
+        else if (step == 5)
+        {
+            for (int i = 0; i < 2; i++)
+            {
+                float x = 20 + 196 * i; Color tone = i == 0 ? GoodColor : BadColor; Box(g, x, 24, 184, 252, 12, page, tone); Header(g, x + 92, 176, 28, 4, i == 0 ? 2 : -2, tone);
+                Plug(g, x + 92, 108 - (i == 0 ? 30 * gap : 26), 28, 4, 2, i == 0 ? GoodColor : plain); Words(g, i == 0 ? "5V · ARGB" : "12V · RGB", x + 92, 224, ForeColor, true); Words(g, Idioma.T(i == 0 ? "3 pines" : "4 pines"), x + 92, 250, MutedColor, false); Sign(g, x + 160, 48, i == 0);
+            }
+        }
+        else
+        {
+            Fan(g, 118, 150, 84, Angle(240)); Box(g, 232, 70, 164, 118, 10, Motion.Mix(page, ForeColor, 0.1f), plain); Box(g, 242, 80, 144, 98, 4, page, Motion.Mix(page, ForeColor, 0.2f)); Fan(g, 274, 129, 22, Angle(240)); Words(g, Names[4], 340, 112, MutedColor, false); Words(g, "940 rpm", 340, 136, ForeColor, true);
+            using (var stand = new SolidBrush(plain)) { g.FillRectangle(stand, 306, 188, 16, 22); g.FillRectangle(stand, 280, 210, 68, 6); } Sign(g, 388, 72, true);
+        }
     }
 }
 

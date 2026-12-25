@@ -233,6 +233,7 @@ function Read-Settings {
         AsistenteAcepto = $false
         AsistentePermiso = 0
         GeminiAyuda = $true
+        RefriLiquida = $false
         PanelJuego = $false
         PanelEsquina = 'arriba-derecha'
         PanelDatos = @('fps', 'gpu-uso', 'gpu-temp', 'gpu-vent', 'cpu-uso', 'cpu-temp', 'ram-uso')

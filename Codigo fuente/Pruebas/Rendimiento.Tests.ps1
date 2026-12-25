@@ -94,15 +94,25 @@ Describe 'El dibujo' {
         $tile.Show([double[]]@(), 100, -1, $true); $tile.AccessibleName | Should -Be 'Memoria: Sin datos'
         (Get-Picture $tile).Dispose(); $tile.Dispose()
     }
-    It 'la turbina sale de la hoja de cuadros y toma el color de la pieza' {
-        $sheet = New-Object Drawing.Bitmap("$source\Icono\Turbina.png"); $sheet.Width | Should -Be ($sheet.Height * 6 / 4); $sheet.GetPixel(0, 0).A | Should -Be 0; $sheet.Dispose()
-        [PerfTurbine]::Folder = Join-Path $source 'Icono'
-        $turbine = New-Object PerfTurbine; $turbine.Size = New-Object Drawing.Size(210, 260); $turbine.BackColor = [Drawing.Color]::White; $turbine.Hue = [Drawing.Color]::FromArgb(36, 120, 208)
-        $turbine.Show(50, 50, '%', 'Trabajando', $false, $true); $turbine.Spinning = $true
-        $turbine.Turning | Should -BeFalse -Because 'no está a la vista'
-        $picture = Get-Picture $turbine; $blue = 0
-        for ($x = 60; $x -lt 150; $x += 3) { for ($y = 50; $y -lt 140; $y += 3) { $p = $picture.GetPixel($x, $y); if ($p.B -gt $p.R + 30) { $blue++ } } }
-        $blue | Should -BeGreaterThan 100; $picture.Dispose(); $turbine.AccessibleName | Should -Be '50 %, Trabajando'; $turbine.Dispose()
+    It 'cada pieza tiene su animación, con su color, y se mueve solo a la vista' {
+        $looks = foreach ($part in 'cpu', 'ram', 'gpu', 'disco', 'red') {
+            $scene = New-Object PerfScene; $scene.Size = New-Object Drawing.Size(210, 260); $scene.BackColor = [Drawing.Color]::White; $scene.Hue = [Drawing.Color]::FromArgb(36, 120, 208)
+            $scene.Show($part, 50, 50, '%', 'Trabajando', $false, [double[]](10, 90, 50, 20), $true); $scene.Spinning = $true; $scene.Turning | Should -BeFalse -Because 'no está a la vista'
+            $picture = Get-Picture $scene; $blue = 0; $look = ''
+            for ($x = 50; $x -lt 160; $x += 3) { for ($y = 40; $y -lt 150; $y += 3) { $p = $picture.GetPixel($x, $y); if ($p.B -gt $p.R + 20) { $blue++; $look += '1' } else { $look += '0' } } }
+            $blue | Should -BeGreaterThan 60 -Because $part; $picture.Dispose(); $scene.AccessibleName | Should -Be '50 %, Trabajando'; $scene.Dispose(); $look
+        }
+        @($looks | Select-Object -Unique).Count | Should -Be 5
+    }
+    It 'al moverse no le borra pedazos al anillo' {
+        $paint = [PerfScene].GetMethod('OnPaint', [Reflection.BindingFlags]'NonPublic,Instance'); $disc = [PerfScene].GetMethod('Disc', [Reflection.BindingFlags]'NonPublic,Instance')
+        foreach ($part in 'cpu', 'ram', 'gpu', 'disco', 'red') {
+            $scene = New-Object PerfScene; $scene.Size = New-Object Drawing.Size(210, 260); $scene.Hue = [Drawing.Color]::FromArgb(36, 120, 208); $scene.Show($part, 100, 100, '%', 'A pleno', $false, [double[]](10, 90), $false)
+            $whole = Get-Picture $scene; $again = Get-Picture $scene; $g = [Drawing.Graphics]::FromImage($again); $area = $disc.Invoke($scene, $null)
+            $g.SetClip($area); $with = New-Object Windows.Forms.PaintEventArgs($g, $area); [void]$paint.Invoke($scene.PSObject.BaseObject, [object[]]@($with.PSObject.BaseObject)); $g.Dispose(); $other = 0
+            for ($x = 0; $x -lt 210; $x += 2) { for ($y = 0; $y -lt 260; $y += 2) { if ([Math]::Abs($whole.GetPixel($x, $y).R - $again.GetPixel($x, $y).R) -gt 12) { $other++ } } }
+            $other | Should -Be 0 -Because $part; $whole.Dispose(); $again.Dispose(); $scene.Dispose()
+        }
     }
     It 'el gráfico marca el uso, y sin datos lo dice' {
         $chart = New-Object PerfChart; $chart.Size = New-Object Drawing.Size(600, 300); $chart.BackColor = [Drawing.Color]::White; $chart.Hue = [Drawing.Color]::FromArgb(214, 64, 159); $chart.EmptyText = 'Midiendo…'
@@ -116,5 +126,98 @@ Describe 'El dibujo' {
         $rows.SetRows([string[]]@('Uno', 'Dos'), [string[]]@('9 %', '3 %'), [double[]]@(1, 5), $false); $rows.Count | Should -Be 2; $rows.AccessibleName | Should -Be 'Uno: 9 %; Dos: 3 %'
         $rows.SetRows([string[]]@('Dos', 'Uno'), [string[]]@('9 %', '3 %'), [double[]]@(1, 0.5), $true); $rows.AccessibleName | Should -Be 'Dos: 9 %; Uno: 3 %'; (Get-Picture $rows).Dispose()
         $rows.SetRows([string[]]@(), [string[]]@(), [double[]]@(), $true); $rows.AccessibleName | Should -Be 'Nada'; (Get-Picture $rows).Dispose(); $rows.Dispose()
+    }
+}
+
+Describe 'Los ventiladores' {
+    BeforeAll {
+        function New-Fan($name, $rpm, $percent = -1, $board = $true, $cooler = $false) { $fan = New-Object PcFan; $fan.Name = $name; $fan.Rpm = $rpm; $fan.Percent = $percent; $fan.Board = $board; $fan.Cooler = $cooler; $fan }
+        function New-FanList($fans) { $list = New-Object Collections.Generic.List[PcFan]; foreach ($fan in $fans) { $list.Add($fan) }; , $list }
+        function New-Names { , (New-Object 'Collections.Generic.HashSet[string]') }
+    }
+    It 'entiende lo que manda el lector y descarta lo que no sirve' {
+        $heat = 0.0; $fans = [BoardFans]::Parse("ventiladores 1`nv`tCPU Fan`t2250`nv`tSystem Fan #1`t0`nv`tPump Fan`t99999`nv`tSystem Fan #1`t700`nbasura`nt`tCPU`t56`n", [ref]$heat)
+        ($fans | ForEach-Object { "$($_.Name)=$($_.Rpm)" }) | Should -Be @('Procesador=2250', 'Gabinete 1=0', 'Gabinete 1 (2)=700'); $heat | Should -Be 56
+        $fans[0].Cooler | Should -BeTrue; $fans[1].Cooler | Should -BeFalse
+        [BoardFans]::Parse('otra cosa', [ref]$heat) | Should -BeNullOrEmpty
+    }
+    It 'pone en castellano los nombres de las placas' {
+        foreach ($pair in @('CPU Fan', 'Procesador'), @('CPU Optional Fan', 'Procesador 2'), @('System Fan #2', 'Gabinete 2'), @('Chassis Fan #3', 'Gabinete 3'), @('W_PUMP+', 'Bomba de agua'), @('Fan #4', 'Ventilador 4'), @('MOS', 'MOS')) { [BoardFans]::Title($pair[0]) | Should -Be $pair[1] }
+    }
+    It 'lee la memoria compartida, y espera si se está escribiendo' {
+        $name = 'Local\NitroSweepPrueba' + [guid]::NewGuid().ToString('N'); $heat = 0.0
+        [BoardFans]::Read($name, [ref]$heat) | Should -BeNullOrEmpty
+        $shared = [IO.MemoryMappedFiles.MemoryMappedFile]::CreateNew($name, 8192); $view = $shared.CreateViewAccessor()
+        try {
+            $text = [Text.Encoding]::UTF8.GetBytes("ventiladores 1`nv`tCPU Fan`t1500`n"); $view.Write(4, [int]$text.Length); $view.WriteArray(8, $text, 0, $text.Length)
+            $view.Write(0, [int]3); [BoardFans]::Read($name, [ref]$heat) | Should -BeNullOrEmpty
+            $view.Write(0, [int]4); @([BoardFans]::Read($name, [ref]$heat))[0].Rpm | Should -Be 1500
+            $view.Write(4, [int]999999); [BoardFans]::Read($name, [ref]$heat) | Should -BeNullOrEmpty
+        } finally { $view.Dispose(); $shared.Dispose() }
+    }
+    It 'muestra solo los conectados, y suma los que aparezcan' {
+        $seen = New-Names
+        $shown = [PerfMonitor]::Sort((New-FanList @((New-Fan 'Procesador' 1200), (New-Fan 'Gabinete 1' 0))), (New-FanList @(New-Fan 'Placa de video' 0 0 $false)), $seen)
+        ($shown | ForEach-Object Name) | Should -Be @('Procesador', 'Placa de video')
+        $shown = [PerfMonitor]::Sort((New-FanList @((New-Fan 'Procesador' 0), (New-Fan 'Gabinete 1' 0))), (New-FanList @()), $seen)
+        ($shown | ForEach-Object Name) | Should -Be @('Procesador')
+        $shown = [PerfMonitor]::Sort((New-FanList @((New-Fan 'Procesador' 900), (New-Fan 'Gabinete 1' 800))), (New-FanList @()), $seen)
+        ($shown | ForEach-Object Name) | Should -Be @('Procesador', 'Gabinete 1')
+    }
+    It 'gira en proporción a sus vueltas, y parado no gira' {
+        $slow = [PerfFans]::Pace((New-Fan 'a' 700)); [PerfFans]::Pace((New-Fan 'b' 1400)) | Should -Be (2 * $slow); [PerfFans]::Pace((New-Fan 'c' 0)) | Should -Be 0
+        # A 30 cuadros por segundo, medio lugar entre aspas (20 grados) es el máximo antes de que parezca girar al revés.
+        [PerfFans]::Pace((New-Fan 'd' 4500)) / 30 | Should -BeLessOrEqual 20
+        [PerfFans]::Pace((New-Fan 'e' -1 50 $false)) | Should -BeGreaterThan 0
+    }
+    It 'entran todos, sin pisarse, con pocos o con muchos y en cualquier tamaño' {
+        $flags = [Reflection.BindingFlags]'NonPublic,Instance'; $area = [PerfFans].GetMethod('Area', $flags); $square = [PerfFans].GetMethod('Square', $flags)
+        foreach ($size in @(1100, 300), @(620, 190), @(500, 230)) { foreach ($many in 1, 2, 3, 5, 8, 12, 16) {
+            $box = New-Object PerfFans; $box.Size = New-Object Drawing.Size($size[0], $size[1]); $box.SetFans([PcFan[]]@(1..$many | ForEach-Object { New-Fan "Gabinete $_" (500 + 50 * $_) }))
+            $room = $area.Invoke($box, $null); $all = @(0..($many - 1) | ForEach-Object { $square.Invoke($box, [object[]]@([int]$_, $room.PSObject.BaseObject)) })
+            foreach ($one in $all) { $one.Width | Should -BeGreaterOrEqual 24; $one.Left -ge 0 -and $one.Top -ge 0 -and $one.Right -le $size[0] -and $one.Bottom -le $size[1] | Should -BeTrue -Because "$many en $size" }
+            for ($i = 0; $i -lt $many; $i++) { for ($j = $i + 1; $j -lt $many; $j++) { $all[$i].IntersectsWith($all[$j]) | Should -BeFalse } }
+            $box.Dispose()
+        } }
+    }
+    It 'dibuja uno por ventilador y dice cómo está cada uno' {
+        $sheet = New-Object Drawing.Bitmap("$source\Icono\Turbina.png"); $sheet.Width | Should -Be ($sheet.Height * 6 / 4); $sheet.GetPixel(0, 0).A | Should -Be 0; $sheet.Dispose()
+        [PerfFans]::Folder = Join-Path $source 'Icono'; $box = New-Object PerfFans; $box.Size = New-Object Drawing.Size(700, 260); $box.BackColor = [Drawing.Color]::White; $box.Hue = [Drawing.Color]::FromArgb(36, 120, 208); $box.EmptyText = 'Nada'
+        $box.SetFans([PcFan[]]@()); $box.AccessibleName | Should -Be 'Nada'
+        $box.SetFans([PcFan[]]@((New-Fan 'Procesador' 2250), (New-Fan 'Gabinete 1' 0), (New-Fan 'Placa de video' 0 0 $false))); $box.Count | Should -Be 3; $box.Turning | Should -BeFalse
+        $box.AccessibleName | Should -Be 'Procesador: 2250 rpm, Girando; Gabinete 1: 0 rpm, Parado; Placa de video: 0 rpm, Parado: no hace falta'
+        $picture = Get-Picture $box; foreach ($middle in 116, 349, 582) { $blue = 0; for ($x = $middle - 60; $x -lt $middle + 60; $x += 4) { for ($y = 40; $y -lt 150; $y += 4) { $p = $picture.GetPixel($x, $y); if ($p.B -gt $p.R + 30) { $blue++ } } }; $blue | Should -BeGreaterThan 100 }
+        $picture.Dispose(); $box.Dispose()
+    }
+}
+
+Describe 'La refrigeración del procesador' {
+    It 'mira la temperatura junto con el trabajo' {
+        foreach ($case in @(55, 6, 2250, $false, 'Bien'), @(84, 100, 2250, $false, 'Bien'), @(76, 5, 2250, $false, 'Revisar'), @(92, 100, 1500, $false, 'Revisar'), @(88, 10, 2250, $false, 'Problema'), @(98, 100, 2250, $false, 'Problema'), @(50, 5, 0, $true, 'Problema'), @(60, 20, -1, $false, 'Bien'), @(-1, 20, -1, $false, 'Nada')) {
+            [Cooling]::Judge($case[0], $case[1], $case[2], $case[3]) | Should -Be $case[4] -Because "$($case[0]) grados con $($case[1]) %"
+        }
+    }
+    It 'explica qué mirar, distinto con refrigeración líquida' {
+        $tree = [Management.Automation.Language.Parser]::ParseFile("$source\Limpiador-IA.ps1", [ref]$null, [ref]$null)
+        . ([scriptblock]::Create($tree.Find({ param($x) $x -is [Management.Automation.Language.FunctionDefinitionAst] -and $x.Name -eq 'Get-CoolingText' }, $true).Extent.Text))
+        $good = Get-CoolingText 'Bien' 55 6 2250 $true $true; $good.Titulo | Should -Be 'Funciona bien'; $good.Texto | Should -Match '55 °C con 6 %.*bomba gira a 2250 rpm'
+        (Get-CoolingText 'Bien' 55 6 1200 $false $true).Texto | Should -Match 'Su ventilador gira a 1200 rpm'
+        (Get-CoolingText 'Problema' 50 5 0 $true $true).Texto | Should -Match '^La bomba giraba y se detuvo'
+        (Get-CoolingText 'Problema' 98 20 900 $false $true).Texto | Should -Match 'disipador'
+        (Get-CoolingText 'Nada' -1 5 -1 $false $false).Texto | Should -Match 'Ver los de la placa madre'
+    }
+    It 'muestra el resultado con un signo y no solo con color' {
+        $health = New-Object PerfHealth; $health.Size = New-Object Drawing.Size(500, 100); $pictures = foreach ($state in 'Bien', 'Revisar', 'Problema') { $health.Show($state, 'Título', 'Texto'); $health.GoodColor = $health.WarnColor = $health.BadColor = [Drawing.Color]::Black; $picture = Get-Picture $health; $look = ''; for ($x = 10; $x -lt 45; $x++) { for ($y = 10; $y -lt 45; $y++) { $look += [int]($picture.GetPixel($x, $y).R -lt 90) } }; $picture.Dispose(); $look }
+        @($pictures | Select-Object -Unique).Count | Should -Be 3; $health.AccessibleName | Should -Be 'Título. Texto'; $health.Dispose()
+    }
+}
+
+Describe 'El tutorial para conectar ventiladores' {
+    It 'tiene un dibujo distinto por cada paso, y no se pasa de los extremos' {
+        $code = [IO.File]::ReadAllText("$source\Limpiador-IA.ps1"); $tree = [Management.Automation.Language.Parser]::ParseInput($code, [ref]$null, [ref]$null)
+        . ([scriptblock]::Create($tree.Find({ param($x) $x -is [Management.Automation.Language.AssignmentStatementAst] -and $x.Left.Extent.Text -eq '$fanSteps' }, $true).Extent.Text)); $fanSteps.Count | Should -Be ([FanGuide]::Steps)
+        $guide = New-Object FanGuide; $guide.Size = New-Object Drawing.Size(448, 330); $guide.ForeColor = [Drawing.Color]::Black; $guide.BackColor = [Drawing.Color]::White
+        $looks = for ($i = 0; $i -lt [FanGuide]::Steps; $i++) { $guide.Step = $i; $picture = Get-Picture $guide; $look = ''; for ($x = 0; $x -lt 448; $x += 8) { for ($y = 0; $y -lt 330; $y += 8) { $look += [int]($picture.GetPixel($x, $y).GetBrightness() -lt 0.8) } }; $picture.Dispose(); $look }
+        @($looks | Select-Object -Unique).Count | Should -Be ([FanGuide]::Steps); $guide.Step = 99; $guide.Step | Should -Be 6; $guide.Step = -4; $guide.Step | Should -Be 0; $guide.Moving | Should -BeFalse; $guide.Dispose()
     }
 }

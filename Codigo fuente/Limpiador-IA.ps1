@@ -188,8 +188,8 @@ $Palettes = @{
 
 # Cada pieza de la página Rendimiento tiene su color, siempre el mismo. Se distinguen entre vecinos también con daltonismo.
 $perfHues = @{
-    Light = @{ cpu = C '#0A8F82'; ram = C '#7A4FD8'; gpu = C '#D6409F'; disco = C '#B36B00'; red = C '#2478D0' }
-    Dark = @{ cpu = C '#14A896'; ram = C '#8F6BEB'; gpu = C '#D9519F'; disco = C '#C27F1A'; red = C '#3987E5' }
+    Light = @{ cpu = C '#0A8F82'; ram = C '#7A4FD8'; gpu = C '#D6409F'; disco = C '#B36B00'; red = C '#2478D0'; vent = C '#5C8A14' }
+    Dark = @{ cpu = C '#14A896'; ram = C '#8F6BEB'; gpu = C '#D9519F'; disco = C '#C27F1A'; red = C '#3987E5'; vent = C '#74A82E' }
 }
 
 function New-AppFont([string[]]$families, [single]$size, [string]$style = 'Regular') {
@@ -561,14 +561,18 @@ function Set-Colors($control) {
     } elseif ($control -is [TreeMap]) {
         $control.BackColor = $p.Surface; $control.ForeColor = $p.Ink; $control.AccentColor = $p.Accent; $control.MutedColor = $p.Muted
         $control.Invalidate()
-    } elseif ($control -is [PerfTile] -or $control -is [PerfTurbine] -or $control -is [PerfChart] -or $control -is [PerfRows]) {
+    } elseif ($control -is [PerfTile] -or $control -is [PerfScene] -or $control -is [PerfFans] -or $control -is [PerfChart] -or $control -is [PerfRows]) {
         $control.BackColor = if ($control -is [PerfTile]) { $p.Surface } else { $parentBack }
         $control.ForeColor = $p.Ink; $control.MutedColor = $p.Muted
         $hues = $(if ($App.Dark) { $perfHues.Dark } else { $perfHues.Light })
-        $control.Hue = if ($control -is [PerfTile]) { $hues[$control.Name] } else { $hues[$App.PerfPart] }
+        $control.Hue = if ($control -is [PerfTile]) { $hues[$control.Name] } elseif ($control -is [PerfFans]) { $hues.vent } else { $hues[$App.PerfPart] }
         if ($control -is [PerfTile]) { $control.BorderColor = $p.Border } else { $control.TrackColor = $p.Track }
         if ($control -is [PerfChart]) { $control.LineColor = $p.Border }
-        if ($control -is [PerfTurbine]) { $control.WarnColor = $p.Warn }
+        if ($control -is [PerfScene] -or $control -is [PerfFans]) { $control.WarnColor = $p.Warn }
+        $control.Invalidate()
+    } elseif ($control -is [PerfHealth] -or $control -is [FanGuide]) {
+        $control.BackColor = $parentBack; $control.ForeColor = $p.Ink; $control.MutedColor = $p.Muted
+        $control.GoodColor = $p.Accent; $control.WarnColor = $p.Warn; $control.BadColor = $p.Danger; if ($control -is [FanGuide]) { $control.PowerColor = $p.Warn }
         $control.Invalidate()
     } elseif ($control -is [HistoryChart]) {
         $control.BackColor = $parentBack; $control.ForeColor = $p.Ink; $control.AccentColor = $p.Accent
@@ -1206,7 +1210,7 @@ function Update-Shape([string]$name, [bool]$again = $false) {
             Set-DetailRoom $UI.TweakDetail 84
         }
         'Juegos' { $panelCard.Height = if ($narrow) { S 86 } else { S 70 }; $UI.GameHero.Height = if ($narrow) { S 212 } else { S 152 }; Set-GameHeroLayout }
-        'Rendimiento' { $UI.PerfTurbine.Width = if ($narrow) { S 150 } else { S 210 } }
+        'Rendimiento' { $UI.PerfScene.Width = if ($narrow) { S 150 } else { S 210 }; Set-PerfRoom }
         'Herramientas' { Set-DetailRoom $UI.ToolDetail 112 }
         'Diagnóstico' {
             $diagCheck.Dock = if ($narrow) { 'Bottom' } else { 'Right' }
@@ -1870,10 +1874,10 @@ Set-PageScroll $page 170
 # ---------------------------------------------------------------- Rendimiento
 
 $perfParts = [ordered]@{
-    cpu = @('Procesador', $G.Cpu); ram = @('Memoria', $G.Ram); gpu = @('Video', $G.Screen); disco = @('Disco', $G.Disk); red = @('Red', $G.Net)
+    cpu = @('Procesador', $G.Cpu); ram = @('Memoria', $G.Ram); gpu = @('Video', $G.Screen); disco = @('Disco', $G.Disk); red = @('Red', $G.Net); vent = @('Ventiladores', 'ventilador')
 }
 $App.PerfPart = 'cpu'; $App.PerfSeen = -1; $App.PerfNames = @{}
-if (-not $launcherPath) { [PerfTurbine]::Folder = Join-Path $sourceFolder 'Icono' }
+if (-not $launcherPath) { [PerfFans]::Folder = Join-Path $sourceFolder 'Icono' }
 
 $page = New-Page 'Rendimiento'
 $header = New-PageHeader 'Rendimiento' 'Cómo está trabajando tu PC en este momento. Tocá una pieza para verla en detalle.'
@@ -1892,7 +1896,7 @@ foreach ($id in $perfParts.Keys) {
     $tile = New-Object PerfTile
     $tile.Name = $id; $tile.Text = $perfParts[$id][0]; $tile.Glyph = $perfParts[$id][1]; $tile.Order = $UI.PerfTiles.Count; $tile.Zoom = $App.Scale
     $tile.Font = $Fonts.Section; $tile.ValueFont = $Fonts.Value; $tile.SmallFont = $Fonts.Small; $tile.GlyphFont = $Fonts.Icon
-    if ($id -eq 'red') { $tile.Unit = 'red' }
+    if ($id -eq 'red') { $tile.Unit = 'red' } elseif ($id -eq 'vent') { $tile.Unit = 'rpm' }
     $tile.Dock = 'Fill'; $tile.Chosen = $id -eq $App.PerfPart
     $tile.Margin = Pad 0 0 $(if ($UI.PerfTiles.Count -lt $perfParts.Count - 1) { 10 } else { 0 }) 0
     $tile.Add_Click({ Select-PerfPart $this.Name })
@@ -1902,14 +1906,19 @@ foreach ($id in $perfParts.Keys) {
 
 $perfCard = New-Card 18
 $perfCard.Dock = 'Fill'; $perfCard.Padding = Pad 14 14 20 10
-$UI.PerfTurbine = New-Object PerfTurbine
-$UI.PerfTurbine.Dock = 'Left'; $UI.PerfTurbine.Width = S 210; $UI.PerfTurbine.Zoom = $App.Scale
-$UI.PerfTurbine.Font = $Fonts.Section; $UI.PerfTurbine.ValueFont = $Fonts.Hero; $UI.PerfTurbine.SmallFont = $Fonts.Small
+$UI.PerfScene = New-Object PerfScene
+$UI.PerfScene.Dock = 'Left'; $UI.PerfScene.Width = S 210; $UI.PerfScene.Zoom = $App.Scale
+$UI.PerfScene.Font = $Fonts.Section; $UI.PerfScene.ValueFont = $Fonts.Hero; $UI.PerfScene.SmallFont = $Fonts.Small
+$UI.PerfFans = New-Object PerfFans
+$UI.PerfFans.Dock = 'Fill'; $UI.PerfFans.Zoom = $App.Scale; $UI.PerfFans.Visible = $false; $UI.PerfFans.EmptyText = [Idioma]::T('Midiendo…')
+$UI.PerfFans.Font = $Fonts.Body; $UI.PerfFans.ValueFont = $Fonts.Value; $UI.PerfFans.SmallFont = $Fonts.Small; $UI.PerfFans.StrongFont = $Fonts.Strong
 $UI.PerfChart = New-Object PerfChart
 $UI.PerfChart.Dock = 'Fill'; $UI.PerfChart.Zoom = $App.Scale; $UI.PerfChart.EmptyText = [Idioma]::T('Midiendo…')
 $UI.PerfChart.Font = $Fonts.Body; $UI.PerfChart.HeadingFont = $Fonts.Section; $UI.PerfChart.StrongFont = $Fonts.Strong; $UI.PerfChart.SmallFont = $Fonts.Small
 $perfSpace = New-Box 'Left' 0; $perfSpace.Width = S 18
-Add-Stack $perfCard @($UI.PerfTurbine, $perfSpace, $UI.PerfChart)
+$UI.PerfMain = New-Box 'Fill' 0
+Add-Stack $UI.PerfMain @($UI.PerfScene, $perfSpace, $UI.PerfChart)
+Add-Stack $perfCard @($UI.PerfMain, $UI.PerfFans)
 
 $perfUse = New-Card 16
 $perfUse.Dock = 'Bottom'; $perfUse.Height = S 196; $perfUse.Padding = Pad 18 10 18 6
@@ -1918,10 +1927,22 @@ $UI.PerfUseTitle = New-Label '' $Fonts.Strong '' $false
 $UI.PerfUseTitle.Dock = 'Fill'; $UI.PerfUseTitle.TextAlign = 'MiddleLeft'; $UI.PerfUseTitle.AutoEllipsis = $true
 $perfLimit = New-Button 'Limitar un programa' $G.Down $false $false
 $perfLimit.Dock = 'Right'; $perfLimit.Add_Click({ Show-ProgramLimits })
-Add-Stack $perfUseTop @($perfLimit, $UI.PerfUseTitle)
+# Con los ventiladores: el lector de la placa madre, que se instala una vez, y qué refrigeración tiene.
+$UI.PerfReader = New-Button 'Ver los de la placa madre' $G.Download $true $false
+$UI.PerfReader.Dock = 'Right'; $UI.PerfReader.Visible = $false; $UI.PerfReader.Add_Click({ Install-FanReader })
+$UI.ChkLiquid = New-Check 'Tengo refrigeración líquida'
+$UI.PerfLiquid = New-Box 'Right' 0; $UI.PerfLiquid.Width = $UI.ChkLiquid.PreferredSize.Width + (S 14); $UI.PerfLiquid.Visible = $false
+$UI.ChkLiquid.Location = New-Object Drawing.Point((S 4), (S 9)); $UI.PerfLiquid.Controls.Add($UI.ChkLiquid)
+$UI.ChkLiquid.Checked = [bool](Get-Settings).RefriLiquida
+$UI.ChkLiquid.Add_CheckedChanged({ if (-not $captureDir) { Update-Setting 'RefriLiquida' $this.Checked }; Update-PerfPage $false $false })
+$UI.PerfGuide = New-Button 'Conectar ventiladores' $G.Info $false $false
+$UI.PerfGuide.Dock = 'Right'; $UI.PerfGuide.Visible = $false; $UI.PerfGuide.Add_Click({ Show-FanGuide })
+Add-Stack $perfUseTop @($perfLimit, $UI.PerfGuide, $UI.PerfReader, $UI.PerfLiquid, $UI.PerfUseTitle)
 $UI.PerfRows = New-Object PerfRows
 $UI.PerfRows.Dock = 'Fill'; $UI.PerfRows.Zoom = $App.Scale; $UI.PerfRows.Font = $Fonts.Body; $UI.PerfRows.SmallFont = $Fonts.Strong
-Add-Stack $perfUse @($perfUseTop, $UI.PerfRows)
+$UI.PerfHealth = New-Object PerfHealth
+$UI.PerfHealth.Dock = 'Fill'; $UI.PerfHealth.Zoom = $App.Scale; $UI.PerfHealth.Visible = $false; $UI.PerfHealth.Font = $Fonts.Body; $UI.PerfHealth.TitleFont = $Fonts.Section
+Add-Stack $perfUse @($perfUseTop, $UI.PerfRows, $UI.PerfHealth)
 Add-Stack $page @($header.Panel, $perfTiles, (New-Box 'Top' 12), (New-Box 'Bottom' 8), $perfUse, (New-Box 'Bottom' 12), $perfCard)
 Set-PageScroll $page 226
 
@@ -4634,7 +4655,7 @@ $searchActions = @(
     @('Ping por región', 'Juegos', 'lag latencia servidores', { Start-RegionTest }), @('Cerrar programas al jugar', 'Juegos', '', { Show-GameClose }), @('Juegos quitados', 'Juegos', 'recuperar volver mostrar ocultos lista hidden', { Show-Page 'Juegos'; Show-HiddenGames })
     @('Probar la conexión a internet', 'Diagnóstico', 'wifi lenta dns cortes velocidad', { Open-DiagRow 'internet'; Start-InternetTest }), @('Copia de tus carpetas', 'Diagnóstico', 'backup respaldo seguridad', { Show-Copies })
     @('Volver todo como estaba', 'Diagnóstico', 'deshacer restaurar undo', { Show-RestoreAll }), @('Informe para pedir ayuda', 'Diagnóstico', 'reporte soporte', { Show-Page 'Diagnóstico'; Save-HelpReport })
-    @('Uso en vivo del procesador, la placa y la memoria', 'Rendimiento', 'cpu gpu ram red disco grafico temperatura monitor task manager performance', { Show-Page 'Rendimiento' }), @('Compartir lo que ganó mi PC', 'Historial', 'imagen resultados', { Show-Share }), @('Por qué ese puntaje', 'Inicio', 'estado numero score', { Show-Score })
+    @('Conectar los ventiladores del gabinete', 'Rendimiento', 'tutorial modulo hub placa madre cables fan argb', { Show-FanGuide }), @('Ventiladores y refrigeración del procesador', 'Rendimiento', 'fan cooler rpm vueltas bomba liquida watercooler temperatura cooling pump', { Show-Page 'Rendimiento'; Select-PerfPart 'vent' }), @('Uso en vivo del procesador, la placa y la memoria', 'Rendimiento', 'cpu gpu ram red disco grafico temperatura monitor task manager performance', { Show-Page 'Rendimiento' }), @('Compartir lo que ganó mi PC', 'Historial', 'imagen resultados', { Show-Share }), @('Por qué ese puntaje', 'Inicio', 'estado numero score', { Show-Score })
     # La coma: un renglón con una sola se desarma y sus partes quedan sueltas.
     , @('Novedades de esta versión', 'Ajustes', 'changelog version', { Show-News '' })
 )
@@ -5801,12 +5822,12 @@ function Open-PerfPage {
 function Watch-PerfPage {
     $shown = $form.Visible -and $UI.Pages['Rendimiento'].Visible
     if ($shown -and $form.WindowState -ne 'Minimized') {
-        $App.Perf.Start(); $UI.PerfTurbine.Spinning = $true
+        $App.Perf.Start(); $UI.PerfScene.Spinning = $UI.PerfFans.Spinning = $true
         $count = $App.Perf.Count
         if ($count -ne $App.PerfSeen) { $App.PerfSeen = $count; Update-PerfPage $true $false }
         return
     }
-    $App.Perf.Stop(); $UI.PerfTurbine.Spinning = $false
+    $App.Perf.Stop(); $UI.PerfScene.Spinning = $UI.PerfFans.Spinning = $false
     # Minimizada, el reloj queda para notar cuándo vuelve.
     if (-not $shown) { $UI.PerfTimer.Stop() }
 }
@@ -5815,17 +5836,114 @@ function Select-PerfPart([string]$id) {
     if ($App.PerfPart -eq $id) { return }
     $App.PerfPart = $id
     foreach ($tile in $UI.PerfTiles.Values) { $tile.Chosen = $tile.Name -eq $id }
-    foreach ($part in $UI.PerfTurbine, $UI.PerfChart, $UI.PerfRows) { Set-Colors $part }
+    foreach ($part in $UI.PerfScene, $UI.PerfChart, $UI.PerfRows) { Set-Colors $part }
+    Set-PerfView
     if ($App.Perf) { $App.Perf.Focus = $id }
     Update-PerfPage $false $true
 }
 
 # Lo medido, o los datos de ejemplo de las capturas: Datos (lo último), Series, Nucleos, Red y Programas.
+# La refrigeración ocupa menos que los programas: lo que sobra es para los ventiladores.
+function Set-PerfRoom {
+    $high = S $(if ($App.PerfPart -ne 'vent') { 196 } elseif ($UI.PerfScene.Width -lt (S 200)) { 172 } else { 136 })
+    if ($perfUse.Height -ne $high) { $perfUse.Height = $high }
+}
+
+# Los ventiladores usan las mismas dos tarjetas que las demás piezas, con otro contenido.
+function Set-PerfView {
+    $fans = $App.PerfPart -eq 'vent'
+    $reader = if ($App.PerfSample) { $App.PerfSample.Lector } else { -not $launcherPath -or -not $App.Perf -or $App.Perf.Count -eq 0 -or $App.Perf.Reader }
+    foreach ($pair in @($UI.PerfMain, (-not $fans)), @($UI.PerfFans, $fans), @($UI.PerfRows, (-not $fans)), @($UI.PerfHealth, $fans), @($perfLimit, ($App.PerfPart -notin 'red', 'vent')), @($UI.PerfReader, ($fans -and -not $reader)), @($UI.PerfGuide, $fans), @($UI.PerfLiquid, ($fans -and $reader))) {
+        # Visible dice que no si la página está oculta: se compara con lo último que se pidió.
+        if ($pair[0].AccessibleDescription -ne "$($pair[1])") { $pair[0].AccessibleDescription = "$($pair[1])"; Set-Shown $pair[0] $pair[1] }
+    }
+    Set-PerfRoom
+}
+
+# Paso a paso para conectar los ventiladores del gabinete. Los dibujos son de FanGuide, en Ayudantes.cs: uno por paso.
+$fanSteps = @(
+    @('Así queda todo', 'Los ventiladores del gabinete van al módulo. Del módulo salen dos cables: uno a la fuente, que le da corriente, y otro a la placa madre, que maneja la velocidad.', 'Si tu gabinete no trae módulo, enchufá cada ventilador a la placa madre: mirá el paso 5.'),
+    @('Apagá y desenchufá', 'Apagá la PC, poné la llave de la fuente en O y sacá el cable de la pared. Después apretá el botón de encendido unos segundos, para que se descargue.', 'Tocá una parte de metal del gabinete antes de agarrar los cables: descarga la electricidad estática.'),
+    @('Los ventiladores, al módulo', 'El módulo suele estar atrás, del otro lado de la placa madre. Enchufá ahí cada ventilador. La guía del enchufe entra de un solo lado: no hagas fuerza.', 'Usá solo el módulo que vino con tu gabinete. Si el enchufe es de otra forma, es propio de esa marca.'),
+    @('Corriente para el módulo', 'Buscá en la fuente un cable SATA de corriente, chato y ancho, y conectalo al módulo. Algunos usan uno de 4 patas grandes, llamado Molex.', 'Si tu módulo no tiene esta entrada, se alimenta de la placa madre. Fijate en su manual cuántos ventiladores soporta.'),
+    @('El módulo, a la placa madre', 'Llevá el cable de 4 agujeros del módulo a un conector que diga SYS_FAN o CHA_FAN. El nombre está impreso al lado. Uno de 3 agujeros también entra, siguiendo la guía.', 'No uses CPU_FAN: es para el ventilador o la bomba del procesador.'),
+    @('Las luces van aparte', 'Si tienen luces, llevan otro cable. El de 3 pines va al conector de 5V, que suele decir ARGB, ADD_GEN o JRAINBOW.', 'Nunca lo enchufes en el de 12V, de 4 pines: puede quemar las luces para siempre.'),
+    @('Prendé y miralo acá', 'Cerrá el gabinete, enchufá la PC y prendela. Abrí Rendimiento, «Ventiladores»: el nuevo aparece solo.', 'Con un módulo es normal ver uno solo por todos: la mayoría informa las vueltas de uno. Si gira y no aparece, tu módulo no informa la velocidad.'))
+
+function Set-FanStep([int]$step) {
+    $guide = $App.FanGuide; $guide.Dibujo.Step = $step; $step = $guide.Dibujo.Step; $words = $fanSteps[$step]
+    $guide.Paso.Text = 'Paso {0} de {1}' -f ($step + 1), $fanSteps.Count
+    $guide.Titulo.Text = $words[0]; $guide.Texto.Text = $words[1]; $guide.Ojo.Text = $words[2]; $guide.Dibujo.AccessibleName = "$($words[0]). $($words[1])"
+    $guide.Texto.Top = $guide.Titulo.Bottom + (S 10); $guide.Ojo.Top = $guide.Texto.Bottom + (S 14)
+    $guide.Antes.Enabled = $step -gt 0; $guide.Sigue.Enabled = $step -lt $fanSteps.Count - 1
+}
+
+function Show-FanGuide([int]$first = 0) {
+    $panel = New-Box 'None' 0 ''; $panel.Dock = 'None'; $panel.Size = New-Object Drawing.Size((S 752), (S 330))
+    $draw = New-Object FanGuide; $draw.Zoom = $App.Scale; $draw.SmallFont = $Fonts.Small; $draw.StrongFont = $Fonts.Strong; $draw.SetBounds(0, 0, (S 448), (S 330))
+    $count = New-Label '' $Fonts.Small 'muted'; $title = New-Label '' $Fonts.Section; $text = New-Label '' $Fonts.Body; $care = New-Label '' $Fonts.Body 'warn'
+    $y = 4; foreach ($label in $count, $title, $text, $care) { $label.MaximumSize = New-Object Drawing.Size((S 284), 0); $label.Location = New-Object Drawing.Point((S 468), (S $y)); $y += 22 }
+    $before = New-Button 'Anterior' '' $false $false; $before.Location = New-Object Drawing.Point((S 468), (S 292)); $before.Add_Click({ Set-FanStep ($App.FanGuide.Dibujo.Step - 1) })
+    $next = New-Button 'Siguiente' '' $true $false; $next.Location = New-Object Drawing.Point(($before.Right + (S 8)), (S 292)); $next.Add_Click({ Set-FanStep ($App.FanGuide.Dibujo.Step + 1) })
+    $panel.Controls.AddRange(@($draw, $count, $title, $text, $care, $before, $next))
+    $App.FanGuide = @{ Dibujo = $draw; Paso = $count; Titulo = $title; Texto = $text; Ojo = $care; Antes = $before; Sigue = $next }
+    Set-FanStep $first
+    [void](Show-Dialog 'Conectar los ventiladores del gabinete' 'Si tu gabinete trae ventiladores que no aparecen acá, puede que falte conectarlos a la placa madre.' 'Cerrar' '' $false $panel 800)
+    $App.FanGuide = $null
+}
+
+# Instala el servicio que lee la placa madre (Launcher.cs, --sensores). Windows pide permiso una sola vez.
+function Install-FanReader {
+    if ($App.ReaderSetup) { return }
+    $text = "Para leer los ventiladores y la temperatura del procesador hace falta un controlador de Windows. Instalo PawnIO, que es libre y está firmado, y un lector chico basado en LibreHardwareMonitor.`n`nTrabaja solo mientras mirás esta página y nunca cambia la velocidad de un ventilador.`n`nSe quita desde Aplicaciones instaladas de Windows: «NitroSweep - lector de ventiladores»."
+    if (-not (Show-Dialog 'Ver los ventiladores de la placa madre' $text 'Instalar' 'Ahora no' $true $null 520)) { return }
+    try { $options = @{ FilePath = $launcherPath; ArgumentList = '--sensores'; WindowStyle = 'Hidden'; PassThru = $true }; if (-not (Test-Elevated)) { $options.Verb = 'RunAs' }; $App.ReaderSetup = Start-Process @options -ErrorAction Stop }
+    catch { Set-Status 'No diste permiso: sigo mostrando solo los de la placa de video.' 'warn'; return }
+    $UI.PerfReader.Enabled = $false; Set-Status 'Instalando el lector de ventiladores…'
+    $check = New-Object Windows.Forms.Timer; $check.Interval = 500
+    $check.Add_Tick({
+        if (-not $App.ReaderSetup.HasExited) { return }
+        $this.Stop(); $this.Dispose(); $code = $App.ReaderSetup.ExitCode; $App.ReaderSetup = $null; $UI.PerfReader.Enabled = $true
+        if ($code -eq 0) { Set-Status 'Listo: en unos segundos aparecen los ventiladores de la placa madre.' 'accent' } else { Set-Status 'No pude instalar el lector de ventiladores. Probá de nuevo o reiniciá la PC.' 'warn' }
+    })
+    $check.Start()
+}
+
+# Cómo anda la refrigeración del procesador, en palabras.
+function Get-CoolingText([string]$state, [double]$heat, [double]$load, [double]$rpm, [bool]$liquid, [bool]$reader) {
+    $now = 'El procesador está a {0:0} °C con {1:0} % de uso.' -f $heat, $load
+    $title = switch ($state) { 'Bien' { 'Funciona bien' } 'Revisar' { 'Conviene revisarla' } 'Problema' { 'Parece que hay un problema' } 'Midiendo' { 'Midiendo…' } default { 'No hay datos para saberlo' } }
+    $text = if ($state -eq 'Problema' -and $rpm -eq 0) {
+        if ($liquid) { 'La bomba giraba y se detuvo. Guardá lo que estés haciendo, apagá la PC y revisá que siga enchufada: sin la bomba, el procesador se calienta en segundos.' } else { 'El ventilador del procesador giraba y se detuvo. Guardá lo que estés haciendo, apagá la PC y revisá que esté enchufado y que nada lo trabe.' }
+    } elseif ($state -eq 'Problema') {
+        "$now " + $(if ($liquid) { 'Es demasiado. Puede fallar la bomba, aunque marque que gira, o los ventiladores del radiador. Conviene apagar la PC y revisarlos.' } else { 'Es demasiado. El disipador puede estar flojo, tapado de polvo o con la pasta térmica seca. Conviene apagar la PC y revisarlo.' })
+    } elseif ($state -eq 'Revisar') {
+        "$now " + $(if ($liquid) { 'Es bastante calor. Fijate que giren los ventiladores del radiador y que no tenga polvo.' } else { 'Es bastante calor. Fijate que el ventilador gire y que el disipador no tenga polvo.' })
+    } elseif ($state -eq 'Bien') {
+        "$now " + $(if ($rpm -gt 0) { if ($liquid) { 'La bomba gira a {0:0} rpm.' -f $rpm } else { 'Su ventilador gira a {0:0} rpm.' -f $rpm } } elseif ($liquid) { 'No veo la bomba: puede estar enchufada en un conector que no informa la velocidad.' } else { 'No veo las vueltas de su ventilador, pero la temperatura es buena.' })
+    } elseif ($state -eq 'Midiendo') { 'En unos segundos te digo cómo está.' }
+    elseif (-not $reader) { 'Falta leer la placa madre. Tocá «Ver los de la placa madre»: se instala una sola vez.' }
+    else { 'Esta PC no informa la temperatura del procesador.' }
+    return @{ Titulo = $title; Texto = $text }
+}
+
+function Update-PerfFans($now) {
+    $liquid = $UI.ChkLiquid.Checked; $cool = $now.Refri
+    $all = [PcFan[]]@($now.Ventiladores | Where-Object { $_ })
+    # El conector del procesador, con refrigeración líquida, es el de la bomba.
+    if ($liquid) { foreach ($fan in $all) { if ($fan.Cooler -and $fan.Name -eq [Idioma]::T('Procesador')) { $fan.Name = [Idioma]::T('Bomba del procesador') } } }
+    $UI.PerfFans.EmptyText = [Idioma]::T($(if ($now.Medido) { 'Esta PC no informa sus ventiladores.' } else { 'Midiendo…' }))
+    $UI.PerfFans.SetFans($all)
+    $words = Get-CoolingText $cool.Estado $cool.Grados $cool.Uso $cool.Vueltas $liquid $now.Lector
+    $UI.PerfHealth.Show($cool.Estado, [Idioma]::T($words.Titulo), [Idioma]::T($words.Texto))
+}
+
 function Get-PerfReading([string]$id) {
     if ($App.PerfSample) { return $App.PerfSample }
     $perf = $App.Perf; $series = @{}
-    foreach ($key in 'cpu-uso', 'ram-uso', 'gpu-uso', 'disco-uso', 'red-baja', 'red-sube') { $series[$key] = $perf.Series($key) }
-    return @{ Datos = $perf.Last; Series = $series; Nucleos = $perf.Cores; Red = $perf.Network; Programas = $perf.Top($id, 5) }
+    foreach ($key in 'cpu-uso', 'ram-uso', 'gpu-uso', 'disco-uso', 'red-baja', 'red-sube', 'vent-rpm', 'vent-por') { $series[$key] = $perf.Series($key) }
+    return @{ Datos = $perf.Last; Series = $series; Nucleos = $perf.Cores; Red = $perf.Network; Programas = $perf.Top($id, 5)
+        Ventiladores = $perf.Fans; Lector = $perf.Reader; Medido = $perf.Count -gt 0; Refri = @{ Estado = $perf.CoolingState; Grados = $perf.CoolingHeat; Uso = $perf.CoolingLoad; Vueltas = $perf.CoolingRpm } }
 }
 
 # Los datos sueltos de cada pieza. Lo que la PC no informa no figura.
@@ -5864,12 +5982,17 @@ function Get-PerfFacts([string]$id, $data, $series, [string]$network) {
 function Update-PerfPage([bool]$fresh, [bool]$switched) {
     $id = $App.PerfPart; $now = Get-PerfReading $id
     $data = @{}; foreach ($key in $now.Datos.Keys) { $data[$key] = $now.Datos[$key] }
-    $key = @{ cpu = 'cpu-uso'; ram = 'ram-uso'; gpu = 'gpu-uso'; disco = 'disco-uso'; red = 'red-baja' }
+    $key = @{ cpu = 'cpu-uso'; ram = 'ram-uso'; gpu = 'gpu-uso'; disco = 'disco-uso'; red = 'red-baja'; vent = 'vent-rpm' }
+    # Sin las vueltas, el porcentaje.
+    if (-not $data.ContainsKey('vent-rpm') -and $data.ContainsKey('vent-por')) { $key.vent = 'vent-por' }; $UI.PerfTiles.vent.Unit = if ($key.vent -eq 'vent-por') { '%' } else { 'rpm' }
+    $fanTop = if ($key.vent -eq 'vent-por') { 100 } else { [Math]::Max(1000, [Math]::Ceiling((@($now.Series['vent-rpm']) + 0 | Measure-Object -Maximum).Maximum / 500 + 0.4) * 500) }
     $netTop = [PerfMonitor]::Ceiling([double[]]$now.Series['red-baja'], [double[]]$now.Series['red-sube'])
     foreach ($part in $perfParts.Keys) {
         $value = if ($data.ContainsKey($key[$part])) { [double]$data[$key[$part]] } else { -1 }
-        $UI.PerfTiles[$part].Show([double[]]$now.Series[$key[$part]], $(if ($part -eq 'red') { $netTop } else { 100 }), $value, $fresh)
+        $UI.PerfTiles[$part].Show([double[]]$now.Series[$key[$part]], $(switch ($part) { 'red' { $netTop } 'vent' { $fanTop } default { 100 } }), $value, $fresh)
     }
+    Set-PerfView
+    if ($id -eq 'vent') { $UI.PerfUseTitle.Text = 'Refrigeración del procesador'; Update-PerfFans $now; return }
     $value = if ($data.ContainsKey($key[$id])) { [double]$data[$key[$id]] } else { -1 }
     $measured = [bool]$data.Count
     $top = if ($id -eq 'red') { $netTop } else { 100 }; $share = 100 * $value / $top
@@ -5878,7 +6001,7 @@ function Update-PerfPage([bool]$fresh, [bool]$switched) {
     $tight = $id -notin 'red', 'gpu' -and $share -ge 90
     $word = if ($value -lt 0) { if ($measured) { 'Sin datos' } else { 'Midiendo…' } } elseif ($tight) { if ($id -eq 'ram') { 'Casi llena' } else { 'Al límite' } } elseif ($id -eq 'red') { if ($value -ge 12500) { 'Bajando' } else { 'Tranquila' } } elseif ($id -eq 'ram') { if ($share -ge 70) { 'Bastante llena' } else { 'Con lugar de sobra' } } elseif ($share -ge 90) { 'A pleno' } elseif ($share -ge 60) { 'Trabajando mucho' } elseif ($share -ge 25) { 'Trabajando' } else { 'Con lugar de sobra' }
     $unit = if ($id -eq 'red') { 'red' } else { '%' }
-    $UI.PerfTurbine.Show($share, $value, $unit, [Idioma]::T($word), $tight, $switched)
+    $UI.PerfScene.Show($id, $share, $value, $unit, [Idioma]::T($word), $tight, $(if ($id -eq 'cpu') { [double[]]$now.Nucleos } else { [double[]]@() }), $switched)
     if ($id -eq 'disco' -and -not $App.PerfSample) { try { $data['disco-libre'] = (New-Object IO.DriveInfo($env:SystemDrive)).AvailableFreeSpace } catch { } }
     $facts = @(if ($measured) { Get-PerfFacts $id $data $now.Series $now.Red })
     $sticks = [int]$App.PerfNames.modulos
@@ -5891,7 +6014,6 @@ function Update-PerfPage([bool]$fresh, [bool]$switched) {
     $UI.PerfChart.Show([double[]]$now.Series[$key[$id]], $(if ($id -eq 'red') { [double[]]$now.Series['red-sube'] } else { [double[]]@() }), $top, $unit, $(if ($id -eq 'cpu') { [double[]]$now.Nucleos } else { [double[]]@() }), $fresh, $switched)
 
     $UI.PerfUseTitle.Text = switch ($id) { 'cpu' { 'Lo que más usa el procesador' } 'ram' { 'Lo que más memoria ocupa' } 'gpu' { 'Lo que más usa la placa de video' } 'disco' { 'Lo que más lee y escribe' } 'red' { 'Programas que usan la red' } }
-    if ($perfLimit.Visible -ne ($id -ne 'red') -and $perfUse.Visible) { Set-Shown $perfLimit ($id -ne 'red') }
     $UI.PerfRows.EmptyText = [Idioma]::T($(if ($id -eq 'red') { 'Windows no dice cuánto usa cada programa sin permisos de administrador.' } elseif (-not $measured -or $switched) { 'Midiendo…' } else { 'Ningún programa lo está usando.' }))
     $programs = @(if ($id -ne 'red') { $now.Programas | Where-Object { $_ } })
     # Las barras se comparan con el que más usa, pero con un piso: un 1 % no tiene que llenar la barra.
@@ -8384,7 +8506,7 @@ if ($captureDir) {
                          [pscustomobject]@{ Nombre = 'Carreras de ejemplo'; Ruta = 'C:\Ejemplo\carreras.exe'; Origen = 'Lo reconoció Windows'; Ultima = $null; Minutos = 0; Activo = $false })
     $App.DiagSample = @(@('lenta', '¿Por qué anda lenta?', 'Mirar', 'Programa de ejemplo llevó el procesador al límite', 'En los últimos 7 días, Programa de ejemplo tuvo el procesador al límite 24 min en total, en 9 momentos. Solo cuento mientras estoy abierto.', 'Ver cada momento'),
         @('arranque', 'Arranque', 'Bien', 'Tranquila en 38 s', 'La última vez, Windows quedó tranquilo 38 segundos después de mostrar el escritorio.', 'Ver qué demora'), @('efecto', '¿Sirvieron los cambios?', 'Bien', 'El arranque bajó de 52 a 38 s', 'Comparé los arranques de antes y de después de los 4 cambios. En esos días pudieron cambiar otras cosas, como una actualización de Windows.', 'Ver los cambios'), @('fps', 'FPS antes y después', 'Info', 'Juego de ejemplo: 71 → 84 FPS', 'Juego de ejemplo: 71 FPS sin modo juego y 84 con él.', 'Medir un juego'),
-        @('internet', 'Internet', 'Bien', 'Responde en 18 ms, sin perder datos', 'Al módem: 2 ms. Afuera: 18 ms.', 'Probar de nuevo'), @('calor', 'Temperatura', 'Bien', 'Placa de video a 52 °C', 'Windows no está frenando el procesador. Los grados del procesador solo se leen instalando un controlador, y no lo hago.', ''),
+        @('internet', 'Internet', 'Bien', 'Responde en 18 ms, sin perder datos', 'Al módem: 2 ms. Afuera: 18 ms.', 'Probar de nuevo'), @('calor', 'Temperatura', 'Bien', 'Placa de video a 52 °C', 'Windows no está frenando el procesador. Los grados del procesador se ven en Rendimiento, «Ventiladores», instalando su lector.', ''),
         @('video', 'Controlador de video', 'Mirar', 'Tiene 19 meses', 'Placa de ejemplo, versión 30.0. Bajá el nuevo de la página oficial: suele mejorar juegos y arreglar cuelgues.', 'Abrir la página oficial'), @('cuelgues', 'Cuelgues y pantallas azules', 'Mal', '1 pantalla azul', 'Lo más importante de los últimos 30 días: Código 0x116. La placa de video dejó de responder.', 'Ver el detalle'),
         @('bateria', 'Batería', 'Bien', 'Guarda el 88 % de cuando era nueva', 'Tuvo 210 cargas completas. Lo que más la gasta es el brillo y los programas que trabajan de fondo.', 'Ver qué la gasta'),
         @('dispositivos', 'Dispositivos y controladores', 'Mirar', 'Placa de red de ejemplo no anda bien', 'Placa de red de ejemplo: Le falta el controlador: Windows no sabe usarlo.', 'Ver y arreglar'), @('copias', 'Copia de tus carpetas', 'Mirar', 'La última es de hace 12 días', 'Copio solo lo nuevo y lo que cambió. Lo que borres del original queda en la copia.', 'Copiar o cambiar'),
@@ -8393,9 +8515,11 @@ if ($captureDir) {
     $App.Diagnosis = $App.DiagSample
     $wave = { param($base, $swing, $phase) , [double[]]@(foreach ($i in 0..59) { [Math]::Max(0, $base + $swing * ([Math]::Sin($i / 5.5 + $phase) * 0.6 + [Math]::Sin($i / 2.1 + 2 * $phase) * 0.3)) }) }
     $App.PerfNames = @{ cpu = 'Procesador de ejemplo de 8 núcleos'; gpu = 'Placa de ejemplo'; modulos = 2 }
-    $App.PerfSample = @{ Red = 'Ethernet'; Nucleos = [double[]](62, 38, 81, 24, 47, 55, 12, 30, 71, 44, 19, 66, 28, 9, 52, 35)
-        Series = @{ 'cpu-uso' = & $wave 44 26 0; 'ram-uso' = & $wave 61 5 1; 'gpu-uso' = & $wave 76 22 2; 'disco-uso' = & $wave 18 18 3; 'red-baja' = & $wave 4200000 3600000 4; 'red-sube' = & $wave 700000 500000 5 }
-        Datos = @{ 'cpu-uso' = 43; 'cpu-mhz' = 4310; 'cpu-temp' = 58; 'ram-uso' = 62; 'ram-gb' = 9.9; 'ram-total' = 15.9; 'gpu-uso' = 94; 'gpu-temp' = 71; 'gpu-mhz' = 1890; 'gpu-mem' = 6.3; 'gpu-watts' = 212; 'disco-uso' = 14; 'disco-lee' = 48e6; 'disco-escribe' = 9e6; 'disco-libre' = 128849018880; 'red-baja' = 5200000; 'red-sube' = 640000 }
+    $App.PerfSample = @{ Lector = $true; Medido = $true; Refri = @{ Estado = 'Bien'; Grados = 58; Uso = 43; Vueltas = 1480 }
+        Ventiladores = @(foreach ($one in @('Procesador', 1480, -1, $true, $true), @('Gabinete 1', 940, -1, $true, $false), @('Gabinete 2', 910, -1, $true, $false), @('Placa de video 1', 1720, 58, $false, $false), @('Placa de video 2', 0, 0, $false, $false)) { $fan = New-Object PcFan; $word = $one[0] -replace ' \d$'; $fan.Name = [Idioma]::T($word) + $one[0].Substring($word.Length); $fan.Rpm = $one[1]; $fan.Percent = $one[2]; $fan.Board = $one[3]; $fan.Cooler = $one[4]; $fan })
+        Red = 'Ethernet'; Nucleos = [double[]](62, 38, 81, 24, 47, 55, 12, 30, 71, 44, 19, 66, 28, 9, 52, 35)
+        Series = @{ 'cpu-uso' = & $wave 44 26 0; 'ram-uso' = & $wave 61 5 1; 'gpu-uso' = & $wave 76 22 2; 'disco-uso' = & $wave 18 18 3; 'red-baja' = & $wave 4200000 3600000 4; 'red-sube' = & $wave 700000 500000 5; 'vent-rpm' = & $wave 1650 160 6 }
+        Datos = @{ 'cpu-uso' = 43; 'cpu-mhz' = 4310; 'cpu-temp' = 58; 'ram-uso' = 62; 'ram-gb' = 9.9; 'ram-total' = 15.9; 'gpu-uso' = 94; 'gpu-temp' = 71; 'gpu-mhz' = 1890; 'gpu-mem' = 6.3; 'gpu-watts' = 212; 'disco-uso' = 14; 'disco-lee' = 48e6; 'disco-escribe' = 9e6; 'disco-libre' = 128849018880; 'red-baja' = 5200000; 'red-sube' = 640000; 'vent-rpm' = 1720 }
         Programas = @(foreach ($one in @('Juego de ejemplo', 27.4, 5.1, 88, 31), @('Navegador de ejemplo', 8.2, 2.4, 4.1, 6), @('Programa de ejemplo', 3.6, 1.2, 0.9, 2), @('Música de ejemplo', 1.1, 0.4, 0.3, 0.4), @('Nube de ejemplo', 0.6, 0.3, 0.1, 0.2)) { $use = New-Object PerfProgram; $use.Name = $use.Title = $one[0]; $use.Cpu = $one[1]; $use.Memory = $one[2] * 1GB; $use.Gpu = $one[3]; $use.Disk = $one[4] * 1MB; $use }) }
     $App.DiskResult = [DriveUsage]::ScanAsync((Get-DownloadsFolder)).GetAwaiter().GetResult()
     $App.DiskFolder = $App.DiskResult.Folder
@@ -8425,7 +8549,7 @@ if ($captureDir) {
                 if ($name -eq 'Optimizar') { Show-GeminiCard 'Optimizar' 'Gemini revisó el análisis' 'Lo que más la frena son los 12 programas que se abren solos y la grabación de juegos de fondo. Te armé el plan: primero el arranque y después los ajustes de Windows.' @(1) }
                 if ($name -eq 'Arranque') { $App.StartupAdvice = @($App.Startup | Where-Object { $_.Encendido -and -not $_.Cuidado } | Select-Object -First 1 | ForEach-Object { $_.Id }); Fill-StartupList; Show-GeminiCard 'Arranque' 'Gemini revisó tu arranque' 'Conviene desactivar Programa de ejemplo: usa 9 segundos de procesador al prender y casi no lo abrís. También Tienda de ejemplo, que podés abrir cuando la necesites. Dejá activados el sonido y la seguridad de Windows, y Nube de ejemplo, que usás todos los días para guardar tus archivos.' @(1) }
                 if ($name -eq 'Juegos') { Show-GeminiCard 'Juegos' 'Gemini revisó tu partida de Juego de ejemplo' 'Promediaste 87 FPS, pero en los peores momentos bajaste a 51 con la memoria casi llena. Dormir lo que no usás y apagar la grabación de fondo es lo que más se va a notar.' @(1) }
-                if ($name -eq 'Rendimiento') { Select-PerfPart $(if ($shot.Nombre -eq 'media-') { 'ram' } elseif ($shot.Nombre -eq 'chica-') { 'red' } elseif ($shot.Nombre -eq 'grande-') { 'cpu' } elseif ($theme) { 'gpu' } else { 'disco' }); Update-PerfPage $false $false }
+                if ($name -eq 'Rendimiento') { Select-PerfPart $(if ($shot.Nombre -eq 'media-') { 'ram' } elseif ($shot.Nombre -eq 'grande-') { 'cpu' } elseif ($theme -and -not $shot.Nombre) { 'gpu' } else { 'vent' }); Update-PerfPage $false $false }
                 Set-Status 'Vista previa de captura.'
                 if ($notices) {
                     $UI.UpdateTitle.Text = 'Hay una versión nueva: 9.9.9'; $UI.UpdateText.Text = 'Me cierro, la instalo y vuelvo. Windows te pide permiso.'
@@ -8583,6 +8707,7 @@ if ($captureDir) {
         $App.Shot.Nombre = "dialogo-$tone-instalaciones"; Show-InstallNotes @([pscustomobject]@{ Nombre = 'Programa de ejemplo'; Fecha = $now.AddDays(-2); Varios = $false; Lugares = @('C:\Program Files\Ejemplo', 'C:\ProgramData\Ejemplo', 'HKCU\SOFTWARE\Ejemplo') }, [pscustomobject]@{ Nombre = 'Otro de ejemplo'; Fecha = $now.AddDays(-5); Varios = $true; Lugares = @() })
         $App.Shot.Nombre = "dialogo-$tone-grandes"; Show-BigFiles @([pscustomobject]@{ Ruta = 'D:\Videos\Grabación de ejemplo.mkv'; Bytes = 48GB; Usado = $now.AddDays(-500); Viejo = $true }, [pscustomobject]@{ Ruta = 'E:\Juegos\Ejemplo\datos.pak'; Bytes = 31GB; Usado = $now.AddDays(-3); Viejo = $false }) @('E:')
         $App.Shot.Nombre = "dialogo-$tone-panel"; Show-PanelDialog
+        for ($i = 0; $i -lt $fanSteps.Count; $i++) { $App.Shot.Nombre = "dialogo-$tone-ventiladores-$($i + 1)"; Show-FanGuide $i }
         $App.Shot.Nombre = "dialogo-$tone-perfil"; Show-GameProfileDialog $App.GameSample[0] @{ Cerrar = @('a'); Dejar = @('b'); Plan = $true } @([pscustomobject]@{ Proceso = 'a'; Nombre = 'Navegador de ejemplo' }, [pscustomobject]@{ Proceso = 'b'; Nombre = 'Grabador de ejemplo' }, [pscustomobject]@{ Proceso = 'c'; Nombre = 'Editor de ejemplo' }) 2
         $App.Shot.Nombre = "dialogo-$tone-quitados"; Show-HiddenGamesDialog $App.GameSample
         $App.Shot.Nombre = "dialogo-$tone-historial"
