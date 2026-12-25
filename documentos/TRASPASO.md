@@ -17,7 +17,7 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 
 | Qué | Dónde |
 |---|---|
-| Código al día | `main` en GitHub, con la 2.28.0 |
+| Código al día | `main` en GitHub, con la 2.29.0; la 2.30.0, en `claude/rendimiento-animaciones` |
 | Copia vieja | `D:\Clean App\.claude\worktrees\project-status-check-0de100`: quedó en la 2.8.2, no trabajar ahí |
 | Carpeta principal | `D:\Clean App`: rama `main`. Antes de trabajar ahí, traer lo último de GitHub |
 | GitHub | `https://github.com/marcoscd2203/clean-ia-app` (**público**), rama principal `main` |
@@ -361,6 +361,18 @@ usuarios. No hay forma de frenarlo después.
 - La espera la hace la versión instalada, no la nueva: el arreglo se nota recién en la actualización que sigue a la 2.10.1.
 - GitHub da 60 consultas por hora sin cuenta a cada conexión. Si se agotan, la app espera 15 minutos y vuelve a probar: pasó con la 2.10.1. Al probar, usar `gh` (con cuenta) y no `Invoke-RestMethod` a su API.
 
+### 2.30.0: ventiladores, refrigeración y animación por pieza
+
+- **Lector de la placa madre:** servicio propio `NitroSweepSensores` (`Sensores\Sensores.cs`), que arranca a pedido y corre como sistema. Usa LibreHardwareMonitorLib 0.9.6 (MPL-2.0) y el controlador firmado PawnIO 2.2.0 (GPL-2 con excepción); las licencias van en `Sensores\LICENCIAS.txt`. Solo lee: nunca cambia una velocidad.
+- **Compilar:** `Preparar-Sensores.ps1` baja los dos componentes a `Externos\` (fuera de git), con versión y SHA-256 fijos, y `Compilar.ps1` los mete en el `.exe`, que pasa a unos 9 MB.
+- **Instalar y quitar:** `CleanIAApp.exe --sensores` (pide permiso) lo copia a `C:\Program Files\NitroSweep Sensores`. Lo ofrecen el instalador Inno, ya tildado, y el botón «Ver los de la placa madre» en Rendimiento. Al actualizar no se instala solo. `NitroSweepSensores.exe --quitar`, también en Aplicaciones instaladas, lo saca; PawnIO, solo si lo puso él (`pawnio-propio.txt`). El desinstalador Inno lo quita, salvo en silencio, porque así también se muda la app.
+- **Cómo hablan:** memoria compartida `Global\NitroSweepVentiladores`. La app lo despierta cada 5 lecturas con el código 128 y el servicio se apaga solo a los 20 s sin eso. Medido: 19 MB y menos de 5 ms de procesador por segundo.
+- **Solo los conectados:** `PerfMonitor.Sort` no muestra un conector de la placa madre en cero, salvo que haya girado antes: ahí es una falla. Los nuevos aparecen solos. `PerfFans.Area` reparte el lugar; con muchos, los textos pasan al costado (probado hasta 16).
+- **Giro:** 45 veces más lento que el real y proporcional. Más rápido, a 30 cuadros por segundo parecería girar al revés.
+- **Refrigeración (`Cooling.Judge`):** mira temperatura, uso y si algo que giraba se detuvo. No se puede saber si es líquida: lo dice el usuario con «Tengo refrigeración líquida» (`RefriLiquida`), que cambia los consejos.
+- **Animaciones (`PerfScene`):** chip, memoria, figura 3D, bloques y globo. La falla de la turbina de la 2.28.0: al girar borraba pedazos del anillo, con poco uso cambiaba 4 veces por segundo y los cuadros tenían puntos blancos distintos.
+- **«Conectar ventiladores»:** `Show-FanGuide`, siete pasos (`$fanSteps`) con dibujos de `FanGuide`. Al agregar un paso hay que cambiar `FanGuide.Steps`.
+
 ### 2.29.0: avisos de Windows al actualizar
 
 - **`Show-Toast` (`Motor.ps1`)** muestra un aviso moderno. No depende del ícono de la bandeja, así que sigue a la vista con la app cerrada. Los globos quedan de reserva: el 25/12, después de cuatro actualizaciones con aviso final, Windows no tenía registro de ninguno.
@@ -373,8 +385,8 @@ usuarios. No hay forma de frenarlo después.
 
 - **Medir (`PerfMonitor`, `Herramientas.cs`):** un hilo aparte, una vez por segundo y solo con la página a la vista (`Watch-PerfPage` lo frena al salir, al minimizar o en la bandeja). Guarda 60 lecturas y las borra si pasaron más de 5 s sin medir. Reusa `Sensors`; el disco sale de `IOCTL_DISK_PERFORMANCE` (el más ocupado, sin permisos) y la red, de la conexión que más mueve, para no contar dos veces una VPN.
 - **Programas:** cada 2 s, por diferencia (`PerfMonitor.Compare`). La placa por programa cuesta más y se lee solo con «Video» elegido (`Focus`). La red por programa pide administrador: la página lo dice y no inventa.
-- **Dibujo (`Ayudantes.cs`):** `PerfTile`, `PerfTurbine`, `PerfChart` y `PerfRows`. `PerfPaint.Curve` es monótona: no dibuja picos que no hubo. Los colores por pieza están en `$perfHues`, medidos para daltonismo; no reordenarlos.
-- **La turbina** es una hoja de 24 cuadros en grises (`Icono\Turbina.png`) hecha con `Icono\turbina.py`; la app la tiñe. Blender está instalado desde la Store: se corre con `blender-launcher.exe -b -P`, porque `blender.exe` directo da acceso denegado.
+- **Dibujo (`Ayudantes.cs`):** `PerfTile`, `PerfScene`, `PerfFans`, `PerfChart` y `PerfRows`. `PerfPaint.Curve` es monótona: no dibuja picos que no hubo. Los colores por pieza están en `$perfHues`, medidos para daltonismo; no reordenarlos.
+- **El ventilador** (la turbina de la 2.28.0) es una hoja de 24 cuadros en grises (`Icono\Turbina.png`) hecha con `Icono\turbina.py` y `Icono\hoja.py`; la app la tiñe. Blender está instalado desde la Store: se corre con `blender-launcher.exe -b -P`, porque `blender.exe` directo da acceso denegado.
 - **Gasto:** 100 ms de procesador por segundo con animaciones, 33 sin ellas y 7 solo midiendo. Antes de acotar el redibujo eran 300: `MotionValue.Pace` limita los cuadros y `slide.Changed` invalida solo la zona que se mueve.
 - **`Sensors.Speed`** abre su contador aparte: en frío tardaba más de 5 s y frenaba la primera lectura, también en las métricas en pantalla.
 - **Capturas:** usan `$App.PerfSample`, datos inventados.
@@ -611,7 +623,7 @@ Todo está en `Cuidado.ps1` y se ve en Diagnóstico (`Get-CareDiagnosis`), Suger
 - **¿Mi PC corre este juego?:** ficha pública de Steam (`store.steampowered.com/api`), sin clave. Los puntos de placas y procesadores (`$cardPoints`, `$intelPoints`, `$ryzenPoints`) son aproximados: hay que sumar los modelos nuevos. Si no reconoce una pieza, dice «No lo sé».
 - **Ping por región:** abre conexiones con centros de datos de Amazon. Es orientativo: el servidor del juego puede estar en otro lado.
 - **Métricas en pantalla (página Juegos):** `GamePanel` es una ventana aparte que deja pasar los clics; no entra en el proceso del juego. `PanelLook` guarda qué se ve y cómo. Los FPS los cuenta un segundo proceso con permiso (`CleanIAApp.exe --fps`), que se comunica por `FrameLink`; el permiso se pide solo cuando el usuario toca algo en la ventana, nunca con una tecla en plena partida.
-- **De dónde salen las mediciones (`Sensors`):** NVIDIA por NVML; AMD e Intel por D3DKMT y los contadores de Windows, que dan las vueltas del ventilador y no el porcentaje. Windows no informa la temperatura del procesador ni los ventiladores del gabinete sin un controlador propio, y la app no instala uno. La del procesador se lee de la memoria compartida de MSI Afterburner o Core Temp, si están abiertos.
+- **De dónde salen las mediciones (`Sensors`):** NVIDIA por NVML; AMD e Intel por D3DKMT y los contadores de Windows, que dan las vueltas del ventilador y no el porcentaje. Windows no informa la temperatura del procesador ni los ventiladores del gabinete sin un controlador: desde la 2.30.0 los da el lector opcional. La del procesador también se lee de la memoria compartida de MSI Afterburner o Core Temp, si están abiertos.
 - **Desplazamiento de Ajustes:** `SmoothScrollPanel` (en `Ayudantes.cs`) se desplaza suave, de a lo mismo que Windows por muesca, y sin animación si están apagadas (`Motion.Off`). Toma la rueda con un filtro de mensajes aunque el puntero esté sobre una opción, un número (`ModernNumber`) o una lista desplegable cerrada: antes la página se trababa ahí o cambiaba el número. Las listas con barra propia y una lista desplegable abierta se desplazan solas (`Takes`). `ScrollToControl` no salta al tocar algo que asoma a medias. Sirve para otras páginas largas: hoy solo la usa Ajustes.
 - **Animaciones para lo que arma PowerShell (`Flourish`, en `Ayudantes.cs`; desde la 2.17.0):** `Rise` hace que los diálogos de `Show-Dialog` aparezcan subiendo apenas y aclarándose; `Light` enciende desde el color del fondo los mensajes de la barra de abajo que traen resultado o aviso (`Set-Status` con `accent` o `warn`; el progreso cambia directo para no titilar); `Count` hace que los números de Inicio (disco y las cuatro tarjetas) cuenten desde el valor anterior hasta el nuevo y terminen con el texto exacto; `Put` corta la cuenta cuando el texto no es un número («…»). Todas respetan `Motion.Off` y el escritorio remoto.
 - **La copia que cuenta los FPS:** `Test-FrameLink` la da por buena si escribe su latido (`Beat`) o si arrancó hace menos de 10 segundos. Si a los 11 segundos no escribió (por ejemplo, Windows le negó el registro de sucesos), vuelve el botón «Activar FPS» y se avisa. Antes, una copia que fallaba al arrancar pasaba por buena para siempre.
@@ -645,6 +657,7 @@ Todo está en `Cuidado.ps1` y se ve en Diagnóstico (`Get-CareDiagnosis`), Suger
 | 24/12/2026 | **2.26.0:** modo juego más efectivo: núcleos aparte, disco y placa de video para el juego, y memoria cuando falta |
 | 24/12/2026 | **2.27.0:** frenos ocultos en Optimizar y Diagnóstico, Gemini en Arranque y sincronización con el Administrador de tareas |
 | 25/12/2026 | **2.28.0:** página Rendimiento, con la turbina 3D, y métricas sobre el juego más legibles, con la hora |
+| 25/12/2026 | **2.29.0:** avisos de Windows al empezar y al terminar de actualizar |
 | 24/12/2026 | **2.25.0:** datos más seguros cuando un archivo está ocupado, ventana que vuelve a su lugar y ajustes que no se pierden durante la limpieza automática |
 | 24/12/2026 | **2.24.0:** «Quitar juego» de la lista de Juegos, con vuelta atrás, más animaciones, más velocidad, ventana que se acomoda al tamaño y arreglos de aspecto |
 | 23/12/2026 | **2.21.0:** más animaciones, registro de errores y arreglos para otras escalas de pantalla |

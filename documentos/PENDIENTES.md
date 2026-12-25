@@ -1,11 +1,18 @@
 ﻿# Pendientes de NitroSweep PC Optimizer (antes Clean IA App)
 
-Actualizado el **24/12/2026**. Versión publicada: **2.27.0**. El contexto general está
+Actualizado el **25/12/2026**. Versión publicada: **2.29.0**. El contexto general está
 en [`TRASPASO.md`](TRASPASO.md).
 
 ## 1. Publicación
 
-La **2.29.0** (sin publicar) avisa por Windows cuando la app empieza a actualizarse y cuando termina, a pedido del usuario. El aviso del comienzo lo da la versión que se va: se ve recién al pasar de la 2.29.0 a la siguiente.
+La **2.30.0** (sin publicar) suma los ventiladores reales, el estado de la refrigeración, una animación por pieza y el tutorial para conectar los del gabinete, a pedido del usuario. Cómo está hecha: TRASPASO, «2.30.0».
+
+- [ ] Ver el lector con juegos que traen antitrampas: no se probó si alguno rechaza PawnIO.
+- [ ] Ver la fila del lector en la ventana del instalador: compila, falta mirarla.
+- [ ] Probar los ventiladores en otra placa madre, con placa AMD o Intel y en una portátil.
+- [ ] Conectar un ventilador nuevo y ver que aparece solo.
+
+La **2.29.0** (25/12, PR 53) está publicada y firmada. Avisa por Windows cuando la app empieza a actualizarse y cuando termina, a pedido del usuario. El aviso del comienzo lo da la versión que se va: se ve recién al pasar de la 2.29.0 a la siguiente.
 
 - [ ] Ver los dos avisos en una actualización de verdad.
 

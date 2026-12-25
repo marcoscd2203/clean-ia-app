@@ -1,4 +1,11 @@
 ﻿# What changed in each version, for the app in English. The Spanish list is in Novedades.txt.
+## 2.30.0
+- Performance has a new part, "Fans": an animated one for each fan your PC reports, with its revolutions per minute and whether it's spinning or stopped. A fan that spins twice as fast in your PC spins twice as fast on screen.
+- To see the motherboard ones, a small reader is installed once, based on LibreHardwareMonitor and PawnIO, both free software. It works only while you look at the page and never changes the speed.
+- It tells you how the processor cooling is doing, with a fan or liquid: whether it works well, is worth checking or has a problem, and what to look at.
+- "Connect fans": a step-by-step guide with drawings to connect the case fans, with their hub, to the motherboard.
+- Each part has its own animation: a chip with its threads lit up, memory that fills, a 3D shape for the graphics card, disk blocks and a globe for the network.
+- Fixed: the turbine moved in jumps, flickered and erased pieces of the ring.
 ## 2.29.0
 - Windows notifies you when the app starts updating and when it finishes.
 - The first notification stays while the app is closed, and the final one replaces it. Click it to open the app.

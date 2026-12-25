@@ -23,6 +23,8 @@ internal static class Launcher
             // La parte del panel del juego que cuenta los FPS: necesita permiso y no abre ventanas.
             int parent;
             if (args.Length == 3 && args[0] == "--fps" && int.TryParse(args[2], out parent)) return LiveFrames.Serve(args[1], parent);
+            // Instala el lector de ventiladores: lo piden el instalador y la página Rendimiento, con permiso de administrador.
+            if (args.Length == 1 && args[0] == "--sensores") { quiet = true; return FanReader.Install(); }
             if (args.Length == 0 && ShowRunning()) return 0;
             bool english = InEnglish(args);
             if (english)
@@ -70,6 +72,57 @@ internal static class Launcher
             else
                 MessageBox.Show(error.Message, "NitroSweep", MessageBoxButtons.OK, MessageBoxIcon.Error);
             return 1;
+        }
+    }
+
+    // El lector de ventiladores va adentro de la app y se copia a Archivos de programa, donde nadie sin permiso puede cambiarlo.
+    private static class FanReader
+    {
+        private const string Service = "NitroSweepSensores", Entry = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\NitroSweepSensores", Driver = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\PawnIO";
+        private static readonly string[] Files = { "NitroSweepSensores.exe", "LibreHardwareMonitorLib.dll", "System.Memory.dll", "System.Runtime.CompilerServices.Unsafe.dll", "PawnIO_setup.exe", "LICENCIAS.txt" };
+
+        private static int Run(string file, string arguments)
+        {
+            using (var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(file, arguments) { UseShellExecute = false, CreateNoWindow = true }))
+            { if (!process.WaitForExit(120000)) return -1; return process.ExitCode; }
+        }
+
+        private static bool HasDriver()
+        {
+            using (var root = Microsoft.Win32.RegistryKey.OpenBaseKey(Microsoft.Win32.RegistryHive.LocalMachine, Microsoft.Win32.RegistryView.Registry64)) using (var key = root.OpenSubKey(Driver))
+            { Version version; return key != null && Version.TryParse(key.GetValue("DisplayVersion") as string, out version) && version >= new Version(2, 0); }
+        }
+
+        // 0: quedó instalado. 5: faltó el permiso.
+        public static int Install()
+        {
+            if (!new System.Security.Principal.WindowsPrincipal(System.Security.Principal.WindowsIdentity.GetCurrent()).IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator)) return 5;
+            string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "NitroSweep Sensores"), control = Path.Combine(Environment.SystemDirectory, "sc.exe"), exe = Path.Combine(folder, Files[0]);
+            // Si ya estaba, se detiene para poder reemplazarlo.
+            Run(control, "stop " + Service); Directory.CreateDirectory(folder);
+            foreach (string name in Files)
+                for (int i = 0; ; i++)
+                {
+                    try { using (Stream from = Assembly.GetExecutingAssembly().GetManifestResourceStream("Sensores." + name)) using (var to = File.Create(Path.Combine(folder, name))) from.CopyTo(to); break; }
+                    catch (IOException) { if (i == 20) throw; Thread.Sleep(500); }
+                }
+            if (!HasDriver())
+            {
+                // Se anota que lo puso NitroSweep: así se quita junto con el lector.
+                int code = Run(Path.Combine(folder, "PawnIO_setup.exe"), "-install -silent"); if (!HasDriver()) throw new InvalidOperationException("PawnIO: " + code);
+                File.WriteAllText(Path.Combine(folder, "pawnio-propio.txt"), "NitroSweep");
+            }
+            string made = "binPath= \"\\\"" + exe + "\\\"\" start= demand DisplayName= \"NitroSweep - ventiladores\"";
+            if (Run(control, "create " + Service + " " + made) != 0 && Run(control, "config " + Service + " " + made) != 0) throw new InvalidOperationException("sc create");
+            Run(control, "description " + Service + " \"Lee la velocidad de los ventiladores mientras NitroSweep los muestra. Solo lee: no la cambia.\"");
+            // Quien usa la PC puede arrancarlo y avisarle que sigue mirando, nada más. Cambiarlo o quitarlo, solo un administrador.
+            if (Run(control, "sdset " + Service + " D:(A;;CCLCSWRPWPDTLOCRRC;;;SY)(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;BA)(A;;LCRPLOCR;;;IU)") != 0) throw new InvalidOperationException("sc sdset");
+            using (var key = Microsoft.Win32.Registry.LocalMachine.CreateSubKey(Entry))
+            {
+                key.SetValue("DisplayName", "NitroSweep - lector de ventiladores"); key.SetValue("Publisher", "NitroSweep"); key.SetValue("DisplayVersion", "1.0"); key.SetValue("DisplayIcon", exe);
+                key.SetValue("InstallLocation", folder); key.SetValue("UninstallString", "\"" + exe + "\" --quitar"); key.SetValue("QuietUninstallString", "\"" + exe + "\" --quitar"); key.SetValue("NoModify", 1); key.SetValue("NoRepair", 1); key.SetValue("EstimatedSize", 5000);
+            }
+            return 0;
         }
     }
 

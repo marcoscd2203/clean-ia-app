@@ -34,12 +34,16 @@ using System.Reflection;
     New-EnglishFiles $stage
     $texts = @(foreach ($name in $scriptNames + 'Novedades.txt') { "/resource:$name,$name" }) + @(Get-ChildItem -LiteralPath $stage -Filter 'en-*' | ForEach-Object { "/resource:$($_.FullName),$($_.Name)" })
 
+    # El lector de ventiladores viaja adentro.
+    & (Join-Path $PSScriptRoot 'Preparar-Sensores.ps1')
+    $sensors = @(foreach ($name in 'NitroSweepSensores.exe', 'LibreHardwareMonitorLib.dll', 'System.Memory.dll', 'System.Runtime.CompilerServices.Unsafe.dll', 'PawnIO_setup.exe', 'LICENCIAS.txt') { "/resource:Externos\$name,Sensores.$name" })
+
     Push-Location -LiteralPath $PSScriptRoot
     try {
         & $compiler /nologo /target:winexe /platform:x64 /optimize+ `
             /reference:System.Windows.Forms.dll /reference:System.Drawing.dll "/reference:$automation" `
             /win32icon:Limpiador-IA.ico "/win32manifest:$manifest" `
-            $texts /resource:Limpiador-IA.ico,Limpiador.ico `
+            $texts $sensors /resource:Limpiador-IA.ico,Limpiador.ico `
             /resource:Icono\Fondo.png,Icono.Fondo.png /resource:Icono\Letra.png,Icono.Letra.png /resource:Icono\Estrella.png,Icono.Estrella.png /resource:Icono\Turbina.png,Icono.Turbina.png `
             "/out:$output" Launcher.cs Ayudantes.cs Diagnostico.cs Herramientas.cs $assemblyInfo
         if ($LASTEXITCODE) { throw "Error al compilar ($LASTEXITCODE)." }

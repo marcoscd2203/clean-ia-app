@@ -1,0 +1,15 @@
+Lector de ventiladores de NitroSweep: componentes de otros autores, sin modificar.
+NitroSweep fan reader: third-party components, unmodified.
+
+LibreHardwareMonitorLib 0.9.6 - Mozilla Public License 2.0
+  Código / source: https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/tree/v0.9.6
+  Licencia / license: https://www.mozilla.org/MPL/2.0/
+  Incluye módulos de PawnIO (LGPL 2.1) / includes PawnIO modules (LGPL 2.1): https://github.com/namazso/PawnIO.Modules
+
+PawnIO 2.2.0, controlador firmado / signed driver - GNU General Public License 2.0 o posterior / or later, con excepción / with exception
+  Instalador oficial / official installer: https://github.com/namazso/PawnIO.Setup/releases/tag/2.2.0
+  Código / source: https://github.com/namazso/PawnIO
+  Licencia / license: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
+
+System.Memory, System.Runtime.CompilerServices.Unsafe (.NET, Microsoft) - MIT
+  Código / source: https://github.com/dotnet/maintenance-packages
