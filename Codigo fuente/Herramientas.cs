@@ -1162,9 +1162,20 @@ public sealed class PerfProgram { public string Name = "", Title = ""; public do
 // Un ventilador de la PC. En -1, ese dato no se informa.
 public sealed class PcFan
 {
-    public string Name = ""; public double Rpm = -1, Percent = -1; public bool Board, Cooler;
+    public string Name = ""; public double Rpm = -1, Percent = -1; public bool Board, Cooler; public FanKnob Knob;
     public bool Spinning { get { return Rpm > 0 || Rpm < 0 && Percent > 0; } }
     public string Speed { get { return Rpm >= 0 ? Rpm.ToString("0") + " rpm" : Percent >= 0 ? Percent.ToString("0") + " %" : "\u2014"; } }
+}
+
+// Uno que se puede manejar, como lo informa el servicio. Wanted: lo elegido, o -1 en automático. Floor: lo mínimo que acepta. Hot: va a pleno por el calor.
+public sealed class FanKnob
+{
+    public int Index, Place, Wanted = -1, Floor; public string Kind = ""; public double Rpm = -1; public bool Hot;
+    public string Key { get { return Kind + "-" + Place; } }
+    public bool Video { get { return Kind == "video"; } }
+    // Un conector vacío marca cero. Si ya se lo maneja, cuenta aunque ahora esté parado.
+    public bool Connected { get { return Video || Rpm > 0 || Wanted >= 0; } }
+    public int Real { get { return Hot ? 100 : Math.Max(Wanted, Floor); } }
 }
 
 // Los ventiladores de la placa madre. Leer ese chip pide un controlador y permisos altos: lo hace un servicio aparte (Sensores\Sensores.cs), que escribe
@@ -1187,6 +1198,22 @@ public static class BoardFans
         {
             IntPtr service = OpenServiceW(manager, Service, 0x100 | 0x10 | 4); if (service == IntPtr.Zero) return false;
             try { Status status; if (!ControlService(service, 128, out status) && Marshal.GetLastWin32Error() == 1062) StartServiceW(service, 0, IntPtr.Zero); return true; }
+            finally { CloseServiceHandle(service); }
+        }
+        finally { CloseServiceHandle(manager); }
+    }
+
+    // Los que se pueden manejar, según la última lectura. Version: 0, no se leyó; 1, el lector que solo leía; 2, el que también las cambia.
+    public static volatile FanKnob[] Knobs = new FanKnob[0]; public static volatile int Version; public static volatile bool Stuck;
+
+    // Le manda órdenes al servicio, en orden: 129 y siguientes eligen el ventilador; 150 a 250, su velocidad; 251, automático. Él tiene sus propios límites.
+    public static bool Send(int[] orders)
+    {
+        IntPtr manager = OpenSCManagerW(null, null, 1); if (manager == IntPtr.Zero) return false;
+        try
+        {
+            IntPtr service = OpenServiceW(manager, Service, 0x100); if (service == IntPtr.Zero) return false;
+            try { Status status; foreach (int order in orders) if (!ControlService(service, order, out status)) return false; return true; }
             finally { CloseServiceHandle(service); }
         }
         finally { CloseServiceHandle(manager); }
@@ -1215,14 +1242,23 @@ public static class BoardFans
     {
         heat = 0;
         var found = new List<PcFan>(); string[] lines = text.Split('\n'); if (lines[0] != "ventiladores 1") return null;
+        var knobs = new List<FanKnob>(); var places = new Dictionary<int, PcFan>(); int place = -1, version = 1; bool stuck = false;
         for (int i = 1; i < lines.Length; i++)
         {
-            string[] part = lines[i].Split('\t'); double rpm;
+            string[] part = lines[i].Split('\t'); double rpm; if (part[0] == "v") place++;
+            if (part[0] == "m" && part.Length == 4) { int.TryParse(part[1], out version); stuck = part[2] == "1"; continue; }
+            if (part[0] == "c" && part.Length == 7)
+            {
+                int index, where, wanted, floor; if (!int.TryParse(part[1], out index) || !int.TryParse(part[3], out where) || !int.TryParse(part[4], out wanted) || !int.TryParse(part[5], out floor) || index < 0 || index > 15 || wanted < -1 || wanted > 100 || floor < 0 || floor > 100) continue;
+                knobs.Add(new FanKnob { Index = index, Kind = part[2], Place = where, Wanted = wanted, Floor = floor, Hot = part[6] == "1" }); continue;
+            }
             if (part.Length != 3 || !double.TryParse(part[2], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out rpm) || rpm < 0 || rpm > 30000) continue;
             if (part[0] == "t") { if (rpm < 130) heat = rpm; continue; }
             string name = Title(part[1]); int same = 1; while (found.Exists(f => f.Name == (same == 1 ? name : name + " (" + same + ")"))) same++;
-            found.Add(new PcFan { Name = same == 1 ? name : name + " (" + same + ")", Rpm = rpm, Board = true, Cooler = IsCooler(part[1]) });
+            var fan = new PcFan { Name = same == 1 ? name : name + " (" + same + ")", Rpm = rpm, Board = true, Cooler = IsCooler(part[1]) }; found.Add(fan); places[place] = fan;
         }
+        foreach (var knob in knobs) { PcFan fan; if (!knob.Video && places.TryGetValue(knob.Place, out fan)) { fan.Knob = knob; knob.Rpm = fan.Rpm; } }
+        Knobs = knobs.ToArray(); Version = version; Stuck = stuck;
         return found;
     }
 
@@ -1314,11 +1350,18 @@ public sealed class PerfMonitor : IDisposable
         shown.AddRange(card); return shown.ToArray();
     }
 
+    // Los de la placa de video los nombra la app y los maneja el servicio: van en el mismo orden. Si no son los mismos, no se unen.
+    public static void Join(List<PcFan> card, FanKnob[] knobs)
+    {
+        var own = Array.FindAll(knobs, k => k.Video); if (own.Length != card.Count) return;
+        for (int i = 0; i < own.Length; i++) { card[i].Knob = own[i]; own[i].Rpm = card[i].Rpm; }
+    }
+
     private void ReadFans(Dictionary<string, double> data)
     {
         // Se le avisa cada cinco lecturas; él espera veinte segundos.
         if (wake++ % 5 == 0) reader = BoardFans.Wake();
-        double heat = 0; var board = reader ? BoardFans.Read(BoardFans.Map, out heat) : null; if (heat > 0 && !data.ContainsKey("cpu-temp")) data["cpu-temp"] = heat; PcFan[] all = Sort(board, sensors.CardFans(), seen); double most = -1, percent = -1;
+        double heat = 0; var board = reader ? BoardFans.Read(BoardFans.Map, out heat) : null; if (heat > 0 && !data.ContainsKey("cpu-temp")) data["cpu-temp"] = heat; var card = sensors.CardFans(); if (board != null) Join(card, BoardFans.Knobs); PcFan[] all = Sort(board, card, seen); double most = -1, percent = -1;
         foreach (var fan in all) { most = Math.Max(most, fan.Rpm); percent = Math.Max(percent, fan.Percent); }
         if (most >= 0) data["vent-rpm"] = most; else if (percent >= 0) data["vent-por"] = percent;
         lock (gate) { fans = all; readerReady = board != null; }

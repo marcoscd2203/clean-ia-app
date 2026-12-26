@@ -234,6 +234,8 @@ function Read-Settings {
         AsistentePermiso = 0
         GeminiAyuda = $true
         RefriLiquida = $false
+        VentTodos = ''
+        VentUno = ''
         PanelJuego = $false
         PanelEsquina = 'arriba-derecha'
         PanelDatos = @('fps', 'gpu-uso', 'gpu-temp', 'gpu-vent', 'cpu-uso', 'cpu-temp', 'ram-uso')
@@ -2982,6 +2984,34 @@ function Show-Toast([string]$title, [string]$text, [string]$tag, [string]$exe = 
 function Hide-Toast([string]$tag) { try { [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]::History.Remove($tag, $toastLink, $toastId) } catch { } }
 
 # La app se actualiza cuando no la usás: el aviso de cómo salió espera a que toques el teclado o el mouse. Sin ese dato, no espera.
+# Las velocidades se guardan como texto: 'auto', 'juego' o 'p60'. VentUno, las de uno por uno: 'cpu-0=p60;video-1=auto'. Vacías: nunca se eligió nada.
+function ConvertFrom-FanChoice([string]$text) {
+    $all = @{}
+    foreach ($pair in $text -split ';') { if ($pair -match '^([a-z]+-\d+)=(auto|juego|p\d{1,3})$') { $all[$Matches[1]] = $Matches[2] } }
+    return $all
+}
+
+# Qué velocidad le toca a un ventilador: -1, automática; $null, no tocarlo.
+function Get-FanWish($knob, $settings, [bool]$playing) {
+    $pick = if ($settings.VentUno) { (ConvertFrom-FanChoice $settings.VentUno)[$knob.Key] } elseif ($knob.Connected) { $settings.VentTodos }
+    if (-not $pick) { return $null }
+    if ($pick -eq 'juego') { $pick = if ($playing) { 'p80' } else { 'auto' } }
+    if ($pick -notmatch '^p(\d{1,3})$') { return -1 }
+    # Con refrigeración líquida, en el conector del procesador está la bomba: nunca va lenta.
+    $floor = if ($settings.RefriLiquida -and $knob.Kind -eq 'cpu') { 70 } else { $knob.Floor }
+    return [Math]::Min(100, [Math]::Max([int]$Matches[1], $floor))
+}
+
+# Las órdenes para que el servicio quede como se eligió. Ninguna si ya está así.
+function Get-FanOrders($knobs, $settings, [bool]$playing) {
+    foreach ($knob in $knobs) {
+        $wish = Get-FanWish $knob $settings $playing
+        if ($null -eq $wish -or $wish -eq $knob.Wanted) { continue }
+        129 + $knob.Index
+        if ($wish -lt 0) { 251 } else { 150 + $wish }
+    }
+}
+
 function Test-UserAway { try { return [Presence]::IdleSeconds() -ge 30 } catch { return $false } }
 
 # El aviso de cuando empieza: la app se cierra enseguida, así que dice qué está pasando y que vuelve sola.

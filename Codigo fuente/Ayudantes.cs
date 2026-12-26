@@ -4931,6 +4931,13 @@ public class PerfFans : Control
     // La placa de video apaga los suyos cuando está fría y es normal; en los demás hay que mirar.
     public static string State(PcFan fan) { return Idioma.T(fan.Spinning ? "Girando" : fan.Board ? "Parado" : "Parado: no hace falta"); }
 
+    // La velocidad que eligió el usuario, o el porcentaje que informa la placa de video.
+    public static string Fixed(PcFan fan)
+    {
+        if (fan.Knob != null && fan.Knob.Wanted >= 0) return " · " + (fan.Knob.Hot ? Idioma.T("a pleno por calor") : Idioma.T("fijo") + " " + fan.Knob.Real + " %");
+        return fan.Rpm > 0 && fan.Percent > 0 ? " · " + fan.Percent.ToString("0") + " %" : "";
+    }
+
     public void SetFans(PcFan[] fans)
     {
         var next = new List<Wheel>(); var said = new List<string>(); bool same = fans.Length == wheels.Count;
@@ -4938,7 +4945,7 @@ public class PerfFans : Control
         {
             var wheel = wheels.Find(w => w.Fan.Name == fans[i].Name) ?? new Wheel { Number = new MotionValue(this) { Pace = 60 }, Place = i * 3.7 % Frames }; same = same && wheels[i] == wheel;
             wheel.Fan = fans[i]; double value = fans[i].Rpm >= 0 ? fans[i].Rpm : Math.Max(0, fans[i].Percent); if (wheel.Number.Target <= 0) wheel.Number.Play(0f, (float)value, 700); else wheel.Number.Go((float)value, 600);
-            next.Add(wheel); said.Add(fans[i].Name + ": " + fans[i].Speed + ", " + State(fans[i]));
+            next.Add(wheel); said.Add(fans[i].Name + ": " + fans[i].Speed + ", " + State(fans[i]) + Fixed(fans[i]));
         }
         wheels = next; AccessibleName = said.Count == 0 ? EmptyText : string.Join("; ", said.ToArray()); Sync(); Invalidate();
     }
@@ -5033,7 +5040,7 @@ public class PerfFans : Control
             var wheel = wheels[i]; var box = Square(i, area); int inset = (box.Width - Blade(box.Width)) / 2;
             if (ready != null && e.ClipRectangle.IntersectsWith(box)) { g.DrawImageUnscaled(frame, box.X, box.Y); g.DrawImageUnscaled(ready[Math.Min(Frames - 1, (int)wheel.Place)], box.X + inset, box.Y + inset); }
             bool next = area[4] == 1, low = next && area[1] < 62 * k; var words = next ? new Rectangle(box.Right + (int)(10 * k), i / area[2] * area[1], area[0] - box.Width - (int)(18 * k), area[1]) : new Rectangle(box.X + box.Width / 2 - area[0] / 2 + 2, box.Bottom + (int)(4 * k), area[0] - 4, (int)((Words - 4) * k)); if (!e.ClipRectangle.IntersectsWith(words)) continue;
-            var fan = wheel.Fan; bool alarm = !fan.Spinning && fan.Board; string speed = fan.Rpm < 0 && fan.Percent < 0 ? "—" : wheel.Number.Now.ToString("0") + (fan.Rpm >= 0 ? " rpm" : " %"), state = State(fan) + (fan.Rpm > 0 && fan.Percent > 0 ? " · " + fan.Percent.ToString("0") + " %" : "");
+            var fan = wheel.Fan; bool alarm = !fan.Spinning && fan.Board; string speed = fan.Rpm < 0 && fan.Percent < 0 ? "—" : wheel.Number.Now.ToString("0") + (fan.Rpm >= 0 ? " rpm" : " %"), state = State(fan) + Fixed(fan);
             Font small = SmallFont ?? Font, big = next ? StrongFont ?? Font : ValueFont ?? Font; if (TextRenderer.MeasureText("8888 rpm", big, Size.Empty, TextFormatFlags.NoPadding).Width > words.Width) big = StrongFont ?? Font;
             var place = next ? flags & ~TextFormatFlags.HorizontalCenter : flags; int bigHigh = (int)((next ? 22 : 34) * k), nameHigh = (int)(19 * k), top = next ? words.Y + (words.Height - nameHigh - bigHigh - (low ? 0 : (int)(20 * k))) / 2 : words.Y;
             TextRenderer.DrawText(g, fan.Name, small, new Rectangle(words.X, top, words.Width, nameHigh), MutedColor, place); TextRenderer.DrawText(g, speed, big, new Rectangle(words.X, top + nameHigh, words.Width, bigHigh), low && alarm ? WarnColor : ForeColor, place); if (low) continue;

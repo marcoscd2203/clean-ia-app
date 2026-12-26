@@ -36,7 +36,7 @@ using System.Reflection;
 
     # El lector de ventiladores viaja adentro.
     & (Join-Path $PSScriptRoot 'Preparar-Sensores.ps1')
-    $sensors = @(foreach ($name in 'NitroSweepSensores.exe', 'LibreHardwareMonitorLib.dll', 'System.Memory.dll', 'System.Runtime.CompilerServices.Unsafe.dll', 'PawnIO_setup.exe', 'LICENCIAS.txt') { "/resource:Externos\$name,Sensores.$name" })
+    $sensors = @(foreach ($name in 'NitroSweepSensores.exe', 'LibreHardwareMonitorLib.dll', 'System.Memory.dll', 'System.Runtime.CompilerServices.Unsafe.dll', 'System.Numerics.Vectors.dll', 'System.Buffers.dll', 'PawnIO_setup.exe', 'LICENCIAS.txt') { "/resource:Externos\$name,Sensores.$name" })
 
     Push-Location -LiteralPath $PSScriptRoot
     try {
