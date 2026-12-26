@@ -10364,8 +10364,8 @@ en> I have liquid cooling
 es> Ventiladores y refrigeración del procesador
 en> Fans and processor cooling
 
-es> Para leer los ventiladores y la temperatura del procesador hace falta un controlador de Windows. Instalo PawnIO, que es libre y está firmado, y un lector chico basado en LibreHardwareMonitor.\n\nTrabaja solo mientras mirás esta página y nunca cambia la velocidad de un ventilador.\n\nSe quita desde Aplicaciones instaladas de Windows: «NitroSweep - lector de ventiladores».
-en> Reading the fans and the processor temperature needs a Windows driver. I'll install PawnIO, which is free software and signed, and a small reader based on LibreHardwareMonitor.\n\nIt works only while you look at this page and never changes a fan's speed.\n\nYou can remove it from Installed apps in Windows: "NitroSweep - lector de ventiladores".
+es> Para leer los ventiladores y la temperatura del procesador hace falta un controlador de Windows. Instalo PawnIO, que es libre y está firmado, y un lector chico basado en LibreHardwareMonitor.\n\nTrabaja mientras mirás esta página. Si elegís una velocidad para tus ventiladores, queda trabajando y arranca con Windows para mantenerla.\n\nSe quita desde Aplicaciones instaladas de Windows: «NitroSweep - lector de ventiladores».
+en> Reading the fans and the processor temperature needs a Windows driver. I'll install PawnIO, which is free software and signed, and a small reader based on LibreHardwareMonitor.\n\nIt works while you look at this page. If you choose a speed for your fans, it keeps working and starts with Windows to maintain it.\n\nYou can remove it from Windows Installed apps: "NitroSweep - lector de ventiladores".
 
 es> Ver los ventiladores de la placa madre
 en> Show the motherboard fans
@@ -10580,3 +10580,74 @@ es> 4 pines
 en> 4 pins
 
 igual> tutorial modulo hub placa madre cables fan argb
+
+es> Cambiar velocidad
+en> Change speed
+
+es> Cambiar la velocidad de los ventiladores
+en> Change the fan speed
+
+es> El lector que tenés instalado solo mira los ventiladores. El nuevo también puede cambiarles la velocidad, con un mínimo seguro y a pleno si algo se calienta.
+en> The reader you have installed only watches the fans. The new one can also change their speed, with a safe minimum and at full speed if something gets hot.
+
+es> Actualizar el lector de ventiladores
+en> Update the fan reader
+
+es> Automática: la decide tu PC
+en> Automatic: your PC decides
+
+es> Silenciosa · 30 %
+en> Silent · 30%
+
+es> Lenta · 45 %
+en> Slow · 45%
+
+es> Intermedia · 60 %
+en> Medium · 60%
+
+es> Rápida · 80 %
+en> Fast · 80%
+
+es> Máxima · 100 %
+en> Maximum · 100%
+
+es> Rápida solo al jugar
+en> Fast only while gaming
+
+es> Personalizada
+en> Custom
+
+es> No encontré ventiladores que se puedan manejar en esta PC. Si recién abrís la página, esperá unos segundos.
+en> I found no fans that can be controlled on this PC. If you just opened the page, wait a few seconds.
+
+es> Todos a la vez
+en> All at once
+
+es> Elegir uno por uno
+en> Choose one by one
+
+es> Queda guardada y se aplica sola cada vez que prendés la PC. Si algo se calienta, los subo a pleno hasta que se enfríe, y ninguno baja de un mínimo seguro.
+en> It's saved and applied by itself every time you turn on the PC. If something gets hot, I run them at full speed until it cools, and none goes below a safe minimum.
+
+es> La bomba nunca baja del 70 %.
+en> The pump never goes below 70%.
+
+es> «Rápida solo al jugar» necesita el modo juego activado.
+en> "Fast only while gaming" needs game mode turned on.
+
+es> El lector se cerró de golpe. Para volver a la velocidad automática, reiniciá la PC.
+en> The reader closed unexpectedly. To go back to automatic speed, restart the PC.
+
+es> Velocidad de los ventiladores
+en> Fan speed
+
+es> Listo: guardé la velocidad de los ventiladores.
+en> Done: I saved the fan speed.
+
+es> fijo
+en> fixed
+
+es> a pleno por calor
+en> full speed due to heat
+
+igual> fan rpm rapida lenta silenciosa maxima automatica curva control bios

@@ -1,4 +1,9 @@
 ﻿# Novedades de cada versión. La app las muestra después de actualizarse y salen en el Release de GitHub.
+## 2.31.0
+- «Cambiar velocidad», en Rendimiento → Ventiladores: automática, silenciosa, lenta, intermedia, rápida, máxima, rápida solo al jugar o el porcentaje que quieras. Para todos a la vez o uno por uno.
+- Lo que elegís queda guardado y se aplica solo al prender la PC, sin abrir la app y sin tocar la BIOS.
+- Con cuidado: ninguno baja de un mínimo seguro, la bomba no baja del 70 % si tildás «Tengo refrigeración líquida», y si el procesador o la placa de video se calientan los sube a pleno hasta que se enfríen.
+- Si ya tenías el lector de ventiladores, la primera vez te pide actualizarlo.
 ## 2.30.1
 - El aviso de Windows de que la app se actualizó espera a que vuelvas a la PC: antes salía aunque no estuvieras y te lo perdías.
 ## 2.30.0

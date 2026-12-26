@@ -79,7 +79,7 @@ internal static class Launcher
     private static class FanReader
     {
         private const string Service = "NitroSweepSensores", Entry = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\NitroSweepSensores", Driver = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\PawnIO";
-        private static readonly string[] Files = { "NitroSweepSensores.exe", "LibreHardwareMonitorLib.dll", "System.Memory.dll", "System.Runtime.CompilerServices.Unsafe.dll", "PawnIO_setup.exe", "LICENCIAS.txt" };
+        private static readonly string[] Files = { "NitroSweepSensores.exe", "LibreHardwareMonitorLib.dll", "System.Memory.dll", "System.Runtime.CompilerServices.Unsafe.dll", "System.Numerics.Vectors.dll", "System.Buffers.dll", "PawnIO_setup.exe", "LICENCIAS.txt" };
 
         private static int Run(string file, string arguments)
         {
@@ -112,16 +112,21 @@ internal static class Launcher
                 int code = Run(Path.Combine(folder, "PawnIO_setup.exe"), "-install -silent"); if (!HasDriver()) throw new InvalidOperationException("PawnIO: " + code);
                 File.WriteAllText(Path.Combine(folder, "pawnio-propio.txt"), "NitroSweep");
             }
-            string made = "binPath= \"\\\"" + exe + "\\\"\" start= demand DisplayName= \"NitroSweep - ventiladores\"";
+            // Con velocidades guardadas arranca con Windows, para aplicarlas; si no, solo a pedido.
+            bool saved = File.Exists(Path.Combine(folder, "velocidades.txt"));
+            string made = "binPath= \"\\\"" + exe + "\\\"\" start= " + (saved ? "auto" : "demand") + " DisplayName= \"NitroSweep - ventiladores\"";
             if (Run(control, "create " + Service + " " + made) != 0 && Run(control, "config " + Service + " " + made) != 0) throw new InvalidOperationException("sc create");
-            Run(control, "description " + Service + " \"Lee la velocidad de los ventiladores mientras NitroSweep los muestra. Solo lee: no la cambia.\"");
+            Run(control, "description " + Service + " \"Lee los ventiladores mientras NitroSweep los muestra, y les pone la velocidad que elijas. Sin una elegida, no la cambia.\"");
+            // Si se corta, Windows lo vuelve a abrir: con velocidades elegidas alguien tiene que vigilar la temperatura.
+            Run(control, "failure " + Service + " reset= 86400 actions= restart/2000/restart/5000/restart/30000");
             // Quien usa la PC puede arrancarlo y avisarle que sigue mirando, nada más. Cambiarlo o quitarlo, solo un administrador.
             if (Run(control, "sdset " + Service + " D:(A;;CCLCSWRPWPDTLOCRRC;;;SY)(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;BA)(A;;LCRPLOCR;;;IU)") != 0) throw new InvalidOperationException("sc sdset");
             using (var key = Microsoft.Win32.Registry.LocalMachine.CreateSubKey(Entry))
             {
-                key.SetValue("DisplayName", "NitroSweep - lector de ventiladores"); key.SetValue("Publisher", "NitroSweep"); key.SetValue("DisplayVersion", "1.0"); key.SetValue("DisplayIcon", exe);
+                key.SetValue("DisplayName", "NitroSweep - lector de ventiladores"); key.SetValue("Publisher", "NitroSweep"); key.SetValue("DisplayVersion", "2.0"); key.SetValue("DisplayIcon", exe);
                 key.SetValue("InstallLocation", folder); key.SetValue("UninstallString", "\"" + exe + "\" --quitar"); key.SetValue("QuietUninstallString", "\"" + exe + "\" --quitar"); key.SetValue("NoModify", 1); key.SetValue("NoRepair", 1); key.SetValue("EstimatedSize", 5000);
             }
+            if (saved) Run(control, "start " + Service);
             return 0;
         }
     }

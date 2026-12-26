@@ -361,9 +361,21 @@ usuarios. No hay forma de frenarlo después.
 - La espera la hace la versión instalada, no la nueva: el arreglo se nota recién en la actualización que sigue a la 2.10.1.
 - GitHub da 60 consultas por hora sin cuenta a cada conexión. Si se agotan, la app espera 15 minutos y vuelve a probar: pasó con la 2.10.1. Al probar, usar `gh` (con cuenta) y no `Invoke-RestMethod` a su API.
 
+### 2.31.0: velocidad de los ventiladores
+
+- **Quién la aplica:** el servicio `NitroSweepSensores`, versión 2, no la app. Los mínimos y las protecciones están en `Sensores.cs` (`Knob`, `Drive`), para que ningún programa los saltee: conector del procesador 50 %, bomba 70 %, los demás 30 %. Si un ventilador se frena del todo, su mínimo sube. Procesador a 86 °C o placa de video a 83 °C: a pleno hasta bajar a 76 y 74. Sin temperatura, los de la placa madre no bajan del 70 %.
+- **No se escribe en la BIOS**, aunque el usuario lo pidió: Windows no tiene una forma segura y común de hacerlo y un error puede dejar la PC sin arrancar. En su lugar el servicio guarda lo elegido en `velocidades.txt`, pasa a inicio automático y lo aplica al arrancar Windows, sin abrir la app ni iniciar sesión. Hasta ahí manda la BIOS. Sin velocidades elegidas vuelve a arrancar a pedido.
+- **Órdenes:** códigos de control, que no dejan pasar otra cosa que un número: 129 a 144 elige el ventilador, 150 a 250 es la velocidad, 251 automático y 252 todos en automático. El servicio contesta en la memoria compartida con renglones `m` (versión) y `c` (cada control).
+- **Volver a automático:** al detenerse suelta cada control antes de `Close()`. Si se corta de golpe, Windows lo reabre y repone lo elegido. `manual.txt` avisa que la placa madre quedó en manual: su modo original vuelve recién al reiniciar (`BoardFans.Stuck`).
+- **`FullSpeedFirst`:** la biblioteca, al pasar a manual, escribe primero su valor guardado, que sería cero. Así escribe 100 y la bomba no se frena ni un instante. No quitarlo.
+- **En la app:** `Show-FanSpeed`. Se guarda en `VentTodos` y `VentUno`; `Get-FanWish` y `Get-FanOrders` (`Motor.ps1`) deciden y `Sync-FanSpeed` manda solo lo que cambió. Con «Tengo refrigeración líquida» el conector del procesador no baja del 70 %. «Rápida solo al jugar» usa `$App.Game`, así que necesita el modo juego.
+- **Lector viejo:** no informa controles (`BoardFans.Version` 1) y «Cambiar velocidad» ofrece actualizarlo.
+- **Piezas nuevas:** la placa de video necesita `System.Numerics.Vectors.dll` y `System.Buffers.dll`; van en `Compilar.ps1`, `Preparar-Sensores.ps1` y `Launcher.cs`. Medido: 44 MB, 17 ms de procesador por segundo con la página abierta y 7 solo manejando.
+- **Probado en la PC del usuario** (B550M, RTX 3070 Ti), solo subiendo: placa de video a 50, 55 y 60 %, procesador a 100 %, vuelta a automático, cierre de golpe y reposición al arrancar.
+
 ### 2.30.0: ventiladores, refrigeración y animación por pieza
 
-- **Lector de la placa madre:** servicio propio `NitroSweepSensores` (`Sensores\Sensores.cs`), que arranca a pedido y corre como sistema. Usa LibreHardwareMonitorLib 0.9.6 (MPL-2.0) y el controlador firmado PawnIO 2.2.0 (GPL-2 con excepción); las licencias van en `Sensores\LICENCIAS.txt`. Solo lee: nunca cambia una velocidad.
+- **Lector de la placa madre:** servicio propio `NitroSweepSensores` (`Sensores\Sensores.cs`), que arranca a pedido y corre como sistema. Usa LibreHardwareMonitorLib 0.9.6 (MPL-2.0) y el controlador firmado PawnIO 2.2.0 (GPL-2 con excepción); las licencias van en `Sensores\LICENCIAS.txt`. En esa versión solo leía.
 - **Compilar:** `Preparar-Sensores.ps1` baja los dos componentes a `Externos\` (fuera de git), con versión y SHA-256 fijos, y `Compilar.ps1` los mete en el `.exe`, que pasa a unos 9 MB.
 - **Instalar y quitar:** `CleanIAApp.exe --sensores` (pide permiso) lo copia a `C:\Program Files\NitroSweep Sensores`. Lo ofrecen el instalador Inno, ya tildado, y el botón «Ver los de la placa madre» en Rendimiento. Al actualizar no se instala solo. `NitroSweepSensores.exe --quitar`, también en Aplicaciones instaladas, lo saca; PawnIO, solo si lo puso él (`pawnio-propio.txt`). El desinstalador Inno lo quita, salvo en silencio, porque así también se muda la app.
 - **Cómo hablan:** memoria compartida `Global\NitroSweepVentiladores`. La app lo despierta cada 5 lecturas con el código 128 y el servicio se apaga solo a los 20 s sin eso. Medido: 19 MB y menos de 5 ms de procesador por segundo.

@@ -2,7 +2,7 @@
 # exactamente el archivo que se probó (SHA-256): para subir de versión hay que cambiar la dirección y la suma acá.
 $ErrorActionPreference = 'Stop'
 $folder = Join-Path $PSScriptRoot 'Externos'
-$sensorFiles = 'NitroSweepSensores.exe', 'LibreHardwareMonitorLib.dll', 'System.Memory.dll', 'System.Runtime.CompilerServices.Unsafe.dll', 'PawnIO_setup.exe', 'LICENCIAS.txt'
+$sensorFiles = 'NitroSweepSensores.exe', 'LibreHardwareMonitorLib.dll', 'System.Memory.dll', 'System.Runtime.CompilerServices.Unsafe.dll', 'System.Numerics.Vectors.dll', 'System.Buffers.dll', 'PawnIO_setup.exe', 'LICENCIAS.txt'
 $downloads = @(
     @{ Archivo = 'LibreHardwareMonitor.zip'; Suma = '086d9f1b5a99e643edc2cfaaac16051685b551e4c5ac0b32a57c58c0e529c001'; Link = 'https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/releases/download/v0.9.6/LibreHardwareMonitor.zip' }
     @{ Archivo = 'PawnIO_setup.exe'; Suma = '1f519a22e47187f70a1379a48ca604981c4fcf694f4e65b734aaa74a9fba3032'; Link = 'https://github.com/namazso/PawnIO.Setup/releases/download/2.2.0/PawnIO_setup.exe' }

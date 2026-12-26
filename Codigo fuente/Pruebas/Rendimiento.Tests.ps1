@@ -221,3 +221,42 @@ Describe 'El tutorial para conectar ventiladores' {
         @($looks | Select-Object -Unique).Count | Should -Be ([FanGuide]::Steps); $guide.Step = 99; $guide.Step | Should -Be 6; $guide.Step = -4; $guide.Step | Should -Be 0; $guide.Moving | Should -BeFalse; $guide.Dispose()
     }
 }
+
+Describe 'La velocidad de los ventiladores' {
+    BeforeAll {
+        # Solo estas funciones: el motor entero no hace falta.
+        $tree = [Management.Automation.Language.Parser]::ParseFile((Join-Path $source 'Motor.ps1'), [ref]$null, [ref]$null)
+        foreach ($name in 'ConvertFrom-FanChoice', 'Get-FanWish', 'Get-FanOrders') { . ([scriptblock]::Create($tree.Find({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $name }, $true).Extent.Text)) }
+        $said = "ventiladores 1`nv`tCPU Fan`t2100`nv`tSystem Fan #1`t0`nv`tSystem Fan #2`t800`nt`tCPU`t50`nm`t2`t0`t-`nc`t0`tcpu`t0`t-1`t50`t0`nc`t1`tplaca`t1`t-1`t30`t0`nc`t2`tplaca`t2`t45`t30`t1`nc`t3`tvideo`t0`t-1`t30`t0`nc`t99`tplaca`t0`t-1`t30`t0`nc`t4`tvideo`t1`t500`t30`t0`n"
+    }
+    BeforeEach { $heat = 0.0; $fans = [BoardFans]::Parse($said, [ref]$heat); $knobs = [BoardFans]::Knobs }
+    It 'une cada control con su ventilador y descarta los que vienen mal' {
+        $fans.Count | Should -Be 3; $knobs.Count | Should -Be 4; [BoardFans]::Version | Should -Be 2
+        $fans[2].Knob.Wanted | Should -Be 45; $fans[2].Knob.Real | Should -Be 100; $fans[0].Knob.Rpm | Should -Be 2100
+    }
+    It 'reconoce al lector viejo, que solo mira' {
+        [void][BoardFans]::Parse("ventiladores 1`nv`tCPU Fan`t2100`n", [ref]$heat); [BoardFans]::Version | Should -Be 1; [BoardFans]::Knobs.Count | Should -Be 0
+    }
+    It 'todos a la vez: respeta los mínimos y no toca un conector vacío' {
+        @(Get-FanOrders $knobs @{ VentTodos = 'p30'; VentUno = ''; RefriLiquida = $false } $false) -join ',' | Should -Be '129,200,131,180,132,180'
+    }
+    It 'con refrigeración líquida la bomba no baja del 70 %' {
+        Get-FanWish $knobs[0] @{ VentTodos = 'p30'; VentUno = ''; RefriLiquida = $true } $false | Should -Be 70
+        Get-FanWish $knobs[0] @{ VentTodos = 'p100'; VentUno = ''; RefriLiquida = $true } $false | Should -Be 100
+    }
+    It 'uno por uno: solo los elegidos' {
+        @(Get-FanOrders $knobs @{ VentTodos = 'p100'; VentUno = 'placa-2=auto;video-0=p80' } $false) -join ',' | Should -Be '131,251,132,230'
+    }
+    It 'solo al jugar: rápida durante el juego y automática después' {
+        $settings = @{ VentTodos = 'auto'; VentUno = 'video-0=juego' }
+        Get-FanWish $knobs[3] $settings $true | Should -Be 80; Get-FanWish $knobs[3] $settings $false | Should -Be -1
+    }
+    It 'si nunca se eligió nada no manda ninguna orden, y un texto dañado tampoco' {
+        @(Get-FanOrders $knobs @{ VentTodos = ''; VentUno = '' } $true).Count | Should -Be 0
+        (ConvertFrom-FanChoice 'cpu-0=p9999;x;placa-1=;=auto').Count | Should -Be 0
+    }
+    It 'no une los de la placa de video si no son la misma cantidad' {
+        $one = New-Object 'Collections.Generic.List[PcFan]'; $one.Add((New-Object PcFan)); [PerfMonitor]::Join($one, $knobs); $one[0].Knob.Key | Should -Be 'video-0'
+        $two = New-Object 'Collections.Generic.List[PcFan]'; $two.Add((New-Object PcFan)); $two.Add((New-Object PcFan)); [PerfMonitor]::Join($two, $knobs); $two[0].Knob | Should -BeNullOrEmpty
+    }
+}
