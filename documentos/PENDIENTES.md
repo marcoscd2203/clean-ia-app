@@ -14,7 +14,7 @@ La **2.30.0** (25/12, PR 54) está publicada y firmada. Suma los ventiladores re
 
 La **2.29.0** (25/12, PR 53) está publicada y firmada. Avisa por Windows cuando la app empieza a actualizarse y cuando termina, a pedido del usuario. El aviso del comienzo lo da la versión que se va: se ve recién al pasar de la 2.29.0 a la siguiente.
 
-- [ ] Ver los dos avisos en una actualización de verdad.
+- [ ] Ver los dos avisos en pantalla. Al pasar a la 2.30.0 Windows los recibió bien (20:43 del 25/12), pero el usuario no estaba frente a la PC. Por eso la **2.30.1** hace esperar el del final.
 
 La **2.28.0** (25/12, PR 51) está publicada y firmada. Mejora la lectura de las métricas sobre el juego, les agrega la hora y suma la página Rendimiento, con animaciones y una turbina hecha en Blender, a pedido del usuario. Cómo está hecha: TRASPASO, «2.28.0».
 

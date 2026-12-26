@@ -1,4 +1,6 @@
 ﻿# What changed in each version, for the app in English. The Spanish list is in Novedades.txt.
+## 2.30.1
+- The Windows notification saying the app was updated now waits until you're back at the PC: it used to appear while you were away, so you missed it.
 ## 2.30.0
 - Performance has a new part, "Fans": an animated one for each fan your PC reports, with its revolutions per minute and whether it's spinning or stopped. A fan that spins twice as fast in your PC spins twice as fast on screen.
 - To see the motherboard ones, a small reader is installed once, based on LibreHardwareMonitor and PawnIO, both free software. It works only while you look at the page and never changes the speed.

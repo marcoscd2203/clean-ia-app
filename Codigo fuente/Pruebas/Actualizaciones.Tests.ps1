@@ -332,6 +332,16 @@ Describe 'Avisos de Windows al actualizar' {
         (Get-UpdateStartNote @{ Version = '1.0.0'; Anterior = $true } $false).Titulo | Should -Be 'Volviendo a la versión 1.0.0…'
         (Get-UpdateStartNote @{ Version = '2.0.0' } $true).Texto | Should -Match 'permiso'
     }
+    It 'el del final espera a que estés frente a la PC' {
+        Test-UserAway | Should -Be ([Presence]::IdleSeconds() -ge 30)
+        $code = [IO.File]::ReadAllText("$source\Limpiador-IA.ps1"); $tree = [Management.Automation.Language.Parser]::ParseInput($code, [ref]$null, [ref]$null)
+        $tick = $tree.Find({ param($x) $x -is [Management.Automation.Language.InvokeMemberExpressionAst] -and $x.Expression.Extent.Text -eq '$UI.NoteTimer' -and $x.Member.Extent.Text -eq 'Add_Tick' }, $true).Arguments[0].ScriptBlock.Extent.Text.Trim('{', '}').Replace('$this', '$timer')
+        $timer = [pscustomobject]@{ Interval = 0; Paro = 0 } | Add-Member ScriptMethod Stop { $this.Paro++ } -PassThru
+        $App = @{ UpdateNote = @{ Titulo = 'T'; Texto = 'X' } }; $script:shown = 0; $script:away = $true
+        function Test-DoNotDisturb { $false }; function Test-UserAway { $script:away }; function Show-Toast { $script:shown++; $true }
+        . ([scriptblock]::Create($tick)); $script:shown | Should -Be 0; $App.UpdateNote | Should -Not -BeNullOrEmpty; $timer.Interval | Should -Be 2000; $timer.Paro | Should -Be 0
+        $script:away = $false; . ([scriptblock]::Create($tick)); $script:shown | Should -Be 1; $App.UpdateNote | Should -BeNullOrEmpty; $timer.Paro | Should -Be 1
+    }
     It 'arma un aviso válido aunque el texto tenga signos' {
         $xml = [xml](Get-ToastXml 'A & B <c>' 'Dice "hola"' $true)
         $xml.toast.visual.binding.text[0] | Should -Be 'A & B <c>'; $xml.toast.visual.binding.text[1] | Should -Be 'Dice "hola"'
