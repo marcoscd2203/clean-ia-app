@@ -137,7 +137,8 @@ temporal, cambiando la carpeta de datos y todo `LimpiadorIA`, y apuntar `$repoUr
    archivos con el nombre viejo que buscan las apps instaladas (`Setup-Clean-IA-App-X.Y.Z.exe`, `Setup-Clean-IA-App.msi` y `CleanIAApp.exe`), y la PC del
    usuario se actualiza sola.
 6. Abrir https://nitrosweep.github.io/ y ver que el botón de descarga apunte al instalador de esa versión (pedido del usuario, 29/12). La página lo
-   toma sola del último Release; si no coincide, corregir `index.html` en `nitrosweep/nitrosweep.github.io`. Sumar ahí las funciones importantes.
+   toma sola del último Release, pero GitHub deja consultar 60 veces por hora por conexión: si se agotan, vale la versión escrita en `index.html`. Por eso,
+   en cada Release, cambiarla también ahí (repo `nitrosweep/nitrosweep.github.io`: los dos botones y el número). Sumar ahí las funciones importantes.
 
 Si `gh` dice «unable to find git executable in PATH», el PATH de Windows tiene una comilla suelta (en esta PC,
 `C:\Program Files\GitHub CLI"`). Alcanza con sacarla en la consola: `$env:PATH = $env:PATH.Replace('"','')`.
@@ -762,7 +763,7 @@ Todo está en `Cuidado.ps1` y se ve en Diagnóstico (`Get-CareDiagnosis`), Suger
 
 1. **Terminar de probar la 2.33.0:** limpieza a fondo, cartel del programa de imágenes sobre un juego, Resizable BAR y optimizador de discos. La lista
    está en la sección 1 de [`PENDIENTES.md`](PENDIENTES.md). Las funciones de las versiones anteriores ya las probó el usuario (29/12).
-2. **Poner al día la página web** (`nitrosweep/nitrosweep.github.io`): quedó en la 2.23.0.
+2. **Capturas nuevas en la página web** (`nitrosweep/nitrosweep.github.io`): los textos llegan a la 2.33.1; las imágenes son de la 2.23.0.
 3. **Respaldar la clave de los Releases** fuera de la PC (lo hace el usuario).
 4. **Probar en otros equipos:** placas AMD o Intel, portátiles y Windows 10.
 5. **Lo que quedó de la sección 5 de PENDIENTES:** modo administrador más seguro, prueba de capturas en GitHub, otras escalas de pantalla y separar `Limpiador-IA.ps1` (ya tiene unas 9.500 líneas). El detalle de lo descartado y por qué
