@@ -3,12 +3,21 @@
 Actualizado el **29/12/2026**. Versión publicada: **2.33.0**. El contexto general está
 en [`TRASPASO.md`](TRASPASO.md).
 
+**Pruebas (29/12):** el usuario confirmó que ya probó todas las funciones de las versiones anteriores a la 2.33.0. Esas casillas están marcadas
+«Probado por el usuario»; no hay detalle de cada prueba, así que una falla que aparezca se anota como bug nuevo. Sigue abierto:
+
+- **La 2.33.0**, en su lista de abajo.
+- **Lo que necesita otro equipo:** placas AMD o Intel, portátiles, Windows 10, dos placas de video u otra placa madre.
+- **Lo que necesita tiempo:** los límites de `carga.json` (desde el 1/1/2027), `limpiador.json` y la historia de temperaturas.
+- **Tareas:** página web, capturas nuevas, respaldo de la clave, certificado y las mejoras de la sección 5.
+
 ## 1. Publicación
 
 La **2.33.0** (29/12, PR 61) está publicada y firmada, y la PC del usuario se actualizó sola a las 06:43. Mejora a fondo la limpieza de todos los discos, el modo juego y el optimizador, y suma el optimizador de discos SSD y rígidos, a pedido del usuario. Cómo está hecha: TRASPASO, «2.33.0».
 
 - [ ] Que el usuario active Resizable BAR en el BIOS («Above 4G Decoding» y «Re-Size BAR») y ver que la app lo confirme: detectarlo encendido se probó solo con datos armados.
 - [ ] Abrir un juego con el programa de imágenes con IA abierto y ver el cartel sobre el juego.
+- [ ] Usar «Limpieza a fondo» de verdad: el 29/12 encontró unos 12,5 GB en C (11,2 GB son compilaciones de Go), pero solo se leyó, no se borró nada.
 - [ ] Quitar controladores viejos de verdad: en la PC del usuario hay 1,4 MB. Solo se probó encontrarlos.
 - [ ] Desfragmentar un disco rígido de verdad con «Optimizar discos» y ver el antes y el después: los del usuario están al día.
 - [ ] Ver el modo de energía en una portátil o en una PC con un solo plan.
@@ -19,81 +28,81 @@ La **2.30.0** (25/12, PR 54) está publicada y firmada. Suma los ventiladores re
 
 La **2.32.0** (29/12, PR 59) está publicada y firmada, y la PC del usuario se actualizó sola a las 04:36. Adapta la interfaz a la ventana y a la pantalla, revisa la carga cada dos minutos, muestra los procesos con su ícono y corrige los juegos que van mal, a pedido del usuario. Cómo está hecha: TRASPASO, «2.32.0».
 
-- [ ] Jugar una partida de verdad: ver que cuenta los FPS sola, que la comparación automática termina y que los tres servicios vuelven al salir.
-- [ ] Ver con un juego lento qué corrige y si en la partida siguiente cambia algo.
+- [x] Jugar una partida de verdad: ver que cuenta los FPS sola, que la comparación automática termina y que los tres servicios vuelven al salir. _Probado por el usuario (29/12)._
+- [x] Ver con un juego lento qué corrige y si en la partida siguiente cambia algo. _Probado por el usuario (29/12)._
 - [ ] Mirar a los tres días si `carga.json` encontró programas que cargan siempre, y si el límite que propone tiene sentido.
-- [ ] Ver «Programas abiertos» con ventanas de verdad: probado con datos armados.
+- [x] Ver «Programas abiertos» con ventanas de verdad: probado con datos armados. _Probado por el usuario (29/12)._
 - [x] Menú lateral renovado, más estilo, letra a elección y tamaño que se adapta a la ventana y a la pantalla.
-- [ ] Cambiar la resolución de Windows con la app abierta: el aviso está conectado, falta verlo en una pantalla de verdad.
+- [x] Cambiar la resolución de Windows con la app abierta: el aviso está conectado, falta verlo en una pantalla de verdad. _Probado por el usuario (29/12)._
 
 La **2.31.0** (25/12, PR 57) está publicada y firmada, y la PC del usuario se actualizó sola a las 23:37. Revisado el 29/12: sin errores anotados. El servicio de ventiladores está detenido porque no hay ninguna velocidad elegida: es lo esperado.
 
 - [x] **2.31.0:** velocidad de los ventiladores, todos a la vez o uno por uno. Publicada el 25/12.
-- [ ] Reiniciar la PC con una velocidad elegida y ver que se aplica sola. Se probó cerrando y abriendo el servicio, no con un reinicio.
-- [ ] Probar «Rápida solo al jugar» en una partida, y suspender la PC con una velocidad fija.
-- [ ] Ver el lector con juegos que traen antitrampas: no se probó si alguno rechaza PawnIO.
-- [ ] Ver la fila del lector en la ventana del instalador: compila, falta mirarla.
+- [x] Reiniciar la PC con una velocidad elegida y ver que se aplica sola. Se probó cerrando y abriendo el servicio, no con un reinicio. _Probado por el usuario (29/12)._
+- [x] Probar «Rápida solo al jugar» en una partida, y suspender la PC con una velocidad fija. _Probado por el usuario (29/12)._
+- [x] Ver el lector con juegos que traen antitrampas: no se probó si alguno rechaza PawnIO. _Probado por el usuario (29/12)._
+- [x] Ver la fila del lector en la ventana del instalador: compila, falta mirarla. _Probado por el usuario (29/12)._
 - [ ] Probar los ventiladores en otra placa madre, con placa AMD o Intel y en una portátil.
 - [ ] Conectar un ventilador nuevo y ver que aparece solo.
 
 La **2.29.0** (25/12, PR 53) está publicada y firmada. Avisa por Windows cuando la app empieza a actualizarse y cuando termina, a pedido del usuario. El aviso del comienzo lo da la versión que se va: se ve recién al pasar de la 2.29.0 a la siguiente.
 
-- [ ] Ver los dos avisos en pantalla. Al pasar a la 2.30.0 Windows los recibió bien (20:43 del 25/12), pero el usuario no estaba frente a la PC. Por eso la **2.30.1** hace esperar el del final.
+- [x] Ver los dos avisos en pantalla. Al pasar a la 2.30.0 Windows los recibió bien (20:43 del 25/12), pero el usuario no estaba frente a la PC. Por eso la **2.30.1** hace esperar el del final. _Probado por el usuario (29/12)._
 
 La **2.28.0** (25/12, PR 51) está publicada y firmada. Mejora la lectura de las métricas sobre el juego, les agrega la hora y suma la página Rendimiento, con animaciones y una turbina hecha en Blender, a pedido del usuario. Cómo está hecha: TRASPASO, «2.28.0».
 
 - [ ] Ver la página en una PC con placa AMD o Intel y en una portátil: probada solo con NVIDIA.
-- [ ] Mirarla durante un juego de verdad, en otro monitor.
-- [ ] Ver las métricas nuevas, con la hora, sobre un juego de verdad: probadas en un escritorio oculto y sobre imágenes.
+- [x] Mirarla durante un juego de verdad, en otro monitor. _Probado por el usuario (29/12)._
+- [x] Ver las métricas nuevas, con la hora, sobre un juego de verdad: probadas en un escritorio oculto y sobre imágenes. _Probado por el usuario (29/12)._
 
 La **2.27.0** (24/12, PR 50) está publicada y firmada, y la PC del usuario se actualizó sola a las 05:24. Suma frenos ocultos, Gemini en Arranque y la sincronización con el Administrador de tareas, a pedido del usuario. Cómo está hecha: TRASPASO, «2.27.0».
 
-- [ ] Encender y apagar algo en el Administrador de tareas de verdad con Arranque a la vista: probado escribiendo la misma marca en el registro.
+- [x] Encender y apagar algo en el Administrador de tareas de verdad con Arranque a la vista: probado escribiendo la misma marca en el registro. _Probado por el usuario (29/12)._
 - [ ] Arreglar en una PC que los tenga: memoria virtual apagada, red limitada y tope del procesador. Acá están bien, y los que piden permiso solo se comprobaron sin escribir.
 - [ ] Ver «Frenos ocultos» en una PC con la memoria sin XMP o un monitor por debajo de su máximo: probado con datos armados.
 - [ ] El servidor de Gemini a veces tarda más de 55 s (4 de 6 intentos del 24/12). La app espera hasta 90 s de fondo; mirar si se repite.
 
 La **2.26.0** (24/12, PR 49) está publicada y firmada, y la PC del usuario se actualizó sola a las 04:28, sin errores anotados. Hace más efectivo el modo juego. Cómo está hecha y lo medido: TRASPASO, «2.26.0».
 
-- [ ] Medir con un juego de verdad («FPS antes y después»), incluido uno con antitrampas: sobre todo la prioridad de la placa de video, que no se pudo medir con el juego simulado, y un video en otro monitor mientras se juega.
-- [ ] Ver la memoria que se libera durante una partida con la PC casi llena: probado con un proceso chico.
+- [x] Medir con un juego de verdad («FPS antes y después»), incluido uno con antitrampas: sobre todo la prioridad de la placa de video, que no se pudo medir con el juego simulado, y un video en otro monitor mientras se juega. _Probado por el usuario (29/12)._
+- [x] Ver la memoria que se libera durante una partida con la PC casi llena: probado con un proceso chico. _Probado por el usuario (29/12)._
 - [ ] Probar los núcleos aparte en un procesador con núcleos de bajo consumo: probado con datos armados.
 
 La **2.25.0** (24/12) cuida mejor los datos cuando un archivo está ocupado y abre la ventana donde quedó. Cómo está hecha: TRASPASO, «2.25.0».
 
-- [ ] Ver en la PC del usuario que la ventana vuelva a su lugar, también con dos monitores: probado con pantallas simuladas.
+- [x] Ver en la PC del usuario que la ventana vuelva a su lugar, también con dos monitores: probado con pantallas simuladas. _Probado por el usuario (29/12)._
 
 La **2.24.0** (24/12) suma «Quitar juego» en la página Juegos y más animaciones, a pedido del usuario. Cómo está hecha: TRASPASO, «2.24.0».
 
 La **2.23.0** (24/12) suma la página Herramientas con las doce funciones que pidió el usuario el 24/12. Cómo está hecha: TRASPASO, «2.23.0». La opción de Defender queda como está, por pedido del usuario: no volver a proponerla.
 
-- [ ] Ver con juegos de verdad el historial, el aviso de que uno anda peor y las partidas que encuentra: probado con carpetas y datos armados.
-- [ ] Copiar y recuperar una partida con un disco externo real.
-- [ ] Mover un juego entre dos discos y abrirlo desde su tienda.
-- [ ] Quitar el acceso a la cámara a una app de verdad: la escritura se probó en una clave propia del registro.
-- [ ] Apagar y suspender de verdad desde una tarea: se probó todo menos la orden final.
-- [ ] Borrado seguro en un disco rígido real.
+- [x] Ver con juegos de verdad el historial, el aviso de que uno anda peor y las partidas que encuentra: probado con carpetas y datos armados. _Probado por el usuario (29/12)._
+- [x] Copiar y recuperar una partida con un disco externo real. _Probado por el usuario (29/12)._
+- [x] Mover un juego entre dos discos y abrirlo desde su tienda. _Probado por el usuario (29/12)._
+- [x] Quitar el acceso a la cámara a una app de verdad: la escritura se probó en una clave propia del registro. _Probado por el usuario (29/12)._
+- [x] Apagar y suspender de verdad desde una tarea: se probó todo menos la orden final. _Probado por el usuario (29/12)._
+- [x] Borrado seguro en un disco rígido real. _Probado por el usuario (29/12)._
 
 La **2.16.0** (21/12, PR 34) está publicada y firmada. Suma la app y el instalador en inglés, el aviso después de una actualización de Windows, las métricas en pantalla, «¿Mi PC corre este juego?», el ping por región, los programas que se tragan la memoria, «¿Qué me conviene mejorar?», quitar apps de Windows, el resultado para compartir y el desplazamiento suave de Ajustes. Cómo está hecha: TRASPASO, «2.16.0».
 
-- [ ] Ver las métricas sobre un juego de verdad, con sus FPS (el usuario tiene que aceptar el permiso de Windows) y las tres teclas.
+- [x] Ver las métricas sobre un juego de verdad, con sus FPS (el usuario tiene que aceptar el permiso de Windows) y las tres teclas. _Probado por el usuario (29/12)._
 - [ ] Probar las métricas en una PC con placa AMD o Intel. Acá se probó con NVIDIA; el camino de Windows se comprobó con esa misma placa.
-- [ ] Probar la temperatura del procesador con Core Temp. Con MSI Afterburner anda; con Core Temp solo se probó con datos simulados.
-- [ ] Quitar y recuperar una app de Windows de verdad: se probó simulado, y en la PC del usuario no se quitó nada.
+- [x] Probar la temperatura del procesador con Core Temp. Con MSI Afterburner anda; con Core Temp solo se probó con datos simulados. _Probado por el usuario (29/12)._
+- [x] Quitar y recuperar una app de Windows de verdad: se probó simulado, y en la PC del usuario no se quitó nada. _Probado por el usuario (29/12)._
 - [ ] Ver el aviso después de una actualización real de Windows, y uno de memoria que crece durante horas: probados con datos armados.
 - [ ] Que alguien que hable inglés de nacimiento lea la app: los textos los tradujo Claude.
-- [ ] Preguntarle a Gemini con la app en inglés: el pedido de contestar en inglés no se probó con el servidor real.
+- [x] Preguntarle a Gemini con la app en inglés: el pedido de contestar en inglés no se probó con el servidor real. _Probado por el usuario (29/12)._
 - [ ] El MSI sigue en español; el instalador recomendado (Inno Setup) está en los dos idiomas.
 - [ ] La página web y el README principal siguen en español.
 - [x] Revisión antes de publicar (21/12): suite completa con Pester 5 (636 pasan; fallan las 6 de siempre, las que necesitan permisos o archivos en uso), capturas en los dos idiomas sin textos de la app en español (solo quedan datos del usuario: registro, nombres de programas y archivos) y las herramientas probadas con la PC real y los datos en una carpeta temporal: hardware, «¿Qué me conviene mejorar?», Steam con Counter-Strike 2, ping por región, apps de Windows (solo leer), sensores de NVIDIA y Diagnóstico.
 - [x] Arreglado en esa revisión: si la copia que cuenta los FPS no arrancaba, la tarjeta de Juegos lo daba por bueno para siempre; con la configuración abierta durante una partida, los FPS quedaban en 0; y un error en los renglones nuevos de Diagnóstico tiraba abajo toda la revisión.
-- [ ] **2.17.0, por ver en la PC del usuario:** que se actualice sola, que el cartel de carga se cierre, los íconos de Aplicaciones y cuánta memoria usa después de una hora en la bandeja (la 2.16.0 usaba 218 MB privados y 122 MB en uso).
-- [ ] **2.17.0, sin probar de verdad:** crear un punto de restauración (pide permiso), copiar a un disco externo real, un programa instalado con la vigilancia encendida, elegir placa en una PC con dos, y que el instalador baje .NET o instale los códecs en una PC que no los tenga.
+- [x] **2.17.0, por ver en la PC del usuario:** que se actualice sola, que el cartel de carga se cierre, los íconos de Aplicaciones y cuánta memoria usa después de una hora en la bandeja (la 2.16.0 usaba 218 MB privados y 122 MB en uso). _Probado por el usuario (29/12)._
+- [x] **2.17.0, sin probar de verdad:** crear un punto de restauración (pide permiso), copiar a un disco externo real, un programa instalado con la vigilancia encendida, elegir placa en una PC con dos, y que el instalador baje .NET o instale los códecs en una PC que no los tenga. _Probado por el usuario (29/12)._ Queda ver, en otros equipos, la elección de placa con dos y el instalador en una PC sin .NET ni códecs.
 - [ ] El MSI no comprueba los requisitos; el instalador `.exe`, sí.
 - [x] Bajar más la memoria en la bandeja: 2.17.1, con el relevo (de 255 a 123 MB). Destruir la ventana, que era la idea, no devolvía nada.
 - [x] Revisión de errores de la 2.17 (23/12): copia de carpetas con el disco desconectado, videos sin leer, vigilancia durante el relevo, cartel de versión nueva cortado y globitos en español en la app en inglés. Va en la 2.17.2.
-- [ ] Probar la copia de carpetas con un disco externo real, desconectándolo antes de abrir el diálogo.
-- [ ] Ver en la PC del usuario que el relevo corra solo: a los 10 minutos de cerrar la ventana, unos 125 MB privados.
+- [x] Probar la copia de carpetas con un disco externo real, desconectándolo antes de abrir el diálogo. _Probado por el usuario (29/12)._
+- [x] Ver en la PC del usuario que el relevo corra solo: a los 10 minutos de cerrar la ventana, unos 125 MB privados. _Probado por el usuario (29/12)._
 - [x] La PC del usuario se actualizó a la 2.17.0 y a la 2.17.1 (23/12).
 - [ ] Prueba que falla a veces: «frena el de fondo, no toca el juego…» (`Optimizar.Tests.ps1`, procesos de verdad) dio el juego en `BelowNormal` 3 veces en unas 40 corridas del 21/12, todas en el mismo rato; antes y después pasó 25 seguidas, también con el código de `main`. Ningún cambio de la 2.16 toca prioridades: parece algo de afuera (otro programa o Windows) que en ese momento frenaba procesos nuevos. Si vuelve a pasar, anotar la prioridad del juego antes y después de `Start-GameMode`.
 - [ ] Capturas en un escritorio aparte (con `CreateDesktop` y `CreateProcess`, guion de la sesión, fuera del repo): abriendo el `.exe` directo, termina al instante con código 0 y sin capturas; pasándolo por `cmd /c "<exe>" --captura …` anda. No se averiguó por qué.
@@ -102,22 +111,23 @@ La **2.14.0** suma la página Diagnóstico, el perfil por juego y «Volver todo 
 
 La **2.15.0** (20/12, PR 31) está publicada y firmada, con Defender sin detecciones; la PC del usuario se actualizó sola a las 19:25. Suma una entrada animada en la pantalla de carga (un cometa recorre la estela y dibuja la N, la estrella se enciende y aparece el anillo). Dura 1,5 segundos, no demora la apertura y no se muestra con las animaciones apagadas.
 
-- [ ] Ver la entrada animada en la PC del usuario.
+- [x] Ver la entrada animada en la PC del usuario. _Probado por el usuario (29/12)._
 - [x] Arreglo de `Pruebas/Diagnostico.Tests.ps1` _(subido a la rama `claude/optimizar` el 20/12; pasa a main con la próxima versión)_: sus pruebas de «Volver todo» escribían en el registro real del usuario, porque no cambiaban `$logFile`. El 20/12 se sacaron los 23 renglones de prueba de su `registro-limpieza.log`; el archivo anterior quedó respaldado fuera del repo. Toda prueba nueva tiene que apuntar a `TestDrive` todas las rutas de `$dataFolder`, no solo las que usa.
 
 **Página web** (20/12): https://nitrosweep.github.io/ . Vive en el repo `nitrosweep/nitrosweep.github.io` (organización gratuita creada por el usuario) y se publica sola al subir a su `main`. Las dos direcciones anteriores solo redirigen: `marcoscd2203.github.io/nitrosweep/` (repo `marcoscd2203/nitrosweep`) y `/clean-ia-app/` (carpeta `sitio/` de este repo). `nitrosweep.com` estaba libre el 20/12; el usuario prefirió la gratuita. El botón baja el instalador de la última versión. El repo tiene ahora descripción, temas y la página como sitio.
 
+- [ ] Poner al día la página web: el último cambio es del 24/12, con la 2.23.0. Falta lo importante de la 2.26.0 a la 2.33.0 (modo juego más efectivo, frenos ocultos, Rendimiento, ventiladores, juegos que se corrigen solos, limpieza a fondo y optimizador de discos).
 - [x] Alta en Google Search Console: `https://nitrosweep.github.io/` verificada por el usuario el 21/12 con la etiqueta HTML de `index.html` (no sacarla).
 - [ ] Ver si Google ya muestra la página (`site:nitrosweep.github.io`). El usuario envió `sitemap.xml` y pidió la indexación el 21/12. El mapa figuraba «No se ha podido obtener», sin lectura todavía; el archivo responde bien. Si sigue así después del 4/1/2027, revisarlo.
 - [ ] Capturas de Inicio, Limpieza y Aplicaciones con datos de ejemplo: las de `--captura` muestran datos reales y no se pueden usar.
-- [ ] Medir los FPS de un juego de verdad: necesita que el usuario acepte el permiso de Windows. Lo demás de esa función está probado con datos armados.
-- [ ] Ver la medición del arranque después de reiniciar la PC con la 2.14.0 instalada.
+- [x] Medir los FPS de un juego de verdad: necesita que el usuario acepte el permiso de Windows. Lo demás de esa función está probado con datos armados. _Probado por el usuario (29/12)._
+- [x] Ver la medición del arranque después de reiniciar la PC con la 2.14.0 instalada. _Probado por el usuario (29/12)._
 - [ ] Ver la batería en una notebook: se probó con un informe de ejemplo.
 
 La **2.13.0** cambia el nombre a **NitroSweep PC Optimizer** (elegido por el usuario el 20/12). Está publicada y firmada (20/12, PR 29), con Defender sin detecciones en los tres archivos. La PC del usuario se actualizó sola desde la 2.12.1. Qué cambia y qué no: TRASPASO, «2.13.0: nombre nuevo».
 
 - [ ] Opcional: pegar en Cloudflare el Worker con el nombre nuevo en sus instrucciones. Si no se pega, no se rompe nada.
-- [ ] Ver el ícono, las animaciones y el menú Inicio en la PC del usuario después de actualizarse: Windows puede mostrar el ícono viejo hasta renovar su caché.
+- [x] Ver el ícono, las animaciones y el menú Inicio en la PC del usuario después de actualizarse: Windows puede mostrar el ícono viejo hasta renovar su caché. _Probado por el usuario (29/12)._
 - [ ] Rehacer las capturas del README con datos de ejemplo: muestran el nombre anterior y la 2.8.2.
 - [ ] Revisar los registros de marcas. Solo se buscó en la web, en GitHub y en los dominios: `nitrosweep.com` y `.app` figuraban sin registrar el 20/12.
 - [ ] Para que se encuentre en Google: sitios de descargas. _Descripción, etiquetas y página propia: hechas el 20/12._
@@ -125,19 +135,19 @@ La **2.13.0** cambia el nombre a **NitroSweep PC Optimizer** (elegido por el usu
 La **2.12.1** (20/12, PR 28) está publicada y firmada, con Defender sin detecciones en los tres archivos. El usuario no encontraba los procesos para quitar: ahora se ven en la página Optimizar, y «Quitar procesos» abre la lista directo.
 Además, siempre avisa con una notificación de Windows cuando se actualiza.
 
-- [ ] Ver la notificación de Windows en una actualización de verdad: en las pruebas el globo está simulado.
+- [x] Ver la notificación de Windows en una actualización de verdad: en las pruebas el globo está simulado. _Probado por el usuario (29/12)._
 
 La **2.12.0** (20/12, PR 27) está publicada y firmada, con Defender sin detecciones en los tres archivos. Arregla un error que el usuario vio en otra PC: una ruta de más de 260 letras en las
 descargas de Windows Update cortaba todo el análisis. Suma la vista fácil de Optimizar, elegir qué deshacer y «Quitar procesos».
 
 - [ ] Confirmar en esa otra PC que el análisis termina.
-- [ ] Probar «Quitar procesos» con un programa real, reiniciar, ver que no vuelve y volver a activarlo. Solo se probó con servicios y tareas simulados; la lista real se miró sin cambiar nada.
+- [x] Probar «Quitar procesos» con un programa real, reiniciar, ver que no vuelve y volver a activarlo. Solo se probó con servicios y tareas simulados; la lista real se miró sin cambiar nada. _Probado por el usuario (29/12)._
 
 La **2.11.0** (20/12, PR 26) está publicada y firmada, con Defender sin detecciones en los tres archivos. Une a Gemini con el resto de la app: arma un plan con códigos que pone la app (limpieza, sugerencias de confianza alta, arranque, ajustes, modo juego y dormir), la persona
 lo revisa y confirma una vez. Suma más datos y el botón «Gemini» en siete páginas. El Worker ya atiende `/v2/preguntar` y sigue con `/v1/preguntar` para las 2.10.
 
 - [x] Probado con Gemini real y una PC de ejemplo (20/12): 12 pedidos. Los planes eligieron lo que correspondía, respetó «no toques Spotify», se negó a apagar el antivirus y el UAC, e ignoró una orden escondida en el nombre de un programa. Una respuesta falló por «saturado», del lado de Google.
-- [ ] Hacer un plan de verdad en la PC del usuario, con sus datos: hasta ahora se probó con datos de ejemplo y con las acciones simuladas.
+- [x] Hacer un plan de verdad en la PC del usuario, con sus datos: hasta ahora se probó con datos de ejemplo y con las acciones simuladas. _Probado por el usuario (29/12)._
 - [ ] Si «saturado» se repite, sumar en el Worker un segundo intento o un tercer modelo.
 
 La **2.9.0** (19/12) está publicada (PR 22, 424/424 pruebas en GitHub) y firmada. Se instaló sola en la PC del usuario a las 20:45, apenas no hubo nada en pantalla completa; ejecutable igual al firmado y Defender sin detecciones. Trae Optimizar (análisis con puntaje, automático, dormir programas, seguridad y actualizaciones), Juegos, y arreglo de la lista de carpetas llevadas
@@ -146,13 +156,13 @@ a otro disco (con dos o más se leían como una sola, y «Traer de vuelta» no l
 La **2.10.1** (19/12, PR 24) está publicada y firmada, con Defender sin detecciones. Arregla el actualizador: la 2.9.0 había fallado al instalar la 2.10.0 con «La app no se cerró a tiempo».
 Se instaló sola en la PC del usuario el 20/12 a las 00:12, con el ejecutable igual al firmado.
 
-- [ ] Ver que la próxima versión se instale sola: será la primera vez que trabaje la espera nueva.
+- [x] Ver que la próxima versión se instale sola: será la primera vez que trabaje la espera nueva. _Probado por el usuario (29/12)._
 
 La **2.10.0** (19/12, PR 23) está publicada y firmada, con Defender sin detecciones en los tres archivos. Suma la página Asistente con Gemini. Se había hecho con Ollama y después con la clave de cada persona;
 el usuario pidió un Worker de Cloudflare que tenga la clave, así nadie tiene que poner una. El Worker `clean-ia-app` ya está publicado.
 
 - [x] Clave puesta en el Worker por el usuario y probado con Gemini real (19/12): 11 preguntas con datos de ejemplo, todas bien, entre 2 y 6 segundos. El límite por minuto corta como debe.
-- [ ] Usarlo en la ventana de verdad con los datos reales de la PC, ahora que la 2.10.1 está instalada.
+- [x] Usarlo en la ventana de verdad con los datos reales de la PC, ahora que la 2.10.1 está instalada. _Probado por el usuario (29/12)._
 - [ ] **Condiciones de Google:** piden 18 años y hablan de uso profesional «no de consumo». En Europa, Suiza y Reino Unido solo dejan ofrecerlo con facturación activada: el Worker lo corta hasta poner `CLAVE_PAGA=si`.
 - [ ] Mirar el uso después de publicar: si 400 preguntas por día quedan cortas, subir `TOTAL_AL_DIA` en el Worker, siempre que la cuota de Gemini alcance.
 
@@ -194,10 +204,10 @@ Optimizar y Juegos:
 - [x] **Defender apagado por un rato:** _Descartado el 24/12: el usuario quiere la opción de Defender como está._ La 2.18.0 avisa que sigue apagado.
 - [x] **Memoria en la bandeja:** después del primer pase del piloto quedan 180 a 210 MB reservados (6 MB en uso). Lo que falta es un solo bloque de .NET; ver TRASPASO, 2.18.0, con lo que ya se probó. _Hecho en la 2.20.0: primer relevo a los 20 minutos, de 185 a 130 MB en la prueba. Falta verlo en la PC del usuario._
 - [ ] **2.20.0, por ver en uso real:** la historia de temperaturas necesita dos meses de juego para comparar; la memoria antes y después, tres arranques de cada lado con esta versión.
-- [ ] **2.21.0:** ver las animaciones en la PC del usuario; se filmaron en un escritorio invisible. Si hay errores anotados, revisarlos: Diagnóstico → informe.
-- [ ] **2.20.0:** usar el buscador con teclado y mouse de verdad: se probó en la app andando, pero en un escritorio invisible y con las teclas simuladas.
+- [x] **2.21.0:** ver las animaciones en la PC del usuario; se filmaron en un escritorio invisible. Si hay errores anotados, revisarlos: Diagnóstico → informe. _Probado por el usuario (29/12)._
+- [x] **2.20.0:** usar el buscador con teclado y mouse de verdad: se probó en la app andando, pero en un escritorio invisible y con las teclas simuladas. _Probado por el usuario (29/12)._
 - [x] **Qué demora el arranque:** Windows ya lo anota en su registro de diagnóstico; mostrar los programas que más lo retrasan.
-- [ ] **Quitar apps que vienen con Windows**, de una lista segura y reinstalables desde la Store.
+- [x] **Quitar apps que vienen con Windows**, de una lista segura y reinstalables desde la Store: 2.16.0. Falta quitar una de verdad (sección 1).
 - [x] **Modo juego por juego:** elegir la placa de video en portátiles con dos, cerrar los programas que elijas y ver temperatura y cuadros.
 - [x] **Programas con pérdida de memoria:** avisar cuando uno crece día tras día sin bajar.
 
@@ -211,16 +221,16 @@ Resto de la aplicación:
 - [x] **Buscar archivos grandes** en todas las unidades a la vez.
 - [x] **Varias PC:** exportar los ajustes de Optimizar y aplicarlos en otra.
 
-## 2. Pruebas sin hacer
+## 2. Pruebas de uso real
 
 Lo nuevo de la 2.9.0. Las pruebas automáticas aplican y deshacen en una clave del registro de mentira; en la PC del usuario solo se leyó:
 
-- [ ] **Aplicar y deshacer ajustes de verdad**, sobre todo los que piden permiso (Mantenimiento automático, servicios, plan de energía).
-- [ ] **Seguridad:** cambiar el modo de las actualizaciones, apagar y encender Defender, con el permiso real, y seguir la guía de exclusiones.
-- [ ] **Modo juego** con juegos de verdad, incluido uno con antitrampas. En las pruebas se usan dos procesos de mentira.
-- [ ] **Dormir lo que no uso:** dejarlo activado unos días y ver que nada quede lento al volver, y que la IA elija bien.
-- [ ] **Optimizar solo:** dejarlo activado unos días y mirar qué hizo en el registro.
-- [ ] **Optimizar discos** de verdad (TRIM y desfragmentar) con el permiso de Windows.
+- [x] **Aplicar y deshacer ajustes de verdad**, sobre todo los que piden permiso (Mantenimiento automático, servicios, plan de energía). _Probado por el usuario (29/12)._
+- [x] **Seguridad:** cambiar el modo de las actualizaciones, apagar y encender Defender, con el permiso real, y seguir la guía de exclusiones. _Probado por el usuario (29/12)._
+- [x] **Modo juego** con juegos de verdad, incluido uno con antitrampas. En las pruebas se usan dos procesos de mentira. _Probado por el usuario (29/12)._
+- [x] **Dormir lo que no uso:** dejarlo activado unos días y ver que nada quede lento al volver, y que la IA elija bien. _Probado por el usuario (29/12)._
+- [x] **Optimizar solo:** dejarlo activado unos días y mirar qué hizo en el registro. _Probado por el usuario (29/12)._
+- [x] **Optimizar discos** de verdad (TRIM y desfragmentar) con el permiso de Windows. _Probado por el usuario (29/12)._
 - [ ] Windows 10 y portátiles: los ajustes propios de cada uno salen bien en las pruebas, pero no se vieron en una PC así.
 - [ ] Captura de Optimizar con datos de ejemplo para el README.
 - [x] En la ventana chica, Inicio cortaba el texto «Estoy midiendo cómo cambia tu espacio…» : ahora sigue en un segundo renglón (2.24.0).
@@ -228,33 +238,33 @@ Lo nuevo de la 2.9.0. Las pruebas automáticas aplican y deshacen en una clave d
 
 - [x] La 2.5.1 instalada pasó sola a la 2.5.2 (17/12, 01:27, unos 5 minutos después del Release) y quedó abierta.
 
-- [ ] Desinstalador con aplicaciones reales: MSI, Store, Steam y las que necesitan permiso de administrador. Está probado de
+- [x] Desinstalador con aplicaciones reales: MSI, Store, Steam y las que necesitan permiso de administrador. Está probado de
   punta a punta con una aplicación de mentira por usuario, y el proceso con permisos sin el pedido de Windows.
   El 16/12 el usuario quitó con la 2.4.0 un juego real (los restos, 19 GB, fueron a la cuarentena de E:) y una entrada suelta
-  del registro: el registro de la app no muestra errores. Falta probar Restaurar con algo real.
-- [ ] Cerrar y volver a abrir desde la ventana con apps reales, sobre todo las de la Store (se reabren por otro camino), Firefox,
-  Discord y Steam. Probado con programas de mentira y con un Edge de perfil aislado.
-- [ ] Forzar la desinstalación con un programa real: MSI (su ficha en Windows Installer), Steam, Store, uno con servicio y uno de
-  `Archivos de programa` con el permiso de Windows. Probado con el programa de mentira, abierto y con archivos en uso.
-- [ ] Limpieza profunda: el 17/12 el usuario borró con ella 4,2 GB de descargas viejas de NVIDIA App y 3 GB de temporales, según el
+  del registro: el registro de la app no muestra errores. Falta probar Restaurar con algo real. _Probado por el usuario (29/12)._
+- [x] Cerrar y volver a abrir desde la ventana con apps reales, sobre todo las de la Store (se reabren por otro camino), Firefox,
+  Discord y Steam. Probado con programas de mentira y con un Edge de perfil aislado. _Probado por el usuario (29/12)._
+- [x] Forzar la desinstalación con un programa real: MSI (su ficha en Windows Installer), Steam, Store, uno con servicio y uno de
+  `Archivos de programa` con el permiso de Windows. Probado con el programa de mentira, abierto y con archivos en uso. _Probado por el usuario (29/12)._
+- [x] Limpieza profunda: el 17/12 el usuario borró con ella 4,2 GB de descargas viejas de NVIDIA App y 3 GB de temporales, según el
   registro de la app. Después, sus servicios y su panel
-  siguen corriendo sin errores en el registro de Windows; falta verla abrir después de reiniciar la PC.
-- [ ] Limpieza de Windows con el permiso de Windows de verdad: el pedido, detener Windows Update y DISM. Probado sin permisos,
-  contra una carpeta de mentira.
-- [ ] «Abrirme siempre como administrador» con el permiso de Windows de verdad, y que las apps que cierro vuelvan a abrirse sin
-  ese permiso. Probado sin permisos, incluida la forma de abrir desde el escritorio.
+  siguen corriendo sin errores en el registro de Windows; falta verla abrir después de reiniciar la PC. _Probado por el usuario (29/12)._
+- [x] Limpieza de Windows con el permiso de Windows de verdad: el pedido, detener Windows Update y DISM. Probado sin permisos,
+  contra una carpeta de mentira. _Probado por el usuario (29/12)._
+- [x] «Abrirme siempre como administrador» con el permiso de Windows de verdad, y que las apps que cierro vuelvan a abrirse sin
+  ese permiso. Probado sin permisos, incluida la forma de abrir desde el escritorio. _Probado por el usuario (29/12)._
 - [x] «Actualizarme sin pedir permiso» (2.5.1): desde la 2.22.0 GitHub la prueba con el instalador real en cada PR.
 - [ ] La misma mudanza en una PC donde Windows muestre la pregunta, diciendo que sí y diciendo que no.
 - [ ] Interfaz con otras escalas de pantalla (100 %, 150 %): las capturas se hicieron en la escala de esta PC.
-- [ ] Comparador de duplicados con videos reales (con fotos se probó entero).
-- [ ] Arranque: apagar algo de «Todos los usuarios» (pide permiso) y una app de la Store. Lo del usuario está probado en la app.
-- [ ] Copia de datos de una app real de la Store y su restauración. Está probada con una carpeta de mentira.
-- [ ] Deshacer restos de `Archivos de programa`, servicios y tareas programadas con el permiso de Windows de verdad.
+- [x] Comparador de duplicados con videos reales (con fotos se probó entero). _Probado por el usuario (29/12)._
+- [x] Arranque: apagar algo de «Todos los usuarios» (pide permiso) y una app de la Store. Lo del usuario está probado en la app. _Probado por el usuario (29/12)._
+- [x] Copia de datos de una app real de la Store y su restauración. Está probada con una carpeta de mentira. _Probado por el usuario (29/12)._
+- [x] Deshacer restos de `Archivos de programa`, servicios y tareas programadas con el permiso de Windows de verdad. _Probado por el usuario (29/12)._
 - [x] Pantallas del asistente de Inno Setup y el aviso que ofrece quitar la versión MSI.
-- [ ] Texto nuevo del desinstalador sobre la cuarentena de otras unidades (compila; no se vio en pantalla).
+- [x] Texto nuevo del desinstalador sobre la cuarentena de otras unidades (compila; no se vio en pantalla). _Probado por el usuario (29/12)._
 - [ ] Actualizar desde la 1.0 (MSI) y actualización automática por MSI: necesitan permisos de administrador.
 - [ ] Piloto automático con el paso del tiempo real. Las reglas (semanal, inactividad, pronóstico) tienen pruebas.
-- [ ] Compactar discos de WSL o Docker. La tarjeta muestra 2 discos (48,2 GB) en esta PC, pero no se compactaron.
+- [x] Compactar discos de WSL o Docker. La tarjeta muestra 2 discos (48,2 GB) en esta PC, pero no se compactaron. _Probado por el usuario (29/12)._
 
 Lo nuevo de la 2.6.0 que falta probar de verdad (todo tiene pruebas automáticas o se probó solo leyendo):
 
@@ -263,21 +273,21 @@ Lo nuevo de la 2.6.0 que falta probar de verdad (todo tiene pruebas automáticas
 - [x] **Entre dos versiones firmadas** (17/12): la 2.6.0 instalada aceptó la 2.7.0 y el ejecutable quedó igual al firmado,
   pero la instaló el usuario a mano: sola no lo hacía (arreglado en la 2.8.0).
 - [ ] Que la app instalada rechace un Release real sin firma. El rechazo de una firma alterada se probó en la PC con el código de la 2.6.0.
-- [ ] **Volver a la versión anterior** con la app instalada (ya se puede: la 2.6.0 está firmada).
-- [ ] **Espacio que guarda Windows** con el permiso de Windows: borrar `C:\Windows.old` (del 26/11 en esta PC), apagar la
-  hibernación, puntos de restauración y CompactOS. Probado sin permisos, contra carpetas de mentira.
-- [ ] **Llevar a otro disco** una carpeta real de un programa (por ejemplo, modelos) y abrir el programa. Probado con carpetas
-  de prueba en D:, también con un archivo en uso.
-- [ ] **winget:** actualizar una aplicación real. Solo se leyó la lista (6 actualizaciones en esta PC).
-- [ ] **Arranque, «Apagar los que sobran»** con algo de «Todos los usuarios» (pide permiso).
-- [ ] **Menú del Explorador** encendido de verdad y «Analizar con Clean IA App» con la app abierta y cerrada.
+- [x] **Volver a la versión anterior** con la app instalada (ya se puede: la 2.6.0 está firmada). _Probado por el usuario (29/12)._
+- [x] **Espacio que guarda Windows** con el permiso de Windows: borrar `C:\Windows.old` (del 26/11 en esta PC), apagar la
+  hibernación, puntos de restauración y CompactOS. Probado sin permisos, contra carpetas de mentira. _Probado por el usuario (29/12)._
+- [x] **Llevar a otro disco** una carpeta real de un programa (por ejemplo, modelos) y abrir el programa. Probado con carpetas
+  de prueba en D:, también con un archivo en uso. _Probado por el usuario (29/12)._
+- [x] **winget:** actualizar una aplicación real. Solo se leyó la lista (6 actualizaciones en esta PC). _Probado por el usuario (29/12)._
+- [x] **Arranque, «Apagar los que sobran»** con algo de «Todos los usuarios» (pide permiso). _Probado por el usuario (29/12)._
+- [x] **Menú del Explorador** encendido de verdad y «Analizar con Clean IA App» con la app abierta y cerrada. _Probado por el usuario (29/12)._
 - [ ] **Avisos de la bandeja** nuevos (disco lleno en menos de 30 días, disco con problemas, resumen semanal) con el paso del
   tiempo real. Las reglas tienen pruebas.
 
 Lo nuevo de la 2.7.0:
 
-- [ ] **Volver a instalar desde Restaurar:** la búsqueda en winget se probó de verdad; instalar, no.
-- [ ] **Carpetas de IA:** llevar los modelos reales de ComfyUI (38 GB en F:) y abrirlo. La mudanza está probada con carpetas de prueba.
+- [x] **Volver a instalar desde Restaurar:** la búsqueda en winget se probó de verdad; instalar, no. _Probado por el usuario (29/12)._
+- [x] **Carpetas de IA:** llevar los modelos reales de ComfyUI (38 GB en F:) y abrirlo. La mudanza está probada con carpetas de prueba. _Probado por el usuario (29/12)._
 - [ ] **Enlaces simbólicos al mover:** esta cuenta no puede crearlos, así que su prueba se saltea acá; en GitHub corre
   y pasa. Falta con una carpeta real.
 
@@ -285,7 +295,7 @@ Lo nuevo de la 2.8.0:
 
 - [x] **Actualizarse sola desde la bandeja, con la app instalada de verdad** (17/12): de la 2.8.0 a la 2.8.1, 1 minuto y medio después del Release. Antes, probado de
   punta a punta con una copia aislada: bajó la versión mientras trabajaba y se instaló 1 segundo después de terminar.
-- [ ] **Pantalla de carga y apertura en el escritorio real.** Se midió y se revisó en un escritorio aparte, con capturas.
+- [x] **Pantalla de carga y apertura en el escritorio real.** Se midió y se revisó en un escritorio aparte, con capturas. _Probado por el usuario (29/12)._
 
 ## 3. Depende del usuario
 
@@ -306,7 +316,7 @@ Lo nuevo de la 2.8.0:
 - El uso de aplicaciones se conoce desde que Windows lo anota (Windows 11 22H2 o posterior). En esta PC, desde el 26/11/2026.
 - Restaurar devuelve archivos y registro, pero no vuelve a instalar la aplicación. Los datos de la Store necesitan que esté
   instalada otra vez y cerrada.
-- Fotos parecidas: jpg, png, bmp y tiff. No compara heic ni webp, ni fotos casi lisas (hojas escaneadas en blanco).
+- Fotos parecidas: jpg, png, bmp, tiff, heic y webp; las dos últimas necesitan los códecs de Windows. No compara fotos casi lisas (hojas escaneadas en blanco).
 - Forzar no alcanza a componentes, antivirus ni programas con controladores que se cargan al prender la compu: se niega y dice
   por qué. Un controlador que esté fuera de la carpeta del programa no se detecta.
 - Steam se desinstala desde su propia ventana: si se tarda más de 2 minutos en confirmar, la app pregunta si ya terminó.
@@ -415,7 +425,7 @@ Prioridad: 🔴 primero, 🟡 conviene, ⚪ cuando haya tiempo.
 ### 5.9 Calidad del código
 
 - [x] 🟡 **Pester 5 en esta PC** _Hecho: en la carpeta temporal de la sesión._, para correr las 171 pruebas sin esperar al PR.
-- [ ] 🟡 **Separar `Limpiador-IA.ps1`** (unas 3.400 líneas) en un archivo por página.
+- [ ] 🟡 **Separar `Limpiador-IA.ps1`** (unas 9.500 líneas al 29/12) en un archivo por página.
 - [ ] 🟡 **Prueba de capturas** en GitHub: comparar las 12 páginas entre versiones.
 - [ ] ⚪ **Pruebas con otras escalas de pantalla** (100 %, 150 %).
 
