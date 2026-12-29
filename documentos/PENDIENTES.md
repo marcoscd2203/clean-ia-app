@@ -1,13 +1,13 @@
 ﻿# Pendientes de NitroSweep PC Optimizer (antes Clean IA App)
 
-Actualizado el **29/12/2026**. Versión publicada: **2.31.0**. El contexto general está
+Actualizado el **29/12/2026**. Versión publicada: **2.32.0**. El contexto general está
 en [`TRASPASO.md`](TRASPASO.md).
 
 ## 1. Publicación
 
 La **2.30.0** (25/12, PR 54) está publicada y firmada. Suma los ventiladores reales, el estado de la refrigeración, una animación por pieza y el tutorial para conectar los del gabinete, a pedido del usuario. Cómo está hecha: TRASPASO, «2.30.0».
 
-La **2.32.0** (29/12) revisa la carga cada dos minutos, muestra los procesos con su ícono y corrige los juegos que van mal, a pedido del usuario. Cómo está hecha: TRASPASO, «2.32.0».
+La **2.32.0** (29/12, PR 59) está publicada y firmada, y la PC del usuario se actualizó sola a las 04:36. Adapta la interfaz a la ventana y a la pantalla, revisa la carga cada dos minutos, muestra los procesos con su ícono y corrige los juegos que van mal, a pedido del usuario. Cómo está hecha: TRASPASO, «2.32.0».
 
 - [ ] Jugar una partida de verdad: ver que cuenta los FPS sola, que la comparación automática termina y que los tres servicios vuelven al salir.
 - [ ] Ver con un juego lento qué corrige y si en la partida siguiente cambia algo.
