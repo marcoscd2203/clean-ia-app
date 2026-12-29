@@ -1259,6 +1259,9 @@ public sealed class ListViewSorter : IComparer
 
 internal static class Shapes
 {
+    // El otro extremo de los degradés: el mismo color, corrido hacia el azul.
+    public static Color Partner(Color color) { return Motion.Mix(color, Color.FromArgb(0x2C, 0x7E, 0xF0), 0.35f); }
+
     public static GraphicsPath Rounded(RectangleF bounds, float radius)
     {
         var path = new GraphicsPath();
@@ -1829,10 +1832,16 @@ public class CardPanel : Panel
         using (var brush = new SolidBrush(outside))
             e.Graphics.FillRectangle(brush, ClientRectangle);
         e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-        var bounds = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
+        // Con sombra abajo y el borde de arriba más claro, como si le diera la luz: la tarjeta se despega del fondo.
+        bool dark = outside.GetBrightness() < 0.5f; Color line = lift.Now > 0 ? Motion.Mix(borderColor, HoverBorder, lift.Now) : borderColor;
+        var bounds = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 3.5f);
+        if (bounds.Width < 2 || bounds.Height < 2) return;
+        for (int i = 2; i > 0; i--)
+            using (var shade = Shapes.Rounded(new RectangleF(bounds.X, bounds.Y + i, bounds.Width, bounds.Height), Radius)) using (var ink = new SolidBrush(Color.FromArgb(dark ? 70 : 13, Color.Black))) e.Graphics.FillPath(ink, shade);
         using (var path = Shapes.Rounded(bounds, Radius))
         using (var fill = new SolidBrush(BackColor))
-        using (var pen = new Pen(lift.Now > 0 ? Motion.Mix(borderColor, HoverBorder, lift.Now) : borderColor, 1f + 0.6f * lift.Now))
+        using (var glow = new LinearGradientBrush(new RectangleF(0, -1, Width, Height + 2), Motion.Mix(line, Color.White, dark ? 0.16f : 0.4f), line, 90f))
+        using (var pen = new Pen(glow, 1f + 0.6f * lift.Now))
         {
             e.Graphics.FillPath(fill, path);
             e.Graphics.DrawPath(pen, path);
@@ -1904,6 +1913,7 @@ public static class UiZoom
             var info = each;
             if (!info.CanWrite || !info.CanRead || info.GetIndexParameters().Length > 0 || info.Name == "Font") continue;
             if (info.PropertyType == typeof(Font)) { var now = info.GetValue(c, null) as Font; Font next; if (now != null && fonts.TryGetValue(now, out next)) more.Add(() => info.SetValue(c, next, null)); }
+            else if (info.PropertyType == typeof(int) && info.Name == "Radius") { int next = Next(c, "r", (int)info.GetValue(c, null), from, to); more.Add(() => info.SetValue(c, next, null)); }
             else if (info.PropertyType == typeof(float) && (info.Name == "Zoom" || info.Name == "Scaling")) { float next = (float)Math.Round((float)info.GetValue(c, null) * to / from, 3); more.Add(() => info.SetValue(c, next, null)); }
         }
         foreach (var each in c.GetType().GetFields(flags))
@@ -2175,7 +2185,8 @@ public class ModernButton : Control, IButtonControl
         using (var fill = new SolidBrush(back))
         using (var pen = new Pen(Focused && ShowFocusCues ? (accent ? fore : accentColor) : border, Focused && ShowFocusCues ? 1.6f : 1f))
         {
-            e.Graphics.FillPath(fill, path);
+            if (Enabled && accent && Width > 2) using (var wash = new LinearGradientBrush(new RectangleF(-1, -1, Width + 2, Height + 2), back, Shapes.Partner(back), 0f)) e.Graphics.FillPath(wash, path);
+            else e.Graphics.FillPath(fill, path);
             if (Enabled) DrawLights(e.Graphics, path, fore);
             e.Graphics.DrawPath(pen, path);
         }
@@ -2208,6 +2219,9 @@ public class NavButton : Control
     private string glyph = "";
     private Color accentColor = Color.SeaGreen, hoverColor = Color.Gainsboro, selectedColor = Color.Honeydew, mutedColor = Color.Gray;
 
+    // El color de la página: tiñe el cuadradito del ícono, y es el mismo que lleva arriba de la página.
+    public Color Hue { get; set; }
+    public Color OnAccentColor { get; set; }
     public Font GlyphFont { get; set; }
     public string Glyph { get { return glyph; } set { glyph = value ?? ""; Invalidate(); } }
     // Menú plegado: solo el ícono, y un punto donde iría el número.
@@ -2252,62 +2266,81 @@ public class NavButton : Control
     protected override void OnPaint(PaintEventArgs e)
     {
         Color outside = Parent != null ? Parent.BackColor : SystemColors.Control;
-        e.Graphics.Clear(outside);
-        e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        var g = e.Graphics; g.Clear(outside); g.SmoothingMode = SmoothingMode.AntiAlias;
         // Las medidas se eligieron con la pantalla al 125 %, donde la letra mide 22 de alto: siguen a la letra.
         float z = Font.Height / 22f;
-        var bounds = new RectangleF(4.5f * z, 1.5f, Width - 9f * z, Height - 3f);
         float over = Focused && ShowFocusCues ? 1f : hover.Now, mark = chosen.Now;
-        if (over > 0 || mark > 0)
+        bool dark = outside.GetBrightness() < 0.5f;
+        Color hue = Hue.IsEmpty ? accentColor : Hue, on = OnAccentColor.IsEmpty ? outside : OnAccentColor;
+        var bounds = new RectangleF(4 * z, 1.5f, Width - 8 * z, Height - 3f);
+        if (over > 0) using (var path = Shapes.Rounded(bounds, 9 * z)) using (var fill = new SolidBrush(Motion.Mix(outside, hoverColor, over * (1 - mark)))) g.FillPath(fill, path);
+        if (mark > 0.02f)
         {
-            using (var path = Shapes.Rounded(bounds, 8 * z))
-            using (var fill = new SolidBrush(Motion.Mix(Motion.Mix(outside, hoverColor, over), selectedColor, mark)))
-                e.Graphics.FillPath(fill, path);
+            // La página elegida es una pastilla de color. Llega desde el lado de la página anterior.
+            var pill = bounds; pill.Y += side * (1 - mark) * Height * 0.4f;
+            using (var path = Shapes.Rounded(pill, 9 * z))
+            using (var fill = new LinearGradientBrush(new RectangleF(pill.X - 1, pill.Y - 1, pill.Width + 2, pill.Height + 2), Color.FromArgb((int)(255 * mark), accentColor), Color.FromArgb((int)(255 * mark), Shapes.Partner(accentColor)), 0f))
+                g.FillPath(fill, path);
         }
-        if (mark > 0.05f)
+        // El ícono va en un cuadradito teñido, y da un saltito al elegir la página.
+        float jump = hop.Now > 0f && hop.Now < 1f ? (float)(4 * z * Math.Sin(Math.PI * hop.Now)) : 0f, side2 = Math.Min(Height - 5f, 25 * z);
+        var tile = new RectangleF(rail ? (Width - side2) / 2f : 10 * z, (Height - side2) / 2f - jump, side2, side2);
+        Color sign = Motion.Mix(dark ? Motion.Mix(hue, Color.White, 0.25f) : Motion.Mix(hue, Color.Black, 0.18f), on, mark);
+        using (var path = Shapes.Rounded(tile, 7 * z)) using (var fill = new SolidBrush(Motion.Mix(Motion.Mix(outside, hue, dark ? 0.2f : 0.15f), Motion.Mix(accentColor, on, 0.16f), mark))) g.FillPath(fill, path);
+        if (glyph.Length > 0)
         {
-            using (var path = Shapes.Rounded(new RectangleF(5 * z, Height / 2f - 9 * z * mark + (selected ? side * (1 - mark) * Height * 0.45f : 0), 3.5f * z, 18 * z * mark), 1.75f * z))
-            using (var fill = new SolidBrush(accentColor))
-                e.Graphics.FillPath(fill, path);
+            var spot = Rectangle.Round(tile); spot.Inflate((int)(6 * z), (int)(6 * z)); if (z > 1.15f) spot.Y += 1;
+            TextRenderer.DrawText(g, glyph, GlyphFont ?? Font, spot, sign, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.NoClipping | TextFormatFlags.NoPadding);
         }
-        var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix;
-        // El texto se corre apenas al pasar el mouse.
-        int left = (int)Math.Round(20 * z + 3 * z * Math.Max(over, mark));
         if (rail)
         {
-            int up = hop.Now > 0f && hop.Now < 1f ? (int)Math.Round(5 * z * Math.Sin(Math.PI * hop.Now)) : 0;
-            TextRenderer.DrawText(e.Graphics, glyph, GlyphFont ?? Font, new Rectangle(0, -up, Width, Height), Motion.Mix(ForeColor, accentColor, mark),
-                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.NoClipping);
-            if (!string.IsNullOrEmpty(Badge))
-            {
-                float dot = (8 + (beat.Now < 1f ? 3f * (float)Math.Sin(Math.PI * beat.Now) : 0f)) * z;
-                using (var fill = new SolidBrush(accentColor)) e.Graphics.FillEllipse(fill, Width / 2f + 13 * z - dot / 2, Height / 2f - 9 * z - dot / 2, dot, dot);
-            }
+            if (string.IsNullOrEmpty(Badge)) return;
+            float dot = (8 + (beat.Now < 1f ? 3f * (float)Math.Sin(Math.PI * beat.Now) : 0f)) * z;
+            var at = new RectangleF(tile.Right - dot * 0.55f, Math.Max(0, tile.Y - dot * 0.3f), dot, dot);
+            using (var ring = new SolidBrush(outside)) g.FillEllipse(ring, at.X - 1.5f * z, at.Y - 1.5f * z, dot + 3 * z, dot + 3 * z);
+            using (var fill = new SolidBrush(accentColor)) g.FillEllipse(fill, at);
             return;
         }
-        if (GlyphFont != null && glyph.Length > 0)
-        {
-            // El ícono da un saltito al elegir la página.
-            int jump = hop.Now > 0f && hop.Now < 1f ? (int)Math.Round(5 * z * Math.Sin(Math.PI * hop.Now)) : 0;
-            TextRenderer.DrawText(e.Graphics, glyph, GlyphFont, new Rectangle(left, -jump, (int)(26 * z), Height),
-                Motion.Mix(ForeColor, accentColor, mark), (flags & ~TextFormatFlags.EndEllipsis) | TextFormatFlags.NoClipping);
-            left += (int)Math.Round(34 * z);
-        }
-        int right = Width - (int)Math.Round(12 * z);
+        Color ink = Motion.Mix(ForeColor, on, mark);
+        var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix;
+        // El texto se corre apenas al pasar el mouse.
+        int left = (int)Math.Round(tile.Right + 7 * z + 3 * z * over * (1 - mark));
+        int right = Width - (int)Math.Round(11 * z);
         if (!string.IsNullOrEmpty(Badge))
         {
             Size size = TextRenderer.MeasureText(Badge, Font);
-            var pill = new RectangleF(right - size.Width - 8 * z, Height / 2f - 11 * z, size.Width + 8 * z, 22 * z);
+            float tall = Math.Min(22 * z, Height - 5f);
+            var pill = new RectangleF(right - size.Width - 8 * z, (Height - tall) / 2f, size.Width + 8 * z, tall);
             float grow = beat.Now < 1f ? 2.5f * (float)Math.Sin(Math.PI * beat.Now) : 0f;
             pill.Inflate(grow, grow);
-            using (var path = Shapes.Rounded(pill, pill.Height / 2f))
-            using (var fill = new SolidBrush(selected ? accentColor : hoverColor))
-                e.Graphics.FillPath(fill, path);
-            TextRenderer.DrawText(e.Graphics, Badge, Font, Rectangle.Round(pill),
-                selected ? outside : ForeColor, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            using (var path = Shapes.Rounded(pill, pill.Height / 2f)) using (var fill = new SolidBrush(Motion.Mix(hoverColor, on, mark))) g.FillPath(fill, path);
+            TextRenderer.DrawText(g, Badge, Font, Rectangle.Round(pill), Motion.Mix(ForeColor, dark ? on.GetBrightness() < 0.5f ? Color.White : accentColor : accentColor, mark), TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
             right = (int)(pill.X - 4 * z);
         }
-        TextRenderer.DrawText(e.Graphics, Text, Font, new Rectangle(left, 0, Math.Max(0, right - left), Height), ForeColor, flags);
+        TextRenderer.DrawText(g, Text, Font, new Rectangle(left, 0, Math.Max(0, right - left), Height), ink, flags);
+    }
+}
+
+// El ícono grande de arriba de cada página, con el color de esa página.
+public class HeaderTile : Control
+{
+    private string glyph = "";
+    public string Glyph { get { return glyph; } set { glyph = value ?? ""; Invalidate(); } }
+    public Color Hue { get; set; }
+    public HeaderTile() { SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true); TabStop = false; }
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics; g.Clear(Parent != null ? Parent.BackColor : BackColor); g.SmoothingMode = SmoothingMode.AntiAlias;
+        var box = new RectangleF(1, 1, Width - 3, Height - 3); Color hue = Hue.IsEmpty ? Color.Teal : Hue;
+        using (var path = Shapes.Rounded(box, Width * 0.27f))
+        {
+            using (var fill = new LinearGradientBrush(new RectangleF(0, 0, Width, Height), Motion.Mix(hue, Color.White, 0.12f), Motion.Mix(hue, Color.FromArgb(0x1B, 0x1F, 0x4A), 0.38f), 55f)) g.FillPath(fill, path);
+            GraphicsState saved = g.Save(); g.SetClip(path);
+            using (var shine = new SolidBrush(Color.FromArgb(26, Color.White))) g.FillEllipse(shine, -Width * 0.3f, -Height * 0.75f, Width * 1.5f, Height * 1.2f);
+            g.Restore(saved);
+            using (var edge = new Pen(Color.FromArgb(60, Color.White))) g.DrawPath(edge, path);
+        }
+        TextRenderer.DrawText(g, glyph, Font, ClientRectangle, Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
     }
 }
 

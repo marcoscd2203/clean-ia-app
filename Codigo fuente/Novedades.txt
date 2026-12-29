@@ -9,6 +9,7 @@
 - La comparación de FPS con y sin modo juego viene activada: se hace sola la primera vez que jugás a algo. No aparece si Windows necesita mostrar su cartel de permiso.
 - Juegos tiene una sección nueva: a un lado lo que arreglé y al otro lo que falta. Lo que se puede, lo hago solo; el resto te dice cómo.
 - «Qué usa la memoria» muestra los mismos números que el Administrador de tareas y cuánto se lleva Windows.
+- Menú lateral nuevo: cada página tiene su color y su ícono, y la elegida se ve como una pastilla. Las tarjetas, los botones y los títulos también tienen otro estilo.
 - La letra es un poco más grande, y en Ajustes la podés elegir: pequeña, mediana o grande.
 - Todo se adapta al tamaño de la ventana y a la resolución de la pantalla: al agrandarla crecen juntos la letra, los botones y las tarjetas.
 - El optimizador ya no sugiere volver a encender los avisos de permiso de Windows (UAC). El ajuste sigue en «Ver todos», para quien lo quiera.

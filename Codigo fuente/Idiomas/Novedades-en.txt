@@ -9,6 +9,7 @@
 - The FPS comparison with and without game mode is now on by default: it runs by itself the first time you play something. It doesn't appear if Windows needs to show its permission prompt.
 - Games has a new section: what I fixed on one side and what's left on the other. What can be done, I do by myself; for the rest it tells you how.
 - "What uses the memory" shows the same numbers as Task Manager and how much Windows takes.
+- New side menu: each page has its own color and icon, and the selected one shows as a pill. Cards, buttons and titles have a new style too.
 - Text is a bit larger, and you can choose it in Settings: small, medium or large.
 - Everything adapts to the window size and the screen resolution: when you enlarge it, text, buttons and cards grow together.
 - The optimizer no longer suggests turning Windows permission prompts (UAC) back on. The setting is still under "See all", for those who want it.

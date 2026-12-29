@@ -262,7 +262,7 @@ function New-Button([string]$text, [string]$glyph = '', [bool]$accent = $false, 
     $button.GlyphFont = $Fonts.Icon
     $button.Glyph = $glyph
     $button.Accent = $accent
-    $button.Radius = S 6
+    $button.Radius = S 8
     $button.Padding = Pad 14 7
     $button.Margin = Pad 8 0 0 0
     $button.Text = $text
@@ -273,7 +273,7 @@ function New-Button([string]$text, [string]$glyph = '', [bool]$accent = $false, 
 
 function New-Card([double]$padding = 20, [string]$role = '') {
     $card = New-Object CardPanel
-    $card.Radius = S 10
+    $card.Radius = S 13
     $card.Padding = Pad $padding
     $card.Tag = $role
     return $card
@@ -479,8 +479,11 @@ function New-PageHeader([string]$title, [string]$subtitle) {
     $actions.Padding = Pad 0 6 0 0
     $text = New-Box 'Fill'
     $titleLabel = New-Label $title $Fonts.Title
-    $titleLabel.Location = New-Object Drawing.Point((S -2), 0)
-    $text.Controls.Add($titleLabel)
+    $titleLabel.Location = New-Object Drawing.Point((S 50), 0)
+    $tile = New-Object HeaderTile
+    $tile.Font = $Fonts.IconBig; $tile.SetBounds(0, (S 1), (S 42), (S 42))
+    if ($UI.Nav[$title]) { $tile.Glyph = $UI.Nav[$title].Glyph; $tile.Hue = $UI.Nav[$title].Hue }
+    $text.Controls.AddRange(@($tile, $titleLabel))
     Add-Stack $row @($actions, $text)
     $sub = New-Label $subtitle $Fonts.Body 'muted' $false
     $sub.Dock = 'Top'; $sub.Height = S 24
@@ -497,9 +500,12 @@ function New-PageHeader([string]$title, [string]$subtitle) {
     $row.Name = $title
     $row.Add_Resize({
         $flow = $this.Controls | Where-Object { $_ -is [Windows.Forms.FlowLayoutPanel] } | Select-Object -First 1
-        Set-Compact $flow ($this.Width - [Windows.Forms.TextRenderer]::MeasureText($this.Name, $Fonts.Title).Width - (S 12)) $true
+        # En una ventana angosta el ícono deja su lugar a los botones.
+        $mark = $UI.Headers[$this.Name]; $room = $this.Width - [Windows.Forms.TextRenderer]::MeasureText([Idioma]::T($this.Name), $Fonts.Title).Width - (S 12)
+        if ($mark) { $big = $this.Width -ge (S 600); $mark.Tile.Visible = $big; $mark.Title.Left = if ($big) { S 50 } else { S -2 }; if ($big) { $room -= S 52 } }
+        Set-Compact $flow $room $true
     })
-    $UI.Headers[$title] = @{ Panel = $header; Actions = $actions; Subtitle = $sub; Title = $titleLabel }
+    $UI.Headers[$title] = @{ Panel = $header; Actions = $actions; Subtitle = $sub; Title = $titleLabel; Tile = $tile }
     return $UI.Headers[$title]
 }
 
@@ -544,7 +550,7 @@ function Set-Colors($control) {
         $control.HoverBorder = if ($role -eq 'tocable') { $p.Accent } else { [Drawing.Color]::Empty }
         if ($role -eq 'field') { $control.BackColor = $p.Background }
     } elseif ($control -is [NavButton]) {
-        $control.BackColor = $p.Sidebar; $control.ForeColor = $p.Ink; $control.AccentColor = $p.Accent
+        $control.BackColor = $p.Sidebar; $control.ForeColor = $p.Ink; $control.AccentColor = $p.Accent; $control.OnAccentColor = $p.OnAccent
         $control.HoverColor = $p.Hover; $control.SelectedColor = $p.Selected; $control.MutedColor = $p.Muted
     } elseif ($control -is [ModernButton]) {
         $control.BackColor = $parentBack; $control.ForeColor = $p.Ink; $control.AccentColor = $p.Accent
@@ -982,6 +988,11 @@ $navItems = @(
     @('Arranque', $G.Power, 'Que ande más rápido'), @('Optimizar', $G.Gauge), @('Juegos', $G.Game), @('Rendimiento', $G.Chart), @('Herramientas', $G.Tools),
     @('Historial', $G.History, 'La app'), @('Ajustes', $G.Settings)
 )
+# Cada página tiene su color, en el menú y en el título. Los de la misma familia se parecen.
+$pageHues = @{
+    Inicio = '#14A896'; Asistente = '#8F6BEB'; 'Diagnóstico' = '#D9519F'; Limpieza = '#2BA86A'; Sugerencias = '#D99A1F'; Aplicaciones = '#3987E5'; Disco = '#1FA3C4'; Cuarentena = '#74A82E'
+    Arranque = '#E0703A'; Optimizar = '#14A896'; Juegos = '#A855F7'; Rendimiento = '#D9519F'; Herramientas = '#3987E5'; Historial = '#6E86A8'; Ajustes = '#7C8A92'
+}
 $navControls = @(); $navTitles = @()
 foreach ($entry in $navItems) {
     if ($entry.Count -gt 2) {
@@ -990,7 +1001,7 @@ foreach ($entry in $navItems) {
         $navControls += $title; $navTitles += $title
     }
     $nav = New-Object NavButton
-    $nav.Text = $entry[0]; $nav.Glyph = $entry[1]; $nav.Name = $entry[0]
+    $nav.Text = $entry[0]; $nav.Glyph = $entry[1]; $nav.Name = $entry[0]; $nav.Hue = C $pageHues[$entry[0]]
     $nav.Font = $Fonts.Body; $nav.GlyphFont = $Fonts.Icon
     # Con 29 entran las quince páginas en la ventana más chica, achicando el pie del menú.
     $nav.Dock = 'Top'; $nav.Height = S 29
@@ -1003,7 +1014,7 @@ foreach ($entry in $navItems) {
 $sideBottom = New-Box 'Bottom' 108
 $UI.AutoState = New-Label '' $Fonts.Small 'muted' $false
 $UI.AutoState.Dock = 'Top'; $UI.AutoState.Height = S 56; $UI.AutoState.Padding = Pad 12 0 8 0
-$UI.ThemeButton = New-Object NavButton
+$UI.ThemeButton = New-Object NavButton; $UI.ThemeButton.Hue = C '#D99A1F'
 $UI.ThemeButton.Font = $Fonts.Body; $UI.ThemeButton.GlyphFont = $Fonts.Icon
 $UI.ThemeButton.Dock = 'Bottom'; $UI.ThemeButton.Height = S 42
 $UI.ThemeButton.Add_Click({
@@ -4643,7 +4654,7 @@ function Set-TweakView([string]$view) {
     # El filtro sale de la barra, no se esconde: así los demás botones tienen lugar para su texto.
     $flow = $UI.TweakView.Parent
     if ($App.TweakEasy) { $flow.Controls.Remove($UI.TweakFilter) } elseif (-not $UI.TweakFilter.Parent) { $flow.Controls.Add($UI.TweakFilter); $flow.Controls.SetChildIndex($UI.TweakFilter, 1); Set-Colors $UI.TweakFilter }
-    Set-Compact $flow ($flow.Parent.Width - [Windows.Forms.TextRenderer]::MeasureText($flow.Parent.Name, $Fonts.Title).Width - (S 12)) $true
+    Set-Compact $flow ($flow.Parent.Width - [Windows.Forms.TextRenderer]::MeasureText([Idioma]::T($flow.Parent.Name), $Fonts.Title).Width - (S 12) - $(if ($flow.Parent.Width -ge (S 600)) { S 52 } else { 0 })) $true
     Set-Shown $UI.TweakApplyBox (-not $App.TweakEasy)
     if ($null -ne $App.Tweaks) { Fill-TweakList }
 }

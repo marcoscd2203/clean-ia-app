@@ -374,6 +374,10 @@ usuarios. No hay forma de frenarlo después.
 - **Sección de Juegos:** `Get-GameFixes` arma lo arreglado y lo que falta, y `FixBoard` lo dibuja. Con el modo juego y `MedirFps` activados, además pone lo que falta en Windows.
 - **En las pruebas** `$gameServices = @()` y `$gameShells = '^$'`: sin eso pararían servicios y frenarían Steam de verdad.
 - **Sin probar todavía:** todo lo anterior con un juego de verdad.
+- **Tamaño que se adapta:** `Get-TextZoom` (`Motor.ps1`) sale de la letra elegida (`Letra`: Pequena 1, Mediana 1,1, Grande 1,25), del tamaño de la ventana y del alto de la pantalla. `$App.Scale` = escala de Windows (`ScreenScale`) × `Zoom`, así `S` ya devuelve todo agrandado. `Set-UiZoom` cambia en vivo lo que está armado con `UiZoom.Apply` (`Ayudantes.cs`), que recuerda la medida original de cada cosa para que ir y volver no la corra. Lo que se guarde en píxeles fuera de un control hay que agrandarlo ahí. Los diálogos se arman cada vez, ya con el tamaño nuevo. La ventana mínima y las métricas del juego usan `ScreenScale`.
+- **Tipografía:** se compararon ocho; queda Segoe UI Variable. Es la de Windows 11 y no hay que incluirla.
+- **Estilo:** cada página tiene su color en `$pageHues`, para el menú (`NavButton.Hue`) y el título (`HeaderTile`). Los degradés salen de `Shapes.Partner`.
+- **Captura rápida del tamaño:** `--captura carpeta --parte zoom` prueba cinco tamaños en cada página y que al volver quede igual. Tarda un minuto.
 
 ### 2.31.0: velocidad de los ventiladores
 
