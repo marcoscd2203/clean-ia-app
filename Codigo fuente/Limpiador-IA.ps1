@@ -502,8 +502,10 @@ function New-PageHeader([string]$title, [string]$subtitle) {
         $flow = $this.Controls | Where-Object { $_ -is [Windows.Forms.FlowLayoutPanel] } | Select-Object -First 1
         # En una ventana angosta el ícono deja su lugar a los botones.
         $mark = $UI.Headers[$this.Name]; $room = $this.Width - [Windows.Forms.TextRenderer]::MeasureText([Idioma]::T($this.Name), $Fonts.Title).Width - (S 12)
-        if ($mark) { $big = $this.Width -ge (S 600); $mark.Tile.Visible = $big; $mark.Title.Left = if ($big) { S 50 } else { S -2 }; if ($big) { $room -= S 52 } }
-        Set-Compact $flow $room $true
+        $big = $mark -and $this.Width -ge (S 600)
+        Set-Compact $flow $(if ($big) { $room - (S 52) } else { $room }) $true
+        if ($big -and $flow.GetPreferredSize([Drawing.Size]::Empty).Width -gt $room - (S 52)) { $big = $false; Set-Compact $flow $room $true }
+        if ($mark) { $mark.Tile.Visible = $big; $mark.Title.Left = if ($big) { S 50 } else { S -2 } }
     })
     $UI.Headers[$title] = @{ Panel = $header; Actions = $actions; Subtitle = $sub; Title = $titleLabel; Tile = $tile }
     return $UI.Headers[$title]
@@ -1199,6 +1201,13 @@ function Set-CardFlow($card) {
     $tall = [int]($kept.Height + $push); if ($card.Height -ne $tall) { $card.Height = $tall }
 }
 
+# La explicación de Optimizar ocupa dos renglones si en uno no entra, y la tarjeta crece lo mismo.
+function Set-TuneRoom {
+    $line = [Windows.Forms.TextRenderer]::MeasureText('Ag', $UI.TuneWhy.Font).Height; $extra = 0
+    if ($UI.TuneWhy.Width -gt 50 -and [Windows.Forms.TextRenderer]::MeasureText($UI.TuneWhy.Text, $UI.TuneWhy.Font).Width -gt $UI.TuneWhy.Width - 2) { $extra = $line }
+    $UI.TuneWhy.Height = (S 24) + $extra; $tuneCard.Height = $(if ("$($tuneSide.Dock)" -eq 'Bottom') { S 188 } else { S 140 }) + $extra
+}
+
 # Acomoda la página al ancho que tiene. Se llama al cambiar el tamaño de la ventana y al abrir cada página.
 function Update-Shape([string]$name, [bool]$again = $false) {
     $room = $host_.ClientSize.Width - $host_.Padding.Horizontal
@@ -1232,10 +1241,10 @@ function Update-Shape([string]$name, [bool]$again = $false) {
             if ($low) { $tuneSide.Height = S 46 } else { $tuneSide.Width = $tuneWidth + (S 16) }
             $UI.TweakTune.Location = if ($low) { New-Object Drawing.Point(0, (S 8)) } else { New-Object Drawing.Point((S 16), (S 18)) }
             $UI.TweakOff.Location = if ($low) { New-Object Drawing.Point(($tuneWidth + (S 12)), (S 8)) } else { New-Object Drawing.Point((S 16), (S 62)) }
-            $tuneCard.Height = if ($low) { S 188 } else { S 140 }
+            Set-TuneRoom
             Set-DetailRoom $UI.TweakDetail 84
         }
-        'Juegos' { $panelCard.Height = if ($narrow) { S 86 } else { S 70 }; $UI.GameHero.Height = if ($narrow) { S 234 } else { S 152 }; Set-GameHeroLayout }
+        'Juegos' { $panelCard.Height = if ($room -lt (S 740)) { S 86 } else { S 70 }; $UI.GameHero.Height = if ($narrow) { S 234 } else { S 152 }; Set-GameHeroLayout }
         'Rendimiento' { $UI.PerfScene.Width = if ($narrow) { S 150 } else { S 210 }; $UI.PerfGuide.Compact = $narrow; $UI.Tips.SetToolTip($UI.PerfGuide, $(if ($narrow) { [Idioma]::T('Conectar ventiladores') } else { '' })); Set-PerfRoom }
         'Herramientas' { Set-DetailRoom $UI.ToolDetail 112 }
         'Diagnóstico' {
@@ -1738,6 +1747,7 @@ $UI.TuneHead = New-Label 'Analizando tu PC…' $Fonts.Section '' $false
 $UI.TuneHead.Dock = 'Top'; $UI.TuneHead.Height = S 28; $UI.TuneHead.AutoEllipsis = $true
 $UI.TuneWhy = New-Label 'Miro memoria, procesador, discos y programas de fondo. No cambio nada.' $Fonts.Small 'muted' $false
 $UI.TuneWhy.Dock = 'Top'; $UI.TuneWhy.Height = S 24; $UI.TuneWhy.AutoEllipsis = $true
+$UI.TuneWhy.Add_TextChanged({ Set-TuneRoom }); $UI.TuneWhy.Add_SizeChanged({ if ($this.Width -ne $App.TuneWide) { $App.TuneWide = $this.Width; if ($form.IsHandleCreated) { [void]$form.BeginInvoke([Action]{ Set-TuneRoom }) } else { Set-TuneRoom } } })
 $UI.ChkTune = New-Object ModernCheck
 $UI.ChkTune.Font = $Fonts.Body; $UI.ChkTune.UseMnemonic = $false; $UI.ChkTune.Text = 'Optimizar solo'
 $UI.ChkTune.AutoSize = $true; $UI.ChkTune.Margin = Pad 0 4 16 0
