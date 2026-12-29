@@ -1,6 +1,6 @@
 ﻿# Traspaso del proyecto NitroSweep PC Optimizer (antes «Clean IA App» y «Limpiador de IA»)
 
-Estado al **24/12/2026**. Documento para seguir el trabajo desde otra cuenta u otra sesión de Claude sin perder
+Estado al **29/12/2026**, con la 2.33.0 publicada. Documento para seguir el trabajo desde otra cuenta u otra sesión de Claude sin perder
 nada. Leelo entero antes de tocar algo; después, [`PENDIENTES.md`](PENDIENTES.md) (bugs, pruebas sin hacer y plan)
 y [`README.md`](../README.md) (qué hace la app, para el usuario final).
 
@@ -18,8 +18,8 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 | Qué | Dónde |
 |---|---|
 | Código al día | `main` en GitHub, con la 2.33.0 |
-| Copia vieja | `D:\Clean App\.claude\worktrees\project-status-check-0de100`: quedó en la 2.8.2, no trabajar ahí |
-| Carpeta principal | `D:\Clean App`: rama `main`. Antes de trabajar ahí, traer lo último de GitHub |
+| Copias de trabajo | `D:\Clean App\.claude\worktrees\`: una por sesión. Antes de usar una vieja, compararla con `origin/main` |
+| Carpeta principal | `D:\Clean App`: rama `main`. El 29/12 estaba 139 commits atrás: antes de trabajar ahí, traer lo último de GitHub |
 | GitHub | `https://github.com/marcoscd2203/clean-ia-app` (**público**), rama principal `main` |
 | Nombres viejos del repo | `shana2203/limpiador-ia` y `marcoscd2203/limpiador-ia` (redirigen) |
 | App instalada | `C:\Program Files\Clean IA App` (2.33.0 desde el 29/12 a las 06:43; se actualiza sola desde la bandeja; instalador Inno, para todos los usuarios) |
@@ -63,6 +63,9 @@ Pedidas por el usuario:
 
 - **Al terminar cada trabajo, sin que lo pida:** actualizar `documentos\PENDIENTES.md` y `documentos\TRASPASO.md`.
   También durante el trabajo, cada vez que cambie algo importante (un bug encontrado, una decisión, una versión).
+- **Siempre conectado a local, GitHub y Remote Control** (29/12), igual que Kizuna Image Forge. Un hook de Claude en la PC del usuario
+  (`%USERPROFILE%\.claude\hooks\nitrosweep_conexion.py`) lo comprueba al abrir la sesión, cada 30 minutos de uso y después de un reinicio.
+  El usuario eligió solo el hook, sin tarea programada.
 - Hablarle en español rioplatense. Los textos de la app van en voseo («tocá», «podés»).
 
 Del proyecto:
@@ -78,7 +81,7 @@ Del proyecto:
 - `Test-AppPath`, `Test-AppKey`, `Remove-LeftoverItem`, `Restore-LeftoverItem`, `Set-StartupItem`, `Get-WindowsLeftFiles`, `Clear-WindowsPart`, `Set-TweakValue` y `Optimize-Drive` también corren como administrador: no pueden depender de otras
   funciones ni variables del motor, y cualquier cambio ahí necesita su prueba.
 - El repo es público: nada de claves, certificados ni datos personales, tampoco en estos documentos.
-- Hacer commit, subir a GitHub o publicar una versión solo cuando el usuario lo pida.
+- Hacer commit o subir a GitHub solo cuando el usuario lo pida. Excepción pedida el 23/12: al terminar mejoras de la app, ya probadas, se publica el Release firmado.
 - Con `gh`, pasar siempre `--repo marcoscd2203/clean-ia-app` (y `--head <rama>` al crear un PR).
 
 ## 4. Comandos de uso diario
@@ -121,7 +124,7 @@ temporal, cambiando la carpeta de datos y todo `LimpiadorIA`, y apuntar `$repoUr
 `http://localhost`. Para Inno, cambiar también AppId, nombre y carpeta. **Antes de abrirla, crear su `ajustes.json` con
 `AutoLimpieza` en `false`:** si no, limpia las cachés y la Papelera reales. Al terminar, quitar su valor `Run`.
 
-### Publicar una versión (solo si el usuario lo pide)
+### Publicar una versión (al terminar mejoras ya probadas, o si el usuario lo pide)
 
 1. Cambiar `Codigo fuente\version.txt` y escribir lo nuevo en `Codigo fuente\Novedades.txt`.
 2. PR a `main`, esperar que pasen las pruebas y fusionar.
@@ -320,7 +323,7 @@ usuarios. No hay forma de frenarlo después.
   medio núcleo (salvo navegadores minimizados y actualizadores). Anota en `dormidos.txt` y `Repair` los despierta si la app se cortó.
 - **La IA de dormir:** `Get-SleepDecision`. Parte de `Get-SleepStart` (lo que el programa es) y lo corrige el modelo `Dormir`, dentro de `modelo.json`,
   que cuenta qué pasó con cada programa, en total y por franja del día (`Veces`). Simulado el 19/12 con 300 usos inventados: reglas solas 71 %, el
-  modelo de las sugerencias 77 %, este 86 % (90 % con 5 experiencias del programa). Falta verlo con uso real. En `Update-Model` el paso ahora se adapta
+  modelo de las sugerencias 77 %, este 86 % (90 % con 5 experiencias del programa). El uso real lo probó el usuario (29/12). En `Update-Model` el paso ahora se adapta
   (`Pasos`): sumó de 1 a 4 puntos. Darle más peso a la IA, o frenarla según sus aciertos, **se probó y no convino**. Aprende solo de las notas de `Sleeper`: `pronto` (despertado antes de 15 minutos) y
   `trabajo`, en contra; `descanso` (2 horas sin usarse), a favor, también del que se deja despierto. `DormirSi`/`DormirNo` mandan sobre la IA, y
   `$sleepKeep` y Windows no entran en la decisión. También cuenta como trabajar mover más de 1 MB por segundo.
@@ -383,7 +386,7 @@ usuarios. No hay forma de frenarlo después.
 - **FPS solos:** ajuste `MedirFps`, activado de fábrica. `Test-FpsDue` decide: una vez por mes y por juego, tres intentos, y nunca si Windows va a mostrar su cartel. Para contar durante la partida usa la misma copia con permiso de las métricas (`Sync-GameLink`).
 - **Sección de Juegos:** `Get-GameFixes` arma lo arreglado y lo que falta, y `FixBoard` lo dibuja. Con el modo juego y `MedirFps` activados, además pone lo que falta en Windows.
 - **En las pruebas** `$gameServices = @()` y `$gameShells = '^$'`: sin eso pararían servicios y frenarían Steam de verdad.
-- **Sin probar todavía:** todo lo anterior con un juego de verdad.
+- **Uso real:** probado por el usuario (29/12). Falta mirar, desde el 1/1/2027, los límites que propone `carga.json`.
 - **Tamaño que se adapta:** `Get-TextZoom` (`Motor.ps1`) sale de la letra elegida (`Letra`: Pequena 1, Mediana 1,1, Grande 1,25), del tamaño de la ventana y del alto de la pantalla. `$App.Scale` = escala de Windows (`ScreenScale`) × `Zoom`, así `S` ya devuelve todo agrandado. `Set-UiZoom` cambia en vivo lo que está armado con `UiZoom.Apply` (`Ayudantes.cs`), que recuerda la medida original de cada cosa para que ir y volver no la corra. Lo que se guarde en píxeles fuera de un control hay que agrandarlo ahí. Los diálogos se arman cada vez, ya con el tamaño nuevo. La ventana mínima y las métricas del juego usan `ScreenScale`.
 - **Tipografía:** se compararon ocho; queda Segoe UI Variable. Es la de Windows 11 y no hay que incluirla.
 - **Estilo:** cada página tiene su color en `$pageHues`, para el menú (`NavButton.Hue`) y el título (`HeaderTile`). Los degradés salen de `Shapes.Partner`.
@@ -699,6 +702,10 @@ Todo está en `Cuidado.ps1` y se ve en Diagnóstico (`Get-CareDiagnosis`), Suger
 | 25/12/2026 | **2.28.0:** página Rendimiento, con la turbina 3D, y métricas sobre el juego más legibles, con la hora |
 | 25/12/2026 | **2.29.0:** avisos de Windows al empezar y al terminar de actualizar |
 | 25/12/2026 | **2.30.0:** ventiladores reales, estado de la refrigeración, una animación por pieza y tutorial de conexión |
+| 25/12/2026 | **2.30.1 (PR 56):** el aviso de que terminó de actualizar espera a que el usuario vuelva a la PC |
+| 25/12/2026 | **2.31.0 (PR 57):** velocidad de los ventiladores, todos a la vez o uno por uno |
+| 29/12/2026 | **2.32.0 (PR 59):** carga revisada cada dos minutos, juegos que se corrigen solos, menú con color por página y tamaño que se adapta a la ventana |
+| 29/12/2026 | **2.33.0 (PR 61):** limpieza a fondo de cualquier disco, limpieza automática que aprende, optimizador de discos SSD y rígidos, memoria de video en el modo juego y sugerencias de Resizable BAR y de la superposición de NVIDIA |
 | 24/12/2026 | **2.25.0:** datos más seguros cuando un archivo está ocupado, ventana que vuelve a su lugar y ajustes que no se pierden durante la limpieza automática |
 | 24/12/2026 | **2.24.0:** «Quitar juego» de la lista de Juegos, con vuelta atrás, más animaciones, más velocidad, ventana que se acomoda al tamaño y arreglos de aspecto |
 | 23/12/2026 | **2.21.0:** más animaciones, registro de errores y arreglos para otras escalas de pantalla |
@@ -739,8 +746,10 @@ Todo está en `Cuidado.ps1` y se ve en Diagnóstico (`Get-CareDiagnosis`), Suger
 
 0. Las capturas del README se rehacen con datos de ejemplo (copia aislada), nunca con los reales.
 
-1. **Respaldar la clave de los Releases** fuera de la PC (lo hace el usuario).
-2. **Probar de verdad** lo de la sección 2 de [`PENDIENTES.md`](PENDIENTES.md), sobre todo lo que borra o pide permiso
-   (espacio de Windows, llevar a otro disco, forzar, Restaurar) y volver a la versión anterior (2.8.0 → 2.7.0).
-3. **Lo que quedó de la sección 5 de PENDIENTES:** modo administrador más seguro, vigilar instalaciones, fotos HEIC y WebP, y separar `Limpiador-IA.ps1`. El detalle de lo descartado y por qué
+1. **Terminar de probar la 2.33.0:** limpieza a fondo, cartel del programa de imágenes sobre un juego, Resizable BAR y optimizador de discos. La lista
+   está en la sección 1 de [`PENDIENTES.md`](PENDIENTES.md). Las funciones de las versiones anteriores ya las probó el usuario (29/12).
+2. **Poner al día la página web** (`nitrosweep/nitrosweep.github.io`): quedó en la 2.23.0.
+3. **Respaldar la clave de los Releases** fuera de la PC (lo hace el usuario).
+4. **Probar en otros equipos:** placas AMD o Intel, portátiles y Windows 10.
+5. **Lo que quedó de la sección 5 de PENDIENTES:** modo administrador más seguro, prueba de capturas en GitHub, otras escalas de pantalla y separar `Limpiador-IA.ps1` (ya tiene unas 9.500 líneas). El detalle de lo descartado y por qué
    está en [`PLAN.md`](PLAN.md).
