@@ -1,4 +1,14 @@
 ﻿# Novedades de cada versión. La app las muestra después de actualizarse y salen en el Release de GitHub.
+## 2.33.0
+- «Limpieza a fondo», en Limpieza: junta en una sola lista todo lo que se puede liberar en el disco de Windows, con lo que ocupa cada cosa y qué pasa si lo borrás. Al terminar te dice cuánto lugar había y cuánto hay.
+- Encuentra lo que antes no veía: las compilaciones guardadas de Go, Rust y C++, los controladores viejos, lo que dejan los instaladores de la placa de video y los restos de una actualización de Windows.
+- Si al disco le queda poco lugar, espera menos para limpiar temporales y descargas. Los sombreadores de los juegos no: rehacerlos los traba.
+- El modo juego mira la memoria de la placa de video. Si ComfyUI u Ollama dejaron un modelo cargado y no están trabajando, les pide que lo suelten, sin cerrarlos.
+- Si abrís un juego con tu programa de imágenes con IA abierto, te aviso arriba del juego que así no va a andar de manera óptima. No lo cierro.
+- En portátiles y PC con un solo plan de energía, el modo juego ahora pone a Windows en su modo de mejor rendimiento, y al salir vuelve al que tenías.
+- «Frenos ocultos» suma tres: Resizable BAR apagado, la placa de video en una ranura lenta y Windows en modo de ahorro.
+- La sección «Qué arreglé y qué falta» avisa si un juego está en un disco rígido y tenés un SSD.
+- «Optimizar solo» recupera la memoria de un modelo de IA que nadie usa hace veinte minutos, si hace falta lugar. Los programas de IA que trabajan no se duermen ni se limitan.
 ## 2.32.0
 - Optimizar muestra, con su ícono, los programas abiertos y los que trabajan de fondo, como el Administrador de tareas: cuánto procesador, memoria y disco usa cada uno, en vivo.
 - «Qué trabaja de fondo» separa lo tuyo de lo de Windows, suma el disco y la placa de video, y después de dormir programas te muestra cuánto cambió, medido.

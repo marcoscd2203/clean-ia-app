@@ -56,7 +56,39 @@ Describe 'Comprimidos ya descomprimidos' {
     }
 }
 
+Describe 'Limpieza a fondo' {
+    BeforeAll {
+        function New-Row($category, $bytes, $admin = $null, $open = $false, $path = "$($systemRoot)Ejemplo") { [pscustomobject]@{ Id = "x:$category"; Nombre = "Fila $category"; Categoria = $category; Bytes = [long]$bytes; Archivos = 1; Abierta = $open; SinMedir = $admin -eq 'componentes'; Entrada = [pscustomobject]@{ Admin = $admin; Rutas = @($path) } } }
+        $settings = @{ Niveles = @{ desarrollo = 'Nunca' } }
+    }
+    It 'junta todo, marca lo que vuelve solo y deja sin marcar lo que no tiene vuelta' {
+        $rows = @((New-Row 'apps' 100MB), (New-Row 'navegadores' 50MB $null $true), (New-Row 'temporales' 20MB), (New-Row 'compilado' 11GB), (New-Row 'windows' 0 'componentes'), (New-Row 'windows' 1GB 'descargas'), (New-Row 'desarrollo' 9GB), (New-Row 'apps' 7GB $null $false 'Q:\Otro'))
+        $space = @([pscustomobject]@{ Parte = 'anterior'; Nombre = 'Vieja'; Texto = 't'; Bytes = $null }, [pscustomobject]@{ Parte = 'sobras'; Nombre = 'Restos'; Texto = 't'; Bytes = 2GB })
+        $plan = @(Get-DeepCleanPlan $rows $space 300MB $settings)
+        @($plan | Where-Object Marcado | ForEach-Object Id) | Should -Be @('programas', 'temporales', 'todo|x:compilado', 'windows|componentes', 'windows|descargas', 'espacio|sobras')
+        @($plan | Where-Object { -not $_.Marcado } | ForEach-Object Id) | Should -Be @('espacio|anterior', 'papelera', 'abiertas')
+        Get-DeepCleanTotal $plan | Should -Be (120MB + 11GB + 1GB + 2GB) -Because 'lo que está en Nunca, abierto o en otro disco no cuenta'
+    }
+    It 'hace solo lo elegido' {
+        Mock Invoke-CacheClean { @([pscustomobject]@{ Nombre = 'a'; Bytes = 5MB }) }; Mock Invoke-WindowsSpace { @([pscustomobject]@{ Nombre = 'b'; Bytes = 7MB; Motivo = '' }) }
+        $plan = @(Get-DeepCleanPlan @((New-Row 'apps' 100MB), (New-Row 'compilado' 11GB)) @([pscustomobject]@{ Parte = 'hibernacion'; Nombre = 'h'; Texto = 't'; Bytes = 1GB }) 0 $settings)
+        (Invoke-DeepClean @($plan | Where-Object Marcado) $null).Bytes | Should -Be 5MB
+        Should -Invoke Invoke-WindowsSpace -Times 0 -Exactly; Should -Invoke Invoke-CacheClean -Times 1 -Exactly -ParameterFilter { @($rows).Count -eq 2 }
+        (Invoke-DeepClean @($plan | Where-Object Id -like 'espacio*') $null).Bytes | Should -Be 7MB
+        Should -Invoke Invoke-WindowsSpace -Times 1 -Exactly -ParameterFilter { $parts -eq 'hibernacion' }
+    }
+}
+
 Describe 'Espacio de Windows' {
+    It 'los restos de una actualización se quitan recién a los diez días' {
+        $root = Join-Path $TestDrive 'restos'; $old = Join-Path $root '$Windows.~BT'; $new = Join-Path $root '$Windows.~WS'
+        New-File "$old\Sources\a.wim" 3MB | Out-Null; New-File "$new\b.bin" 1MB | Out-Null
+        [IO.Directory]::SetLastWriteTime($old, (Get-Date).AddDays(-20))
+        ($found = @(Get-WindowsSpaceInfo $root | Where-Object Parte -eq 'sobras')).Count | Should -Be 1; $found[0].Bytes | Should -Be 3MB
+        (Clear-WindowsSpacePart $root 'sobras').Motivo | Should -Be ''
+        [IO.Directory]::Exists($old) | Should -BeFalse; [IO.Directory]::Exists($new) | Should -BeTrue
+        (Clear-WindowsSpacePart $root 'sobras').Motivo | Should -Be 'ya no estaba'
+    }
     It 'borra la versión anterior aunque sus archivos sean de otro dueño' {
         $root = Join-Path $TestDrive 'disco'
         New-File (Join-Path $root 'Windows.old\Windows\System32\a.dll') 1MB | Out-Null

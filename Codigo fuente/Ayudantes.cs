@@ -3928,6 +3928,51 @@ public static class GameBooster
     [DllImport("kernel32.dll")] private static extern bool GetProcessDefaultCpuSets(IntPtr process, uint[] ids, uint count, out uint needed);
     [DllImport("psapi.dll")] private static extern bool EmptyWorkingSet(IntPtr process);
 
+    [StructLayout(LayoutKind.Sequential)] private struct Listener { public uint State, LocalAddress, LocalPort, RemoteAddress, RemotePort; public int Owner; }
+    [DllImport("iphlpapi.dll")] private static extern uint GetExtendedTcpTable(IntPtr table, ref int size, bool order, int family, int kind, uint reserved);
+    [DllImport("powrprof.dll")] private static extern uint PowerSetActiveOverlayScheme(Guid mode);
+    [DllImport("powrprof.dll")] private static extern uint PowerGetEffectiveOverlayScheme(out Guid mode);
+
+    // El «Modo de energía» de Configuración, que va por encima del plan. Vacío: este Windows no lo tiene.
+    public static string PowerMode() { try { Guid mode; return PowerGetEffectiveOverlayScheme(out mode) == 0 ? mode.ToString() : ""; } catch (EntryPointNotFoundException) { return ""; } }
+    public static bool SetPowerMode(string mode) { try { return PowerSetActiveOverlayScheme(new Guid(mode)) == 0; } catch (EntryPointNotFoundException) { return false; } }
+
+    // Cuánta memoria de la placa de video tiene ocupada cada programa: número de proceso y bytes.
+    public static Dictionary<int, long> VideoUse()
+    {
+        var all = new Dictionary<int, long>();
+        try
+        {
+            foreach (System.Collections.DictionaryEntry entry in new System.Diagnostics.PerformanceCounterCategory("GPU Process Memory").ReadCategory()["Dedicated Usage"])
+            {
+                var found = System.Text.RegularExpressions.Regex.Match((string)entry.Key, @"pid_(\d+)"); if (!found.Success) continue;
+                int id = int.Parse(found.Groups[1].Value); long was; all.TryGetValue(id, out was);
+                all[id] = was + ((System.Diagnostics.InstanceData)entry.Value).RawValue;
+            }
+        }
+        catch (Exception) { }
+        return all;
+    }
+
+    // Los puertos en los que un programa atiende pedidos.
+    public static int[] Ports(int id)
+    {
+        int size = 0; GetExtendedTcpTable(IntPtr.Zero, ref size, false, 2, 3, 0);
+        IntPtr table = Marshal.AllocHGlobal(size += 4096); var ports = new List<int>();
+        try
+        {
+            if (GetExtendedTcpTable(table, ref size, false, 2, 3, 0) != 0) return new int[0];
+            int count = Marshal.ReadInt32(table), row = Marshal.SizeOf(typeof(Listener));
+            for (int i = 0; i < count; i++)
+            {
+                var one = (Listener)Marshal.PtrToStructure(new IntPtr(table.ToInt64() + 4 + i * row), typeof(Listener)); if (one.Owner != id) continue;
+                int port = (int)((one.LocalPort & 0xFF) << 8 | (one.LocalPort >> 8 & 0xFF)); if (!ports.Contains(port)) ports.Add(port);
+            }
+        }
+        finally { Marshal.FreeHGlobal(table); }
+        return ports.ToArray();
+    }
+
     // Los núcleos que les quedan a los demás programas mientras jugás: los de bajo consumo si el procesador tiene; si no, un tercio, los últimos.
     // Vacío: hay muy pocos para repartir. $data: lo que informa Windows, 32 bytes por procesador lógico.
     public static uint[] SpareCores() { int size; GetSystemCpuSetInformation(null, 0, out size, IntPtr.Zero, 0); if (size <= 0) return new uint[0]; var data = new byte[size]; return GetSystemCpuSetInformation(data, size, out size, IntPtr.Zero, 0) ? PickSpare(data) : new uint[0]; }

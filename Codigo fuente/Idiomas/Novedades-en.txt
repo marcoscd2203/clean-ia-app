@@ -1,4 +1,14 @@
 ﻿# What changed in each version, for the app in English. The Spanish list is in Novedades.txt.
+## 2.33.0
+- "Deep clean", in Cleaning: one list with everything that can be freed on the Windows drive, how much each item takes and what happens if you delete it. When it finishes it tells you how much space there was and how much there is.
+- It finds what it couldn't see before: saved Go, Rust and C++ builds, old drivers, what graphics card installers leave behind and leftovers from a Windows update.
+- When the drive is running low, it waits less before clearing temporary files and downloads. Not game shaders: rebuilding them causes stutters.
+- Game mode looks at the graphics card's memory. If ComfyUI or Ollama left a model loaded and aren't working, it asks them to let it go, without closing them.
+- If you open a game while your AI image program is open, I warn you on top of the game that it won't run at its best. I don't close it.
+- On laptops and PCs with a single power plan, game mode now puts Windows in its best performance mode, and goes back to yours when you quit.
+- "Hidden brakes" adds three: Resizable BAR turned off, the graphics card in a slow slot and Windows in power saving mode.
+- "What I fixed and what's left" tells you if a game is on a hard drive and you have an SSD.
+- "Optimize automatically" recovers the memory of an AI model nobody has used for twenty minutes, if space is needed. AI programs that are working are never put to sleep or limited.
 ## 2.32.0
 - Optimize shows, with their icons, the programs that are open and the ones working in the background, like Task Manager: how much processor, memory and disk each one uses, live.
 - "What works in the background" separates yours from Windows' own, adds the disk and graphics card, and after putting programs to sleep shows you how much changed, measured.

@@ -28,6 +28,8 @@ $Categories = [ordered]@{
     'apps'         = @{ Nombre = 'Otros programas';            Tipo = 'cache';     Nivel = 'Automatico' }
     'sistema'      = @{ Nombre = 'Sombreadores y Windows';     Tipo = 'cache';     Nivel = 'Automatico' }
     'desarrollo'   = @{ Nombre = 'Herramientas de desarrollo'; Tipo = 'cache';     Nivel = 'Automatico' }
+    # Enteras, aunque se hayan usado hoy: no se pierde nada, pero la próxima vez el programa tarda más.
+    'compilado'    = @{ Nombre = 'Compilaciones guardadas';    Tipo = 'cache';     Nivel = 'Sugerido'; SoloPreguntar = $true }
     'temporales'   = @{ Nombre = 'Archivos temporales';        Tipo = 'cache';     Nivel = 'Automatico' }
     # SoloPreguntar: nunca pasa a Automático, ni siquiera importando ajustes.
     'windows'      = @{ Nombre = 'Windows (pide permiso)';     Tipo = 'cache';     Nivel = 'Sugerido'; SoloPreguntar = $true }
@@ -530,8 +532,15 @@ function Get-AIInstallName($install) {
     return "$label ($leaf)"
 }
 
-function Get-CacheCatalog($settings) {
+# ¿Al disco de Windows le queda poco? Entonces se espera menos antes de limpiar.
+function Test-LowSpace($settings, $drive = (New-Object IO.DriveInfo($systemRoot))) {
+    return $drive.AvailableFreeSpace -lt [Math]::Max([long]$settings.UmbralGB * 1GB, [long](0.1 * $drive.TotalSize))
+}
+
+# $low: con poco lugar, lo que se guarda por las dudas dura menos. Los sombreadores no: rehacerlos traba los juegos.
+function Get-CacheCatalog($settings, $low = $null) {
     if (-not $settings) { $settings = Get-Settings }
+    if ($null -eq $low) { $low = try { Test-LowSpace $settings } catch { $false } }
     $table = [ordered]@{}
 
     # Apps de IA locales: archivos temporales de ComfyUI y kernels que CUDA, Triton y PyTorch compilan y vuelven a compilar.
@@ -650,6 +659,20 @@ function Get-CacheCatalog($settings) {
     Add-CatalogPath $table 'dev:nuget' 'NuGet (descargas)' 'desarrollo' $null "$localAppData\NuGet\v3-cache" 14
     Add-CatalogPath $table 'dev:gradle' 'Gradle (descargas)' 'desarrollo' $null "$userProfile\.gradle\caches\modules-2\files-2.1" 30
 
+    Add-CatalogPath $table 'dev:cargo' 'Rust (descargas)' 'desarrollo' $null "$(if ($env:CARGO_HOME) { $env:CARGO_HOME } else { "$userProfile\.cargo" })\registry\cache" 30
+    Add-CatalogPath $table 'dev:composer' 'Composer (descargas)' 'desarrollo' $null "$localAppData\Composer\files" 14
+    Add-CatalogPath $table 'dev:electron' 'Electron (descargas)' 'desarrollo' $null "$localAppData\electron\Cache" 14
+    # Go y compañía guardan cada compilación. Go borra solo lo que nadie usó en cinco días: con proyectos grandes igual llega a varios GB.
+    $go = if ($env:GOCACHE) { $env:GOCACHE } else { "$localAppData\go-build" }
+    Add-CatalogPath $table 'todo:go' 'Go · compilaciones' 'compilado' '^(go|compile|link|gopls)$' $go 0
+    Add-CatalogPath $table 'todo:sccache' 'Rust y C++ · compilaciones (sccache)' 'compilado' '^sccache$' "$localAppData\Mozilla\sccache\cache" 0
+    Add-CatalogPath $table 'todo:ccache' 'C++ · compilaciones (ccache)' 'compilado' '^(ccache|cl|clang|gcc)$' "$localAppData\ccache" 0
+    Add-CatalogPath $table 'todo:vcpkg' 'vcpkg · paquetes compilados' 'compilado' '^vcpkg$' "$localAppData\vcpkg\archives" 0
+
+    # Lo que los instaladores de NVIDIA y AMD descomprimen en la raíz del disco y dejan ahí.
+    foreach ($name in 'NVIDIA', 'AMD') { Add-CatalogPath $table 'apps:controladores' 'Instaladores de la placa de video' 'apps' $null (Join-Path $systemRoot $name) 0 }
+    if ($table.Contains('apps:controladores')) { $table['apps:controladores'].Reposo = 7 }
+
     # Creación: vistas previas y paquetes que cada programa vuelve a armar o a bajar.
     foreach ($name in 'Media Cache Files', 'Media Cache') { Add-CatalogPath $table 'app:adobe' 'Adobe · vistas previas' 'apps' '^(adobe premiere|afterfx|adobe media encoder|adobe audition)' "$roamingAppData\Adobe\Common\$name" 30 }
     Add-CatalogPath $table 'dev:unity' 'Unity · paquetes' 'desarrollo' '^unity' "$localAppData\Unity\cache\packages" 30
@@ -663,6 +686,14 @@ function Get-CacheCatalog($settings) {
     $table['tmp:usuario'].Reposo = 2
     # Claude guarda cada sesión en su carpeta: se mira una por una, porque la de arriba siempre está en uso.
     $table['tmp:usuario'].Contenedores = @("$temp\claude") + @(Get-ChildFolders "$temp\claude")
+
+    if ($low) {
+        foreach ($entry in $table.Values) {
+            if ($entry.Categoria -eq 'sistema') { continue }
+            if ($entry.EdadDias -gt 5) { $entry.EdadDias = [Math]::Max(3, [int][Math]::Floor($entry.EdadDias / 3)) }
+            if ($entry.Reposo -gt 1) { $entry.Reposo = [int][Math]::Ceiling($entry.Reposo / 2) }
+        }
+    }
 
     foreach ($entry in @($table.Values)) {
         $paths = @($entry.Rutas | Where-Object { (Test-SafePath $_) -and -not (Test-Excluded $settings $_) })
@@ -700,6 +731,41 @@ function Get-WindowsLeftFiles([string]$windows, [string]$part) {
     }
 }
 
+# Controladores que quedaron de versiones anteriores: del mismo fabricante y para lo mismo, todos menos el más nuevo.
+# $entries: Carpeta, Inf (oem12.inf), Marca, Clase, Fecha y Version. Sin eso, los lee de Windows.
+function Get-OldDrivers([string]$windows, $entries = $null) {
+    if ($null -eq $entries) {
+        $base = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('SYSTEM\DriverDatabase\DriverPackages')
+        if (-not $base) { return }
+        $entries = @(foreach ($name in $base.GetSubKeyNames()) {
+            $key = $base.OpenSubKey($name)
+            if (-not $key) { continue }
+            $data = $key.GetValue('Version')
+            if ($data -is [byte[]] -and $data.Length -ge 40) {
+                [pscustomobject]@{ Carpeta = $name; Inf = [string]$key.GetValue(''); Marca = [string]$key.GetValue('Provider'); Clase = [BitConverter]::ToString($data, 8, 16); Fecha = [BitConverter]::ToInt64($data, 24); Version = [BitConverter]::ToUInt64($data, 32) }
+            }
+            $key.Close()
+        })
+        $base.Close()
+    }
+    $groups = @{}
+    foreach ($entry in $entries) {
+        # Los que trae Windows no se tocan: solo los que se instalaron aparte.
+        if ($entry.Inf -notmatch '^oem\d+\.inf$' -or $entry.Carpeta -notmatch '^(.+\.inf)_') { continue }
+        $id = "$($Matches[1])|$($entry.Marca)|$($entry.Clase)".ToLower()
+        if (-not $groups[$id]) { $groups[$id] = New-Object Collections.ArrayList }
+        [void]$groups[$id].Add($entry)
+    }
+    foreach ($id in $groups.Keys) {
+        if ($groups[$id].Count -lt 2) { continue }
+        foreach ($entry in @($groups[$id] | Sort-Object Fecha, Version -Descending | Select-Object -Skip 1)) {
+            $size = 0L
+            try { foreach ($file in (New-Object IO.DirectoryInfo([IO.Path]::Combine($windows, 'System32\DriverStore\FileRepository', $entry.Carpeta))).GetFiles('*', 'AllDirectories')) { $size += $file.Length } } catch { }
+            [pscustomobject]@{ Inf = $entry.Inf; Carpeta = $entry.Carpeta; Bytes = $size }
+        }
+    }
+}
+
 # Limpia las partes pedidas y devuelve cuánto liberó cada una.
 function Clear-WindowsPart([string]$windows, [string]$part, [bool]$real) {
     $result = @{ Parte = $part; Bytes = 0L; Archivos = 0; Fallidos = 0; Motivo = '' }
@@ -723,6 +789,22 @@ function Clear-WindowsPart([string]$windows, [string]$part, [bool]$real) {
         $result.Bytes = [Math]::Max(0L, $drive.AvailableFreeSpace - $before)
         return $result
     }
+    if ($part -eq 'controladores') {
+        if (-not $real) { return $result }
+        foreach ($driver in @(Get-OldDrivers $windows)) {
+            # Sin /force: si alguna pieza lo está usando, Windows se niega y queda donde estaba.
+            & "$windows\System32\cmd.exe" /d /c "pnputil /delete-driver $($driver.Inf) >nul 2>&1"
+            if ($LASTEXITCODE -in 0, 3010) { $result.Bytes += $driver.Bytes; $result.Archivos++ } else { $result.Fallidos++ }
+        }
+        return $result
+    }
+    if ($part -eq 'descargas' -and $real) {
+        # Lo que se guarda para compartirlo con otras PC. Lo borra Windows.
+        try {
+            $size = [long](Get-ChildItem -LiteralPath "$windows\ServiceProfiles\NetworkService\AppData\Local\Microsoft\Windows\DeliveryOptimization\Cache" -Recurse -File -Force -ErrorAction Stop | Measure-Object Length -Sum).Sum
+            if ($size) { Delete-DeliveryOptimizationCache -Force -ErrorAction Stop; $result.Bytes += $size }
+        } catch { }
+    }
     $service = $null
     if ($real -and $part -eq 'descargas') {
         $service = Get-Service wuauserv -ErrorAction SilentlyContinue
@@ -742,6 +824,7 @@ function Clear-WindowsPart([string]$windows, [string]$part, [bool]$real) {
 $windowsParts = [ordered]@{
     descargas   = @('Actualizaciones ya descargadas', 'Lo que Windows Update bajó. Si falta algo, lo vuelve a bajar.')
     registros   = @('Registros y volcados de Windows', 'Registros cerrados de actualizaciones y copias de memoria de errores pasados.')
+    controladores = @('Controladores viejos', 'Versiones anteriores de la placa de video y otras piezas. Queda la más nueva, y la que esté en uso no se toca.')
     componentes = @('Componentes viejos de Windows', 'Versiones reemplazadas por actualizaciones. Las quita Windows y puede tardar varios minutos.')
 }
 
@@ -759,7 +842,7 @@ function Invoke-WindowsCleanup([string[]]$parts, $progress) {
     [void][IO.Directory]::CreateDirectory($work)
     $answer = Join-Path $work 'resultado.json'
     if ([IO.File]::Exists($answer)) { [IO.File]::Delete($answer) }
-    $functions = @(foreach ($name in 'Get-WindowsLeftFiles', 'Clear-WindowsPart') { "function $name {$((Get-Command $name -CommandType Function).Definition)}" }) -join "`n"
+    $functions = @(foreach ($name in 'Get-WindowsLeftFiles', 'Get-OldDrivers', 'Clear-WindowsPart') { "function $name {$((Get-Command $name -CommandType Function).Definition)}" }) -join "`n"
     $names = @($parts | Where-Object { $windowsParts.Contains($_) } | ForEach-Object { "'$_'" }) -join ','
     $script = "`$ErrorActionPreference='Stop'`n$functions`n`$r=@(foreach(`$p in $names){try{Clear-WindowsPart $(ConvertTo-Literal $windowsPrefix.TrimEnd('\')) `$p `$true}catch{@{Parte=`$p;Bytes=0;Archivos=0;Fallidos=0;Motivo=`$_.Exception.Message}}})`n[IO.File]::WriteAllText($(ConvertTo-Literal $answer),(ConvertTo-Json @{Lista=`$r} -Depth 4),(New-Object Text.UTF8Encoding(`$false)))"
     # Sin comentarios ni sangrías: la línea de comandos de Windows tiene un máximo.
@@ -784,19 +867,32 @@ function Invoke-WindowsCleanup([string[]]$parts, $progress) {
 # restauración y la compresión de sus propios archivos. Todo pide permiso y siempre se pregunta.
 $windowsSpaceParts = [ordered]@{
     anterior     = @('Versión anterior de Windows', 'Windows.old: la copia que quedó de la actualización. Borrarla impide volver a esa versión desde Configuración.')
+    sobras       = @('Restos de una actualización de Windows', 'Los archivos con los que Windows preparó una versión nueva y no borró. Ya no hacen falta.')
     hibernacion  = @('Hibernación', 'Apaga la hibernación y borra su archivo. También se apaga el inicio rápido: la compu tarda unos segundos más en prender.')
     restauracion = @('Puntos de restauración viejos', 'Deja solo el último punto de restauración del disco del sistema.')
     compactar    = @('Comprimir Windows', 'Comprime los archivos de Windows con su propia herramienta (CompactOS). Libera de 2 a 5 GB y se puede deshacer. Tarda varios minutos.')
 }
 
-function Get-WindowsSpaceInfo {
-    $root = $systemRoot.TrimEnd('\')
+# Las carpetas que arma Windows para pasar a otra versión, si nadie las tocó en diez días. También corre como administrador.
+function Get-UpgradeLeftovers([string]$root) {
+    foreach ($name in '$Windows.~BT', '$Windows.~WS', '$GetCurrent') {
+        $folder = New-Object IO.DirectoryInfo("$root\$name")
+        if ($folder.Exists -and -not ($folder.Attributes -band [IO.FileAttributes]::ReparsePoint) -and $folder.LastWriteTime -lt (Get-Date).AddDays(-10)) { $folder.FullName }
+    }
+}
+
+function Get-WindowsSpaceInfo([string]$root = $systemRoot.TrimEnd('\')) {
     $old = "$root\Windows.old"
     $hiber = "$root\hiberfil.sys"
     $items = New-Object Collections.Generic.List[object]
     if ([IO.Directory]::Exists($old)) {
         $since = try { ([IO.DirectoryInfo]$old).CreationTime } catch { $null }
         $items.Add([pscustomobject]@{ Parte = 'anterior'; Nombre = $windowsSpaceParts.anterior[0]; Texto = $windowsSpaceParts.anterior[1]; Bytes = $null; Desde = $since })
+    }
+    $left = @(Get-UpgradeLeftovers $root)
+    if ($left.Count) {
+        $size = 0L; foreach ($path in $left) { try { $size += [FileTools]::Measure($path, 0).Bytes } catch { } }
+        $items.Add([pscustomobject]@{ Parte = 'sobras'; Nombre = $windowsSpaceParts.sobras[0]; Texto = $windowsSpaceParts.sobras[1]; Bytes = $size; Desde = $null })
     }
     if ([IO.File]::Exists($hiber)) {
         $size = try { ([IO.FileInfo]$hiber).Length } catch { $null }
@@ -819,15 +915,17 @@ function Clear-WindowsSpacePart([string]$root, [string]$part) {
     $before = $drive.AvailableFreeSpace
     $system = Join-Path $env:SystemRoot 'System32'
     switch ($part) {
-        'anterior' {
-            $old = "$root\Windows.old"
-            if (-not [IO.Directory]::Exists($old)) { $result.Motivo = 'ya no estaba'; return $result }
+        { $_ -in 'anterior', 'sobras' } {
+            $folders = @(if ($part -eq 'sobras') { Get-UpgradeLeftovers $root } elseif ([IO.Directory]::Exists("$root\Windows.old")) { "$root\Windows.old" })
+            if (-not $folders.Count) { $result.Motivo = 'ya no estaba'; return $result }
+            foreach ($old in $folders) {
             # Los archivos son de TrustedInstaller: primero pasan a ser de Administradores, sin preguntas ni idioma.
             # Por cmd, para que los avisos de los programas no corten el script.
             & "$system\cmd.exe" /d /c "icacls `"$old`" /setowner *S-1-5-32-544 /T /C /Q >nul 2>&1"
             & "$system\cmd.exe" /d /c "icacls `"$old`" /grant *S-1-5-32-544:F /T /C /Q >nul 2>&1"
             & "$system\cmd.exe" /d /c "attrib -r -s -h `"$old\*`" /s /d >nul 2>&1 & rd /s /q `"$old`" >nul 2>&1"
             if ([IO.Directory]::Exists($old)) { $result.Motivo = 'quedaron archivos que Windows no dejó borrar' }
+            }
         }
         'hibernacion' {
             & "$system\cmd.exe" /d /c "powercfg /hibernate off >nul 2>&1"
@@ -856,7 +954,7 @@ function Invoke-WindowsSpace([string[]]$parts, $progress) {
     [void][IO.Directory]::CreateDirectory($work)
     $answer = Join-Path $work 'espacio.json'
     if ([IO.File]::Exists($answer)) { [IO.File]::Delete($answer) }
-    $function = "function Clear-WindowsSpacePart {$((Get-Command Clear-WindowsSpacePart -CommandType Function).Definition)}"
+    $function = @(foreach ($name in 'Get-UpgradeLeftovers', 'Clear-WindowsSpacePart') { "function $name {$((Get-Command $name -CommandType Function).Definition)}" }) -join "`n"
     $names = ($parts | ForEach-Object { "'$_'" }) -join ','
     $root = $systemRoot.TrimEnd('\')
     $script = "`$ErrorActionPreference='Stop'`n$function`n`$r=@(foreach(`$p in $names){try{Clear-WindowsSpacePart $(ConvertTo-Literal $root) `$p}catch{@{Parte=`$p;Bytes=0;Motivo=`$_.Exception.Message}}})`n[IO.File]::WriteAllText($(ConvertTo-Literal $answer),(ConvertTo-Json @{Lista=`$r} -Depth 4),(New-Object Text.UTF8Encoding(`$false)))"
@@ -880,6 +978,44 @@ function Invoke-WindowsSpace([string[]]$parts, $progress) {
     return $results
 }
 
+# ---------------------------------------------------------------- Limpieza a fondo del disco de Windows
+
+# Todo lo que se puede liberar, junto: las cachés, lo de Windows que pide permiso y lo que guarda por las dudas. $rows sale de Measure-Catalog
+# y $space de Get-WindowsSpaceInfo. Viene marcado solo lo que se vuelve a crear solo; lo que no tiene vuelta lo elige la persona.
+function Get-DeepCleanPlan($rows, $space, [long]$bin = 0, $settings = (Get-Settings)) {
+    $new = { param($id, $name, $text, $bytes, $on, $items, $unknown) [pscustomobject]@{ Id = $id; Nombre = $name; Texto = $text; Bytes = [long]$bytes; Marcado = [bool]$on; Elementos = @($items); SinMedir = [bool]$unknown } }
+    $ours = @($rows | Where-Object { $_ -and ($_.Bytes -gt 0 -or $_.SinMedir) -and (Get-CategoryLevel $settings $_.Categoria) -ne 'Nunca' -and ($_.Entrada.Admin -or @($_.Entrada.Rutas | Where-Object { ([string]$_).StartsWith($systemRoot, [StringComparison]::OrdinalIgnoreCase) }).Count) })
+    $open = @($ours | Where-Object { $_.Abierta }); $free = @($ours | Where-Object { -not $_.Abierta })
+    $sum = { param($list) [long](@($list) | Measure-Object Bytes -Sum).Sum }
+    $names = { param($list) $some = @($list | Sort-Object Bytes -Descending); $first = @($some | Select-Object -First 4 | ForEach-Object { $_.Nombre } | Select-Object -Unique); "$($first -join ', ')$(if ($some.Count -gt 4) { ' y más' })" }
+    $caches = @($free | Where-Object { -not $_.Entrada.Admin -and $_.Categoria -notin 'temporales', 'compilado' })
+    if ($caches.Count) { & $new 'programas' 'Cachés de programas' "$(& $names $caches). Se vuelven a crear solas." (& $sum $caches) $true $caches }
+    $temporary = @($free | Where-Object { $_.Categoria -eq 'temporales' })
+    if ($temporary.Count) { & $new 'temporales' 'Archivos temporales' 'Lo que los programas dejaron y nadie tocó en días.' (& $sum $temporary) $true $temporary }
+    foreach ($row in @($free | Where-Object { $_.Categoria -eq 'compilado' } | Sort-Object Bytes -Descending)) { & $new "todo|$($row.Id)" $row.Nombre 'No perdés nada: la próxima compilación tarda más, porque se arma de nuevo.' $row.Bytes $true @($row) }
+    foreach ($row in @($free | Where-Object { $_.Entrada.Admin })) { & $new "windows|$($row.Entrada.Admin)" $row.Nombre ([string]@($row.Entrada.Rutas)[0]) $row.Bytes $true @($row) $row.SinMedir }
+    foreach ($item in @($space | Where-Object { $_ })) { & $new "espacio|$($item.Parte)" $item.Nombre $item.Texto ([long]$item.Bytes) ($item.Parte -eq 'sobras') @($item.Parte) ($null -eq $item.Bytes) }
+    if ($bin -gt 0) { & $new 'papelera' 'Papelera' 'Lo que borraste y todavía se puede recuperar. Después de esto, no.' $bin $false @() }
+    if ($open.Count) { & $new 'abiertas' 'Está abierto y lo salto' "$(& $names $open). Cerralos antes si querés que los limpie también." (& $sum $open) $false @() }
+}
+
+function Get-DeepCleanTotal($plan) { [long](@($plan | Where-Object { $_.Marcado }) | Measure-Object Bytes -Sum).Sum }
+
+function Invoke-DeepClean($plan, $progress) {
+    $drive = New-Object IO.DriveInfo($systemRoot); $before = $drive.AvailableFreeSpace
+    $rows = @($plan | Where-Object { $_.Id -match '^(programas|temporales|todo\||windows\|)' } | ForEach-Object { $_.Elementos })
+    $clean = @(if ($rows.Count) { Invoke-CacheClean $rows $progress 'A fondo' })
+    $parts = @($plan | Where-Object { $_.Id -like 'espacio|*' } | ForEach-Object { $_.Elementos })
+    $space = @(if ($parts.Count) { Invoke-WindowsSpace $parts $progress })
+    $bin = 0L
+    if (@($plan | Where-Object { $_.Id -eq 'papelera' }).Count) {
+        if ($progress) { $progress.Texto = 'Vaciando la Papelera…' }
+        try { $usage = [DriveRecycleBin]::Query($systemRoot); [DriveRecycleBin]::Empty([IntPtr]::Zero, $systemRoot); $bin = [long]$usage.Bytes; Write-CleanupLog 'Papelera (A fondo)' $systemRoot $bin (Get-ItemsText $usage.Items); Add-FreedRecord $bin 'Papelera (A fondo)' } catch { }
+    }
+    [pscustomobject]@{ Limpieza = $clean; Espacio = $space; Papelera = $bin; Antes = $before; Ahora = $drive.AvailableFreeSpace
+                       Bytes = [long](@($clean) | Measure-Object Bytes -Sum).Sum + [long](@($space) | Measure-Object Bytes -Sum).Sum + $bin }
+}
+
 # Mide cada entrada del catálogo. $progress es un hashtable sincronizado opcional.
 function Measure-Catalog($catalog, $progress) {
     $running = Get-RunningNames
@@ -889,7 +1025,9 @@ function Measure-Catalog($catalog, $progress) {
         if ($progress) { $progress.Texto = "Midiendo $($entry.Nombre)…"; $progress.Hecho = $index; $progress.Total = $catalog.Count }
         $bytes = 0L; $files = 0
         # Si una parte no se puede medir, queda con lo que se llegó a sumar y las demás siguen.
-        try { if ($entry.Admin) {
+        try { if ($entry.Admin -eq 'controladores') {
+            foreach ($driver in @(Get-OldDrivers $windowsPrefix.TrimEnd('\'))) { $bytes += $driver.Bytes; $files++ }
+        } elseif ($entry.Admin) {
             foreach ($file in @(if ($entry.Admin -ne 'componentes') { Get-WindowsLeftFiles $windowsPrefix.TrimEnd('\') $entry.Admin })) { $bytes += $file.Length; $files++ }
         } else {
             foreach ($path in $entry.Rutas) {

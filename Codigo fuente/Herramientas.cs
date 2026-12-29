@@ -501,6 +501,43 @@ public sealed class PanelLook
 }
 
 // Las métricas sobre el juego. Es una ventana común, siempre arriba, que deja pasar los clics: no toca el juego.
+// Un cartel que se ve unos segundos sobre el juego y se va solo. No toma el foco y los clics lo atraviesan.
+public sealed class GameNotice : Form
+{
+    private readonly string title, text; private readonly Font strong, body; private readonly int edge; private readonly System.Windows.Forms.Timer life = new System.Windows.Forms.Timer();
+
+    public GameNotice(string title, string text, Rectangle screen, float zoom, int seconds)
+    {
+        this.title = Idioma.T(title); this.text = Idioma.T(text); edge = (int)(18 * zoom);
+        FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual; TopMost = true; AutoScaleMode = AutoScaleMode.None; Text = "NitroSweep";
+        BackColor = Color.FromArgb(24, 28, 38); Opacity = 0.95; DoubleBuffered = true;
+        strong = new Font("Segoe UI Semibold", 18 * zoom, FontStyle.Regular, GraphicsUnit.Pixel); body = new Font("Segoe UI", 15 * zoom, FontStyle.Regular, GraphicsUnit.Pixel);
+        int width = Math.Min((int)(520 * zoom), screen.Width - 2 * edge), inner = width - 2 * edge - (int)(6 * zoom);
+        int high = TextRenderer.MeasureText(this.title, strong, new Size(inner, 0), Flags).Height + edge / 3 + TextRenderer.MeasureText(this.text, body, new Size(inner, 0), Flags).Height;
+        Bounds = new Rectangle(screen.Left + (screen.Width - width) / 2, screen.Top + 2 * edge, width, high + 2 * edge);
+        using (var shape = new System.Drawing.Drawing2D.GraphicsPath())
+        {
+            int round = edge; shape.AddArc(0, 0, round, round, 180, 90); shape.AddArc(Width - round, 0, round, round, 270, 90); shape.AddArc(Width - round, Height - round, round, round, 0, 90); shape.AddArc(0, Height - round, round, round, 90, 90); shape.CloseFigure();
+            Region = new Region(shape);
+        }
+        life.Interval = Math.Max(1, seconds) * 1000; life.Tick += delegate { life.Stop(); Close(); }; life.Start();
+    }
+
+    private const TextFormatFlags Flags = TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding;
+    protected override bool ShowWithoutActivation { get { return true; } }
+    protected override CreateParams CreateParams { get { var p = base.CreateParams; p.ExStyle |= 0x8 | 0x20 | 0x80 | 0x08000000 | 0x80000; return p; } }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        using (var mark = new SolidBrush(Color.FromArgb(255, 176, 32))) e.Graphics.FillRectangle(mark, 0, 0, edge / 3, Height);
+        int left = edge + edge / 3, inner = Width - left - edge, first = TextRenderer.MeasureText(title, strong, new Size(inner, 0), Flags).Height;
+        TextRenderer.DrawText(e.Graphics, title, strong, new Rectangle(left, edge, inner, first), Color.White, Flags);
+        TextRenderer.DrawText(e.Graphics, text, body, new Rectangle(left, edge + first + edge / 3, inner, Height), Color.FromArgb(205, 212, 226), Flags);
+    }
+
+    protected override void Dispose(bool all) { if (all) { life.Dispose(); strong.Dispose(); body.Dispose(); } base.Dispose(all); }
+}
+
 public sealed class GamePanel : Form
 {
     [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);

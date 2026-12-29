@@ -79,7 +79,7 @@ function Get-GameHealth($m) {
     $state = if ($m.Fps -lt 0.8 * [Math]::Min(60, $hz)) { 'Lento' } elseif ([double]$m.Usual -gt 0 -and $m.Fps -lt 0.85 * $m.Usual -and $m.Fps -lt 0.95 * $hz) { 'Peor' }
              elseif ($m.Bajo -gt 0 -and $m.Bajo -lt 0.5 * $m.Fps -and $m.Bajo -lt 42) { 'Tirones' } else { 'Bien' }
     if ($state -eq 'Bien') { return & $answer $state @() }
-    $causes = @(if ($m.Memoria -ge 85) { 'memoria' }; if ($m.Fondo -ge 6) { 'fondo' }; if ($m.Disco -ge 5MB) { 'disco' }; if ($m.Grados -ge 84) { 'calor' }
+    $causes = @(if ($m.Memoria -ge 85) { 'memoria' }; if ($m.Fondo -ge 6) { 'fondo' }; if ($m.Disco -ge 5MB) { 'disco' }; if ($m.Video -ge 95) { 'video' }; if ($m.Grados -ge 84) { 'calor' }
                 if ($m.Placa -ge 93) { 'placa' } elseif ($m.Placa -gt 0 -and $m.Placa -lt 85 -and $m.Memoria -lt 85) { 'procesador' })
     & $answer $state $causes
 }
@@ -87,7 +87,7 @@ function Get-GameHealth($m) {
 # De todo lo anotado, el valor del medio: el menú y las pantallas de carga no cuentan. $samples: una fila cada cinco segundos.
 function Get-GameMeasures($samples, [int]$hz, [double]$usual) {
     $samples = @($samples | Where-Object { $_ }); $m = @{ Hz = $hz; Usual = $usual; Muestras = $samples.Count }
-    foreach ($name in 'Fps', 'Bajo', 'Placa', 'Grados', 'Memoria', 'Fondo', 'Disco') { $values = @($samples | ForEach-Object { [double]$_[$name] } | Where-Object { $_ -gt 0 }); $m[$name] = if ($values.Count) { [Math]::Round([double](Get-Middle $values), 1) } else { 0.0 } }
+    foreach ($name in 'Fps', 'Bajo', 'Placa', 'Grados', 'Memoria', 'Fondo', 'Disco', 'Video') { $values = @($samples | ForEach-Object { [double]$_[$name] } | Where-Object { $_ -gt 0 }); $m[$name] = if ($values.Count) { [Math]::Round([double](Get-Middle $values), 1) } else { 0.0 } }
     return $m
 }
 
@@ -100,6 +100,7 @@ $gameCauses = @{
     memoria    = @('la memoria estaba casi llena', 'Cerrá el navegador antes de jugar, o sumalo en «Cerrar al jugar».')
     fondo      = @('otros programas usaban el procesador', '')
     disco      = @('otros programas usaban el disco', '')
+    video      = @('la memoria de la placa de video estaba llena', 'Bajá la calidad de las texturas un punto, y cerrá antes de jugar lo que use la placa.')
     calor      = @('la placa de video estaba muy caliente y baja la velocidad para cuidarse', 'Limpiale el polvo o subí los ventiladores en Rendimiento.')
     placa      = @('la placa de video estaba al máximo', 'Lo que más se nota es bajar sombras y resolución, o activar DLSS, FSR o XeSS en el juego.')
     procesador = @('el procesador no llegaba a darle trabajo a la placa', 'En el juego, bajá la distancia de dibujado, las multitudes y la física.')
@@ -146,7 +147,14 @@ function Complete-GameTuning([string]$path, $m, $heavy = @()) {
 
 # Lo que ya está arreglado para jugar y lo que falta, con quién lo tiene que hacer. $apply: antes, pone lo que falta en Windows y se puede sin preguntar.
 # Lo que deshiciste, o lo que ya puse una vez y cambiaste, no se toca de nuevo.
-function Get-GameFixes([bool]$apply = $false, $limits = $null) {
+# Juegos jugados hace poco que están en un disco rígido, si hay un SSD adonde llevarlos.
+function Get-SlowDiskGames($log, $drives) {
+    $slow = @($drives | Where-Object { $_.Tipo -eq 'Disco rígido' } | ForEach-Object { $_.Letra }); if (-not $slow.Count -or -not @($drives | Where-Object { $_.Tipo -eq 'SSD' }).Count) { return }
+    @($log.Values | Where-Object { $_ -and $_.Nombre -and $_.Ruta -and ([string]$_.Ruta).Substring(0, 1) -in $slow -and [IO.File]::Exists([string]$_.Ruta) } | Sort-Object { $_.Ultima } -Descending | Select-Object -First 3 | ForEach-Object { [string]$_.Nombre })
+}
+
+function Get-GameFixes([bool]$apply = $false, $limits = $null, $drives = $null, $model = $(try { Get-ModelApp } catch { })) {
+    if ($null -eq $drives) { $drives = @(try { Get-FixedDrives } catch { }) }
     $row = { param($state, $name, $text, $who) [pscustomobject]@{ Estado = $state; Nombre = [string]$name; Detalle = [string]$text; Quien = $who } }
     $state = Get-OptimizerState; $new = @()
     if ($apply) {
@@ -166,6 +174,8 @@ function Get-GameFixes([bool]$apply = $false, $limits = $null) {
         foreach ($one in @((Get-Settings).Limitados | Where-Object { $_.Solo })) { & $row 'Arreglado' "$($one.Nombre) limitado" 'Trabajaba de fondo sin parar. Ahora cede el paso.' 'app' }
         foreach ($limit in @($(if ($null -ne $limits) { $limits } else { Get-HiddenLimits }) | Where-Object { $_ -and $_.Estado -eq 'Mirar' })) { & $row 'Falta' $limit.Nombre "$($limit.Que) $($limit.Arreglo)".Trim() 'vos' }
         $log = Read-Json $gameLogFile @{}
+        if ($model) { & $row 'Falta' 'Programa de IA abierto' "$(Format-ModelWarning $model) Cerralo vos antes de jugar." 'vos' }
+        foreach ($name in @(Get-SlowDiskGames $log $drives)) { & $row 'Falta' $name 'Está en un disco rígido y tenés un SSD: ahí carga más rápido y da menos tirones. Se lleva en Herramientas, «Mover juegos entre discos».' 'vos' }
         foreach ($entry in @($log.Values | Where-Object { $_ -and $_.Nombre -and $_.Salud } | Sort-Object { $_.Salud.Fecha } -Descending | Select-Object -First 6)) {
             $gain = if ($entry.Mejora -and [int]$entry.Mejora.Despues -gt 0) { " Pasó de $($entry.Mejora.Fps) a $($entry.Mejora.Despues) FPS desde lo que corregí." } else { '' }
             if ($entry.Salud.Estado -notin 'Lento', 'Tirones', 'Peor') { if ($entry.Mejora) { & $row 'Arreglado' $entry.Nombre "Ahora anda bien: $($entry.Salud.Fps) FPS.$gain" 'app' }; continue }

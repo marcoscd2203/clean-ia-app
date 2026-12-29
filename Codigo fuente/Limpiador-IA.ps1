@@ -1487,7 +1487,17 @@ $UI.CacheList.Spare = @(2)
 $UI.CacheList.EmptyText = 'Analizando…'
 $UI.CacheList.Add_ItemChecked({ if (-not $App.Filling) { Update-CleanSummary } })
 $card.Controls.Add($UI.CacheList)
-Add-Stack $page @($header.Panel, (New-Box 'Bottom' 12), $card)
+$UI.Deep = New-Card 16
+$UI.Deep.Dock = 'Top'; $UI.Deep.Height = S 76
+$deepTitle = New-Label "Limpieza a fondo de $($env:SystemDrive)" $Fonts.Strong
+$UI.DeepDetail = New-Label 'Junta todo lo que se puede liberar en el disco de Windows, también lo que Windows guarda. Elegís antes de borrar.' $Fonts.Small 'muted'
+$deepFlow = New-Flow 'Right'
+$UI.DeepRun = New-Button 'Ver cuánto libero' $G.Disk
+$UI.DeepRun.Add_Click({ Start-DeepClean })
+$deepFlow.Controls.Add($UI.DeepRun)
+Set-Banner $UI.Deep $G.Clean $deepTitle $UI.DeepDetail $deepFlow
+Add-Stack $page @($header.Panel, $UI.Deep, (New-Box 'Top' 12), (New-Box 'Bottom' 12), $card)
+Set-PageScroll $page 260
 
 # ---------------------------------------------------------------- Sugerencias
 
@@ -2829,7 +2839,7 @@ function Update-Home {
 
     # Números.
     if ($App.Loaded) {
-        $ready = @($App.CacheRows | Where-Object { -not $_.Abierta -and $_.Bytes -gt 0 -and -not $_.Entrada.Admin })
+        $ready = @($App.CacheRows | Where-Object { -not $_.Abierta -and $_.Bytes -gt 0 -and -not $_.Entrada.Admin -and -not $Categories[$_.Categoria].SoloPreguntar })
         [Flourish]::Count($UI.Stats['Listo para limpiar'].Value, ($n = [long]([long](($ready | Measure-Object Bytes -Sum).Sum))), (Format-Size $n), (Format-Size $n))
         $UI.Stats['Listo para limpiar'].Detail.Text = "en $($ready.Count) orígenes"
         $suggestions = @($App.Suggestions)
@@ -2972,7 +2982,7 @@ function Fill-CacheList {
         $state = if ($row.Abierta) { if (Test-Closable $row.Entrada) { 'Abierta · marcala y la cierro' } else { 'Abierta · se omite' } } elseif ($row.Entrada.Admin -and $level -ne 'Nunca') { 'Pide permiso' } elseif ($level -eq 'Automatico') { 'Automático' } elseif ($level -eq 'Sugerido') { 'Manual' } else { 'Nunca' }
         $cell = Add-Cell $item $state
         $cell.ForeColor = if ($row.Abierta) { $App.P.Warn } elseif ($level -eq 'Automatico') { $App.P.Accent } else { $App.P.Muted }
-        $item.Checked = (-not $row.Abierta) -and $level -ne 'Nunca' -and -not $row.Entrada.Admin
+        $item.Checked = (-not $row.Abierta) -and $level -ne 'Nunca' -and -not $row.Entrada.Admin -and -not $Categories[$row.Categoria].SoloPreguntar
         [void]$list.Items.Add($item)
     }
     $list.EmptyText = if ($App.Loaded) { 'No hay cachés para limpiar. Todo en orden.' } else { 'Analizando…' }; $list.EmptyGlyph = $G.Clean
@@ -3708,6 +3718,63 @@ function Send-DefenderReminder($settings) {
     Show-Balloon 'Defender sigue apagado' "Lo apagaste hace $hours $(if ($hours -eq 1) { 'hora' } else { 'horas' }) y la PC está sin antivirus. Tocá para encenderlo." 'Optimizar'
 }
 
+# ---- Limpieza a fondo
+
+function Start-DeepClean {
+    [void](Start-Work 'Buscando todo lo que se puede liberar…' '$settings = Get-Settings; $rows = @(Measure-Catalog @(Get-CacheCatalog $settings) $progress); $progress.Texto = ''Mirando lo que guarda Windows…''; $bin = try { [long][DriveRecycleBin]::Query($systemRoot).Bytes } catch { 0L }; Get-DeepCleanPlan $rows @(Get-WindowsSpaceInfo) $bin $settings' $null {
+        param($r)
+        Set-Status ''; Show-DeepClean @($r | Where-Object { $_ })
+    })
+}
+
+function Format-DeepTotal { "Marcado: $(Format-Size (Get-DeepCleanTotal $App.DeepPlan))$(if (@($App.DeepPlan | Where-Object { $_.Marcado -and $_.SinMedir }).Count) { ' y lo que Windows encuentre de más' })." }
+
+function Show-DeepClean($plan) {
+    $plan = @($plan | Where-Object { $_ })
+    if (-not @($plan | Where-Object { $_.Id -ne 'abiertas' }).Count) { [void](Show-Dialog 'Limpieza a fondo' 'No encontré nada para liberar: el disco está limpio.' 'Entendido'); return }
+    $list = New-DialogList @(@('Qué', 290), @('Tamaño', 90, $true), @('Qué pasa', 480)) 0 ([Math]::Min(8, $plan.Count) + 2) 900
+    $list.CheckBoxes = $true; $list.DetailColumn = 2; $list.SmallImageList.ImageSize = New-Object Drawing.Size(1, (S 42))
+    foreach ($item in $plan) {
+        $row = New-Object Windows.Forms.ListViewItem($item.Nombre)
+        [void](Add-Cell $row $(if ($item.Bytes) { Format-Size $item.Bytes } elseif ($item.SinMedir) { 'a medir' } else { '—' }) $item.Bytes); [void](Add-Cell $row $item.Texto)
+        $row.ToolTipText = "$($item.Nombre): $($item.Texto)"; $row.Tag = $item; $row.Checked = $item.Marcado
+        if ($item.Id -eq 'abiertas') { $row.ForeColor = $App.P.Muted }
+        [void]$list.Items.Add($row)
+    }
+    $App.DeepPlan = $plan
+    $list.Add_ItemChecked({
+        param($origin, $change)
+        # Lo abierto se muestra para que se sepa, pero no se puede elegir.
+        if ($change.Item.Tag.Id -eq 'abiertas' -and $change.Item.Checked) { $change.Item.Checked = $false; return }
+        $change.Item.Tag.Marcado = $change.Item.Checked
+        if ($App.DeepNote -and -not $App.DeepNote.IsDisposed) { $App.DeepNote.Text = Format-DeepTotal }
+    })
+    $panel = New-Box 'None' 0 ''; $panel.Size = New-Object Drawing.Size($list.Width, ($list.Height + (S 34)))
+    $App.DeepNote = New-Label (Format-DeepTotal) $Fonts.Strong 'accent'; $App.DeepNote.Location = New-Object Drawing.Point(0, ($list.Height + (S 12)))
+    $panel.Controls.Add($list); $panel.Controls.Add($App.DeepNote)
+    $text = 'Viene marcado lo que se vuelve a crear solo. Lo que no tiene vuelta atrás lo elegís vos. Esto no pasa por la cuarentena.'
+    if (@($plan | Where-Object { $_.Id -match '^(windows|espacio)\|' }).Count) { $text += ' Para lo de Windows hace falta permiso de administrador.' }
+    $yes = Show-Dialog "Limpieza a fondo de $($env:SystemDrive)" $text 'Limpiar lo marcado' 'Cancelar' $false $panel 950
+    $chosen = @($plan | Where-Object { $_.Marcado -and $_.Id -ne 'abiertas' })
+    if (-not $yes -or $captureDir) { return }
+    if (-not $chosen.Count) { Set-Status 'No marcaste nada.'; return }
+    if (@($chosen | Where-Object { $_.Id -eq 'espacio|anterior' }).Count -and -not (Show-Dialog 'Borrar la versión anterior de Windows' 'Después de esto no vas a poder volver a la versión anterior de Windows desde Configuración. ¿Seguro?' 'Borrar' 'Cancelar' $true)) { return }
+    [void](Start-Work 'Limpiando a fondo…' 'Invoke-DeepClean $entrada.Plan $progress' @{ Plan = $chosen } {
+        param($r)
+        $answer = @($r | Where-Object { $_ })[-1]; if (-not $answer) { return }
+        $App.LastClean = @($answer.Limpieza); Set-Shown $UI.CleanDetail ([bool]$App.LastClean.Count)
+        $App.AfterRefreshStatus = Format-DeepResult $answer
+        Start-Refresh
+    })
+}
+
+function Format-DeepResult($answer) {
+    $text = "Liberé $(Format-Size $answer.Bytes). $($env:SystemDrive) tenía $(Format-Size $answer.Antes) libres y ahora tiene $(Format-Size $answer.Ahora)."
+    foreach ($item in @($answer.Espacio | Where-Object { $_.Motivo })) { $text += " $($item.Nombre): $($item.Motivo)." }
+    foreach ($group in @($answer.Limpieza | Where-Object Omitida | Group-Object Motivo)) { $text += " Omití $(@($group.Group | ForEach-Object Nombre) -join ', '): $($group.Name)." }
+    $text
+}
+
 # ---- Espacio que guarda Windows
 
 function Update-WinSpaceCard {
@@ -3717,6 +3784,7 @@ function Update-WinSpaceCard {
     $parts = @(foreach ($item in $items) {
         switch ($item.Parte) {
             'anterior' { if ($item.Desde) { "versión anterior de Windows (del $($item.Desde.ToString('d/M/yyyy')))" } else { 'versión anterior de Windows' } }
+            'sobras' { "restos de una actualización ($(Format-Size $item.Bytes))" }
             'hibernacion' { if ($item.Bytes) { "hibernación ($(Format-Size $item.Bytes))" } else { 'hibernación' } }
             'restauracion' { 'puntos de restauración' }
             'compactar' { 'compresión' }
@@ -4769,7 +4837,7 @@ function Switch-SelectedProgram {
 
 # Lo que se puede hacer, dónde está y otras palabras con las que alguien lo buscaría.
 $searchActions = @(
-    @('Limpiar ahora', 'Inicio', 'liberar espacio basura temporales cache clean junk', { Invoke-CleanNow }), @('Qué limpiaría', 'Inicio', 'previa preview', { Show-AutoPreview })
+    @('Limpiar ahora', 'Inicio', 'liberar espacio basura temporales cache clean junk', { Invoke-CleanNow }), @('Qué limpiaría', 'Inicio', 'previa preview', { Show-AutoPreview }), @('Limpieza a fondo', 'Limpieza', 'disco c lleno liberar espacio controladores viejos go deep clean', { Show-Page 'Limpieza'; Start-DeepClean })
     @('Registro de limpiezas', 'Historial', 'log borrado', { Show-CleanupLog }), @('Qué creció en el disco', 'Historial', 'lleno espacio carpetas growth', { Show-Growth })
     @('Archivos grandes de todas las unidades', 'Disco', 'pesados ocupan big large files', { Show-Page 'Disco'; Start-BigFiles }), @('Salud de los discos', 'Disco', 'smart ssd desgaste health', { Show-DiskHealth })
     @('Espacio que guarda Windows', 'Disco', 'restauracion hibernacion windows.old compresion', { Show-Page 'Disco'; Show-WindowsSpace }), @('Vaciar la Papelera', 'Disco', 'recycle bin basura', { Show-Page 'Disco' })
@@ -4944,11 +5012,27 @@ function Invoke-LoadGuard {
         Add-LoadSample $App.LoadDiary $all $idle ([IO.Path]::GetFileNameWithoutExtension([GameBooster]::Foreground().Path))
         if (((Get-Date) - $App.LoadSaved).TotalMinutes -ge 30) { Save-LoadDiary }
     }
+    if ($settings.OptimizarSolo) { Start-ModelRelease $all }
     if (-not $settings.DormirFondo) { return }
     try { Update-SleepPlan } catch { }
     $asleep = @([Sleeper]::Names); $background = [double](@($all | Where-Object { $_.Kind -eq 'Fondo' -and $_.Name -notin $asleep }) | Measure-Object Cpu -Sum).Sum
     $plan = Get-SweepPlan ([bool]$settings.OptimizarSolo) ([ProcessBoard]::HeavyFront($all)) ([GameBooster]::Memory()) $background
     [void][Sleeper]::SweepAsync($plan.Minutos, $plan.Apretar)
+}
+
+# Un modelo de IA cargado y sin usar puede ocupar más memoria que todo lo demás junto. Si hace falta lugar, se le pide al programa que lo suelte.
+function Start-ModelRelease($all) {
+    if (-not $App.ModelSeen) { $App.ModelSeen = @{} }
+    $idle = @(Find-IdleModels $App.ModelSeen)
+    if (-not $idle.Count -or ([GameBooster]::Memory() -lt 70 -and -not [ProcessBoard]::HeavyFront($all))) { return }
+    if ($App.ModelAsked -and ((Get-Date) - $App.ModelAsked).TotalMinutes -lt 30) { return }
+    $App.ModelAsked = Get-Date
+    Start-QuietWork 'soltar-modelos' '$before = [GameBooster]::FreeMemory(); $asked = @($entrada.Lista | Where-Object { try { Request-VideoRelease $_.Id $_.Nombre } catch { $false } }); if ($asked.Count) { Start-Sleep -Seconds 4; @{ Nombres = @($asked | ForEach-Object { $_.Nombre }); Liberada = [Math]::Max(0L, [GameBooster]::FreeMemory() - $before) } }' {
+        param($r)
+        $answer = @($r | Where-Object { $_ })[-1]; if (-not $answer -or $answer.Liberada -lt 200MB) { return }
+        if ($App.Guard) { $App.Guard.Liberada += [long]$answer.Liberada }
+        Set-Status "Un programa de IA tenía un modelo cargado sin usar. Le pedí que lo soltara y quedaron $(Format-Size $answer.Liberada) más de memoria." 'accent'
+    } @{ Lista = $idle }
 }
 
 function Save-LoadDiary { if ($App.LoadDiary -and -not $captureDir) { Write-Json $loadFile $App.LoadDiary; $App.LoadSaved = Get-Date } }
@@ -4974,7 +5058,7 @@ function Update-SleepPlan([switch]$Again) {
         $model = Get-SleepModel; $settings = Get-Settings
         foreach ($entry in $new) { $name, $path = $entry.Split([char[]]'|', 2); $App.SleepPlan[$name] = (Get-SleepDecision $name $path $model $settings).Dormir }
     }
-    [Sleeper]::Avoid([string[]]@($App.SleepPlan.Keys | Where-Object { -not $App.SleepPlan[$_] }))
+    [Sleeper]::Avoid([string[]]@(@($App.SleepPlan.Keys | Where-Object { -not $App.SleepPlan[$_] }) + @(try { Get-ModelFamily } catch { })))
 }
 
 function Start-Sleeper {
@@ -5723,7 +5807,9 @@ function Add-GameLook($stats, $game, [double]$fps, [double]$low) {
         $stats.Repasos++; [ProcessBoard]::RefreshAsync()
     }
     if ($stats.Mira.Count -ge 2400) { $stats.Mira.RemoveAt(0) }
-    $stats.Mira.Add(@{ Fps = $fps; Bajo = $low; Placa = [GameEyes]::Get('gpu-uso'); Grados = [GameEyes]::Get('gpu-temp'); Memoria = [double][GameBooster]::Memory(); Fondo = $background; Disco = $disk })
+    if ($null -eq $App.VideoTotal) { $App.VideoTotal = try { Get-VideoMemory } catch { 0L } }
+    $videoUse = if ($App.VideoTotal) { [Math]::Min(100, 100 * 1GB * [GameEyes]::Get('gpu-mem') / $App.VideoTotal) } else { 0 }
+    $stats.Mira.Add(@{ Video = $videoUse; Fps = $fps; Bajo = $low; Placa = [GameEyes]::Get('gpu-uso'); Grados = [GameEyes]::Get('gpu-temp'); Memoria = [double][GameBooster]::Memory(); Fondo = $background; Disco = $disk })
     # Cada dos minutos de juego se mira cómo viene. Si va mal se aprieta ahí mismo: todo se deshace al salir.
     if ($stats.Mira.Count % 24) { return }
     $now = Get-GameMeasures @($stats.Mira.GetRange($stats.Mira.Count - 24, 24)) $stats.Hz $stats.Usual
@@ -6400,7 +6486,21 @@ function Start-GameBoost([int]$id, [string]$path, [bool]$hard = $false) {
     $App.GameSwept = Get-Date
     # Los dos frenan programas: el juego manda.
     if ($App.Work) { Stop-Work }
-    Start-QuietWork 'juego' "Start-GameMode $id $(ConvertTo-Literal $path) `$false `$$hard" { param($r) $App.Game = @($r | Where-Object { $_ })[-1]; Sync-GameLink; Update-GamePage }
+    Start-QuietWork 'juego' "Start-GameMode $id $(ConvertTo-Literal $path) `$false `$$hard" { param($r) $App.Game = @($r | Where-Object { $_ })[-1]; Sync-GameLink; Update-GamePage; Send-ModelWarning }
+}
+
+# Una vez por partida: el programa de IA queda abierto, así que la persona tiene que saberlo.
+function Send-ModelWarning {
+    if (-not $App.Game -or -not $App.Game.IA -or $App.ModelTold -eq $App.Game.Id) { return }
+    $App.ModelTold = $App.Game.Id
+    $title = "$($App.Game.Nombre) no va a andar de manera óptima"; $text = Format-ModelWarning $App.Game.IA
+    # Los avisos de Windows no se ven mientras jugás: va un cartel propio arriba del juego, y el de Windows queda para después.
+    try {
+        $window = (Get-Process -Id $App.Game.Id -ErrorAction Stop).MainWindowHandle
+        $screen = if ($window -ne [IntPtr]::Zero) { [Windows.Forms.Screen]::FromHandle($window) } else { [Windows.Forms.Screen]::PrimaryScreen }
+        (New-Object GameNotice($title, $text, $screen.Bounds, [single]$App.ScreenScale, 12)).Show()
+    } catch { Write-ErrorLog 'cartel sobre el juego' $_ $appVersion }
+    [void](Show-Toast ([Idioma]::T($title)) ([Idioma]::T($text)) 'juego-ia' $launcherPath $launcherIcon 180 $true)
 }
 
 function Enable-GameMode {
@@ -6413,7 +6513,7 @@ function Enable-GameMode {
 
 function Set-GameAuto([bool]$on) {
     if ($on) {
-        $text = "Cuando abras un juego, sea de Steam, Epic, Xbox o cualquier otro:`n`n•  Los demás programas, incluidos los ayudantes de Windows, trabajan al mínimo y ceden el procesador y la memoria: el juego pasa siempre primero. También esperan su turno en el disco y la placa de video, y usan unos pocos núcleos aparte.`n•  Si la memoria se está por llenar, les pido la que no usan.`n•  Cierro los programas que elijas en «Cerrar al jugar», si elegís alguno.`n•  Windows pasa a Alto rendimiento, si estaba en un plan más lento y la compu está enchufada.`n•  Yo no limpio, no analizo ni te aviso nada.`n`nNo toco el juego, así que no molesta a los antitrampas. Discord, OBS, Spotify y los programas de tu placa, sonido y periféricos siguen igual. Al cerrar el juego, todo vuelve a como estaba."
+        $text = "Cuando abras un juego, sea de Steam, Epic, Xbox o cualquier otro:`n`n•  Los demás programas, incluidos los ayudantes de Windows, trabajan al mínimo y ceden el procesador y la memoria: el juego pasa siempre primero. También esperan su turno en el disco y la placa de video, y usan unos pocos núcleos aparte.`n•  Si la memoria se está por llenar, les pido la que no usan.`n•  Si ComfyUI u Ollama dejaron un modelo cargado en la placa de video y no están trabajando, les pido que lo suelten. Lo cargan de nuevo cuando los uses.`n•  Cierro los programas que elijas en «Cerrar al jugar», si elegís alguno.`n•  Windows pasa a Alto rendimiento, si estaba en un plan más lento y la compu está enchufada.`n•  Yo no limpio ni analizo nada. Solo te aviso si hay un programa de IA abierto, porque ocupa la placa de video. No lo cierro.`n`nNo toco el juego, así que no molesta a los antitrampas. Discord, OBS, Spotify y los programas de tu placa, sonido y periféricos siguen igual. Al cerrar el juego, todo vuelve a como estaba."
         if (-not (Get-Settings).Bandeja) { $text += "`n`nPara enterarme, me quedo en la bandeja: también se activa el piloto automático." }
         if (-not (Show-Dialog 'Modo juego' $text 'Activar' 'Cancelar' $false $null 580)) { return }
         Enable-GameMode
@@ -6529,7 +6629,9 @@ function Show-HiddenGamesDialog([object[]]$games) {
 # Con el modo juego puesto, lo que falta en Windows se pone solo. En plena partida no se toca nada de esto.
 function Start-GameFixes([bool]$again = $false) {
     if ($captureDir) { Update-FixCard; return }
-    if ($App.Game -or (-not $again -and $App.Fixes -and ((Get-Date) - $App.FixTime).TotalMinutes -lt 10)) { Update-FixCard; return }
+    # Si había un programa de IA abierto, se mira más seguido: capaz ya lo cerraste.
+    $wait = if (@($App.Fixes | Where-Object { $_ -and $_.Nombre -eq 'Programa de IA abierto' }).Count) { 1 } else { 10 }
+    if ($App.Game -or (-not $again -and $App.Fixes -and ((Get-Date) - $App.FixTime).TotalMinutes -lt $wait)) { Update-FixCard; return }
     $settings = Get-Settings; $App.FixTime = Get-Date
     Start-QuietWork 'arreglos-juego' "Get-GameFixes `$$([bool]($settings.ModoJuego -and $settings.MedirFps))" {
         param($r)
@@ -6594,7 +6696,10 @@ function Format-GameEffect($game) {
     if ($game.Cerrados) { $text += " Cerré $($game.Cerrados)." }
     if ($game.Nucleos) { $text += ' Trabajan en núcleos aparte.' }
     if ($game.Liberada -ge 100MB) { $text += " Liberé $(Format-Size $game.Liberada) de memoria." }
-    if ($game.Plan) { $text += ' Windows va a Alto rendimiento.' }
+    if ($game.VideoLibre -ge 100MB) { $text += " Liberé $(Format-Size $game.VideoLibre) de la memoria de la placa de video." }
+    if ($game.IA) { $text += " $(Format-ModelWarning $game.IA)" }
+    foreach ($hog in @($game.Video | Where-Object { $_ } | Select-Object -First 1)) { $text += " $($hog.Nombre) ocupa $(Format-Size $hog.Bytes) de la memoria de la placa: si lo cerrás, el juego anda mejor." }
+    if ($game.Plan -or $game.Modo) { $text += ' Windows va a Alto rendimiento.' }
     if ($game.Exigente) { $text += ' Este juego venía lento, así que aprieto al máximo.' }
     return "$text Al salir vuelve todo a como estaba."
 }
@@ -9121,6 +9226,11 @@ if ($captureDir) {
         $App.Shot.Nombre = "dialogo-$tone-salud"; Show-DiskHealth
         $App.WinSpace = @(foreach ($part in $windowsSpaceParts.Keys) { [pscustomobject]@{ Parte = $part; Nombre = $windowsSpaceParts[$part][0]; Texto = $windowsSpaceParts[$part][1]; Bytes = $(if ($part -eq 'hibernacion') { 6442450944L } else { $null }); Desde = (Get-Date).AddDays(-20) } })
         $App.Shot.Nombre = "dialogo-$tone-espacio"; Show-WindowsSpace
+        $deep = { param($id, $name, $text, $bytes, $on) [pscustomobject]@{ Id = $id; Nombre = $name; Texto = $text; Bytes = [long]$bytes; Marcado = $on; Elementos = @(); SinMedir = -not $bytes } }
+        $App.Shot.Nombre = "dialogo-$tone-a-fondo"
+        Show-DeepClean @((& $deep 'programas' 'Cachés de programas' 'Navegador de ejemplo, Música de ejemplo, Tienda de ejemplo, NVIDIA · sombreadores y más. Se vuelven a crear solas.' 2.4GB $true), (& $deep 'temporales' 'Archivos temporales' 'Lo que los programas dejaron y nadie tocó en días.' 860MB $true), (& $deep 'todo|go' 'Go · compilaciones' 'No perdés nada: la próxima compilación tarda más, porque se arma de nuevo.' 11.2GB $true),
+            (& $deep 'windows|descargas' $windowsParts.descargas[0] $windowsParts.descargas[1] 1.3GB $true), (& $deep 'windows|controladores' $windowsParts.controladores[0] $windowsParts.controladores[1] 2.9GB $true), (& $deep 'windows|componentes' $windowsParts.componentes[0] $windowsParts.componentes[1] 0 $true),
+            (& $deep 'espacio|anterior' $windowsSpaceParts.anterior[0] $windowsSpaceParts.anterior[1] 0 $false), (& $deep 'papelera' 'Papelera' 'Lo que borraste y todavía se puede recuperar. Después de esto, no.' 640MB $false), (& $deep 'abiertas' 'Está abierto y lo salto' 'Chat de ejemplo. Cerralos antes si querés que los limpie también.' 410MB $false))
         $App.Shot.Nombre = "dialogo-$tone-quees"; Show-PathExplanation "$localAppData\NVIDIA\DXCache"
         $App.Shot.Nombre = "dialogo-$tone-registro"; Show-CleanupLog
         # Los de la 2.7.0.

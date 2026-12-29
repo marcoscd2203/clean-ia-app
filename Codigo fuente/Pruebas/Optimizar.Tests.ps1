@@ -792,6 +792,65 @@ Describe 'Modo juego' {
     }
 }
 
+Describe 'La placa de video' {
+    BeforeAll {
+        if (-not ('ServidorFalso' -as [type])) { Add-Type -Path (Join-Path $PSScriptRoot 'ServidorFalso.cs') }
+        function Get-Card($card, $portable = $false) { @(Get-HiddenLimits @{ Portatil = $portable; Placa = $card } | Where-Object { $_.Id -in 'rebar', 'ranura' }) }
+    }
+    It 'avisa si Resizable BAR está apagado, solo donde se puede encender' {
+        $card = @{ Nombre = 'NVIDIA GeForce RTX 3070 Ti'; Memoria = 8GB; Ventana = 256MB; Uefi = $true; Lineas = 16; LineasMax = 16 }
+        $rows = Get-Card $card; ($rows | Where-Object Id -eq 'rebar').Estado | Should -Be 'Mirar'; ($rows | Where-Object Id -eq 'ranura').Estado | Should -Be 'Bien'
+        @(Get-Card $card $true).Count | Should -Be 0
+        $card.Ventana = 8GB; (Get-Card $card | Where-Object Id -eq 'rebar').Estado | Should -Be 'Bien'
+        $card.Ventana = 256MB; $card.Uefi = $false; @(Get-Card $card | Where-Object Id -eq 'rebar').Count | Should -Be 0
+        foreach ($name in 'NVIDIA GeForce GTX 1070', 'NVIDIA GeForce RTX 2060', 'AMD Radeon RX 580 Series') { @(Get-Card @{ Nombre = $name; Memoria = 8GB; Ventana = 256MB; Uefi = $true }).Count | Should -Be 0 -Because $name }
+        foreach ($name in 'NVIDIA GeForce RTX 5090', 'AMD Radeon RX 6700 XT', 'AMD Radeon RX 9070', 'Intel(R) Arc(TM) A770') { @(Get-Card @{ Nombre = $name; Memoria = 8GB; Ventana = 256MB; Uefi = $true }).Count | Should -Be 1 -Because $name }
+    }
+    It 'avisa si la placa quedó en una ranura lenta' { (Get-Card @{ Nombre = 'x'; Memoria = 8GB; Lineas = 4; LineasMax = 16 }).Estado | Should -Be 'Mirar'; @(Get-Card @{ Nombre = 'x'; Memoria = 4GB; Lineas = 4; LineasMax = 4 }).Count | Should -Be 0 }
+    It 'encuentra quién ocupa la memoria de la placa, sin contar a Windows' {
+        $me = [Diagnostics.Process]::Start((New-Object Diagnostics.ProcessStartInfo("$env:SystemRoot\System32\ping.exe", '-n 30 127.0.0.1') -Property @{ CreateNoWindow = $true; UseShellExecute = $false }))
+        try { @(Get-VideoHogs 'Q:\juego\' @{ $me.Id = 5GB } 8GB).Count | Should -Be 0 } finally { $me.Kill(); $me.Dispose() }
+        Get-VideoHogName 'python' 'D:\IA\MiPrograma\.venv\Scripts\python.exe' | Should -Be 'python (MiPrograma)'
+        Get-VideoHogName 'python' 'D:\ComfyUI_portable\python_embeded\python.exe' | Should -Be 'python (ComfyUI_portable)'
+    }
+    It 'le pide a ComfyUI que suelte el modelo solo si está libre' {
+        $server = New-Object ServidorFalso
+        try {
+            $server.Answers['/queue'] = '{"queue_running": [], "queue_pending": []}'; $server.Answers['/free'] = '{}'
+            [GameBooster]::Ports($PID) | Should -Contain $server.Port
+            Request-VideoRelease 1 'python' @($server.Port) | Should -BeTrue
+            @($server.Requests | Where-Object { $_ -like '*/free*' }).Count | Should -Be 1
+            $server.Answers['/queue'] = '{"queue_running": [[1, "a"]], "queue_pending": []}'
+            Request-VideoRelease 1 'python' @($server.Port) | Should -BeFalse
+            # Otro programa cualquiera que atiende en ese puerto: no se le pide nada.
+            $server.Answers['/queue'] = '{"hola": 1}'; Request-VideoRelease 1 'python' @($server.Port) | Should -BeFalse
+            @($server.Requests | Where-Object { $_ -like '*/free*' }).Count | Should -Be 1
+        } finally { $server.Dispose() }
+    }
+    It 'un programa de IA entero queda afuera, con la ventana que lo abrió' {
+        $one = { param($id, $parent, $name, $bytes = 10MB) [pscustomobject]@{ Id = $id; Padre = $parent; Nombre = $name; Bytes = [long]$bytes } }
+        $all = @((& $one 1 0 'explorer'), (& $one 2 1 'MiImagen'), (& $one 3 2 'MiImagenMotor'), (& $one 4 2 'python' 6GB), (& $one 5 1 'chrome' 3GB), (& $one 6 1 'python'), (& $one 7 6 'otro'))
+        @(Get-ModelFamily $all | Sort-Object) | Should -Be @('MiImagen', 'MiImagenMotor', 'python')
+        $model = Get-ModelApp $all @{ 4 = 5GB; 5 = 2GB }; $model.Nombre | Should -Be 'MiImagen'; $model.Bytes | Should -Be 5GB
+        Format-ModelWarning $model | Should -Match '^MiImagen está abierto.*No lo cierro.*óptima'
+        Get-ModelApp $all @{ 5 = 2GB } | Should -BeNullOrEmpty -Because 'el programa de IA está abierto pero no usa la placa'
+        @(Get-ModelFamily @((& $one 1 0 'explorer'), (& $one 2 1 'chrome' 3GB))).Count | Should -Be 0
+    }
+    It 'un modelo está sin usar recién a los veinte minutos sin trabajar' {
+        $seen = @{}; $start = [DateTime]'2026-12-29 10:00'; $use = { param($seconds) @([pscustomobject]@{ Id = 7; Nombre = 'python'; Segundos = $seconds; Nacio = '1' }) }
+        @(Find-IdleModels $seen $start (& $use 100)).Count | Should -Be 0
+        @(Find-IdleModels $seen $start.AddMinutes(10) (& $use 101)).Count | Should -Be 0
+        @(Find-IdleModels $seen $start.AddMinutes(21) (& $use 101.5)).Count | Should -Be 1
+        @(Find-IdleModels $seen $start.AddMinutes(23) (& $use 160)).Count | Should -Be 0
+        @(Find-IdleModels $seen $start.AddMinutes(25) @()).Count | Should -Be 0; $seen.Count | Should -Be 0
+    }
+    It 'el modo de energía solo acepta los de Windows' {
+        { Set-TweakValue @{ Tipo = 'Energia'; Dato = '11111111-0000-0000-0000-000000000000'; Probar = $true } '' } | Should -Throw 'Modo de energía no permitido.'
+        { Set-TweakValue @{ Tipo = 'Energia'; Dato = 'ded574b5-45a0-4f42-8737-46345c09c238'; Probar = $true } '' } | Should -Not -Throw
+        [GameBooster]::PowerMode() | Should -Match '^([0-9a-f-]{36})?$'
+    }
+}
+
 Describe 'Optimizador automático' {
     BeforeEach {
         if ([IO.File]::Exists($optimizerFile)) { [IO.File]::Delete($optimizerFile) }
