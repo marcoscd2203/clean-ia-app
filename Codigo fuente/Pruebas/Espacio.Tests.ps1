@@ -56,6 +56,25 @@ Describe 'Comprimidos ya descomprimidos' {
     }
 }
 
+Describe 'Lo que conviene dejar' {
+    It 'muestra lo grande que no limpia, sin contar dos veces ni dejar elegirlo' {
+        $base = Join-Path $TestDrive 'grandes'
+        foreach ($one in @('Programa', 3MB), @('go-build', 3MB), @('.claude', 2MB), @('chica', 1KB)) { [void](New-Item -ItemType Directory (Join-Path $base $one[0]) -Force); [IO.File]::WriteAllBytes((Join-Path $base "$($one[0])\x.bin"), (New-Object byte[] $one[1])) }
+        $rows = @([pscustomobject]@{ Bytes = 3MB; Entrada = [pscustomobject]@{ Admin = $null; Rutas = @((Join-Path $base 'go-build')) } })
+        $kept = @(Get-KeptFolders $rows 1MB @(Get-ChildFolders $base))
+        ($kept | ForEach-Object { $_.Nombre }) -join ',' | Should -Be 'Programa,.claude'
+        @($kept | Where-Object Marcado).Count | Should -Be 0; Get-DeepAdvice $kept[0] $false | Should -Be 'Dejalo'; (Get-PathExplanation "$userProfile\.claude").Que | Should -Match 'conversaciones'
+        Get-DeepAdvice ([pscustomobject]@{ Id = 'papelera' }) $false | Should -Be 'Elegís vos'; Get-DeepAdvice ([pscustomobject]@{ Id = 'programas' }) $true | Should -Be 'Conviene'
+    }
+    It 'un documento entre los temporales no se borra, aunque sea viejo' {
+        $base = Join-Path $TestDrive 'temporales'; [void](New-Item -ItemType Directory "$base\correo" -Force); $old = (Get-Date).AddDays(-60)
+        foreach ($name in 'correo\informe.docx', 'correo\x.tmp', 'suelto.tmp', 'dibujo.psd') { [IO.File]::WriteAllText("$base\$name", 'x'); $file = Get-Item "$base\$name"; $file.CreationTime = $old; $file.LastWriteTime = $old }
+        (Get-Item "$base\correo").CreationTime = $old
+        [void][FileTools]::DeleteUnits($base, 2, 7, [string[]]@(), [string[]]@())
+        (Get-ChildItem $base -Recurse -File | ForEach-Object Name | Sort-Object) -join ',' | Should -Be 'dibujo.psd,informe.docx'
+    }
+}
+
 Describe 'Limpieza a fondo' {
     BeforeAll {
         function New-Row($category, $bytes, $admin = $null, $open = $false, $path = "$($systemRoot)Ejemplo") { [pscustomobject]@{ Id = "x:$category"; Nombre = "Fila $category"; Categoria = $category; Bytes = [long]$bytes; Archivos = 1; Abierta = $open; SinMedir = $admin -eq 'componentes'; Entrada = [pscustomobject]@{ Admin = $admin; Rutas = @($path) } } }

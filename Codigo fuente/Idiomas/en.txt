@@ -11195,3 +11195,74 @@ en> Suggestion: turn on Resizable BAR in the BIOS
 
 es> El procesador pasa a ver toda la memoria de la placa de video, y no de a 256 MB: más FPS y menos tirones en varios juegos. Los pasos están en Juegos, «Qué arreglé y qué falta».
 en> The processor gets to see all of the graphics card's memory instead of 256 MB at a time: more FPS and fewer stutters in several games. The steps are in Games, "What I fixed and what's left".
+
+es>  Dejé una caché que se llena enseguida: vaciarla solo hace más lento al programa.
+en>  I left a cache that fills up again right away: emptying it only slows the program down.
+
+es>  Dejé $left cachés que se llenan enseguida: vaciarlas solo hace más lentos a los programas.
+en>  I left $left caches that fill up again right away: emptying them only slows the programs down.
+
+es> Mi consejo
+en> My advice
+
+es> Elegís vos
+en> Your call
+
+es> Viene marcado lo que se vuelve a crear solo. Lo que no tiene vuelta atrás lo elegís vos, y lo que dice «Dejalo» no se toca. Esto no pasa por la cuarentena.
+en> Everything that comes back by itself is already ticked. What can't be undone is up to you, and anything marked "Leave it" isn't touched. This doesn't go through quarantine.
+
+es> Sugerencias para mejorar el rendimiento: esto lo hacés vos
+en> Suggestions to improve performance: these are up to you
+
+es> Abrir NVIDIA App
+en> Open NVIDIA App
+
+es> Abrir Pantalla
+en> Open Display
+
+es> Teléfonos virtuales del emulador de Android. Borralos desde Android Studio › Device Manager.
+en> Virtual phones for the Android emulator. Delete them from Android Studio › Device Manager.
+
+es> Versiones anteriores de la placa de video y otras piezas. Queda la más nueva, y la que esté en uso no se toca. Después no se puede volver a una anterior.
+en> Earlier versions for the graphics card and other parts. The newest stays, and any in use is left alone. You can't go back to an earlier one afterwards.
+
+es> Dejalo
+en> Leave it
+
+es> Cerralo antes
+en> Close it first
+
+es> Mirando $(Split-Path $folder -Leaf)…
+en> Checking $(Split-Path $folder -Leaf)…
+
+es> Temporales recientes o con documentos adentro. Los limpio cuando nadie los use por unos días.
+en> Temporary files that are recent or contain documents. I clean them once nobody has used them for a few days.
+
+es> Son archivos tuyos o de un programa. Miralos en Disco antes de borrar algo.
+en> These are your files or a program's. Look at them in Disk before deleting anything.
+
+es> Lo comparten Windows y varios programas instalados.
+en> Shared by Windows and several installed programs.
+
+es> Los datos de ${leaf}: ajustes, y tus partidas si es un juego. Si ya no lo usás, desinstalalo desde Aplicaciones.
+en> Data from ${leaf}: settings, and your saves if it's a game. If you no longer use it, uninstall it from Apps.
+
+es> Tus conversaciones y ajustes de Claude Code o Codex.
+en> Your Claude Code or Codex conversations and settings.
+
+es> Si los borrás, perdés el historial.
+en> If you delete them, you lose the history.
+
+es> la dejaría: se vuelve a llenar enseguida ($(Format-Size $row.Bytes))
+en> I'd leave it: it fills up again right away ($(Format-Size $row.Bytes))
+
+es> Superposición de NVIDIA
+en> NVIDIA overlay
+
+es> Está abierta todo el tiempo y usa $(Format-Size $facts.Superpuesta) de memoria. Con los filtros de juego encendidos puede restar hasta un 10 % de los FPS.
+en> It's open all the time and uses $(Format-Size $facts.Superpuesta) of memory. With game filters on it can cost up to 10% of your FPS.
+
+es> Si no grabás ni la abrís con Alt + Z, apagala: en NVIDIA App, Configuración, «Superposición de NVIDIA».
+en> If you don't record or open it with Alt + Z, turn it off: in NVIDIA App, Settings, "NVIDIA overlay".
+
+igual> Documents ; Pictures ; Music ; Saved Games ; Contacts ; Favorites

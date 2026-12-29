@@ -892,6 +892,9 @@ function Format-AutoSummary($summary) {
     $text = if ($total -gt 0) { "Liberé $(Format-Size $total): $($parts -join ', ')." } else { 'No había nada para limpiar.' }
     $skipped = @($summary.Omitidas).Count
     if ($skipped) { $text += " Omití $skipped $(if ($skipped -eq 1) { 'app abierta' } else { 'apps abiertas' })." }
+    $left = @($summary.Dejadas).Count
+    if ($left -eq 1) { $text += ' Dejé una caché que se llena enseguida: vaciarla solo hace más lento al programa.' }
+    elseif ($left) { $text += " Dejé $left cachés que se llenan enseguida: vaciarlas solo hace más lentos a los programas." }
     if ($summary.Vencidos) { $text += " Borré $($summary.Vencidos) elementos vencidos de la cuarentena." }
     return $text
 }
@@ -3530,7 +3533,7 @@ $UI.QuietTimer.Add_Tick({ Complete-QuietWork })
 $App.Quiet = @{}
 # En la bandeja nadie espera estos: van de a uno. Así el pico de memoria y de procesador es más bajo que con tres motores a la vez.
 $App.QuietWait = New-Object Collections.Generic.List[object]
-$quietInTurn = 'actualizado', 'crecimiento', 'salud', 'quitados', 'analisis', 'carpetas-ia'
+$quietInTurn = 'actualizado', 'crecimiento', 'basura', 'salud', 'quitados', 'analisis', 'carpetas-ia'
 
 function Start-QuietWork([string]$name, [string]$work, [scriptblock]$done, $inputData = $null) {
     if ($App.Quiet[$name]) { return }
@@ -3733,7 +3736,7 @@ function Send-DefenderReminder($settings) {
 # ---- Limpieza a fondo
 
 function Start-DeepClean {
-    [void](Start-Work 'Buscando todo lo que se puede liberar…' '$settings = Get-Settings; $rows = @(Measure-Catalog @(Get-CacheCatalog $settings) $progress); $progress.Texto = ''Mirando lo que guarda Windows…''; $bin = try { [long][DriveRecycleBin]::Query($systemRoot).Bytes } catch { 0L }; Get-DeepCleanPlan $rows @(Get-WindowsSpaceInfo) $bin $settings' $null {
+    [void](Start-Work 'Buscando todo lo que se puede liberar…' '$settings = Get-Settings; $rows = @(Measure-Catalog @(Get-CacheCatalog $settings) $progress); $progress.Texto = ''Mirando lo que guarda Windows…''; $bin = try { [long][DriveRecycleBin]::Query($systemRoot).Bytes } catch { 0L }; Get-DeepCleanPlan $rows @(Get-WindowsSpaceInfo) $bin $settings; Get-KeptFolders $rows 500MB $null $progress' $null {
         param($r)
         Set-Status ''; Show-DeepClean @($r | Where-Object { $_ })
     })
@@ -3743,31 +3746,35 @@ function Format-DeepTotal { "Marcado: $(Format-Size (Get-DeepCleanTotal $App.Dee
 
 function Show-DeepClean($plan) {
     $plan = @($plan | Where-Object { $_ })
-    if (-not @($plan | Where-Object { $_.Id -ne 'abiertas' }).Count) { [void](Show-Dialog 'Limpieza a fondo' 'No encontré nada para liberar: el disco está limpio.' 'Entendido'); return }
-    $list = New-DialogList @(@('Qué', 290), @('Tamaño', 90, $true), @('Qué pasa', 480)) 0 ([Math]::Min(8, $plan.Count) + 2) 900
-    $list.CheckBoxes = $true; $list.DetailColumn = 2; $list.SmallImageList.ImageSize = New-Object Drawing.Size(1, (S 42))
+    $fixed = { param($id) $id -eq 'abiertas' -or $id -like 'dejar|*' }
+    if (-not @($plan | Where-Object { -not (& $fixed $_.Id) }).Count) { [void](Show-Dialog 'Limpieza a fondo' 'No encontré nada para liberar: el disco está limpio.' 'Entendido'); return }
+    $list = New-DialogList @(@('Qué', 250), @('Tamaño', 85, $true), @('Mi consejo', 115), @('Qué pasa', 450)) 0 ([Math]::Min(8, $plan.Count) + 2) 900
+    $list.CheckBoxes = $true; $list.DetailColumn = 3; $list.SmallImageList.ImageSize = New-Object Drawing.Size(1, (S 42))
     foreach ($item in $plan) {
+        $advice = Get-DeepAdvice $item $item.Marcado
         $row = New-Object Windows.Forms.ListViewItem($item.Nombre)
-        [void](Add-Cell $row $(if ($item.Bytes) { Format-Size $item.Bytes } elseif ($item.SinMedir) { 'a medir' } else { '—' }) $item.Bytes); [void](Add-Cell $row $item.Texto)
-        $row.ToolTipText = "$($item.Nombre): $($item.Texto)"; $row.Tag = $item; $row.Checked = $item.Marcado
-        if ($item.Id -eq 'abiertas') { $row.ForeColor = $App.P.Muted }
+        [void](Add-Cell $row $(if ($item.Bytes) { Format-Size $item.Bytes } elseif ($item.SinMedir) { 'a medir' } else { '—' }) $item.Bytes)
+        $row.UseItemStyleForSubItems = $false; $cell = Add-Cell $row $advice; $cell.ForeColor = if ($advice -eq 'Conviene') { $App.P.Accent } elseif ($advice -eq 'Elegís vos') { $App.P.Warn } else { $App.P.Muted }
+        [void](Add-Cell $row $item.Texto)
+        $row.ToolTipText = "$($item.Nombre): $($item.Texto)$(if ($item.Id -like 'dejar|*') { "`n$($item.Id.Substring(6))" })"; $row.Tag = $item; $row.Checked = $item.Marcado
+        if (& $fixed $item.Id) { $row.ForeColor = $App.P.Muted }
         [void]$list.Items.Add($row)
     }
     $App.DeepPlan = $plan
     $list.Add_ItemChecked({
         param($origin, $change)
-        # Lo abierto se muestra para que se sepa, pero no se puede elegir.
-        if ($change.Item.Tag.Id -eq 'abiertas' -and $change.Item.Checked) { $change.Item.Checked = $false; return }
+        # Lo abierto y lo que conviene dejar se muestran para que se sepa, pero no se pueden elegir.
+        if (($change.Item.Tag.Id -eq 'abiertas' -or $change.Item.Tag.Id -like 'dejar|*') -and $change.Item.Checked) { $change.Item.Checked = $false; return }
         $change.Item.Tag.Marcado = $change.Item.Checked
         if ($App.DeepNote -and -not $App.DeepNote.IsDisposed) { $App.DeepNote.Text = Format-DeepTotal }
     })
     $panel = New-Box 'None' 0 ''; $panel.Size = New-Object Drawing.Size($list.Width, ($list.Height + (S 34)))
     $App.DeepNote = New-Label (Format-DeepTotal) $Fonts.Strong 'accent'; $App.DeepNote.Location = New-Object Drawing.Point(0, ($list.Height + (S 12)))
     $panel.Controls.Add($list); $panel.Controls.Add($App.DeepNote)
-    $text = 'Viene marcado lo que se vuelve a crear solo. Lo que no tiene vuelta atrás lo elegís vos. Esto no pasa por la cuarentena.'
+    $text = 'Viene marcado lo que se vuelve a crear solo. Lo que no tiene vuelta atrás lo elegís vos, y lo que dice «Dejalo» no se toca. Esto no pasa por la cuarentena.'
     if (@($plan | Where-Object { $_.Id -match '^(windows|espacio)\|' }).Count) { $text += ' Para lo de Windows hace falta permiso de administrador.' }
     $yes = Show-Dialog "Limpieza a fondo de $($env:SystemDrive)" $text 'Limpiar lo marcado' 'Cancelar' $false $panel 950
-    $chosen = @($plan | Where-Object { $_.Marcado -and $_.Id -ne 'abiertas' })
+    $chosen = @($plan | Where-Object { $_.Marcado -and -not (& $fixed $_.Id) })
     if (-not $yes -or $captureDir) { return }
     if (-not $chosen.Count) { Set-Status 'No marcaste nada.'; return }
     if (@($chosen | Where-Object { $_.Id -eq 'espacio|anterior' }).Count -and -not (Show-Dialog 'Borrar la versión anterior de Windows' 'Después de esto no vas a poder volver a la versión anterior de Windows desde Configuración. ¿Seguro?' 'Borrar' 'Cancelar' $true)) { return }
@@ -4758,6 +4765,9 @@ function Get-EasyTweaks {
         else { $tweak = [pscustomobject]@{ Id = $item.Id; Nombre = $item.Nombre; Grupo = $item.Grupo; Que = $item.Costo; Costo = ''; Estado = 'Opcional'; Ahora = $(switch ($item.Tipo) { 'Arranque' { 'Se abre solo' } 'Limite' { 'Sin límite' } default { 'Apagado' } }); Admin = $item.Admin; Cambiado = $false; Reinicio = '' } }
         [pscustomobject]@{ Grupo = $(if ($item.Marcado) { 'Recomendado' } else { 'Opcional' }); Ajuste = $tweak }
     }
+    foreach ($limit in @($App.Limits | Where-Object { $_ })) {
+        [pscustomobject]@{ Grupo = 'Vos'; Ajuste = [pscustomobject]@{ Id = "vos|$($limit.Id)"; Nombre = $limit.Nombre; Grupo = 'Rendimiento'; Que = $limit.Que; Costo = $limit.Arreglo; Estado = 'Vos'; Ahora = 'Mirar'; Admin = $false; Cambiado = $false; Reinicio = '' } }
+    }
     foreach ($program in @($App.Programs | Where-Object { $_ } | Sort-Object @{ Expression = { $_.Grupo -ne 'SinUso' } }, @{ Expression = { $_.Grupo -eq 'Windows' } }, @{ Expression = 'Bytes'; Descending = $true }, Nombre)) {
         $now = if ($program.Bytes) { Format-Size $program.Bytes } elseif ($program.Andando) { 'Andando' } else { 'Se abre solo' }
         [pscustomobject]@{ Grupo = 'Proceso'; Ajuste = (New-ProgramRow $program.Id $program.Nombre $program.Costo $now $program.Como $program.Admin $program $program.Icono) }
@@ -4827,11 +4837,13 @@ function New-ProgramRow($id, $name, $cost, $now, $how, $admin, $program, $icon =
 
 # Los procesos que se abren solos se ven en la misma página. Si no cambió nada, la lista no se mueve.
 function Start-ProgramRefresh {
-    Start-QuietWork 'procesos' '@{ Programas = @(Get-RemovablePrograms $entrada) }' {
+    Start-QuietWork 'procesos' '@{ Programas = @(Get-RemovablePrograms $entrada); Frenos = @(Get-HiddenLimits | Where-Object { $_.Estado -eq ''Mirar'' }) }' {
         param($r)
+        $before = @($App.Limits | ForEach-Object { $_.Id }) -join '|'; $App.Limits = @(@($r)[-1].Frenos | Where-Object { $_ })
+        $moved = $before -ne (@($App.Limits | ForEach-Object { $_.Id }) -join '|')
         $old = @($App.Programs | ForEach-Object { $_.Id }) -join '|'; $first = $null -eq $App.Programs
         $App.Programs = @(@($r)[-1].Programas | Where-Object { $_ })
-        if ($null -ne $App.Tweaks -and $App.TweakEasy -and ($first -or $old -ne (@($App.Programs | ForEach-Object { $_.Id }) -join '|'))) { Fill-TweakList }
+        if ($null -ne $App.Tweaks -and $App.TweakEasy -and ($first -or $moved -or $old -ne (@($App.Programs | ForEach-Object { $_.Id }) -join '|'))) { Fill-TweakList }
     } @($App.Apps)
 }
 
@@ -4839,6 +4851,7 @@ function Start-ProgramRefresh {
 function Switch-SelectedProgram {
     $row = Get-SelectedTweak
     if ($row -and $row.Estado -eq 'Vivo') { Show-ProcessReport; return }
+    if ($row -and $row.Estado -eq 'Vos') { $door = Get-LimitDoor $row.Id; if ($door) { Start-Process $door.Abre }; return }
     if (-not $row -or $row.Estado -ne 'Proceso') { return }
     if ($App.Job) { Set-Status 'Esperá a que termine lo que estoy haciendo.' 'warn'; return }
     if (-not $row.Programa) { Start-ProgramRestore @($row.Proceso); return }
@@ -5288,7 +5301,7 @@ function New-TweakItem($entry, $groups) {
     if ($tweak.Icono) { $item.Name = [string]$tweak.Id }
     $item.ToolTipText = Join-Tip @($tweak.Nombre, $tweak.Que, $tweak.Costo)
     $cell = Add-Cell $item $tweak.Ahora
-    $cell.ForeColor = if ($entry.Grupo -eq 'Recomendado') { $App.P.Warn } elseif ($tweak.Estado -eq 'Bien') { $App.P.Accent } else { $App.P.Muted }
+    $cell.ForeColor = if ($entry.Grupo -in 'Recomendado', 'Vos') { $App.P.Warn } elseif ($tweak.Estado -eq 'Bien') { $App.P.Accent } else { $App.P.Muted }
     (Add-Cell $item $tweak.Grupo).ForeColor = $App.P.Muted
     (Add-Cell $item $tweak.Que).ForeColor = if ($tweak.Estado -in 'Bien', 'Vivo') { $App.P.Muted } else { $App.P.Ink }
     return $item
@@ -5302,7 +5315,7 @@ function Fill-TweakList {
     $list.BeginUpdate()
     $list.Items.Clear(); $list.Groups.Clear()
     $groups = @{}
-    foreach ($entry in @(@('Recomendado', $(if ($easy) { 'Te conviene: lo hago con «Optimizar ahora»' } else { 'Te conviene cambiarlos' })), @('Proceso', 'Se abren solos: tocá uno para quitarlo'), @('Abierto', 'Programas abiertos ahora'), @('Fondo', 'Trabajando en segundo plano ahora'), @('Opcional', $(if ($easy) { 'Para pensarlo: no vienen marcados' } else { 'A gusto tuyo' })), @('Cambiado', 'Los cambié yo: se pueden deshacer'), @('Quitado', 'Los quitaste vos: tocá uno para volver a activarlo'), @('Bien', 'Ya están bien'))) {
+    foreach ($entry in @(@('Recomendado', $(if ($easy) { 'Te conviene: lo hago con «Optimizar ahora»' } else { 'Te conviene cambiarlos' })), @('Vos', 'Sugerencias para mejorar el rendimiento: esto lo hacés vos'), @('Proceso', 'Se abren solos: tocá uno para quitarlo'), @('Abierto', 'Programas abiertos ahora'), @('Fondo', 'Trabajando en segundo plano ahora'), @('Opcional', $(if ($easy) { 'Para pensarlo: no vienen marcados' } else { 'A gusto tuyo' })), @('Cambiado', 'Los cambié yo: se pueden deshacer'), @('Quitado', 'Los quitaste vos: tocá uno para volver a activarlo'), @('Bien', 'Ya están bien'))) {
         $groups[$entry[0]] = New-Object Windows.Forms.ListViewGroup($entry[0], $entry[1])
         [void]$list.Groups.Add($groups[$entry[0]])
     }
@@ -5336,12 +5349,21 @@ function Get-SelectedTweak {
     if ($item) { return $item.Tag }
 }
 
+# Lo que se arregla en otro lado: qué botón lleva hasta ahí. Lo del BIOS no tiene.
+function Get-LimitDoor([string]$id) {
+    switch ($id -replace '^vos\|', '') {
+        'superposicion' { $file = "$env:ProgramFiles\NVIDIA Corporation\NVIDIA App\CEF\NVIDIA App.exe"; if ([IO.File]::Exists($file)) { @{ Texto = 'Abrir NVIDIA App'; Abre = $file } } }
+        'monitor' { @{ Texto = 'Abrir Pantalla'; Abre = 'ms-settings:display-advanced' } }
+    }
+}
+
 function Update-TweakDetail {
     $tweak = Get-SelectedTweak
     $isProgram = $App.TweakEasy -and $tweak -and $tweak.Estado -eq 'Proceso'
     $isLive = $App.TweakEasy -and $tweak -and $tweak.Estado -eq 'Vivo'
-    $UI.TweakApply.Text = if (-not $App.TweakEasy) { 'Aplicar marcados' } elseif ($isLive) { 'Ver todos' } elseif ($isProgram -and -not $tweak.Programa) { 'Volver a activar' } else { 'Quitar' }
-    Set-Shown $UI.TweakApplyBox ($isProgram -or $isLive -or -not $App.TweakEasy)
+    $door = if ($App.TweakEasy -and $tweak -and $tweak.Estado -eq 'Vos') { Get-LimitDoor $tweak.Id }
+    $UI.TweakApply.Text = if (-not $App.TweakEasy) { 'Aplicar marcados' } elseif ($door) { $door.Texto } elseif ($isLive) { 'Ver todos' } elseif ($isProgram -and -not $tweak.Programa) { 'Volver a activar' } else { 'Quitar' }
+    Set-Shown $UI.TweakApplyBox ($door -or $isProgram -or $isLive -or -not $App.TweakEasy)
     if (-not $tweak) { $UI.TweakTitle.Text = 'Tocá un ajuste para ver qué se pierde'; $UI.TweakDetail.Text = "$(if (-not $App.TweakEasy) { 'Nada viene marcado. ' })Antes de cambiar algo anoto cómo estaba, así puedo dejarlo igual."; return }
     $UI.TweakTitle.Text = $tweak.Nombre
     $extra = @()
@@ -8424,6 +8446,7 @@ function Invoke-AutonomyTick {
     Start-OffWatch
     Start-WindowsWatch
     Send-CopyReminder
+    if ($settings.AutoLimpieza -and (Test-JunkDue (Get-CleanerMemory))) { Start-QuietWork 'basura' 'Save-JunkSize' { param($r) } }
     Start-BarCheck
     if (-not $App.SavesTried -or ((Get-Date) - $App.SavesTried).TotalHours -ge 20) { Start-AutoSaveCopy }
     if (Test-GrowthDue) { Start-QuietWork 'crecimiento' 'Save-GrowthSnapshot $null' { param($r) } }
@@ -9077,6 +9100,7 @@ if ($captureDir) {
     $App.Tune = Get-SystemAnalysis @($App.Startup); $App.Tweaks = @($App.Tune.Ajustes)
     $App.Fixes = @(foreach ($one in @('Falta', 'Juego de ejemplo', '38 FPS la última vez. Lo que más se nota es bajar sombras y resolución, o activar DLSS, FSR o XeSS en el juego.', 'vos'), @('Falta', 'Velocidad de la memoria', 'Tu memoria trabaja a 2133 y puede llegar a 3200. Entrá al BIOS al prender la PC y activá el perfil XMP, EXPO o DOCP.', 'vos'),
         @('Arreglado', 'Grabación de juegos en segundo plano', 'Windows no graba mientras jugás.', 'app'), @('Arreglado', 'Actualizador de ejemplo limitado', 'Trabajaba de fondo sin parar. Ahora cede el paso.', 'app'), @('Bien', 'Modo de juego de Windows', 'Le da prioridad al juego.', 'app')) { [pscustomobject]@{ Estado = $one[0]; Nombre = $one[1]; Detalle = $one[2]; Quien = $one[3] } })
+    $App.Limits = @(Get-HiddenLimits @{ Superpuesta = 310MB; Portatil = $true })
     $App.Board = @(foreach ($one in @('Navegador de ejemplo', 'Abierto', 3.4, 812MB, 'explorer.exe'), @('Bloc de ejemplo', 'Abierto', 0, 96MB, 'notepad.exe'), @('Música de ejemplo', 'Fondo', 0.6, 210MB, 'HelpPane.exe'), @('Nube de ejemplo', 'Fondo', 0.2, 130MB, 'System32\mspaint.exe')) {
         $sample = New-Object LiveProgram; $sample.Name = $one[0]; $sample.Title = $one[0]; $sample.Kind = $one[1]; $sample.Cpu = $one[2]; $sample.Memory = [long]$one[3]; $sample.Count = 4; $sample.Mine = $true; $sample.Icon = [ProcessBoard]::IconOf("$env:SystemRoot\$($one[4])"); $sample })
     $App.GameSample = @([pscustomobject]@{ Nombre = 'Juego de ejemplo'; Ruta = 'C:\Ejemplo\juego.exe'; Origen = 'Steam'; Ultima = (Get-Date).AddHours(-5); Minutos = 750; Activo = $true }
@@ -9242,8 +9266,9 @@ if ($captureDir) {
         $deep = { param($id, $name, $text, $bytes, $on) [pscustomobject]@{ Id = $id; Nombre = $name; Texto = $text; Bytes = [long]$bytes; Marcado = $on; Elementos = @(); SinMedir = -not $bytes } }
         $App.Shot.Nombre = "dialogo-$tone-a-fondo"
         Show-DeepClean @((& $deep 'programas' 'Cachés de programas' 'Navegador de ejemplo, Música de ejemplo, Tienda de ejemplo, NVIDIA · sombreadores y más. Se vuelven a crear solas.' 2.4GB $true), (& $deep 'temporales' 'Archivos temporales' 'Lo que los programas dejaron y nadie tocó en días.' 860MB $true), (& $deep 'todo|go' 'Go · compilaciones' 'No perdés nada: la próxima compilación tarda más, porque se arma de nuevo.' 11.2GB $true),
-            (& $deep 'windows|descargas' $windowsParts.descargas[0] $windowsParts.descargas[1] 1.3GB $true), (& $deep 'windows|controladores' $windowsParts.controladores[0] $windowsParts.controladores[1] 2.9GB $true), (& $deep 'windows|componentes' $windowsParts.componentes[0] $windowsParts.componentes[1] 0 $true),
-            (& $deep 'espacio|anterior' $windowsSpaceParts.anterior[0] $windowsSpaceParts.anterior[1] 0 $false), (& $deep 'papelera' 'Papelera' 'Lo que borraste y todavía se puede recuperar. Después de esto, no.' 640MB $false), (& $deep 'abiertas' 'Está abierto y lo salto' 'Chat de ejemplo. Cerralos antes si querés que los limpie también.' 410MB $false))
+            (& $deep 'windows|descargas' $windowsParts.descargas[0] $windowsParts.descargas[1] 1.3GB $true), (& $deep 'windows|controladores' $windowsParts.controladores[0] $windowsParts.controladores[1] 2.9GB $false), (& $deep 'windows|componentes' $windowsParts.componentes[0] $windowsParts.componentes[1] 0 $true),
+            (& $deep 'espacio|anterior' $windowsSpaceParts.anterior[0] $windowsSpaceParts.anterior[1] 0 $false), (& $deep 'papelera' 'Papelera' 'Lo que borraste y todavía se puede recuperar. Después de esto, no.' 640MB $false), (& $deep 'abiertas' 'Está abierto y lo salto' 'Chat de ejemplo. Cerralos antes si querés que los limpie también.' 410MB $false),
+            (& $deep "dejar|$userProfile\.android" '.android' 'Teléfonos virtuales del emulador de Android. Borralos desde Android Studio › Device Manager.' 6.8GB $false))
         $App.Shot.Nombre = "dialogo-$tone-quees"; Show-PathExplanation "$localAppData\NVIDIA\DXCache"
         $App.Shot.Nombre = "dialogo-$tone-registro"; Show-CleanupLog
         # Los de la 2.7.0.

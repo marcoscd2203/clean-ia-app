@@ -96,10 +96,23 @@ Describe 'Catálogo' {
         @($catalog | Where-Object { -not $_.Admin } | ForEach-Object { $_.Rutas } | Where-Object { $_ -like '*ScriptCache*' }).Count | Should -Be 0
         @($catalog | Where-Object Admin).Count | Should -Be 4
     }
+    It 'ninguna limpieza apunta a algo tuyo, ni a una carpeta que lo contenga' {
+        foreach ($name in 'Documents', 'Documents\My Games', 'Saved Games\x', 'Pictures', 'Desktop\cache', 'Downloads', '.ssh', '.android\avd\x.avd', '.claude\projects\x', '.codex\sessions') { Test-PersonalPath "$userProfile\$name" | Should -BeTrue -Because $name }
+        foreach ($path in $userProfile, $localAppData, $roamingAppData, $env:ProgramData, (Split-Path $userProfile), '') { Test-PersonalPath $path $true | Should -BeTrue -Because "contiene cosas tuyas: $path" }
+        Test-PersonalPath "$userProfile\Documents\ComfyUI\temp" $true | Should -BeFalse; Test-PersonalPath "$userProfile\Documents\ComfyUI\temp" | Should -BeTrue
+        Test-PersonalPath "$localAppData\Temp" | Should -BeFalse; Test-PersonalPath "$userProfile\.cache\torch\kernels" | Should -BeFalse
+        foreach ($entry in @(Get-CacheCatalog (Get-Settings) $true | Where-Object { -not $_.Admin })) { foreach ($path in $entry.Rutas) { Test-PersonalPath $path ($entry.Categoria -eq 'apps-ia') | Should -BeFalse -Because "$($entry.Id): $path" } }
+    }
+    It 'si la carpeta de Go apunta a tus cosas, no la toca' {
+        $was = $env:GOCACHE; $env:GOCACHE = $userProfile
+        try { @(Get-CacheCatalog (Get-Settings) $false | Where-Object Id -eq 'todo:go').Count | Should -Be 0 } finally { $env:GOCACHE = $was }
+    }
     It 'encuentra las compilaciones de Go y nunca las borra sin preguntar' {
         $was = $env:GOCACHE; $env:GOCACHE = Join-Path $TestDrive 'go-build'
         try {
             New-OldFile "$env:GOCACHE\00\hoy-d" 0 2MB
+            @(Get-CacheCatalog (Get-Settings) $false | Where-Object Id -eq 'todo:go').Count | Should -Be 0 -Because 'todavía no tiene la forma de una caché de Go'
+            [void](New-Item -ItemType Directory "$env:GOCACHE\ff")
             $go = @(Get-CacheCatalog (Get-Settings) $false | Where-Object Id -eq 'todo:go'); $go.Count | Should -Be 1
             @(Measure-Catalog $go $null)[0].Bytes | Should -Be 2MB
             $settings = Get-Settings; $settings.Niveles = @{ compilado = 'Automatico' }; Get-CategoryLevel $settings 'compilado' | Should -Be 'Sugerido'

@@ -317,6 +317,20 @@ function Test-SafePath($path) {
     } catch { return $false }
 }
 
+# Barrera de la limpieza: ¿esa carpeta es tuya, o adentro tiene algo tuyo? Documentos, fotos, partidas, conversaciones y teléfonos virtuales nunca son una caché.
+# Con $installed, la app de IA que instalaste adentro de Documentos o Descargas puede limpiar su propia carpeta temporal.
+function Test-PersonalPath([string]$path, [bool]$installed = $false) {
+    if (-not $path) { return $true }
+    $full = [IO.Path]::GetFullPath($path).TrimEnd('\') + '\'
+    $yours = @(foreach ($name in 'Desktop', 'MyDocuments', 'MyPictures', 'MyMusic', 'MyVideos') { [Environment]::GetFolderPath($name) }; Get-DownloadsFolder; $env:OneDrive
+        foreach ($name in 'Desktop', 'Documents', 'Pictures', 'Music', 'Videos', 'Downloads', 'Saved Games', 'Contacts', 'Favorites', '.ssh', '.gnupg', '.android\avd', '.claude\projects', '.codex\sessions') { "$userProfile\$name" })
+    $shared = @($userProfile, (Split-Path $localAppData), $localAppData, $roamingAppData, $env:ProgramData, $env:ProgramFiles, ${env:ProgramFiles(x86)})
+    foreach ($folder in @($yours + $shared | Where-Object { $_ })) { if (($folder.TrimEnd('\') + '\').StartsWith($full, [StringComparison]::OrdinalIgnoreCase)) { return $true } }
+    if ($installed) { return $false }
+    foreach ($folder in @($yours | Where-Object { $_ })) { if ($full.StartsWith($folder.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) { return $true } }
+    return $false
+}
+
 function Test-Excluded($settings, $path) {
     foreach ($excluded in $settings.Exclusiones) {
         $prefix = $excluded.TrimEnd('\')
@@ -666,13 +680,14 @@ function Get-CacheCatalog($settings, $low = $null) {
     Add-CatalogPath $table 'dev:electron' 'Electron (descargas)' 'desarrollo' $null "$localAppData\electron\Cache" 14
     # Go y compañía guardan cada compilación. Go borra solo lo que nadie usó en cinco días: con proyectos grandes igual llega a varios GB.
     $go = if ($env:GOCACHE) { $env:GOCACHE } else { "$localAppData\go-build" }
-    Add-CatalogPath $table 'todo:go' 'Go · compilaciones' 'compilado' '^(go|compile|link|gopls)$' $go 0
+    # La carpeta se puede elegir: solo cuenta si adentro tiene la forma de una caché de Go.
+    if ([IO.Directory]::Exists("$go\00") -and [IO.Directory]::Exists("$go\ff")) { Add-CatalogPath $table 'todo:go' 'Go · compilaciones' 'compilado' '^(go|compile|link|gopls)$' $go 0 }
     Add-CatalogPath $table 'todo:sccache' 'Rust y C++ · compilaciones (sccache)' 'compilado' '^sccache$' "$localAppData\Mozilla\sccache\cache" 0
     Add-CatalogPath $table 'todo:ccache' 'C++ · compilaciones (ccache)' 'compilado' '^(ccache|cl|clang|gcc)$' "$localAppData\ccache" 0
     Add-CatalogPath $table 'todo:vcpkg' 'vcpkg · paquetes compilados' 'compilado' '^vcpkg$' "$localAppData\vcpkg\archives" 0
 
     # Lo que los instaladores de NVIDIA y AMD descomprimen en la raíz del disco y dejan ahí.
-    foreach ($name in 'NVIDIA', 'AMD') { Add-CatalogPath $table 'apps:controladores' 'Instaladores de la placa de video' 'apps' $null (Join-Path $systemRoot $name) 0 }
+    foreach ($path in @("${systemRoot}NVIDIA\DisplayDriver") + @(Get-ChildFolders "${systemRoot}AMD" | Where-Object { (Split-Path $_ -Leaf) -match '(?i)radeon|adrenalin|amd-software|chipset|whql' })) { Add-CatalogPath $table 'apps:controladores' 'Instaladores de la placa de video' 'apps' $null $path 0 }
     if ($table.Contains('apps:controladores')) { $table['apps:controladores'].Reposo = 7 }
 
     # Creación: vistas previas y paquetes que cada programa vuelve a armar o a bajar.
@@ -698,7 +713,7 @@ function Get-CacheCatalog($settings, $low = $null) {
     }
 
     foreach ($entry in @($table.Values)) {
-        $paths = @($entry.Rutas | Where-Object { (Test-SafePath $_) -and -not (Test-Excluded $settings $_) })
+        $paths = @($entry.Rutas | Where-Object { (Test-SafePath $_) -and -not (Test-PersonalPath $_ ($entry.Categoria -eq 'apps-ia')) -and -not (Test-Excluded $settings $_) })
         $entry.Rutas.Clear()
         foreach ($path in $paths) { $entry.Rutas.Add($path) }
         # Lo que está en «Nunca tocar» también se respeta si cae adentro de una caché.
@@ -826,7 +841,7 @@ function Clear-WindowsPart([string]$windows, [string]$part, [bool]$real) {
 $windowsParts = [ordered]@{
     descargas   = @('Actualizaciones ya descargadas', 'Lo que Windows Update bajó. Si falta algo, lo vuelve a bajar.')
     registros   = @('Registros y volcados de Windows', 'Registros cerrados de actualizaciones y copias de memoria de errores pasados.')
-    controladores = @('Controladores viejos', 'Versiones anteriores de la placa de video y otras piezas. Queda la más nueva, y la que esté en uso no se toca.')
+    controladores = @('Controladores viejos', 'Versiones anteriores de la placa de video y otras piezas. Queda la más nueva, y la que esté en uso no se toca. Después no se puede volver a una anterior.')
     componentes = @('Componentes viejos de Windows', 'Versiones reemplazadas por actualizaciones. Las quita Windows y puede tardar varios minutos.')
 }
 
@@ -995,10 +1010,39 @@ function Get-DeepCleanPlan($rows, $space, [long]$bin = 0, $settings = (Get-Setti
     $temporary = @($free | Where-Object { $_.Categoria -eq 'temporales' })
     if ($temporary.Count) { & $new 'temporales' 'Archivos temporales' 'Lo que los programas dejaron y nadie tocó en días.' (& $sum $temporary) $true $temporary }
     foreach ($row in @($free | Where-Object { $_.Categoria -eq 'compilado' } | Sort-Object Bytes -Descending)) { & $new "todo|$($row.Id)" $row.Nombre 'No perdés nada: la próxima compilación tarda más, porque se arma de nuevo.' $row.Bytes $true @($row) }
-    foreach ($row in @($free | Where-Object { $_.Entrada.Admin })) { & $new "windows|$($row.Entrada.Admin)" $row.Nombre ([string]@($row.Entrada.Rutas)[0]) $row.Bytes $true @($row) $row.SinMedir }
+    foreach ($row in @($free | Where-Object { $_.Entrada.Admin })) { & $new "windows|$($row.Entrada.Admin)" $row.Nombre ([string]@($row.Entrada.Rutas)[0]) $row.Bytes ($row.Entrada.Admin -ne 'controladores') @($row) $row.SinMedir }
     foreach ($item in @($space | Where-Object { $_ })) { & $new "espacio|$($item.Parte)" $item.Nombre $item.Texto ([long]$item.Bytes) ($item.Parte -eq 'sobras') @($item.Parte) ($null -eq $item.Bytes) }
     if ($bin -gt 0) { & $new 'papelera' 'Papelera' 'Lo que borraste y todavía se puede recuperar. Después de esto, no.' $bin $false @() }
     if ($open.Count) { & $new 'abiertas' 'Está abierto y lo salto' "$(& $names $open). Cerralos antes si querés que los limpie también." (& $sum $open) $false @() }
+}
+
+# Qué hacer con cada fila de la limpieza a fondo.
+function Get-DeepAdvice($item, $on) {
+    if ($item.Id -like 'dejar|*') { 'Dejalo' } elseif ($item.Id -eq 'abiertas') { 'Cerralo antes' } elseif ($on) { 'Conviene' } else { 'Elegís vos' }
+}
+
+# Lo grande que queda en el disco de Windows y la limpieza no toca: se muestra para que sepas qué es y por qué se queda.
+function Get-KeptFolders($rows, [long]$least = 500MB, $places = $null, $progress = $null) {
+    $folders = @(if ($places) { $places } else {
+        foreach ($root in $localAppData, $roamingAppData, $env:ProgramData, $userProfile, $systemRoot) { Get-ChildFolders $root }
+    }) | Where-Object { $_ -and $_ -notmatch '(?i)^[A-Z]:\\(Windows|Users|ProgramData|\$Recycle\.Bin|System Volume Information|Recovery|Config\.Msi)$|\\AppData$' -and -not (Test-Junction $_) } | Select-Object -Unique
+    # Lo que ya figura en el plan no se cuenta dos veces.
+    $known = @(foreach ($row in @($rows | Where-Object { $_ -and -not $_.Entrada.Admin })) { $paths = @($row.Entrada.Rutas); foreach ($path in $paths) { [pscustomobject]@{ Ruta = [string]$path; Bytes = [long]($row.Bytes / $paths.Count) } } })
+    $found = @(foreach ($folder in $folders) {
+        if ($progress) { $progress.Texto = "Mirando $(Split-Path $folder -Leaf)…" }
+        $bytes = try { [long][FileTools]::Measure($folder, 0).Bytes } catch { 0L }
+        if ($bytes -lt $least) { continue }
+        foreach ($one in $known) { if (($one.Ruta + '\').StartsWith($folder + '\', [StringComparison]::OrdinalIgnoreCase)) { $bytes -= $one.Bytes } }
+        if ($bytes -lt $least) { continue }
+        $leaf = Split-Path $folder -Leaf; $what = Get-PathExplanation $folder
+        $text = if ($folder -eq "$localAppData\Temp") { 'Temporales recientes o con documentos adentro. Los limpio cuando nadie los use por unos días.' }
+            elseif ($what) { "$($what.Que) $($what.Consejo)" }
+            elseif ((Test-PersonalPath $folder $false) -or (Split-Path $folder) -eq $userProfile -or (Split-Path $folder) -eq $systemRoot) { 'Son archivos tuyos o de un programa. Miralos en Disco antes de borrar algo.' }
+            elseif ($leaf -in 'Microsoft', 'Programs', 'NVIDIA', 'AMD', 'Google') { 'Lo comparten Windows y varios programas instalados.' }
+            else { "Los datos de ${leaf}: ajustes, y tus partidas si es un juego. Si ya no lo usás, desinstalalo desde Aplicaciones." }
+        [pscustomobject]@{ Id = "dejar|$folder"; Nombre = $leaf; Texto = $text; Bytes = $bytes; Marcado = $false; Elementos = @(); SinMedir = $false }
+    })
+    $found | Sort-Object Bytes -Descending | Select-Object -First 15
 }
 
 function Get-DeepCleanTotal($plan) { [long](@($plan | Where-Object { $_.Marcado }) | Measure-Object Bytes -Sum).Sum }
@@ -1170,7 +1214,7 @@ function Invoke-CacheClean($rows, $progress, [string]$origin = 'Manual', [bool]$
                     if ($progress) { $progress.Texto = "Limpiando $($entry.Nombre)…" }
                 }
                 foreach ($path in $entry.Rutas) {
-                    if (-not (Test-SafePath $path)) { continue }
+                    if (-not (Test-SafePath $path) -or (Test-PersonalPath $path ($entry.Categoria -eq 'apps-ia'))) { continue }
                     $done = if ($entry.Reposo) { [FileTools]::DeleteUnits($path, $entry.Reposo, $entry.EdadDias, [string[]]@($entry.Contenedores), [string[]]@($entry.Excluir)) }
                             else { [FileTools]::DeleteFiles($path, $entry.EdadDias, [string[]]@($entry.Excluir)) }
                     $result.Bytes += $done.Bytes; $result.Archivos += $done.Files; $result.Fallidos += $done.Failed
@@ -1480,7 +1524,8 @@ $pathRules = @(
     @('\\\.(gradle|m2)(\\|$)', 'Caché de dependencias de Java (Gradle o Maven).', 'Sí', 'Se vuelve a bajar al compilar, si tenés internet.'),
     @('\\\.nuget\\packages(\\|$)', 'Paquetes de .NET bajados.', 'Sí', 'Se vuelven a bajar al compilar.'),
     @('\\\.vscode\\extensions(\\|$)', 'Las extensiones de Visual Studio Code.', 'Cuidado', 'Quitalas desde VS Code; si las borrás acá, VS Code las da por rotas.'),
-    @('\\\.android\\avd(\\|$)', 'Teléfonos virtuales del emulador de Android.', 'Cuidado', 'Borralos desde Android Studio › Device Manager.'),
+    @('\\\.(claude|codex)(\\|$)', 'Tus conversaciones y ajustes de Claude Code o Codex.', 'Cuidado', 'Si los borrás, perdés el historial.'),
+    @('\\\.android(\\avd)?(\\|$)', 'Teléfonos virtuales del emulador de Android.', 'Cuidado', 'Borralos desde Android Studio › Device Manager.'),
     @('\\Apple Computer\\MobileSync\\Backup(\\|$)|\\Apple\\MobileSync\\Backup(\\|$)', 'Copias de seguridad de un iPhone o iPad.', 'Cuidado', 'Si el teléfono ya tiene copia en iCloud o es viejo, se pueden borrar desde iTunes o la app Dispositivos de Apple.'),
     @('\\Docker\\wsl(\\|$)|\\docker_data\.vhdx$', 'El disco virtual de Docker.', 'Cuidado', 'No lo borres a mano: compactalo desde la tarjeta de discos virtuales.'),
     @('\\ext4\.vhdx$', 'El disco virtual de una distribución de Linux (WSL).', 'No', 'Ahí está todo tu Linux. Compactalo desde la tarjeta de discos virtuales.'),
@@ -2670,12 +2715,54 @@ function Get-FreedThisMonth {
 
 # ---------------------------------------------------------------- Limpieza automática
 
+# Lo que la limpieza automática aprende: cuánta basura hay ahora y qué cachés se vuelven a llenar enseguida. Al lado de los ajustes.
+function Get-CleanerMemory {
+    $memory = Read-Json (Join-Path (Split-Path $settingsFile) 'limpiador.json') @{}
+    if ($memory.Caches -isnot [hashtable]) { $memory.Caches = @{} }
+    return $memory
+}
+function Save-CleanerMemory($memory) { Write-Json (Join-Path (Split-Path $settingsFile) 'limpiador.json') $memory }
+
+# Una caché que después de tres limpiezas volvió a llenarse está en uso: vaciarla solo hace más lento al programa. La dejo un mes.
+# Con poco lugar, si pesa mucho o si son temporales, se limpia igual. Anota en $memory lo que ve; devuelve los Id que conviene dejar.
+function Select-BusyCaches($rows, $memory, [bool]$low = $false, [DateTime]$now = (Get-Date)) {
+    foreach ($row in @($rows | Where-Object { $_ -and -not $_.Abierta -and $_.Categoria -ne 'temporales' })) {
+        $was = $memory.Caches[[string]$row.Id]
+        if ($was -and [long]$was.Bytes -ge 100MB) {
+            $back = ($now - [DateTime]::Parse($was.Fecha)).TotalDays -le 10 -and $row.Bytes -ge 0.6 * [long]$was.Bytes
+            $was.Vuelve = if ($back) { [int]$was.Vuelve + 1 } else { [Math]::Max(0, [int]$was.Vuelve - 1) }
+        }
+        if ($was -and -not $low -and $row.Bytes -lt 2GB -and ($was.Dejada -or [int]$was.Vuelve -ge 3)) {
+            if (-not $was.Dejada) { $was.Dejada = $now.ToString('o') }
+            if (($now - [DateTime]::Parse($was.Dejada)).TotalDays -lt 30) { [string]$row.Id; continue }
+            $was.Vuelve = 0
+        }
+        $memory.Caches[[string]$row.Id] = @{ Fecha = $now.ToString('o'); Bytes = [long]$row.Bytes; Vuelve = $(if ($was) { [int]$was.Vuelve } else { 0 }); Dejada = $null }
+    }
+}
+
+# Cuánta basura hay para limpiar sola. Se mide una vez por día, de fondo.
+function Test-JunkDue($memory, [DateTime]$now = (Get-Date)) { -not $memory.Basura -or ($now - [DateTime]::Parse($memory.Basura.Fecha)).TotalHours -ge 20 }
+function Save-JunkSize {
+    $settings = Get-Settings
+    $rows = @(Measure-Catalog @(Get-CacheCatalog $settings $false | Where-Object { -not $_.Admin -and (Get-CategoryLevel $settings $_.Categoria) -eq 'Automatico' }) $null)
+    $memory = Get-CleanerMemory
+    $bytes = [long](@($rows | Where-Object { -not $_.Abierta -and -not $memory.Caches[[string]$_.Id].Dejada }) | Measure-Object Bytes -Sum).Sum
+    $memory.Basura = @{ Fecha = (Get-Date).ToString('o'); Bytes = $bytes }; Save-CleanerMemory $memory
+}
+
 function Test-CleanupDue($settings, [int]$idleSeconds = -1) {
     if (-not $settings.AutoLimpieza) { return $false }
-    $free = (New-Object IO.DriveInfo($systemRoot)).AvailableFreeSpace
-    if ($free -lt [long]$settings.UmbralGB * 1GB) { return $true }
     if (-not $settings.UltimaAutoLimpieza) { return $true }
+    $drive = New-Object IO.DriveInfo($systemRoot)
     $since = ((Get-Date) - [DateTime]::Parse($settings.UltimaAutoLimpieza)).TotalDays
+    $away = $idleSeconds -lt 0 -or $idleSeconds -ge 180
+    # Con poco lugar no espero la semana, pero tampoco insisto a cada rato: lo que se podía borrar ya se borró.
+    if ($drive.AvailableFreeSpace -lt [long]$settings.UmbralGB * 1GB) { return $since -ge 1 -or ($since -ge 0.25 -and $away) }
+    # Se juntó basura de verdad: el 2 % del disco, entre 2 y 10 GB. Se limpia cuando no estás usando la compu.
+    $junk = (Get-CleanerMemory).Basura
+    if ($junk -and $since -ge 1 -and $away -and [DateTime]::Parse($junk.Fecha) -gt [DateTime]::Parse($settings.UltimaAutoLimpieza) -and
+        [long]$junk.Bytes -ge [Math]::Min(10GB, [Math]::Max(2GB, 0.02 * $drive.TotalSize))) { return $true }
     # Sin la IA: una vez por semana, sin más vueltas.
     if (-not (Test-AIInstalled)) { return $since -ge 7 }
     # Con la IA: si al ritmo actual el disco se llena en menos de dos semanas, me adelanto.
@@ -2692,11 +2779,19 @@ function Test-CleanupDue($settings, [int]$idleSeconds = -1) {
 # que las apps vuelven a generar.
 function Invoke-AutoCleanup($progress, [string]$origin = 'Automática') {
     $settings = Get-Settings
-    $summary = [pscustomobject]@{ Caches = 0L; Papelera = 0L; Cuarentena = 0L; Vencidos = 0; Omitidas = @(); Movidos = 0 }
+    $summary = [pscustomobject]@{ Caches = 0L; Papelera = 0L; Cuarentena = 0L; Vencidos = 0; Omitidas = @(); Movidos = 0; Dejadas = @() }
 
-    $catalog = @(Get-CacheCatalog $settings | Where-Object { -not $_.Admin -and (Get-CategoryLevel $settings $_.Categoria) -eq 'Automatico' })
+    # Sola, la app no acorta los plazos aunque falte lugar: eso queda para cuando limpiás vos y lo ves.
+    $yours = $origin -eq 'Manual'; $low = Test-LowSpace $settings
+    $catalog = @(Get-CacheCatalog $settings ($yours -and $low) | Where-Object { -not $_.Admin -and (Get-CategoryLevel $settings $_.Categoria) -eq 'Automatico' })
     if ($catalog.Count) {
         $rows = @(Measure-Catalog $catalog $progress | Where-Object { $_.Bytes -gt 0 })
+        if (-not $yours) {
+            try {
+                $memory = Get-CleanerMemory; $busy = @(Select-BusyCaches $rows $memory $low); $memory.Basura = $null; Save-CleanerMemory $memory
+                $summary.Dejadas = @($rows | Where-Object { [string]$_.Id -in $busy } | ForEach-Object { $_.Nombre }); $rows = @($rows | Where-Object { [string]$_.Id -notin $busy })
+            } catch { }
+        }
         $results = Invoke-CacheClean $rows $progress $origin
         $summary.Caches = [long](($results | Measure-Object Bytes -Sum).Sum)
         $summary.Omitidas = @($results | Where-Object Omitida | ForEach-Object Nombre)
@@ -2745,9 +2840,11 @@ function Get-AutoCleanupPreview($progress) {
     $settings = Get-Settings
     $lines = New-Object Collections.Generic.List[object]
     $add = { param($group, $name, [long]$bytes, $note) $lines.Add([pscustomobject]@{ Grupo = $group; Nombre = $name; Bytes = $bytes; Nota = $note }) }
-    $catalog = @(Get-CacheCatalog $settings | Where-Object { -not $_.Admin -and (Get-CategoryLevel $settings $_.Categoria) -eq 'Automatico' })
-    foreach ($row in @(Measure-Catalog $catalog $progress | Where-Object { $_.Bytes -gt 0 })) {
-        if ($row.Abierta) { & $add 'Cachés' $row.Nombre 0 "la omitiría: está abierta ($(Format-Size $row.Bytes))" }
+    $catalog = @(Get-CacheCatalog $settings $false | Where-Object { -not $_.Admin -and (Get-CategoryLevel $settings $_.Categoria) -eq 'Automatico' })
+    $rows = @(Measure-Catalog $catalog $progress | Where-Object { $_.Bytes -gt 0 }); $busy = @(Select-BusyCaches $rows (Get-CleanerMemory) (Test-LowSpace $settings))
+    foreach ($row in $rows) {
+        if ([string]$row.Id -in $busy) { & $add 'Cachés' $row.Nombre 0 "la dejaría: se vuelve a llenar enseguida ($(Format-Size $row.Bytes))" }
+        elseif ($row.Abierta) { & $add 'Cachés' $row.Nombre 0 "la omitiría: está abierta ($(Format-Size $row.Bytes))" }
         else { & $add 'Cachés' $row.Nombre $row.Bytes (Get-FilesText $row.Archivos) }
     }
     if ([int]$settings.DiasPapelera -gt 0) {

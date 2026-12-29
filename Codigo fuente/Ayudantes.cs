@@ -808,6 +808,10 @@ public static class FileTools
         return units;
     }
 
+    // Un documento abierto desde un correo o un comprimido queda entre los temporales, y puede ser la única copia con tus cambios.
+    private static readonly HashSet<string> documents = new HashSet<string>(new[] { ".doc", ".docx", ".docm", ".rtf", ".odt", ".xls", ".xlsx", ".xlsm", ".ods", ".ppt", ".pptx", ".odp",
+        ".psd", ".psb", ".xcf", ".kra", ".clip", ".sai", ".sai2", ".ai", ".indd", ".cdr", ".blend", ".prproj", ".aep", ".dwg", ".skp", ".flp", ".als", ".kdbx" }, StringComparer.OrdinalIgnoreCase);
+
     // Suma los archivos de una unidad. idle: nadie la tocó desde idleLimit. Si algo no se puede leer, no se da por quieta.
     private static SizeInfo ReadUnit(FileSystemInfo unit, DateTime idleLimit, DateTime ageLimit, bool byAge, List<FileInfo> files, out bool idle)
     {
@@ -830,6 +834,7 @@ public static class FileTools
                 continue;
             }
             var file = (FileInfo)item;
+            if (documents.Contains(file.Extension)) { idle = false; continue; }
             if (time > idleLimit || (file.Attributes & FileAttributes.System) != 0) idle = false;
             all.Bytes += file.Length; all.Files++; files.Add(file);
             if (byAge && time <= ageLimit && (file.Attributes & FileAttributes.System) == 0) { old.Bytes += file.Length; old.Files++; oldFiles.Add(file); }

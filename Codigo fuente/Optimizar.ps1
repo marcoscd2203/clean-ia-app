@@ -874,6 +874,7 @@ function Get-LimitFacts {
     $facts.Opciones = [string](Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Control' -ErrorAction SilentlyContinue).SystemStartOptions
     try { $facts.Pantallas = @([ScreenRates]::All()) } catch { }
     try { $facts.Placa = Get-CardFacts } catch { }
+    try { $facts.Superpuesta = [long](Get-Process 'NVIDIA Overlay' -ErrorAction SilentlyContinue | Measure-Object PrivateMemorySize64 -Sum).Sum } catch { }
     return $facts
 }
 
@@ -953,6 +954,8 @@ function Get-HiddenLimits($facts = (Get-LimitFacts)) {
             else { & $row 'ranura' 'Conexión de la placa de video' $false "Usa $($card.Lineas) líneas." '' }
         }
     }
+    # Se apaga solo desde NVIDIA App: cerrarla o tocar el registro no sirve, el servicio la vuelve a abrir.
+    if ($facts.Superpuesta) { & $row 'superposicion' 'Superposición de NVIDIA' $true "Está abierta todo el tiempo y usa $(Format-Size $facts.Superpuesta) de memoria. Con los filtros de juego encendidos puede restar hasta un 10 % de los FPS." 'Si no grabás ni la abrís con Alt + Z, apagala: en NVIDIA App, Configuración, «Superposición de NVIDIA».' }
     $index = 0
     foreach ($screen in @($facts.Pantallas | Where-Object { $_ })) {
         $index++; $name = if (@($facts.Pantallas).Count -gt 1) { "Monitor $index" } else { 'Monitor' }

@@ -406,6 +406,9 @@ Describe 'Frenos ocultos' {
         $f = New-LimitFacts; $f.Opciones = ' NUMPROC=4'; $f.Visible = 4GB; $f.Pantallas = @(@{ Now = 60; Max = 144 }); Get-Bad $f | Should -Be 'oculta,nucleos,monitor'
         $f = New-LimitFacts; $f.Opciones = ' NUMPROC=12'; $f.Pantallas = @(@{ Now = 60; Max = 60 }); Get-Bad $f | Should -Be ''
     }
+    It 'sugiere apagar la superposición de NVIDIA solo si está abierta' {
+        $f = New-LimitFacts; $f.Superpuesta = 310MB; Get-Bad $f | Should -Be 'superposicion'; $f.Superpuesta = 0L; Get-Bad $f | Should -Be ''
+    }
     It 'sin datos no inventa' { @(Get-HiddenLimits @{ Modulos = @(); Ranuras = 0; Portatil = $false; Hilos = 0; Opciones = ''; Visible = 0; Pantallas = @() }).Count | Should -Be 0 }
     It 'dice qué cambios esperan un reinicio' {
         Mock Get-TweakCatalog { $repair['cache-servidor'] }; Mock Get-TweakValue { @{ Existe = $true; Clase = 'DWord'; Dato = '0' } }; Mock Test-TweakKept { $true }

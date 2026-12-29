@@ -2,11 +2,18 @@
 ## 2.33.0
 - "Deep clean", in Cleaning: one list with everything that can be freed on the Windows drive, how much each item takes and what happens if you delete it. When it finishes it tells you how much space there was and how much there is.
 - It finds what it couldn't see before: saved Go, Rust and C++ builds, old drivers, what graphics card installers leave behind and leftovers from a Windows update.
-- When the drive is running low, it waits less before clearing temporary files and downloads. Not game shaders: rebuilding them causes stutters.
+- When the drive is running low, the cleaning you start waits less before clearing temporary files and downloads. Not game shaders: rebuilding them causes stutters.
 - Game mode looks at the graphics card's memory. If ComfyUI or Ollama left a model loaded and aren't working, it asks them to let it go, without closing them.
 - If you open a game while your AI image program is open, I warn you on top of the game that it won't run at its best. I don't close it.
 - On laptops and PCs with a single power plan, game mode now puts Windows in its best performance mode, and goes back to yours when you quit.
 - If Resizable BAR is turned off in the BIOS, I suggest it, with what you gain and the steps to enable it, and confirm once it's on.
+- Optimize and Games suggest turning off the NVIDIA overlay if it's open and you don't use it. A button takes you to NVIDIA App.
+- Optimize adds "Suggestions to improve performance", with what slows the PC down and is fixed outside the app.
+- Deep clean shows every big thing it finds and advises you: "Worth it", "Your call" or "Leave it". What should stay can't be ticked, and I explain what it is.
+- Safer cleaning: nothing in your documents, photos, downloads or saved games can count as a cache, and a document left among temporary files is never deleted.
+- Automatic cleaning is smarter: it measures once a day and cleans when junk has really piled up, without waiting a week and while you're away from the PC.
+- It also learns: if a cache fills up again right away, it leaves it, because emptying it only slows the program down. And it doesn't shorten its waiting times even when space is low.
+- Fixed: with little free space, automatic cleaning repeated every half hour.
 - "Hidden brakes" adds three: Resizable BAR turned off, the graphics card in a slow slot and Windows in power saving mode.
 - "What I fixed and what's left" tells you if a game is on a hard drive and you have an SSD.
 - "Optimize automatically" recovers the memory of an AI model nobody has used for twenty minutes, if space is needed. AI programs that are working are never put to sleep or limited.
