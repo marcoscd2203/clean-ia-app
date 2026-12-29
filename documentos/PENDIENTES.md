@@ -9,7 +9,7 @@ en [`TRASPASO.md`](TRASPASO.md).
 - **La 2.33.0**, en su lista de abajo.
 - **Lo que necesita otro equipo:** placas AMD o Intel, portátiles, Windows 10, dos placas de video u otra placa madre.
 - **Lo que necesita tiempo:** los límites de `carga.json` (desde el 1/1/2027), `limpiador.json` y la historia de temperaturas.
-- **Tareas:** capturas nuevas (también en la página web), respaldo de la clave, certificado y las mejoras de la sección 5.
+- **Tareas:** capturas nuevas del README, respaldo de la clave, certificado y las mejoras de la sección 5.
 
 ## 1. Publicación
 
@@ -121,7 +121,7 @@ La **2.15.0** (20/12, PR 31) está publicada y firmada, con Defender sin detecci
 **Página web** (20/12): https://nitrosweep.github.io/ . Vive en el repo `nitrosweep/nitrosweep.github.io` (organización gratuita creada por el usuario) y se publica sola al subir a su `main`. Las dos direcciones anteriores solo redirigen: `marcoscd2203.github.io/nitrosweep/` (repo `marcoscd2203/nitrosweep`) y `/clean-ia-app/` (carpeta `sitio/` de este repo). `nitrosweep.com` estaba libre el 20/12; el usuario prefirió la gratuita. El botón baja el instalador de la última versión. El repo tiene ahora descripción, temas y la página como sitio.
 
 - [x] Textos de la página web al día (29/12): sección «Lo último» con lo importante hasta la 2.33.1. En cada versión con funciones importantes, sumarlas ahí.
-- [ ] Capturas de la página web: son de la 2.23.0, con el menú anterior. Van solo con datos de ejemplo.
+- [x] Capturas de la página web rehechas con la 2.33.1 y datos de ejemplo (29/12): Rendimiento, Optimizar, Juegos, Diagnóstico, Limpieza y Herramientas. Cómo: TRASPASO, sección de próximos pasos.
 - [x] Alta en Google Search Console: `https://nitrosweep.github.io/` verificada por el usuario el 21/12 con la etiqueta HTML de `index.html` (no sacarla).
 - [ ] Ver si Google ya muestra la página (`site:nitrosweep.github.io`). El usuario envió `sitemap.xml` y pidió la indexación el 21/12. El mapa figuraba «No se ha podido obtener», sin lectura todavía; el archivo responde bien. Si sigue así después del 4/1/2027, revisarlo.
 - [ ] Capturas de Inicio, Limpieza y Aplicaciones con datos de ejemplo: las de `--captura` muestran datos reales y no se pueden usar.
