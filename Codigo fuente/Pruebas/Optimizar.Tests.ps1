@@ -497,7 +497,7 @@ Describe 'Perfiles de uso' {
         Get-Score 'edge' @('internet') @{ EdgePrincipal = $true } | Should -Be 0
     }
     It 'para juegos no propone quitar el freno de los programas de fondo' { Get-Score 'limite-energia' @('juegos') | Should -Be 0 }
-    It 'volver a encender los permisos de Windows se ofrece sin marcar' { Get-Score 'uac' @() | Should -BeLessThan 60 }
+    It 'los avisos de permiso de Windows no se proponen' { Get-Score 'uac' @() | Should -Be 0; (Get-TweakCatalog $desktop | Where-Object { $_.Id -eq 'uac' }).Sugerir | Should -Be 'Opcional' }
 }
 
 Describe 'Dormir lo que no se usa' {

@@ -156,6 +156,18 @@ function Get-DefaultWatchedFolders {
 
 # Se piden decenas de veces por minuto: mientras el archivo no cambie, se devuelve una copia de lo ya leído. Recién escrito no se
 # guarda, porque dos cambios seguidos pueden quedar con la misma hora.
+# Cuánto se agranda todo: letra, botones, filas y tarjetas, en la misma medida. Sale de la letra elegida en Ajustes y del tamaño de la ventana:
+# desde 1180 × 760 para arriba crece la mitad de lo que crece la ventana, y el resto queda para ver más cosas.
+# Las medidas van sin la escala de Windows, que ya se suma aparte. $screen: alto de la pantalla; un diálogo tiene que entrar siempre.
+function Get-TextZoom([string]$size, [double]$width, [double]$height, [double]$screen) {
+    $zoom = switch ($size) { 'Pequena' { 1.0 } 'Grande' { 1.25 } default { 1.1 } }
+    $grow = [Math]::Min($width / 1180, $height / 760)
+    if ($grow -gt 1) { $zoom *= [Math]::Min(1.8, 1 + ($grow - 1) / 2) }
+    # La ventana más chica (640 × 520) está pensada para verse sin agrandar.
+    $zoom = [Math]::Min($zoom, [Math]::Min([Math]::Min($width / 640, $height / 520), $screen / 690))
+    [Math]::Max(1.0, [Math]::Floor($zoom * 20 + 0.001) / 20)
+}
+
 function Get-Settings {
     $file = New-Object IO.FileInfo($settingsFile)
     $stamp = if ($file.Exists) { "$settingsFile|$($file.LastWriteTimeUtc.Ticks)|$($file.Length)" }
@@ -214,6 +226,7 @@ function Read-Settings {
         Usos = @('juegos', 'internet', 'oficina')
         ModoJuego = $false
         MedirFps = $true
+        Letra = 'Mediana'
         PuntoRestauracion = $true
         VigilarInstalaciones = $true
         DormirFondo = $false

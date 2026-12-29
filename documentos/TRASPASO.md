@@ -361,6 +361,20 @@ usuarios. No hay forma de frenarlo después.
 - La espera la hace la versión instalada, no la nueva: el arreglo se nota recién en la actualización que sigue a la 2.10.1.
 - GitHub da 60 consultas por hora sin cuenta a cada conexión. Si se agotan, la app espera 15 minutos y vuelve a probar: pasó con la 2.10.1. Al probar, usar `gh` (con cuenta) y no `Invoke-RestMethod` a su API.
 
+### 2.32.0: carga revisada cada dos minutos, íconos y juegos que se corrigen solos
+
+- **Quién usa qué:** `ProgramUse.Table` (`Diagnostico.cs`) lee todos los procesos con una sola llamada al núcleo (1 ms) y no necesita permiso para los servicios ni el antivirus. `InUse` es el número del Administrador de tareas; `Memory` es lo reservado.
+- **`ProcessBoard`** (`Herramientas.cs`): junta los procesos por programa, dice si están abiertos, de fondo o son de Windows, y de dónde sale su ícono. `RefreshAsync` mide aparte; `Measure` espera unos segundos y puede sumar la placa. En Optimizar lo muestra `BoardTimer`, solo con la página a la vista.
+- **Revisión cada dos minutos:** `SleepTimer` mide y `GuardTimer` decide 2,5 s después (`Invoke-LoadGuard`). `Get-SweepPlan` elige la fuerza. Con «Optimizar solo», `Add-LoadSample` guarda en `carga.json` siete días de quién trabaja, en reposo y en uso; `Get-ChronicLoad` pide un tercio de las veces en tres días distintos, y `Get-LimitPlan` propone el límite. Los límites que puso la app llevan `Solo = $true`.
+- **Con permiso silencioso:** si `Test-ElevationPrompt` dice que Windows no va a preguntar, el optimizador automático también hace los ajustes de `$autoTweaks` que piden administrador.
+- **UAC:** el usuario pidió no sugerirlo. Tiene puntaje 0 y queda en «Ver todos» como opcional.
+- **Modo juego:** al empezar pide memoria desde el 55 % de uso (antes 80 %), frena las ventanas de las tiendas (`$gameShells`) y para `WSearch`, `SysMain` y `DiagTrack` con `Set-GameService`. No cambia cómo arrancan: si la PC se corta, al prender vuelven. Se anotan en `juego.json` antes de pararlos.
+- **Juego lento:** `Add-GameLook` anota cada cinco segundos, solo con el juego adelante. Cada dos minutos, `Get-GameHealth` decide si va lento, con tirones o peor que siempre, y la causa. En la partida, `Start-GameMode … $hard` baja lo demás a la prioridad más baja (`GameBooster.Press`) y pide memoria. Al cerrar, `Complete-GameTuning` pone los ajustes que falten; en la partida siguiente compara y, si dio 15 % menos, los deshace y los anota como rechazados. Queda en `partidas.json`: `Exigente`, `Mejora` y `Salud`.
+- **FPS solos:** ajuste `MedirFps`, activado de fábrica. `Test-FpsDue` decide: una vez por mes y por juego, tres intentos, y nunca si Windows va a mostrar su cartel. Para contar durante la partida usa la misma copia con permiso de las métricas (`Sync-GameLink`).
+- **Sección de Juegos:** `Get-GameFixes` arma lo arreglado y lo que falta, y `FixBoard` lo dibuja. Con el modo juego y `MedirFps` activados, además pone lo que falta en Windows.
+- **En las pruebas** `$gameServices = @()` y `$gameShells = '^$'`: sin eso pararían servicios y frenarían Steam de verdad.
+- **Sin probar todavía:** todo lo anterior con un juego de verdad.
+
 ### 2.31.0: velocidad de los ventiladores
 
 - **Quién la aplica:** el servicio `NitroSweepSensores`, versión 2, no la app. Los mínimos y las protecciones están en `Sensores.cs` (`Knob`, `Drive`), para que ningún programa los saltee: conector del procesador 50 %, bomba 70 %, los demás 30 %. Si un ventilador se frena del todo, su mínimo sube. Procesador a 86 °C o placa de video a 83 °C: a pleno hasta bajar a 76 y 74. Sin temperatura, los de la placa madre no bajan del 70 %.

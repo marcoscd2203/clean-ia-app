@@ -1840,6 +1840,190 @@ public class CardPanel : Panel
     }
 }
 
+// Agranda o achica de una vez todo lo que ya está armado: letras, márgenes, filas, columnas y tamaños.
+// Recuerda la medida original de cada cosa: ir y volver muchas veces no la corre ni un píxel.
+public static class UiZoom
+{
+    private sealed class Kept { public readonly Dictionary<string, float> Base = new Dictionary<string, float>(); public readonly Dictionary<string, int> Put = new Dictionary<string, int>(); }
+    private sealed class Plan { public Control Item; public Action Do; }
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, Kept> memory = new System.Runtime.CompilerServices.ConditionalWeakTable<object, Kept>();
+    private static Action screen;
+
+    // Tamaño de la ventana la primera vez: en un monitor grande no arranca como una estampilla.
+    public static Size Usual(Size area, float scale)
+    {
+        float grow = Math.Max(1f, Math.Min(area.Width * 0.55f / (1180 * scale), area.Height * 0.72f / (760 * scale)));
+        return new Size((int)(1180 * scale * grow), (int)(760 * scale * grow));
+    }
+
+    public static void WatchScreen(Control form, Action changed)
+    {
+        screen = changed;
+        Microsoft.Win32.SystemEvents.DisplaySettingsChanged += delegate { try { if (form.IsHandleCreated && !form.IsDisposed) form.BeginInvoke(screen); } catch (InvalidOperationException) { } };
+    }
+
+    private static int Next(object owner, string what, int now, float from, float to)
+    {
+        if (now == 0) return 0;
+        Kept kept = memory.GetOrCreateValue(owner); int put; float real;
+        if (!kept.Put.TryGetValue(what, out put) || put != now || !kept.Base.TryGetValue(what, out real)) real = now / from;
+        int next = (int)Math.Round(real * to); kept.Base[what] = real; kept.Put[what] = next;
+        return next;
+    }
+    private static Padding Next(object owner, string what, Padding now, float from, float to)
+    {
+        return new Padding(Next(owner, what + "l", now.Left, from, to), Next(owner, what + "t", now.Top, from, to), Next(owner, what + "r", now.Right, from, to), Next(owner, what + "b", now.Bottom, from, to));
+    }
+
+    public static void Apply(Control[] roots, float from, float to, Dictionary<Font, Font> fonts)
+    {
+        var plans = new List<Plan>(); var hosts = new List<Control>(); var scrolls = new List<KeyValuePair<ScrollableControl, int>>();
+        foreach (Control root in roots) Walk(root, from, to, fonts, plans, hosts, scrolls);
+        foreach (Control host in hosts) host.SuspendLayout();
+        try { foreach (Plan plan in plans) plan.Do(); }
+        finally { for (int i = hosts.Count - 1; i >= 0; i--) hosts[i].ResumeLayout(false); foreach (Control root in roots) root.PerformLayout(); foreach (Control host in hosts) host.PerformLayout(); }
+        foreach (var one in scrolls) one.Key.AutoScrollPosition = new Point(0, (int)(one.Value * to / from));
+    }
+
+    private static void Walk(Control c, float from, float to, Dictionary<Font, Font> fonts, List<Plan> plans, List<Control> hosts, List<KeyValuePair<ScrollableControl, int>> scrolls)
+    {
+        if (c is SlimScroll || c is PageFade) return;
+        var scroll = c as ScrollableControl;
+        if (scroll != null && scroll.AutoScroll && scroll.AutoScrollPosition.Y != 0) { scrolls.Add(new KeyValuePair<ScrollableControl, int>(scroll, -scroll.AutoScrollPosition.Y)); scroll.AutoScrollPosition = Point.Empty; }
+        Font font; bool swap = fonts.TryGetValue(c.Font, out font);
+        bool natural = c is ModernButton && c.Size == c.GetPreferredSize(Size.Empty);
+        Padding padding = Next(c, "p", c.Padding, from, to), margin = Next(c, "m", c.Margin, from, to);
+        var most = new Size(Next(c, "xw", c.MaximumSize.Width, from, to), Next(c, "xh", c.MaximumSize.Height, from, to));
+        var least = new Size(Next(c, "nw", c.MinimumSize.Width, from, to), Next(c, "nh", c.MinimumSize.Height, from, to));
+        int left = Next(c, "x", c.Left, from, to), top = Next(c, "y", c.Top, from, to), width = Next(c, "w", c.Width, from, to), height = Next(c, "h", c.Height, from, to);
+        bool auto = c.AutoSize;
+        var more = new List<Action>();
+        var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public;
+        foreach (var each in c.GetType().GetProperties(flags))
+        {
+            var info = each;
+            if (!info.CanWrite || !info.CanRead || info.GetIndexParameters().Length > 0 || info.Name == "Font") continue;
+            if (info.PropertyType == typeof(Font)) { var now = info.GetValue(c, null) as Font; Font next; if (now != null && fonts.TryGetValue(now, out next)) more.Add(() => info.SetValue(c, next, null)); }
+            else if (info.PropertyType == typeof(float) && (info.Name == "Zoom" || info.Name == "Scaling")) { float next = (float)Math.Round((float)info.GetValue(c, null) * to / from, 3); more.Add(() => info.SetValue(c, next, null)); }
+        }
+        foreach (var each in c.GetType().GetFields(flags))
+        {
+            var info = each;
+            if (info.FieldType == typeof(Font)) { var now = info.GetValue(c) as Font; Font next; if (now != null && fonts.TryGetValue(now, out next)) more.Add(() => info.SetValue(c, next)); }
+            else if (info.FieldType == typeof(float) && info.Name == "Zoom") { float next = (float)Math.Round((float)info.GetValue(c) * to / from, 3); more.Add(() => info.SetValue(c, next)); }
+        }
+        var list = c as ListView;
+        if (list != null)
+        {
+            foreach (ColumnHeader each in list.Columns) { var column = each; int wide = Next(column, "w", column.Width, from, to); more.Add(() => column.Width = wide); }
+            var rows = list.SmallImageList;
+            if (rows != null && rows.ImageSize.Width == 1) { int tall = Math.Min(256, Next(rows, "h", rows.ImageSize.Height, from, to)); more.Add(() => { rows.ImageSize = new Size(1, tall); list.SmallImageList = null; list.SmallImageList = rows; }); }
+        }
+        var table = c as ModernList;
+        if (table != null && table.Wanted != null)
+        {
+            var widths = new int[table.Wanted.Length];
+            for (int i = 0; i < widths.Length; i++) widths[i] = Next(c, "c" + i, table.Wanted[i], from, to);
+            more.Add(() => table.Wanted = widths);
+        }
+        var combo = c as ComboBox;
+        if (combo != null) { int tall = Next(combo, "i", combo.ItemHeight, from, to); more.Add(() => combo.ItemHeight = tall); }
+        plans.Add(new Plan { Item = c, Do = () => {
+            if (swap) c.Font = font;
+            foreach (Action one in more) one();
+            c.Padding = padding; c.Margin = margin;
+            if (c.MinimumSize != least) c.MinimumSize = least;
+            if (c.MaximumSize != most) c.MaximumSize = most;
+            if (natural) { Size size = c.GetPreferredSize(Size.Empty); c.SetBounds(left, top, size.Width, size.Height); }
+            else if (auto) c.Location = new Point(left, top);
+            else c.SetBounds(left, top, width, height);
+            c.Invalidate();
+        } });
+        // Los controles propios acomodan solos lo que llevan adentro.
+        if (!(c is Panel)) return;
+        hosts.Add(c);
+        foreach (Control child in c.Controls) Walk(child, from, to, fonts, plans, hosts, scrolls);
+    }
+}
+
+// La sección de Juegos con lo arreglado y lo que falta, una lista al lado de la otra. En una ventana angosta, una debajo de la otra.
+public class FixBoard : Control
+{
+    private const int Most = 5;
+    private readonly string[][] rows = { new string[0], new string[0], new string[0], new string[0] };
+    private bool ready; private int wanted;
+    public Font SmallFont { get; set; }
+    public Font StrongFont { get; set; }
+    public string DoneTitle { get; set; }
+    public string LeftTitle { get; set; }
+    public string DoneEmpty { get; set; }
+    public string LeftEmpty { get; set; }
+    public string Notice { get; set; }
+    public Color MutedColor { get; set; }
+    public Color GoodColor { get; set; }
+    public Color WarnColor { get; set; }
+    public Color LineColor { get; set; }
+    public int Wanted { get { return wanted; } }
+    public event EventHandler HeightWanted;
+
+    public FixBoard()
+    {
+        SmallFont = StrongFont = Font; Cursor = Cursors.Hand;
+        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);
+    }
+
+    public void SetRows(string[] done, string[] doneText, string[] left, string[] leftText)
+    {
+        rows[0] = done ?? new string[0]; rows[1] = doneText ?? new string[0]; rows[2] = left ?? new string[0]; rows[3] = leftText ?? new string[0]; ready = true;
+        AccessibleName = LeftTitle + ": " + string.Join(", ", rows[2]) + ". " + DoneTitle + ": " + string.Join(", ", rows[0]);
+        Measure(); Invalidate();
+    }
+
+    private float Z { get { return Font.Height / 22f; } }
+    private bool Stacked { get { return Width < 620 * Z; } }
+    private int RowHeight { get { return Font.Height + SmallFont.Height + (int)(8 * Z); } }
+    private int Tall(int side) { int count = rows[side * 2].Length; return StrongFont.Height + (int)(10 * Z) + RowHeight * Math.Max(1, Math.Min(Most, count)) + (count > Most ? SmallFont.Height + (int)(6 * Z) : 0); }
+    private void Measure()
+    {
+        int next = !ready ? Font.Height + (int)(14 * Z) : Stacked ? Tall(0) + Tall(1) + (int)(12 * Z) : Math.Max(Tall(0), Tall(1));
+        if (next == wanted) return;
+        wanted = next; if (HeightWanted != null) HeightWanted(this, EventArgs.Empty);
+    }
+    protected override void OnSizeChanged(EventArgs e) { base.OnSizeChanged(e); if (Width > 0) Measure(); }
+
+    private void Side(Graphics g, int side, Rectangle area)
+    {
+        string[] names = rows[side * 2], texts = rows[side * 2 + 1]; Color tone = side == 0 ? GoodColor : WarnColor; float z = Z;
+        var flags = TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
+        TextRenderer.DrawText(g, (side == 0 ? DoneTitle : LeftTitle) + "  " + names.Length, StrongFont, new Rectangle(area.X, area.Y, area.Width, StrongFont.Height), tone, flags);
+        int top = area.Y + StrongFont.Height + (int)(10 * z), indent = (int)(30 * z);
+        if (names.Length == 0) { TextRenderer.DrawText(g, side == 0 ? DoneEmpty : LeftEmpty, SmallFont, new Rectangle(area.X, top, area.Width, SmallFont.Height), MutedColor, flags); return; }
+        for (int i = 0; i < Math.Min(Most, names.Length); i++, top += RowHeight)
+        {
+            float size = 18 * z; var dot = new RectangleF(area.X + 1, top + (RowHeight - size) / 2f - 3 * z, size, size);
+            using (var fill = new SolidBrush(Color.FromArgb(48, tone))) g.FillEllipse(fill, dot);
+            using (var pen = new Pen(tone, 1.8f * z)) { pen.StartCap = pen.EndCap = LineCap.Round; pen.LineJoin = LineJoin.Round;
+                float x = dot.X, y = dot.Y, u = size / 18f;
+                if (side == 0) g.DrawLines(pen, new[] { new PointF(x + 5 * u, y + 9.5f * u), new PointF(x + 8 * u, y + 12.5f * u), new PointF(x + 13 * u, y + 6 * u) });
+                else { g.DrawLine(pen, x + 9 * u, y + 4.8f * u, x + 9 * u, y + 9.6f * u); using (var end = new SolidBrush(tone)) g.FillEllipse(end, x + 7.8f * u, y + 11.8f * u, 2.4f * u, 2.4f * u); } }
+            TextRenderer.DrawText(g, names[i], Font, new Rectangle(area.X + indent, top, area.Width - indent, Font.Height), ForeColor, flags);
+            TextRenderer.DrawText(g, i < texts.Length ? texts[i] : "", SmallFont, new Rectangle(area.X + indent, top + Font.Height, area.Width - indent, SmallFont.Height), MutedColor, flags);
+        }
+        if (names.Length > Most) TextRenderer.DrawText(g, "+ " + (names.Length - Most), SmallFont, new Rectangle(area.X + indent, top, area.Width - indent, SmallFont.Height), MutedColor, flags);
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics; g.Clear(BackColor); g.SmoothingMode = SmoothingMode.AntiAlias;
+        if (!ready) { TextRenderer.DrawText(g, Notice, SmallFont, new Rectangle(0, 0, Width, SmallFont.Height + 4), MutedColor, TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix); return; }
+        int gap = (int)(36 * Z);
+        if (Stacked) { Side(g, 1, new Rectangle(0, 0, Width, Height)); Side(g, 0, new Rectangle(0, Tall(1) + (int)(12 * Z), Width, Height)); return; }
+        int half = (Width - gap) / 2;
+        Side(g, 0, new Rectangle(0, 0, half, Height)); Side(g, 1, new Rectangle(half + gap, 0, half, Height));
+        using (var pen = new Pen(LineColor)) g.DrawLine(pen, half + gap / 2, 2, half + gap / 2, Height - 4);
+    }
+}
+
 public class ModernButton : Control, IButtonControl
 {
     public override string Text { get { return base.Text; } set { base.Text = Idioma.T(value); } }
@@ -2712,6 +2896,9 @@ public class ModernList : ListView
     [DllImport("user32.dll")] private static extern bool ShowScrollBar(IntPtr window, int bar, bool show);
     [DllImport("user32.dll")] private static extern int GetWindowLong(IntPtr window, int index);
     public bool HasHorizontalBar { get { return IsHandleCreated && (GetWindowLong(Handle, -16) & 0x100000) != 0; } }
+
+    // El ancho que pide cada columna, antes de repartir el lugar.
+    public int[] Wanted { get { return wanted; } set { wanted = value; FitColumns(); } }
 
     public void FitColumns()
     {

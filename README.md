@@ -84,7 +84,7 @@ Al entrar ves solo lo que te conviene y un botón, **Optimizar ahora**. «Ver to
 
 También optimiza los discos con la herramienta de Windows (TRIM en los SSD, desfragmentar en los rígidos) y muestra qué usa la memoria.
 
-**Optimizar solo** (opcional): una vez por día, con la PC enchufada y sin usar, analiza con prioridad baja y aplica únicamente lo que no quita funciones ni pide permiso. Lo demás queda anotado para que lo decidas vos, y lo que deshacés no vuelve.
+**Optimizar solo** (opcional): cada dos minutos mira la carga y frena lo que no usás, con más fuerza si abrís algo pesado o queda poca memoria. A un programa que carga la PC varios días seguidos le pone un límite que queda. Y una vez por día, con la PC enchufada y sin usar, analiza con prioridad baja y aplica lo que no quita funciones; lo que necesita permiso, solo si Windows lo da sin preguntar. Lo demás queda anotado para que lo decidas vos, y lo que deshacés no vuelve.
 
 En **Seguridad** elegís vos cómo se actualiza Windows (todo, solo seguridad, a mano o nada), y si Defender está encendido. Para un programa que detecta por error, la app te guía hasta las exclusiones de Windows. Cada opción riesgosa lo avisa antes. El análisis nunca propone bajar la seguridad, y la «Protección contra alteraciones» de Windows se apaga a mano: la app no la esquiva.
 

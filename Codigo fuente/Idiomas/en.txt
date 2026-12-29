@@ -10716,7 +10716,7 @@ es> Trabajando en segundo plano ahora
 en> Working in the background now
 
 es> Tus programas ocupan $(Format-Size $use.Tuyos); los de Windows, $(Format-Size $use.Sistema). Otros $(Format-Size $rest) son del núcleo de Windows, los controladores y lo que comparten entre ellos.`n`nHay $(Format-Size $use.Libre) libres de $(Format-Size $use.Total). $advice No «libero RAM»: vaciarla a la fuerza hace que todo vuelva a cargarse más lento.
-en> Your programs take up $(Format-Size $use.Tuyos); Windows' own, $(Format-Size $use.Sistema). Another $(Format-Size $rest) belongs to the Windows kernel, the drivers and what they share with each other.`n`n$(Format-Size $use.Libre) of $(Format-Size $use.Total) is free. $advice I don't "free up RAM": forcing it empty makes everything load again more slowly.
+en> Your programs take up $(Format-Size $use.Tuyos); Windows' own, $(Format-Size $use.Sistema). Another $(Format-Size $rest) belongs to the Windows kernel, the drivers and what they share with each other.`n`n$(Format-Size $use.Libre) of $(Format-Size $use.Total) is free. $advice I don't ""free up RAM"": forcing it empty makes everything load again more slowly.
 
 es> Revisar la carga cada tanto
 en> Check the load every so often
@@ -10848,7 +10848,7 @@ es> Limitar $($load.Nombre)
 en> Limit $($load.Nombre)
 
 es> De fondo $use casi todos los días. Sigue andando, pero cede el paso. Se saca en Herramientas, «Límite por programa».
-en> In the background it $use almost every day. It keeps working, but gives way. You can remove it in Tools, "Limit per program".
+en> In the background it $use almost every day. It keeps working, but gives way. You can remove it in Tools, ""Limit per program"".
 
 es> Compara los FPS de un juego con y sin modo juego, en la misma partida, para que veas si sirve. Con el modo juego activado lo mido solo la primera vez que jugás a algo, si Windows no pide permiso.
 en> Compares a game's FPS with and without game mode, in the same session, so you can see if it helps. With game mode on I measure it by myself the first time you play something, if Windows doesn't ask for permission.
@@ -10935,3 +10935,48 @@ es> anduvo lento
 en> ran slow
 
 igual> Limite ; Abierto ; Vivo ; Arreglado ; Lento ; Tirones ; Bajo
+
+es> Ver detalle
+en> See details
+
+es> Todavía nada: se completa solo con el modo juego.
+en> Nothing yet: it fills in by itself with game mode.
+
+es> Nada: está todo listo para jugar.
+en> Nothing: everything is ready for gaming.
+
+es> Tamaño de la letra
+en> Text size
+
+es> Pequeña
+en> Small
+
+es> Mediana
+en> Medium
+
+es> Letra
+en> =
+
+es> Pequena
+en> =
+
+es> Listo: vas a ver la letra nueva la próxima vez que me abras.
+en> Done: you'll see the new text size next time you open me.
+
+es> Cambiar el tamaño de la letra
+en> Change text size
+
+es> Me cierro y vuelvo a abrirme en unos segundos, con todo en el tamaño nuevo.
+en> I close and reopen in a few seconds, with everything in the new size.
+
+es> dialogo-$tone-juegos-solo
+en> =
+
+es> Además se adapta sola: en una ventana o pantalla más grande, crece todo junto.
+en> It also adapts by itself: in a larger window or screen, everything grows together.
+
+es> zoom $step en $took ms
+en> =
+
+es> al volver, $name · $($gap.SideIndicator) $($gap.InputObject)
+en> =

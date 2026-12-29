@@ -7,6 +7,14 @@ en [`TRASPASO.md`](TRASPASO.md).
 
 La **2.30.0** (25/12, PR 54) está publicada y firmada. Suma los ventiladores reales, el estado de la refrigeración, una animación por pieza y el tutorial para conectar los del gabinete, a pedido del usuario. Cómo está hecha: TRASPASO, «2.30.0».
 
+La **2.32.0** (29/12) revisa la carga cada dos minutos, muestra los procesos con su ícono y corrige los juegos que van mal, a pedido del usuario. Cómo está hecha: TRASPASO, «2.32.0».
+
+- [ ] Jugar una partida de verdad: ver que cuenta los FPS sola, que la comparación automática termina y que los tres servicios vuelven al salir.
+- [ ] Ver con un juego lento qué corrige y si en la partida siguiente cambia algo.
+- [ ] Mirar a los tres días si `carga.json` encontró programas que cargan siempre, y si el límite que propone tiene sentido.
+- [ ] Ver «Programas abiertos» con ventanas de verdad: probado con datos armados.
+- [ ] **2.33.0:** renovar el menú lateral y darle más estilo a toda la interfaz, pedido el 29/12.
+
 La **2.31.0** (25/12, PR 57) está publicada y firmada, y la PC del usuario se actualizó sola a las 23:37. Revisado el 29/12: sin errores anotados. El servicio de ventiladores está detenido porque no hay ninguna velocidad elegida: es lo esperado.
 
 - [x] **2.31.0:** velocidad de los ventiladores, todos a la vez o uno por uno. Publicada el 25/12.

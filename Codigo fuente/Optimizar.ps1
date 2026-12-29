@@ -437,7 +437,7 @@ function Get-TweakCatalog($pc) {
        Que = 'Frena las conexiones que nadie pidió, en redes de casa, del trabajo y públicas.'; Costo = 'Algún programa puede pedirte permiso la primera vez. Si usás el firewall de otro antivirus, no hace falta.'
        Valores = @(foreach ($name in 'DomainProfile', 'StandardProfile', 'PublicProfile') { New-TweakValue "$fire\$name" 'EnableFirewall' 1 1 }) }
     $path = 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System'
-    @{ Id = 'uac'; Grupo = 'Seguridad'; Nombre = 'Pedido de permiso (UAC)'; Sugerir = 'Recomendado'; Bien = 'Activado'; Mal = 'Apagado'; Reinicio = 'equipo'
+    @{ Id = 'uac'; Grupo = 'Seguridad'; Nombre = 'Pedido de permiso (UAC)'; Sugerir = 'Opcional'; Bien = 'Activado'; Mal = 'Apagado'; Reinicio = 'equipo'
        Que = 'Ningún programa puede cambiar Windows sin que vos digas que sí.'; Costo = 'Vas a ver el cartel de permiso cuando un programa lo necesite.'
        Valores = @((New-TweakValue $path 'EnableLUA' 1 1), ((New-TweakValue $path 'ConsentPromptBehaviorAdmin' 5 5) + @{ Sirve = { param($v) $v -in '1', '2', '3', '4' } })) }
     @{ Id = 'smartscreen'; Grupo = 'Seguridad'; Nombre = 'SmartScreen'; Sugerir = 'Recomendado'; Bien = 'Activado'; Mal = 'Apagado'; Reinicio = 'sesion'
@@ -965,7 +965,8 @@ function Get-TweakScore($tweak, $facts, [int]$level) {
     if ($office -and $tweak.Id -in 'indice', 'actividad') { return 0 }
     if ($web -and $facts.EdgePrincipal -and $tweak.Id -eq 'edge') { return 0 }
     # Quien apagó los carteles de permiso lo hizo a propósito: se ofrece, sin marcar.
-    if ($tweak.Id -eq 'uac') { return 55 }
+    # Los avisos de permiso los decide cada uno: están en «Ver todos», pero el análisis no los propone.
+    if ($tweak.Id -eq 'uac') { return 0 }
     if ($tweak.Estado -eq 'Recomendado') { return 88 }
     if ($games -and $tweak.Id -in 'gpu', 'juegos-ventana', 'multimedia') { return 66 }
     if ($web -and $tweak.Id -eq 'entrega') { return 80 }

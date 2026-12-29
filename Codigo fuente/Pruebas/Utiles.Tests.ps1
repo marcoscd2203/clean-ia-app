@@ -88,6 +88,17 @@ Describe 'Cuando un juego va mal' {
     ) {
         $health = Get-GameHealth (New-Look @Look); $health.Estado | Should -Be $State; @($health.Causas)[0] | Should -Be $Why; $health.Mal | Should -Be ($State -in 'Lento', 'Tirones')
     }
+    It 'la letra <Letra> agranda <Veces> en una ventana de <Ancho> × <Alto>' -ForEach @(
+        @{ Letra = 'Pequena'; Ancho = 1180; Alto = 760; Pantalla = 1040; Veces = 1.0 }
+        @{ Letra = 'Mediana'; Ancho = 1180; Alto = 760; Pantalla = 1040; Veces = 1.1 }
+        @{ Letra = 'Grande'; Ancho = 1180; Alto = 760; Pantalla = 1040; Veces = 1.25 }
+        @{ Letra = 'otra'; Ancho = 1180; Alto = 760; Pantalla = 1040; Veces = 1.1 }
+        @{ Letra = 'Mediana'; Ancho = 1920; Alto = 1040; Pantalla = 1040; Veces = 1.3 }
+        @{ Letra = 'Mediana'; Ancho = 640; Alto = 520; Pantalla = 1040; Veces = 1.0 }
+        @{ Letra = 'Mediana'; Ancho = 3840; Alto = 2100; Pantalla = 2100; Veces = 1.95 }
+        @{ Letra = 'Grande'; Ancho = 1366; Alto = 728; Pantalla = 728; Veces = 1.05 }
+    ) { Get-TextZoom $Letra $Ancho $Alto $Pantalla | Should -Be $Veces }
+
     It 'nota si anda peor que siempre' { $look = New-Look 80 60 60; $look.Usual = 120; (Get-GameHealth $look).Estado | Should -Be 'Peor'; $look.Usual = 90; (Get-GameHealth $look).Estado | Should -Be 'Bien' }
     It 'toma el valor del medio: ni el menú ni la carga cuentan' {
         $samples = @(foreach ($i in 1..21) { @{ Fps = 50.0; Bajo = 40.0; Placa = 97 } }) + @(foreach ($i in 1..6) { @{ Fps = 900.0; Bajo = 2.0; Placa = 10 } })

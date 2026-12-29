@@ -169,6 +169,15 @@ $graphics.Dispose()
 # Para revisar cómo se ve en otras pantallas: --captura carpeta --escala 1.5. Las letras siguen la escala de Windows y se corrigen acá.
 $App.FontScale = 1.0
 if ($captureDir -and (Get-ArgValue '--escala')) { $wanted = [double]::Parse((Get-ArgValue '--escala'), [Globalization.CultureInfo]::InvariantCulture); $App.FontScale = $wanted / $App.Scale; $App.Scale = $wanted }
+# Encima de la escala de Windows va el tamaño propio (Get-TextZoom). Acá se calcula con la ventana como la dejaste, para armarla ya bien;
+# si después cambia de tamaño o de resolución, la reacomoda Set-UiZoom.
+$App.ScreenScale = $App.Scale; $App.FontBase = $App.FontScale; $App.Zoom = 1.0
+if (-not $captureDir) {
+    $area = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea; $last = (Get-Settings).Ventana
+    $size = if ($last -is [hashtable] -and $last.Maximizada) { $area.Size } elseif ($last -is [hashtable] -and $last.Ancho -and $last.Alto) { New-Object Drawing.Size([int]$last.Ancho, [int]$last.Alto) } else { [UiZoom]::Usual($area.Size, [single]$App.ScreenScale) }
+    $App.Zoom = Get-TextZoom (Get-Settings).Letra ($size.Width / $App.ScreenScale) ($size.Height / $App.ScreenScale) ($area.Height / $App.ScreenScale)
+    $App.Scale = $App.ScreenScale * $App.Zoom; $App.FontScale = $App.FontBase * $App.Zoom
+}
 function S([double]$value) { [int][Math]::Round($value * $App.Scale) }
 function Pad([double]$l, [double]$t = $l, [double]$r = $l, [double]$b = $t) { New-Object Windows.Forms.Padding((S $l), (S $t), (S $r), (S $b)) }
 
@@ -201,7 +210,7 @@ function New-AppFont([string[]]$families, [single]$size, [string]$style = 'Regul
     }
     New-Object Drawing.Font('Segoe UI', $size, [Drawing.FontStyle]$style)
 }
-$Fonts = @{
+function New-FontSet { @{
     Body = New-AppFont 'Segoe UI Variable Text', 'Segoe UI' 10
     Strong = New-AppFont 'Segoe UI Variable Text Semibold', 'Segoe UI Semibold' 10
     List = New-AppFont 'Segoe UI Variable Text', 'Segoe UI' 10.5
@@ -213,7 +222,8 @@ $Fonts = @{
     Brand = New-AppFont 'Segoe UI Variable Display Semib', 'Segoe UI Semibold' 13
     Icon = New-AppFont 'Segoe Fluent Icons', 'Segoe MDL2 Assets' 11
     IconBig = New-AppFont 'Segoe Fluent Icons', 'Segoe MDL2 Assets' 20
-}
+} }
+$Fonts = New-FontSet
 function Glyph([int]$code) { [string][char]$code }
 $G = @{
     Tools = Glyph 0xE90F; Home = Glyph 0xE80F; Search = Glyph 0xE721; Clean = Glyph 0xE74D; Idea = Glyph 0xE82F; Disk = Glyph 0xEDA2; Shield = Glyph 0xEA18
@@ -574,6 +584,9 @@ function Set-Colors($control) {
         $control.BackColor = $parentBack; $control.ForeColor = $p.Ink; $control.MutedColor = $p.Muted
         $control.GoodColor = $p.Accent; $control.WarnColor = $p.Warn; $control.BadColor = $p.Danger; if ($control -is [FanGuide]) { $control.PowerColor = $p.Warn }
         $control.Invalidate()
+    } elseif ($control -is [FixBoard]) {
+        $control.BackColor = $parentBack; $control.ForeColor = $p.Ink; $control.MutedColor = $p.Muted; $control.GoodColor = $p.Accent; $control.WarnColor = $p.Warn; $control.LineColor = $p.Border
+        $control.Invalidate()
     } elseif ($control -is [HistoryChart]) {
         $control.BackColor = $parentBack; $control.ForeColor = $p.Ink; $control.AccentColor = $p.Accent
         $control.MutedColor = $p.Muted; $control.LineColor = $p.Border
@@ -906,7 +919,7 @@ $form.Text = 'NitroSweep PC Optimizer'
 $form.AutoScaleMode = 'None'
 $form.Font = $Fonts.Body
 # Entra en media pantalla de un monitor común: el menú se pliega y las tarjetas se reacomodan (Update-Rail y Update-Shape).
-$form.MinimumSize = New-Object Drawing.Size((S 640), (S 520))
+$form.MinimumSize = New-Object Drawing.Size([int](640 * $App.ScreenScale), [int](520 * $App.ScreenScale))
 $form.KeyPreview = $true
 if ($launcherIcon) { $form.Icon = $launcherIcon }
 $App.HadSettings = [IO.File]::Exists($settingsFile)
@@ -930,7 +943,7 @@ function Get-WindowPlace($saved, $areas, $least, $usual) {
 }
 function Get-ScreenAreas { @([Windows.Forms.Screen]::PrimaryScreen.WorkingArea) + @([Windows.Forms.Screen]::AllScreens | Where-Object { -not $_.Primary } | ForEach-Object { $_.WorkingArea }) }
 $form.StartPosition = 'Manual'
-$form.Bounds = Get-WindowPlace $startSettings.Ventana (Get-ScreenAreas) $form.MinimumSize (New-Object Drawing.Size((S 1180), (S 760)))
+$form.Bounds = Get-WindowPlace $startSettings.Ventana (Get-ScreenAreas) $form.MinimumSize ([UiZoom]::Usual([Windows.Forms.Screen]::PrimaryScreen.WorkingArea.Size, [single]$App.ScreenScale))
 if ($startSettings.Ventana -is [hashtable] -and $startSettings.Ventana.Maximizada) { $form.WindowState = 'Maximized' }
 
 $UI = @{}
@@ -1002,7 +1015,8 @@ Add-Stack $sideBottom @($UI.AutoState, $UI.ThemeButton)
 
 Add-Stack $sidebar (@($brand, (New-Box 'Top' 10)) + $navControls + @($sideBottom))
 # Los títulos se muestran si entran con todas las páginas; en la ventana más chica quedan solo las páginas.
-$App.NavNeeds = (S 74) + $sidebar.Padding.Vertical + (S 108) + (S 29) * $navItems.Count + (S 30) * $navTitles.Count
+function Get-NavNeeds { (S 74) + $sidebar.Padding.Vertical + (S 108) + (S 29) * $navItems.Count + (S 30) * $navTitles.Count }
+$App.NavNeeds = Get-NavNeeds
 function Update-NavTitles {
     # En una pantalla baja con la escala alta (1080 al 175 % o más) ni la ventana mínima entra: las páginas se aprietan para que estén todas.
     # Primero se achica el aire de abajo, y recién después las páginas.
@@ -1029,7 +1043,7 @@ function Update-Rail {
         $status.Padding = New-Object Windows.Forms.Padding($side, (S 8), $side, (S 10))
         $UI.UpdateBox.Padding = New-Object Windows.Forms.Padding($side, (S 18), $side, 0)
     }
-    $rail = $room -lt (S 950)
+    $rail = $room -lt (S 930)
     if ([bool]$App.Rail -eq $rail) { return }
     $App.Rail = $rail
     $form.SuspendLayout()
@@ -1105,7 +1119,7 @@ function Set-PageScroll($page, [int]$least) {
         $used = 0
         # Lo de abajo no se cuenta: Windows ya lo suma, y de más aparecía la barra habiendo lugar.
         foreach ($control in $this.Controls) { if ($control.Visible -and $control.Dock -eq 'Top') { $used += $control.Height } }
-        $wanted = $used + $App.PageLeast[$this] + $this.Padding.Vertical
+        $wanted = $used + [int]$App.PageLeast[$this] + $this.Padding.Vertical
         if ($this.AutoScrollMinSize.Height -ne $wanted) { $this.AutoScrollMinSize = New-Object Drawing.Size(0, $wanted) }
     })
 }
@@ -1171,7 +1185,7 @@ function Set-CardFlow($card) {
         }
         $push += $grow
     }
-    if ($card.Height -ne $kept.Height + $push) { $card.Height = $kept.Height + $push }
+    $tall = [int]($kept.Height + $push); if ($card.Height -ne $tall) { $card.Height = $tall }
 }
 
 # Acomoda la página al ancho que tiene. Se llama al cambiar el tamaño de la ventana y al abrir cada página.
@@ -1195,7 +1209,8 @@ function Update-Shape([string]$name, [bool]$again = $false) {
         }
         'Aplicaciones' {
             $sortLabel.Visible = -not $narrow
-            if ([bool]$App.Tight -ne $narrow) { $App.Tight = $narrow; if ($App.Loaded) { Fill-AppList } }
+            $tight = $room -lt (S 740)
+            if ([bool]$App.Tight -ne $tight) { $App.Tight = $tight; if ($App.Loaded) { Fill-AppList } }
             Set-Compact $toolFlow $(if ($narrow) { 0 } else { S 2000 })
         }
         'Disco' { $UI.DiskDrive.Width = if ($narrow) { S 100 } else { S 150 } }
@@ -1209,7 +1224,7 @@ function Update-Shape([string]$name, [bool]$again = $false) {
             $tuneCard.Height = if ($low) { S 188 } else { S 140 }
             Set-DetailRoom $UI.TweakDetail 84
         }
-        'Juegos' { $panelCard.Height = if ($narrow) { S 86 } else { S 70 }; $UI.GameHero.Height = if ($narrow) { S 212 } else { S 152 }; Set-GameHeroLayout }
+        'Juegos' { $panelCard.Height = if ($narrow) { S 86 } else { S 70 }; $UI.GameHero.Height = if ($narrow) { S 234 } else { S 152 }; Set-GameHeroLayout }
         'Rendimiento' { $UI.PerfScene.Width = if ($narrow) { S 150 } else { S 210 }; $UI.PerfGuide.Compact = $narrow; $UI.Tips.SetToolTip($UI.PerfGuide, $(if ($narrow) { [Idioma]::T('Conectar ventiladores') } else { '' })); Set-PerfRoom }
         'Herramientas' { Set-DetailRoom $UI.ToolDetail 112 }
         'Diagnóstico' {
@@ -1775,7 +1790,7 @@ function Set-GameHeroLayout {
     $wide = [Math]::Max($UI.GameSwitch.Width, $UI.GameTweaks.Width); $left = $UI.GameHero.Width - $wide - (S 22)
     # Angosto: los botones van abajo, uno al lado del otro, y el texto usa todo el ancho.
     if ($UI.GameHero.Height -gt (S 180)) {
-        $UI.GameSwitch.SetBounds((S 22), (S 164), $wide, $UI.GameSwitch.Height); $UI.GameTweaks.SetBounds(((S 34) + $wide), (S 164), $wide, $UI.GameTweaks.Height)
+        $UI.GameSwitch.SetBounds((S 22), (S 186), $wide, $UI.GameSwitch.Height); $UI.GameTweaks.SetBounds(((S 34) + $wide), (S 186), $wide, $UI.GameTweaks.Height)
         $UI.GameHero.TextWidth = $UI.GameHero.Width - (S 44); $UI.GameHero.Foot = S 52
         return
     }
@@ -1819,18 +1834,23 @@ $panelFlow.Padding = Pad 12 4 0 0
 Add-Stack $panelCard @($panelIcon, $panelFlow, $panelTitle, $UI.PanelText)
 $panelCard.Add_Resize({ Set-Compact $panelFlow ($this.Width - (S 300)) })
 $fixCard = New-Card 10
-$fixCard.Dock = 'Top'; $fixCard.Height = S 70; $fixCard.Padding = Pad 18 12 16 10
-$fixFlow = New-Flow 'Right'; $fixFlow.Padding = Pad 12 4 0 0
-$UI.FixShow = New-Button 'Ver todo' $G.Document $false $false
+$fixCard.Dock = 'Top'; $fixCard.Height = S 96; $fixCard.Padding = Pad 18 12 16 12
+$fixHead = New-Box 'Top' 40
+$fixFlow = New-Flow 'Right'
+$UI.FixShow = New-Button 'Ver detalle' $G.Document $false $false
 $UI.FixShow.Add_Click({ Show-GameFixes })
 $fixFlow.Controls.Add($UI.FixShow)
-$fixIcon = New-Label $G.Bolt $Fonts.IconBig 'accent' $false
-$fixIcon.Dock = 'Left'; $fixIcon.Width = S 44; $fixIcon.TextAlign = 'MiddleLeft'
-$UI.FixTitle = New-Label 'Qué arreglé y qué falta' $Fonts.Strong '' $false
-$UI.FixTitle.Dock = 'Top'; $UI.FixTitle.Height = S 22; $UI.FixTitle.AutoEllipsis = $true
-$UI.FixText = New-Label 'Mirando cómo está la PC para jugar…' $Fonts.Small 'muted' $false
-$UI.FixText.Dock = 'Fill'; $UI.FixText.AutoEllipsis = $true
-Add-Stack $fixCard @($fixIcon, $fixFlow, $UI.FixTitle, $UI.FixText)
+$UI.FixTitle = New-Label 'Qué arreglé y qué falta' $Fonts.Section '' $false
+$UI.FixTitle.Dock = 'Fill'; $UI.FixTitle.TextAlign = 'MiddleLeft'; $UI.FixTitle.AutoEllipsis = $true
+Add-Stack $fixHead @($fixFlow, $UI.FixTitle)
+$UI.FixBoard = New-Object FixBoard
+$UI.FixBoard.Dock = 'Fill'; $UI.FixBoard.Font = $Fonts.Body; $UI.FixBoard.SmallFont = $Fonts.Small; $UI.FixBoard.StrongFont = $Fonts.Strong
+$UI.FixBoard.DoneTitle = [Idioma]::T('Lo que arreglé'); $UI.FixBoard.LeftTitle = [Idioma]::T('Lo que falta')
+$UI.FixBoard.DoneEmpty = [Idioma]::T('Todavía nada: se completa solo con el modo juego.'); $UI.FixBoard.LeftEmpty = [Idioma]::T('Nada: está todo listo para jugar.')
+$UI.FixBoard.Notice = [Idioma]::T('Mirando cómo está la PC para jugar…')
+$UI.FixBoard.Add_HeightWanted({ $fixCard.Height = $fixCard.Padding.Vertical + $fixHead.Height + $UI.FixBoard.Wanted })
+$UI.FixBoard.Add_Click({ if ($UI.FixShow.Enabled) { Show-GameFixes } })
+Add-Stack $fixCard @($fixHead, $UI.FixBoard)
 $gameBar = New-Box 'Top' 44
 $gameActions = New-Flow 'Right'
 $UI.GameProfile = New-Button 'Perfil del juego…' $G.Document $false $false
@@ -2312,7 +2332,7 @@ function New-NumberRow($card, [double]$y, [string]$before, [string]$after, [stri
 }
 
 # Modo autónomo.
-$autoCard = New-SettingsCard 'Modo autónomo' 'Qué hago solo, sin preguntarte.' 706
+$autoCard = New-SettingsCard 'Modo autónomo' 'Qué hago solo, sin preguntarte.' 768
 $UI.ChkAuto = New-Check 'Limpiar solo lo que está en nivel Automático, sin preguntar' 22 80
 $UI.ChkAuto.Add_CheckedChanged({ if (-not $App.Filling) { Update-Setting 'AutoLimpieza' $this.Checked; Update-Home } })
 $UI.ChkTray = New-Check 'Quedarme en la bandeja y arrancar con Windows' 22 112
@@ -2359,6 +2379,19 @@ $UI.LanguageCombo.Add_SelectedIndexChanged({
     Update-Setting 'Idioma' @('auto', 'es', 'en')[$this.SelectedIndex]
     Set-Status 'Listo: cambio de idioma la próxima vez que me abras. Para que sea ahora, tocá Salir en el ícono de la bandeja y abrime de nuevo.' 'accent'
 })
+$letterLabel = New-Label 'Tamaño de la letra' $Fonts.Body
+$letterLabel.Location = New-Object Drawing.Point((S 22), (S 704))
+$UI.LetterCombo = New-Combo 200
+$UI.LetterCombo.Location = New-Object Drawing.Point((S 170), (S 698)); $UI.LetterCombo.AccessibleName = 'Tamaño de la letra'
+foreach ($name in 'Pequeña', 'Mediana', 'Grande') { [void]$UI.LetterCombo.Items.Add($name) }
+$UI.LetterCombo.Add_SelectedIndexChanged({
+    if ($App.Filling) { return }
+    Update-Setting 'Letra' @('Pequena', 'Mediana', 'Grande')[$this.SelectedIndex]
+    $UI.ZoomTimer.Stop(); $UI.ZoomTimer.Start()
+})
+$letterNote = New-Label 'Además se adapta sola: en una ventana o pantalla más grande, crece todo junto.' $Fonts.Small 'muted'
+$letterNote.Location = New-Object Drawing.Point((S 22), (S 734))
+$autoCard.Controls.AddRange(@($letterLabel, $UI.LetterCombo, $letterNote))
 $autoCard.Controls.AddRange(@($UI.ChkQuiet, $UI.ChkHotkey, $UI.ChkAdmin, $adminNote, $UI.ChkWeekly, $UI.ChkExplorer, $UI.ChkGemini, $UI.ChkMotion, $UI.ChkPoint, $UI.ChkInstalls, $languageLabel, $UI.LanguageCombo))
 
 # Niveles por categoría.
@@ -4953,7 +4986,7 @@ function Show-ProcessReport {
 }
 
 function Show-ProcessDialog([object[]]$programs, $load) {
-    $list = New-DialogList @(@('Programa', 250), @('Estado', 142), @('Por qué', 190), @('Procesador', 92, $true), @('Memoria', 86, $true), @('Disco', 92, $true), @('Placa', 74, $true)) 0 11 960 22
+    $list = New-DialogList @(@('Programa', 250), @('Estado', 160), @('Por qué', 190), @('Procesador', 92, $true), @('Memoria', 86, $true), @('Disco', 92, $true), @('Placa', 74, $true)) 0 11 960 22
     $list.CheckBoxes = $true; $icons = @{}; $groups = @{}
     foreach ($entry in @(@('Abierto', 'Programas abiertos'), @('Fondo', 'En segundo plano'), @('Windows', 'De Windows'))) { $groups[$entry[0]] = New-Object Windows.Forms.ListViewGroup($entry[0], $entry[1]); [void]$list.Groups.Add($groups[$entry[0]]) }
     $choices = @($programs | Where-Object { $_.Decision })
@@ -5160,7 +5193,8 @@ function Fill-TweakList {
     $rows = if ($easy) { @(Get-EasyTweaks) } else {
         @($App.Tweaks | Where-Object { $filter -eq 'Todo' -or $_.Grupo -eq $filter } | ForEach-Object { [pscustomobject]@{ Ajuste = $_; Grupo = $(if ($_.Estado -ne 'Bien') { $_.Estado } elseif ($_.Cambiado) { 'Cambiado' } else { 'Bien' }) } })
     }
-    $App.TweakGroups = $groups
+    $App.TweakGroups = $groups; $order = @($list.Groups | ForEach-Object { $_.Name }); $turn = 0
+    $rows = @($rows | ForEach-Object { [pscustomobject]@{ Fila = $_; Grupo = [Array]::IndexOf($order, [string]$_.Grupo); Turno = $turn++ } } | Sort-Object Grupo, Turno | ForEach-Object { $_.Fila })
     foreach ($entry in $rows) {
         $tweak = $entry.Ajuste; $item = New-TweakItem $entry $groups
         if ($tweak.Id -in $marked -and ($tweak.Estado -ne 'Bien' -or $tweak.Cambiado)) { $item.Checked = $true }
@@ -6487,10 +6521,10 @@ function Start-GameFixes([bool]$again = $false) {
 function Update-FixCard {
     $rows = @($App.Fixes | Where-Object { $_ }); $UI.FixShow.Enabled = [bool]$rows.Count
     if (-not $rows.Count) { return }
-    $done = @($rows | Where-Object { $_.Estado -ne 'Falta' }); $left = @($rows | Where-Object { $_.Estado -eq 'Falta' })
-    $UI.FixTitle.Text = if ($left.Count) { "Listo: $($done.Count). Falta: $($left.Count)" } else { 'Todo listo para jugar' }
-    $UI.FixText.Text = if ($left.Count) { "Falta: $(@($left | ForEach-Object { $_.Nombre }) -join ', ')." } elseif ((Get-Settings).ModoJuego) { 'No queda nada por arreglar. En cada partida vuelvo a mirar.' } else { 'Windows ya está preparado. Con el modo juego activado, además mido y corrijo en cada partida.' }
-    $UI.Tips.SetToolTip($UI.FixText, $UI.FixText.Text)
+    # Primero lo que hice yo; lo que ya venía bien va después.
+    $done = @($rows | Where-Object { $_.Estado -eq 'Arreglado' }) + @($rows | Where-Object { $_.Estado -eq 'Bien' }); $left = @($rows | Where-Object { $_.Estado -eq 'Falta' })
+    $UI.FixTitle.Text = if ($left.Count) { 'Qué arreglé y qué falta' } else { 'Todo listo para jugar' }
+    $UI.FixBoard.SetRows([string[]]@($done | ForEach-Object { $_.Nombre }), [string[]]@($done | ForEach-Object { $_.Detalle }), [string[]]@($left | ForEach-Object { $_.Nombre }), [string[]]@($left | ForEach-Object { $_.Detalle }))
 }
 
 function Show-GameFixes {
@@ -7971,7 +8005,7 @@ function Show-PanelDialog {
     $App.PanelProbe = $null; $App.PanelKnown = $captureDir -as [bool]
     Update-PanelPreview
     $watch = New-Object Windows.Forms.Timer; $watch.Interval = 1000; $watch.Add_Tick({ try { Update-PanelValues } catch { } })
-    if ($captureDir) { Update-PanelValues } else { Set-PanelKeys $false; $App.PanelProbe = New-Object GamePanel(0, (New-Object PanelLook), $App.FrameLink, [single]$App.Scale); $App.PanelProbe.Hushed = $true; $App.PanelProbe.Probe = $true; $watch.Start() }
+    if ($captureDir) { Update-PanelValues } else { Set-PanelKeys $false; $App.PanelProbe = New-Object GamePanel(0, (New-Object PanelLook), $App.FrameLink, [single]$App.ScreenScale); $App.PanelProbe.Hushed = $true; $App.PanelProbe.Probe = $true; $watch.Start() }
     try { $ok = Show-Dialog 'Métricas en pantalla' "Se ven sobre el juego, en una ventana aparte que deja pasar los clics. Si no aparecen, poné el juego en «ventana sin bordes». Para los FPS, Windows te pide permiso una vez por sesión.$(if (-not $settings.ModoJuego) { ' Para saber cuándo jugás, también activo el modo juego.' })" 'Guardar' 'Cancelar' $false $panel 850 }
     finally { $watch.Dispose(); if ($App.PanelProbe) { $App.PanelProbe.Close(); $App.PanelProbe.Dispose(); $App.PanelProbe = $null }; if ($App.PanelPicture.Image) { $App.PanelPicture.Image.Dispose() }; $App.PanelPicture = $null }
     if ($ok) { Save-PanelChoice } else { Set-PanelKeys $true }
@@ -8042,7 +8076,7 @@ function Sync-GamePanel {
     if ($id -lt 0) { return }
     # Abierta como administrador no hace falta preguntar nada para los FPS.
     if (-not $App.FrameLink -and (Test-PanelFps $settings) -and -not (Test-ElevationPrompt)) { [void](Start-FrameLink) }
-    $App.GamePanel = New-Object GamePanel($id, (New-PanelLook $settings), $App.FrameLink, [single]$App.Scale); $App.GamePanelId = $id
+    $App.GamePanel = New-Object GamePanel($id, (New-PanelLook $settings), $App.FrameLink, [single]$App.ScreenScale); $App.GamePanelId = $id
 }
 
 function Switch-PanelOn {
@@ -8138,6 +8172,8 @@ function Sync-SettingsPage {
     $UI.ChkPoint.Checked = [bool]$settings.PuntoRestauracion
     $UI.ChkInstalls.Checked = [bool]$settings.VigilarInstalaciones
     $UI.ChkGemini.Checked = [bool]$captureDir -or (Test-AssistantAlone $settings)
+    $UI.LetterCombo.SelectedIndex = @{ Pequena = 0; Grande = 2 }[[string]$settings.Letra] -as [int]
+    if ([string]$settings.Letra -notin 'Pequena', 'Grande') { $UI.LetterCombo.SelectedIndex = 1 }
     $UI.LanguageCombo.SelectedIndex = [Math]::Max(0, [array]::IndexOf(@('auto', 'es', 'en'), [string]$settings.Idioma))
     Update-ExplorerLabel $launcherPath
     $UI.ChkExplorer.Checked = Test-ExplorerMenu
@@ -8469,7 +8505,58 @@ $form.Add_FormClosing({
     Save-WindowState
 })
 $form.Add_FormClosed({ if (-not $App.Exiting) { Exit-App } })
-$form.Add_SizeChanged({ if ($form.WindowState -ne 'Minimized') { Update-Rail; Update-Shape $App.Page; Request-PageLayout } })
+# Cambia el tamaño de todo lo que ya está armado, sin cerrar nada. Los diálogos se arman cada vez, ya con el tamaño nuevo.
+function Set-UiZoom([double]$zoom) {
+    $was = $App.Zoom
+    if ([Math]::Abs($zoom - $was) -lt 0.01) { return }
+    $App.Zoom = $zoom; $App.Scale = $App.ScreenScale * $zoom; $App.FontScale = $App.FontBase * $zoom
+    if (-not $App.FontSets) { $App.FontSets = @{ "$was" = $Fonts.Clone() } }
+    if (-not $App.FontSets["$zoom"]) { $App.FontSets["$zoom"] = New-FontSet }
+    $next = $App.FontSets["$zoom"]; $swap = New-Object 'Collections.Generic.Dictionary[Drawing.Font,Drawing.Font]'
+    foreach ($key in @($Fonts.Keys)) { $swap[$Fonts[$key]] = $next[$key]; $Fonts[$key] = $next[$key] }
+    $shown = $form.IsHandleCreated -and $form.Visible
+    if ($shown) { [WindowAppearance]::HoldPainting($form.Handle) }
+    try {
+        [UiZoom]::Apply([Windows.Forms.Control[]]@($sidebar, $main), [single]$was, [single]$zoom, $swap)
+        $form.Font = $Fonts.Body
+        foreach ($menu in $App.Menus) { $menu.Font = $Fonts.Body }
+        # Lo que se guardó en píxeles.
+        $times = $zoom / $was
+        foreach ($page in @($App.PageLeast.Keys)) { $App.PageLeast[$page] = $App.PageLeast[$page] * $times }
+        foreach ($kept in @($App.CardRows.Values)) { $kept.Height *= $times; foreach ($row in $kept.Rows) { $row.Top *= $times; foreach ($entry in $row.Items) { $entry.Shift *= $times } } }
+        $App.LabelRoom.Clear(); $App.SubWide.Clear(); $App.Shaped.Clear(); $App.NavEach = $null
+        $script:tuneWidth = [Math]::Max($UI.TweakTune.GetPreferredSize([Drawing.Size]::Empty).Width, $UI.TweakOff.GetPreferredSize([Drawing.Size]::Empty).Width)
+        $UI.TweakTune.Width = $tuneWidth; $UI.TweakOff.Width = $tuneWidth
+        $App.NavNeeds = Get-NavNeeds
+        if ($launcherIcon) { $brandIcon.Image = Get-IconImage $launcherIcon (S 32) }
+        Update-Rail; Update-NavTitles; Update-Shape $App.Page $true; Request-PageLayout
+    } finally { if ($shown) { [WindowAppearance]::ReleasePainting($form.Handle); $form.Refresh() } }
+}
+
+# Mira el tamaño de la ventana y la pantalla donde está, y agranda o achica si corresponde.
+function Update-Zoom {
+    if ($form.WindowState -eq 'Minimized' -or $form.Width -lt 100) { return }
+    $area = [Windows.Forms.Screen]::FromControl($form).WorkingArea
+    Set-UiZoom (Get-TextZoom (Get-Settings).Letra ($form.Width / $App.ScreenScale) ($form.Height / $App.ScreenScale) ($area.Height / $App.ScreenScale))
+}
+# Mientras la arrastrás del borde no: recién al soltarla. Con un diálogo abierto espera a que se cierre.
+$UI.ZoomTimer = New-Object Windows.Forms.Timer
+$UI.ZoomTimer.Interval = 80
+$UI.ZoomTimer.Add_Tick({
+    if ($App.Dragging -or @([Windows.Forms.Application]::OpenForms | Where-Object { $_.Modal }).Count) { return }
+    $this.Stop(); Update-Zoom
+})
+$form.Add_ResizeBegin({ $App.Dragging = $true })
+$form.Add_ResizeEnd({ $App.Dragging = $false; $UI.ZoomTimer.Stop(); $UI.ZoomTimer.Start() })
+# Otra resolución u otro monitor: la ventana vuelve a entrar en la pantalla y se adapta.
+if (-not $captureDir) {
+    [UiZoom]::WatchScreen($form, [Action]{
+        if (-not $form.Visible) { return }
+        if ($form.WindowState -eq 'Normal') { $here = $form.Bounds; $form.Bounds = Get-WindowPlace @{ X = $here.X; Y = $here.Y; Ancho = $here.Width; Alto = $here.Height } (Get-ScreenAreas) $form.MinimumSize $here.Size }
+        $UI.ZoomTimer.Stop(); $UI.ZoomTimer.Start()
+    })
+}
+$form.Add_SizeChanged({ if ($form.WindowState -ne 'Minimized') { if (-not $captureDir -and -not $App.Dragging) { $UI.ZoomTimer.Stop(); $UI.ZoomTimer.Start() }; Update-Rail; Update-Shape $App.Page; Request-PageLayout } })
 Update-Rail
 $form.Add_KeyDown({
     $target = Get-ShortcutPage @($UI.Nav.Keys) $App.Page $_.KeyCode $_.Control $_.Shift $_.Alt
@@ -8849,6 +8936,10 @@ if ($captureDir) {
     $App.Startup = @(Get-StartupItems $App.Apps)
     $App.Loaded = $true
     $App.Tune = Get-SystemAnalysis @($App.Startup); $App.Tweaks = @($App.Tune.Ajustes)
+    $App.Fixes = @(foreach ($one in @('Falta', 'Juego de ejemplo', '38 FPS la última vez. Lo que más se nota es bajar sombras y resolución, o activar DLSS, FSR o XeSS en el juego.', 'vos'), @('Falta', 'Velocidad de la memoria', 'Tu memoria trabaja a 2133 y puede llegar a 3200. Entrá al BIOS al prender la PC y activá el perfil XMP, EXPO o DOCP.', 'vos'),
+        @('Arreglado', 'Grabación de juegos en segundo plano', 'Windows no graba mientras jugás.', 'app'), @('Arreglado', 'Actualizador de ejemplo limitado', 'Trabajaba de fondo sin parar. Ahora cede el paso.', 'app'), @('Bien', 'Modo de juego de Windows', 'Le da prioridad al juego.', 'app')) { [pscustomobject]@{ Estado = $one[0]; Nombre = $one[1]; Detalle = $one[2]; Quien = $one[3] } })
+    $App.Board = @(foreach ($one in @('Navegador de ejemplo', 'Abierto', 3.4, 812MB, 'explorer.exe'), @('Bloc de ejemplo', 'Abierto', 0, 96MB, 'notepad.exe'), @('Música de ejemplo', 'Fondo', 0.6, 210MB, 'HelpPane.exe'), @('Nube de ejemplo', 'Fondo', 0.2, 130MB, 'System32\mspaint.exe')) {
+        $sample = New-Object LiveProgram; $sample.Name = $one[0]; $sample.Title = $one[0]; $sample.Kind = $one[1]; $sample.Cpu = $one[2]; $sample.Memory = [long]$one[3]; $sample.Count = 4; $sample.Mine = $true; $sample.Icon = [ProcessBoard]::IconOf("$env:SystemRoot\$($one[4])"); $sample })
     $App.GameSample = @([pscustomobject]@{ Nombre = 'Juego de ejemplo'; Ruta = 'C:\Ejemplo\juego.exe'; Origen = 'Steam'; Ultima = (Get-Date).AddHours(-5); Minutos = 750; Activo = $true }
                          [pscustomobject]@{ Nombre = 'Carreras de ejemplo'; Ruta = 'C:\Ejemplo\carreras.exe'; Origen = 'Lo reconoció Windows'; Ultima = $null; Minutos = 0; Activo = $false })
     $App.DiagSample = @(@('lenta', '¿Por qué anda lenta?', 'Mirar', 'Programa de ejemplo llevó el procesador al límite', 'En los últimos 7 días, Programa de ejemplo tuvo el procesador al límite 24 min en total, en 9 momentos. Solo cuento mientras estoy abierto.', 'Ver cada momento'),
@@ -8929,7 +9020,7 @@ if ($captureDir) {
         }
     }
     # Agrandar y achicar la ventana: ninguna página puede quedar encimada ni cortada en el camino.
-    foreach ($size in @(1180, 760), @(960, 700), @(800, 600), @(640, 520), @(700, 900), @(1020, 640), @(1400, 860), @(640, 900), @(1180, 760)) {
+    if ((Get-ArgValue '--parte') -ne 'zoom') { foreach ($size in @(1180, 760), @(960, 700), @(800, 600), @(640, 520), @(700, 900), @(1020, 640), @(1400, 860), @(640, 900), @(1180, 760)) {
         $form.Size = New-Object Drawing.Size((S $size[0]), (S $size[1]))
         foreach ($name in @($UI.Nav.Keys)) {
             Show-Page $name
@@ -8938,7 +9029,41 @@ if ($captureDir) {
         }
         # Con la página abierta, un tironcito para cada lado.
         foreach ($step in 60, -120, 60) { $form.Width += S $step; [Windows.Forms.Application]::DoEvents() }
+    } }
+    # Agrandada en vivo tiene que quedar como armada de entrada con ese tamaño, y al volver, igual que antes.
+    $measure = { param($parent, $path) foreach ($one in $parent.Controls) { if ($one -isnot [SlimScroll] -and $one.Visible) { "$path/$($one.GetType().Name)$($parent.Controls.IndexOf($one)) $($one.Bounds)"; if ($one -is [Windows.Forms.Panel]) { & $measure $one "$path/$($parent.Controls.IndexOf($one))" } } } }
+    $form.Size = New-Object Drawing.Size((S 1180), (S 760)); $start = @{}
+    foreach ($name in @($UI.Nav.Keys)) { Show-Page $name; foreach ($turn in 1..3) { [Windows.Forms.Application]::DoEvents() }; $start[$name] = @(& $measure $UI.Pages[$name] $name) }
+    foreach ($step in 1.1, 1.25, 1.05, 1.45, 1.0) {
+        $clock = [Diagnostics.Stopwatch]::StartNew(); Set-UiZoom $step; $took = $clock.ElapsedMilliseconds
+        Write-Output "zoom $step en $took ms" | Out-File (Join-Path $captureDir 'zoom.txt') -Append -Encoding utf8
+        foreach ($size in @(1180, 760), @(1900, 1030), @(640, 520)) {
+            if ($size[0] -eq 640 -and $step -gt 1) { continue }
+            $form.Size = New-Object Drawing.Size([int]($size[0] * $App.ScreenScale), [int]($size[1] * $App.ScreenScale))
+            foreach ($name in @($UI.Nav.Keys)) {
+                Show-Page $name; foreach ($turn in 1..3) { [Windows.Forms.Application]::DoEvents() }
+                foreach ($issue in @(Find-LayoutIssues $form | Where-Object { $_ -notlike 'en español:*' })) { $issues.Add("zoom $step $($size[0])-$name · $issue") }
+                if ($step -in 1.1, 1.45 -and $size[0] -ne 640) {
+                    $picture = New-Object Drawing.Bitmap($form.ClientSize.Width, $form.ClientSize.Height)
+                    foreach ($top in @($sidebar, $main)) { $top.DrawToBitmap($picture, $top.Bounds) }
+                    $picture.Save((Join-Path $captureDir "zoom$step-$($size[0])-$name.png"), [Drawing.Imaging.ImageFormat]::Png); $picture.Dispose()
+                }
+            }
+        }
     }
+    $form.Size = New-Object Drawing.Size((S 1180), (S 760))
+    foreach ($name in @($UI.Nav.Keys)) {
+        Show-Page $name; foreach ($turn in 1..3) { [Windows.Forms.Application]::DoEvents() }
+        foreach ($gap in @(Compare-Object $start[$name] @(& $measure $UI.Pages[$name] $name) | Select-Object -First 12)) { $issues.Add("al volver, $name · $($gap.SideIndicator) $($gap.InputObject)") }
+    }
+    # Lo mismo por el camino de siempre: agrandar la ventana y elegir otra letra.
+    foreach ($try in @('Mediana', 1920, 1040, 1.3), @('Grande', 1180, 760, 1.25), @('Pequena', 1180, 760, 1.0), @('Mediana', 640, 520, 1.0)) {
+        Update-Setting 'Letra' $try[0]; $form.Size = New-Object Drawing.Size([int]($try[1] * $App.ScreenScale), [int]($try[2] * $App.ScreenScale)); $UI.ZoomTimer.Start()
+        foreach ($turn in 1..15) { [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 30 }
+        "$($try -join ' ') -> $($App.Zoom)" | Out-File (Join-Path $captureDir 'zoom.txt') -Append -Encoding utf8
+    }
+    Set-UiZoom 1.0; $form.Size = New-Object Drawing.Size((S 1180), (S 760))
+    if ((Get-ArgValue '--parte') -eq 'zoom') { [IO.File]::WriteAllLines((Join-Path $captureDir 'problemas.txt'), @($issues | Select-Object -Unique)); $App.Exiting = $true; $form.Close(); $UI.Tray.Dispose(); return }
     # Los diálogos de desinstalar, con un programa inventado: se abren, se guarda la imagen y se cierran solos.
     $sample = [pscustomobject]@{ Id = 'HKCU\x'; Tipo = 'Programa'; Nombre = 'Programa de ejemplo'; Corto = 'Programa de ejemplo'; Componente = $false; Carpeta = 'C:\Ejemplo'; EnUso = $false }
     $sampleLeft = @(@('Carpeta', "$localAppData\Programs\Programa de ejemplo", '', $true, 'Era su carpeta de instalación', 184549376L), @('Servicio', 'EjemploActualizador', '', $true, 'Servicio de un programa que ya no está', 0L),
@@ -8995,7 +9120,7 @@ if ($captureDir) {
         $App.Shot.Nombre = "dialogo-$tone-memoria"
         Show-MemoryDialog ([pscustomobject]@{ Total = 17179869184L; Libre = 9663676416L; Sistema = 1181116006L; Tuyos = 3006477107L; Programas = @([pscustomobject]@{ Proceso = 'ejemplo'; Nombre = 'Programa de ejemplo'; Procesos = 14; Bytes = 1932735283L; Icono = (Get-ProgramIcon @("$env:SystemRoot\explorer.exe")) }, [pscustomobject]@{ Proceso = 'svchost'; Nombre = 'Servicios de Windows'; Procesos = 68; Bytes = 384827392L; Icono = [ProcessBoard]::ServiceIcon }) })
         $App.Shot.Nombre = "dialogo-$tone-arreglos"; Show-GameFixes
-        $App.Shot.Nombre = "dialogo-$tone-mejorar"; Switch-FpsAuto
+        $App.Shot.Nombre = "dialogo-$tone-juegos-solo"; Switch-FpsAuto
         $App.Shot.Nombre = "dialogo-$tone-procesos"
         $sampleProcess = { param($name, $kind, $state, $why, $cpu, $bytes, $file) [pscustomobject]@{ Proceso = $name; Nombre = $name; Clase = $kind; Estado = $state; Decision = $(if ($why) { [pscustomobject]@{ Dormir = $state -eq 'Dormido'; Puntaje = 80; Motivo = $why } }); Cpu = $cpu; Bytes = [long]$bytes; Disco = 40960.0 * $cpu; Placa = $cpu / 2; Procesos = 3; Icono = [ProcessBoard]::IconOf("$env:SystemRoot\$file") } }
         Show-ProcessDialog @((& $sampleProcess 'Navegador de ejemplo' 'Abierto' 'En uso' 'Navegador sin ventana a la vista' 3.4 812MB 'explorer.exe'), (& $sampleProcess 'Bloc de ejemplo' 'Abierto' 'Dormido' 'Sin ventana a la vista' 0 96MB 'notepad.exe'), (& $sampleProcess 'Actualizador de ejemplo' 'Fondo' 'Dormido' 'Busca versiones o informa fallas' 0.1 48MB 'regedit.exe'),
@@ -9016,14 +9141,10 @@ if ($captureDir) {
         $real = $App.Tune
         $App.Tune = [pscustomobject]@{ Plan = @($App.Tweaks | Where-Object { $_.Estado -ne 'Bien' } | Select-Object -First 6 | ForEach-Object { [pscustomobject]@{ Tipo = 'Ajuste'; Id = $_.Id; Grupo = $_.Grupo; Nombre = $_.Nombre; Costo = $_.Costo; Marcado = $_.Id -ne 'uac' } }); Puntaje = 72; Carga = $real.Carga }
         $App.Programs = @(@('a', 'Programa viejo de ejemplo', 'Arranque', 212MB, 'SinUso'), @('b', 'Actualizador de ejemplo', 'Servicio, Tarea', 48MB, 'Programa') | ForEach-Object { [pscustomobject]@{ Id = $_[0]; Nombre = $_[1]; Como = $_[2]; Bytes = [long]$_[3]; Grupo = $_[4]; Costo = 'Sigue instalado: lo abrís vos cuando lo necesites.'; Andando = $true; Admin = $false; Piezas = @(); Icono = [ProcessBoard]::IconOf("$env:SystemRoot\regedit.exe") } })
-        $App.Fixes = @(foreach ($one in @('Falta', 'Juego de ejemplo', '38 FPS la última vez. Lo que más se nota es bajar sombras y resolución, o activar DLSS, FSR o XeSS en el juego.', 'vos'), @('Falta', 'Velocidad de la memoria', 'Tu memoria trabaja a 2133 y puede llegar a 3200. Entrá al BIOS al prender la PC y activá el perfil XMP, EXPO o DOCP.', 'vos'),
-            @('Arreglado', 'Grabación de juegos en segundo plano', 'Windows no graba mientras jugás.', 'app'), @('Arreglado', 'Actualizador de ejemplo limitado', 'Trabajaba de fondo sin parar. Ahora cede el paso.', 'app'), @('Bien', 'Modo de juego de Windows', 'Le da prioridad al juego.', 'app')) { [pscustomobject]@{ Estado = $one[0]; Nombre = $one[1]; Detalle = $one[2]; Quien = $one[3] } })
-        $App.Board = @(foreach ($one in @('Navegador de ejemplo', 'Abierto', 3.4, 812MB, 'explorer.exe'), @('Bloc de ejemplo', 'Abierto', 0, 96MB, 'notepad.exe'), @('Música de ejemplo', 'Fondo', 0.6, 210MB, 'HelpPane.exe'), @('Nube de ejemplo', 'Fondo', 0.2, 130MB, 'System32\mspaint.exe')) {
-            $sample = New-Object LiveProgram; $sample.Name = $one[0]; $sample.Title = $one[0]; $sample.Kind = $one[1]; $sample.Cpu = $one[2]; $sample.Memory = [long]$one[3]; $sample.Count = 4; $sample.Mine = $true; $sample.Icon = [ProcessBoard]::IconOf("$env:SystemRoot\$($one[4])"); $sample })
         Show-Page 'Optimizar'
         foreach ($view in 'Facil', 'Todo') {
             Set-TweakView $view
-            if ($view -eq 'Facil') { foreach ($row in $UI.TweakList.Items) { if ($row.Tag.Proceso -eq 'a') { $row.Selected = $true; $row.EnsureVisible() } } }
+            if ($view -eq 'Facil') { foreach ($row in $UI.TweakList.Items) { if ($row.Tag.Proceso -eq 'a') { $row.Selected = $true; $row.EnsureVisible() } }; if ($UI.TweakList.Items.Count) { $UI.TweakList.Items[$UI.TweakList.Items.Count - 1].EnsureVisible() } }
             foreach ($size in @(@('', (S 1180), (S 760)), @('chica-', $form.MinimumSize.Width, $form.MinimumSize.Height))) {
                 $form.Size = New-Object Drawing.Size($size[1], $size[2])
                 [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 120; [Windows.Forms.Application]::DoEvents()
