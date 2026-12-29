@@ -762,7 +762,7 @@ Todo está en `Cuidado.ps1` y se ve en Diagnóstico (`Get-CareDiagnosis`), Suger
 
 1. **Terminar de probar la 2.33.0:** limpieza a fondo, cartel del programa de imágenes sobre un juego, Resizable BAR y optimizador de discos. La lista
    está en la sección 1 de [`PENDIENTES.md`](PENDIENTES.md). Las funciones de las versiones anteriores ya las probó el usuario (29/12).
-2. **Poner al día la página web** (`nitrosweep/nitrosweep.github.io`): quedó en la 2.23.0.
+2. **Capturas nuevas en la página web** (`nitrosweep/nitrosweep.github.io`): los textos llegan a la 2.33.1; las imágenes son de la 2.23.0.
 3. **Respaldar la clave de los Releases** fuera de la PC (lo hace el usuario).
 4. **Probar en otros equipos:** placas AMD o Intel, portátiles y Windows 10.
 5. **Lo que quedó de la sección 5 de PENDIENTES:** modo administrador más seguro, prueba de capturas en GitHub, otras escalas de pantalla y separar `Limpiador-IA.ps1` (ya tiene unas 9.500 líneas). El detalle de lo descartado y por qué
