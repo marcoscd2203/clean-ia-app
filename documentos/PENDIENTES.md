@@ -1,15 +1,16 @@
 ﻿# Pendientes de NitroSweep PC Optimizer (antes Clean IA App)
 
-Actualizado el **29/12/2026**. Versión publicada: **2.32.0**. El contexto general está
+Actualizado el **29/12/2026**. Versión publicada: **2.33.0**. El contexto general está
 en [`TRASPASO.md`](TRASPASO.md).
 
 ## 1. Publicación
 
-La **2.33.0** (29/12) mejora a fondo la limpieza del disco de Windows, el modo juego y el optimizador, a pedido del usuario. Cómo está hecha: TRASPASO, «2.33.0».
+La **2.33.0** (29/12, PR 61) está publicada y firmada, y la PC del usuario se actualizó sola a las 06:43. Mejora a fondo la limpieza de todos los discos, el modo juego y el optimizador, y suma el optimizador de discos SSD y rígidos, a pedido del usuario. Cómo está hecha: TRASPASO, «2.33.0».
 
 - [ ] Que el usuario active Resizable BAR en el BIOS («Above 4G Decoding» y «Re-Size BAR») y ver que la app lo confirme: detectarlo encendido se probó solo con datos armados.
 - [ ] Abrir un juego con el programa de imágenes con IA abierto y ver el cartel sobre el juego.
-- [ ] Quitar controladores viejos de verdad: en la PC del usuario no hay ninguno.
+- [ ] Quitar controladores viejos de verdad: en la PC del usuario hay 1,4 MB. Solo se probó encontrarlos.
+- [ ] Desfragmentar un disco rígido de verdad con «Optimizar discos» y ver el antes y el después: los del usuario están al día.
 - [ ] Ver el modo de energía en una portátil o en una PC con un solo plan.
 - [ ] Mirar en unas semanas si `limpiador.json` encontró cachés que se llenan enseguida, y si dejarlas tiene sentido.
 - [x] Superposición de NVIDIA apagada en la PC del usuario el 29/12, desde NVIDIA App. Copia de lo anterior: `%USERPROFILE%\.clean-ia-app\nvidia-superposicion-antes.reg`.
