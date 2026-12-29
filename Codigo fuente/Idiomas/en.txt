@@ -530,8 +530,8 @@ en> You have version $appVersion. New versions are published on GitHub.
 es> Actualizarme sola cuando salga una versión nueva
 en> Update by myself when a new version comes out
 
-es> Me fijo al abrirme y cada 5 minutos. Si me estás usando o estoy trabajando, espero a quedar libre y la instalo sola.
-en> I check when I open and every 5 minutes. If you're using me or I'm working, I wait until I'm free and then install it.
+es> Me fijo al abrirme y cada 5 minutos. Espero a quedar libre y la instalo sola. Si lo apagás, te aviso igual y la instalás vos.
+en> I check when I open and every 5 minutes. I wait until I'm free and install it by myself. If you turn this off, I still let you know and you install it.
 
 es> Las actualizaciones funcionan solo desde el programa compilado.
 en> Updates only work from the compiled program.
@@ -2902,6 +2902,9 @@ en> As soon as you stop using me I install it by myself. $text
 
 es> Bueno. La instalo cuando cierres la ventana y me quede en la bandeja.
 en> OK. I'll install it when you close the window and I stay in the tray.
+
+es> Bueno. Cuando quieras, la instalás desde Ajustes con «Buscar ahora».
+en> OK. Whenever you want, install it from Settings with "Check now".
 
 es> Bueno. La instalo la próxima vez que me abras.
 en> OK. I'll install it next time you open me.

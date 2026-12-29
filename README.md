@@ -184,6 +184,8 @@ Una **IA local opcional** (menos de 50 KB, sin descargas ni conexión) aprende d
 
 Busca versiones nuevas cada 5 minutos. Cuando hay una, la baja, comprueba la **firma del autor** y el SHA-256 de cada archivo, y la instala apenas la app queda libre: si está trabajando o la estás usando, espera a que termine. Si una versión trae problemas, en Ajustes podés volver a la anterior.
 
+Si preferís decidir vos, apagá «Actualizarme sola» en Ajustes: te aviso igual cuando sale una versión y la instalás con un botón.
+
 ---
 
 ## Instalación

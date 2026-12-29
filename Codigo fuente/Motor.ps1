@@ -3516,6 +3516,15 @@ function Save-UpdateFile($asset, [string]$folder) {
     [void][IO.Directory]::CreateDirectory($folder)
     $file = Join-Path $folder $asset.Nombre
     $partial = "$file.parcial"
+    # Ya bajada y sin instalar: si es la misma, no se baja de nuevo.
+    if ([IO.File]::Exists($file)) {
+        $sha = [Security.Cryptography.SHA256]::Create()
+        try {
+            $stream = [IO.File]::OpenRead($file)
+            try { $hash = [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-', '') } finally { $stream.Dispose() }
+            if ($hash -eq $asset.Sha256) { return $file }
+        } catch { } finally { $sha.Dispose() }
+    }
     $client = New-WebClient
     try { $client.DownloadFile($asset.Url, $partial) } finally { $client.Dispose() }
     # Con .NET y no con Get-FileHash: ese cmdlet vive en un módulo que puede no cargar (ver Launcher.cs).

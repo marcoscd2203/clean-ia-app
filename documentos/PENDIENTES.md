@@ -13,6 +13,10 @@ en [`TRASPASO.md`](TRASPASO.md).
 
 ## 1. Publicación
 
+La **2.33.1** (29/12) está en preparación, a pedido del usuario: ofrece la versión nueva también a quien apagó «Actualizarme sola». Cómo está hecha: TRASPASO, «2.33.1».
+
+- [ ] Ver el globo desde la bandeja con el ajuste apagado cuando salga la versión siguiente: el que avisa es el programa ya instalado, así que se nota recién después de la 2.33.1.
+
 La **2.33.0** (29/12, PR 61) está publicada y firmada, y la PC del usuario se actualizó sola a las 06:43. Mejora a fondo la limpieza de todos los discos, el modo juego y el optimizador, y suma el optimizador de discos SSD y rígidos, a pedido del usuario. Cómo está hecha: TRASPASO, «2.33.0».
 
 - [ ] Que el usuario active Resizable BAR en el BIOS («Above 4G Decoding» y «Re-Size BAR») y ver que la app lo confirme: detectarlo encendido se probó solo con datos armados.
