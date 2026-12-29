@@ -1,6 +1,6 @@
 ﻿# Pendientes de NitroSweep PC Optimizer (antes Clean IA App)
 
-Actualizado el **29/12/2026**. Versión publicada: **2.33.0**. El contexto general está
+Actualizado el **29/12/2026**. Versión publicada: **2.33.1**. El contexto general está
 en [`TRASPASO.md`](TRASPASO.md).
 
 **Pruebas (29/12):** el usuario confirmó que ya probó todas las funciones de las versiones anteriores a la 2.33.0. Esas casillas están marcadas
@@ -13,7 +13,7 @@ en [`TRASPASO.md`](TRASPASO.md).
 
 ## 1. Publicación
 
-La **2.33.1** (29/12) está en preparación, a pedido del usuario: ofrece la versión nueva también a quien apagó «Actualizarme sola». Cómo está hecha: TRASPASO, «2.33.1».
+La **2.33.1** (29/12, PR 65) está publicada y firmada, y la PC del usuario se actualizó sola a las 07:43. La página web ya la ofrece. A pedido del usuario, ofrece la versión nueva también a quien apagó «Actualizarme sola». Cómo está hecha: TRASPASO, «2.33.1».
 
 - [ ] Ver el globo desde la bandeja con el ajuste apagado cuando salga la versión siguiente: el que avisa es el programa ya instalado, así que se nota recién después de la 2.33.1.
 
