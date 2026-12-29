@@ -15,7 +15,7 @@ internal static class Launcher
         bool quiet = Array.Exists(args, delegate(string a)
         {
             return string.Equals(a, "--auto", StringComparison.OrdinalIgnoreCase) || string.Equals(a, "--fps", StringComparison.OrdinalIgnoreCase) ||
-                   string.Equals(a, "--bandeja", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(a, "--bandeja", StringComparison.OrdinalIgnoreCase) || string.Equals(a, "--guardia", StringComparison.OrdinalIgnoreCase) ||
                    string.Equals(a, "--informe", StringComparison.OrdinalIgnoreCase);
         });
         try
@@ -32,7 +32,28 @@ internal static class Launcher
                 Idioma.Load(ReadResource("en-palabras.txt"));
                 Thread.CurrentThread.CurrentCulture = System.Globalization.CultureInfo.DefaultThreadCurrentCulture = System.Globalization.CultureInfo.GetCultureInfo("en-US");
             }
-            if (!quiet && !HasArg(args, "--captura") && (HasArg(args, "--administrador") || !IsRunning())) OpenSplash();
+            // En la bandeja alcanza con el guardián: PowerShell se carga recién cuando hace falta la app completa.
+            bool relay = HasArg(args, "--guardia"); Version own = Assembly.GetExecutingAssembly().GetName().Version;
+            if (relay || (HasArg(args, "--bandeja") && !HasArg(args, "--relevo") && !IsRunning() && Guard.CanServe(own.Major + "." + own.Minor + "." + own.Build)))
+                using (Icon small = ReadIcon()) return Guard.Run(small, !relay);
+            if (!quiet && !HasArg(args, "--captura") && (HasArg(args, "--administrador") || HasArg(args, "--abrir") || !IsRunning())) OpenSplash();
+            return OpenFull(args, english);
+        }
+        catch (Exception error)
+        {
+            Splash.Close();
+            if (quiet)
+                WriteErrorLog(error);
+            else
+                MessageBox.Show(error.Message, "NitroSweep", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return 1;
+        }
+    }
+
+    // Aparte a propósito: .NET carga PowerShell apenas entra a la función que lo nombra.
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static int OpenFull(string[] args, bool english)
+    {
             UseWindowsPowerShellModules();
             string prefix = english ? "en-" : "";
             string ui = ReadResource(prefix + "Limpiador-IA.ps1");
@@ -63,16 +84,6 @@ internal static class Launcher
             }
 
             return 0;
-        }
-        catch (Exception error)
-        {
-            Splash.Close();
-            if (quiet)
-                WriteErrorLog(error);
-            else
-                MessageBox.Show(error.Message, "NitroSweep", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            return 1;
-        }
     }
 
     // El lector de ventiladores va adentro de la app y se copia a Archivos de programa, donde nadie sin permiso puede cambiarlo.

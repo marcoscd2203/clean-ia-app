@@ -261,23 +261,27 @@ function Set-StartupItem($item, [string]$owner) {
 # ---------------------------------------------------------------- Registro de uso
 
 # Anota qué programas tienen una ventana abierta. Queda solo en esta PC.
-function Add-UsageSample {
+# $seen: lo que vio el guardián de la bandeja, como @{ Fecha; Rutas }. Sin eso, mira ahora.
+function Add-UsageSample([object[]]$seen = @()) {
     $data = Read-Json $usageFile @{}
     if ($data.Apps -isnot [hashtable]) { $data.Apps = @{} }
     if (-not $data.Desde) { $data.Desde = (Get-Date).ToString('o') }
-    $today = (Get-Date).ToString('yyyy-MM-dd')
-    foreach ($process in [Diagnostics.Process]::GetProcesses()) {
-        try {
-            if ($process.MainWindowHandle -eq [IntPtr]::Zero) { continue }
-            $path = $process.MainModule.FileName
+    if (-not $seen.Count) {
+        $seen = @(@{ Fecha = Get-Date; Rutas = @(foreach ($process in [Diagnostics.Process]::GetProcesses()) {
+            try { if ($process.MainWindowHandle -ne [IntPtr]::Zero) { $process.MainModule.FileName } } catch { } finally { $process.Dispose() }
+        }) })
+    }
+    foreach ($sample in $seen) {
+        $today = $sample.Fecha.ToString('yyyy-MM-dd')
+        foreach ($path in @($sample.Rutas)) {
             if (-not $path -or $path.StartsWith($windowsPrefix, [StringComparison]::OrdinalIgnoreCase)) { continue }
             $entry = $data.Apps[$path]
             if ($entry -isnot [hashtable]) { $entry = @{ Dias = 0; Muestras = 0; Ultimo = '' } }
             if (-not ([string]$entry.Ultimo).StartsWith($today)) { $entry.Dias = 1 + [int]$entry.Dias }
             $entry.Muestras = 1 + [int]$entry.Muestras
-            $entry.Ultimo = (Get-Date).ToString('yyyy-MM-ddTHH:mm:ss')
+            $entry.Ultimo = $sample.Fecha.ToString('yyyy-MM-ddTHH:mm:ss')
             $data.Apps[$path] = $entry
-        } catch { } finally { $process.Dispose() }
+        }
     }
     # Lo que no se ve hace más de un año ya no dice nada.
     $limit = (Get-Date).AddDays(-400)

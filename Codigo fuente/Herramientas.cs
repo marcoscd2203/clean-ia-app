@@ -617,8 +617,11 @@ public sealed class GamePanel : Form
         FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual; TopMost = true; AutoScaleMode = AutoScaleMode.None; Text = "NitroSweep";
         Apply(look);
         IntPtr made = Handle; // El reloj trabaja en otro hilo: necesita la ventana creada.
-        timer = new System.Threading.Timer(delegate { if (Interlocked.Exchange(ref working, 1) == 1) return; try { Tick(); } catch { } finally { working = 0; } }, null, 100, 1000);
+        timer = new System.Threading.Timer(delegate { if (Interlocked.Exchange(ref working, 1) == 1) return; try { Tick(); } catch { } finally { working = 0; Align(); } }, null, 100, 1000);
     }
+
+    // Mide apenas cambia el segundo: así el reloj no se saltea ninguno.
+    private void Align() { try { if (!ended && timer != null) timer.Change(1040 - DateTime.Now.Millisecond, 1000); } catch (ObjectDisposedException) { } }
 
     protected override bool ShowWithoutActivation { get { return true; } }
     protected override CreateParams CreateParams { get { var p = base.CreateParams; p.ExStyle |= 0x20 | 0x80 | 0x08000000 | 0x80000; return p; } }
@@ -654,8 +657,8 @@ public sealed class GamePanel : Form
             case "gpu-watts": return value.ToString("0", culture) + " W";
             case "gpu-mem": return "VRAM " + value.ToString("0.0", culture) + " GB";
             case "ram-gb": return value.ToString("0.0", culture) + " GB";
-            // La hora viaja en minutos desde la medianoche y se escribe como la tenga Windows: 21:34 o 9:34 p. m.
-            case "hora": return DateTime.Today.AddMinutes(value).ToString("t", culture).Replace('\u00A0', ' ').Replace('\u202F', ' ');
+            // La hora viaja en minutos desde la medianoche y se escribe con segundos, como la tenga Windows: 21:34:05 o 9:34:05 p. m.
+            case "hora": return DateTime.Today.AddMinutes(value).ToString("T", culture).Replace('\u00A0', ' ').Replace('\u202F', ' ');
             default: return value.ToString("0", culture) + " %";
         }
     }
@@ -666,7 +669,7 @@ public sealed class GamePanel : Form
     private sealed class Row { public string Name; public List<Cell> Cells = new List<Cell>(); public bool Alone { get { return Cells[0].Id == "hora" || Name == "FPS"; } } }
 
     // El valor más ancho de cada dato: se le guarda ese lugar para que el panel no cambie de tamaño a cada segundo.
-    private static readonly Dictionary<string, double> widest = new Dictionary<string, double> { { "fps", 888 }, { "fps-bajo", 888 }, { "cuadro", 88.8 }, { "gpu-uso", 100 }, { "gpu-temp", 88 }, { "gpu-vent", 100 }, { "gpu-mhz", 8888 }, { "gpu-mem", 88.8 }, { "gpu-watts", 888 }, { "cpu-uso", 100 }, { "cpu-temp", 88 }, { "cpu-mhz", 8888 }, { "ram-uso", 100 }, { "ram-gb", 88.8 }, { "hora", 22 * 60 + 48 } };
+    private static readonly Dictionary<string, double> widest = new Dictionary<string, double> { { "fps", 888 }, { "fps-bajo", 888 }, { "cuadro", 88.8 }, { "gpu-uso", 100 }, { "gpu-temp", 88 }, { "gpu-vent", 100 }, { "gpu-mhz", 8888 }, { "gpu-mem", 88.8 }, { "gpu-watts", 888 }, { "cpu-uso", 100 }, { "cpu-temp", 88 }, { "cpu-mhz", 8888 }, { "ram-uso", 100 }, { "ram-gb", 88.8 }, { "hora", 22 * 60 + 48.8 } };
 
     private static List<Row> Cells(Dictionary<string, double> data, string[] items)
     {
@@ -696,7 +699,7 @@ public sealed class GamePanel : Form
         if (ended) return;
         int front = GameBooster.Foreground().Id, game = Game; bool show = !Hushed && (game == 0 || front == game);
         if (Link != null && !Probe) Link.Target = game != 0 ? game : front;
-        var data = sensors.Read(Link); data["hora"] = Math.Floor(DateTime.Now.TimeOfDay.TotalMinutes); var next = Cells(data, look.Items);
+        var data = sensors.Read(Link); data["hora"] = Math.Floor(DateTime.Now.TimeOfDay.TotalSeconds) / 60; var next = Cells(data, look.Items);
         if (!ended && !IsDisposed) BeginInvoke((Action)delegate { if (ended) return; Last = data; wanted = show; SetRows(next); Place(); });
     }
 

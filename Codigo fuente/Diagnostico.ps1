@@ -87,6 +87,19 @@ function Measure-Startup([int]$limit = 240) {
     Write-Json $bootFile @{ Arranques = @(@($records) + $record | Select-Object -Last 60) }
 }
 
+# Lo mismo, pero medido por el guardián de la bandeja, que al prender la PC es lo único que se carga.
+# $first: inicio, segundos, reposo, memoria. $rows: proceso, ruta, procesador, leído, a los cuántos segundos empezó.
+function Add-BootRecord([string]$first, [string[]]$rows) {
+    $ticks, $seconds, $rest, $used = $first -split "`t"; $start = [DateTime][long]$ticks
+    $records = @((Read-Json $bootFile @{}).Arranques | Where-Object { $_ })
+    if (@($records | Where-Object { [Math]::Abs(([DateTime]::Parse($_.Fecha) - $start).TotalSeconds) -lt 5 }).Count) { return }
+    $us = [Globalization.CultureInfo]::InvariantCulture
+    $programs = @(foreach ($row in @($rows | Where-Object { $_ })) { $name, $path, $cpu, $read, $at = $row -split "`t"; @{ Proceso = $name; Nombre = Get-FileTitle $path $name; Cpu = [double]::Parse($cpu, $us); Leido = [long]$read; A = [int]$at } })
+    $record = @{ Fecha = $start.ToString('o'); Segundos = [int]$seconds; Programas = @($programs | Sort-Object { $_.Cpu } -Descending | Select-Object -First 15) }
+    if ($rest) { $record.Reposo = [double]::Parse($rest, $us); $record.Usada = [long]$used }
+    Write-Json $bootFile @{ Arranques = @(@($records) + $record | Select-Object -Last 60) }
+}
+
 # Cuánto trabajó cada programa del arranque, por la mediana de los últimos cinco: Id -> segundos de procesador.
 function Get-StartupCosts($items) {
     $costs = @{}

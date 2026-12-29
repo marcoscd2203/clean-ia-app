@@ -1,4 +1,16 @@
 ﻿# Novedades de cada versión. La app las muestra después de actualizarse y salen en el Release de GitHub.
+## 2.34.0
+- La app pesa ocho veces menos en la bandeja: al cerrarla queda un guardián de unos 25 MB en lugar de los 200 de antes. Vigila lo mismo y abre la app completa solo cuando hay algo para hacer.
+- Abajo a la derecha ves si el guardián trabaja, en verde, o no, en rojo. Al tocarlo te cuenta qué hace, y si está apagado lo encendés ahí.
+- Mido qué programas usás de verdad, y con eso decido: al que no tocás hace días lo duermo enseguida y recupero su memoria.
+- «Cerrar lo que no uso», en Optimizar: cierra los programas sin ninguna ventana que no usás hace una semana, y te avisa. Nunca impresoras, escáneres, la nube, descargas, juegos, chats ni algo que tengas abierto. Viene apagado: lo elegís vos.
+- «Aligerar la PC ahora», en Rendimiento y en Optimizar: duerme en el momento todo lo que no estás usando y te muestra la diferencia medida. «Preparar para jugar» hace lo mismo antes de abrir un juego.
+- Optimizar tiene más lugar para la lista de procesos: la parte de arriba es más compacta, con todo lo de antes, y arrastrando las franjas agrandás la lista a tu gusto.
+- Las impresoras, los escáneres y más servicios de la nube ya no se duermen.
+- En Rendimiento ves los ventiladores girando apenas entrás, cada uno con sus vueltas reales. Al tocarlos se abre el detalle.
+- La sugerencia de Gemini en Optimizar ahora es una franja fina, para que la lista tenga el lugar. Al tocarla se lee entera.
+- Arreglado: Rendimiento decía que no veía las vueltas del ventilador aunque las mostraba arriba. Ahora solo lo dice cuando la placa madre no las informa.
+- La hora de las métricas dentro del juego ahora muestra también los segundos.
 ## 2.33.1
 - Si apagaste «Actualizarme sola», ahora también te aviso cuando sale una versión nueva: la ves al abrirme y, si estoy en la bandeja, una vez por día. La instalás vos con un botón.
 - Si una versión quedó esperando y sale otra, te ofrezco directamente la última.

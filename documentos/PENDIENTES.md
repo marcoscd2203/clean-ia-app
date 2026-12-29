@@ -1,6 +1,6 @@
 ﻿# Pendientes de NitroSweep PC Optimizer (antes Clean IA App)
 
-Actualizado el **29/12/2026**. Versión publicada: **2.33.1**. El contexto general está
+Actualizado el **29/12/2026**. Versión publicada: **2.34.0**. El contexto general está
 en [`TRASPASO.md`](TRASPASO.md).
 
 **Pruebas (29/12):** el usuario confirmó que ya probó todas las funciones de las versiones anteriores a la 2.33.0. Esas casillas están marcadas
@@ -12,6 +12,13 @@ en [`TRASPASO.md`](TRASPASO.md).
 - **Tareas:** capturas nuevas del README, respaldo de la clave, certificado y las mejoras de la sección 5.
 
 ## 1. Publicación
+
+La **2.34.0** (29/12) aligera la app en la bandeja (24 MB en lugar de 203), mide qué programas se usan, suma «Cerrar lo que no uso» y «Aligerar la PC ahora», y le da más lugar a la lista de Optimizar, a pedido del usuario. Cómo está hecha: TRASPASO, «2.34.0».
+
+- [ ] Que el usuario active «Cerrar lo que no uso» y ver qué cierra: necesita siete días de uso medido, así que empieza cerca del 1/1/2027.
+- [ ] Abrir un juego de verdad con el guardián en la bandeja y ver que el modo juego se active.
+- [ ] Reiniciar la PC y ver que arranque el guardián solo, con el tiempo de arranque anotado en Diagnóstico.
+- [ ] Ideas para después: perfil «PC con poca memoria», informe semanal de qué pesó más, más opciones por juego y comparar FPS con y sin modo juego.
 
 La **2.33.1** (29/12, PR 65) está publicada y firmada, y la PC del usuario se actualizó sola a las 07:43. La página web ya la ofrece. A pedido del usuario, ofrece la versión nueva también a quien apagó «Actualizarme sola». Cómo está hecha: TRASPASO, «2.33.1».
 

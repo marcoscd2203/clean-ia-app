@@ -4,7 +4,7 @@
 BeforeAll {
     $source = Split-Path -Parent $PSScriptRoot
     if (-not ('FileTools' -as [type])) {
-        Add-Type -Path (Join-Path $source 'Ayudantes.cs'), (Join-Path $source 'Diagnostico.cs'), (Join-Path $source 'Herramientas.cs') -ReferencedAssemblies System.Windows.Forms, System.Drawing
+        Add-Type -Path (Join-Path $source 'Ayudantes.cs'), (Join-Path $source 'Diagnostico.cs'), (Join-Path $source 'Herramientas.cs'), (Join-Path $source 'Guardia.cs') -ReferencedAssemblies System.Windows.Forms, System.Drawing
     }
     . (Join-Path $source 'Motor.ps1')
     . (Join-Path $source 'Aplicaciones.ps1')
@@ -567,6 +567,32 @@ Describe 'Dormir lo que no se usa' {
             @([Sleeper]::Candidates()) -like 'sinusar|*' | Should -HaveCount 1
         } finally { [Sleeper]::Avoid(@()) }
     }
+    It 'pasa de una copia a la otra sin despertarse' {
+        [Sleeper]::Configure('^(?!sinusar$)', '^$', $windowsPrefix, $note); [Sleeper]::Sweep(0, 0) | Should -Be 1
+        $packed = @([Sleeper]::Pack()); $packed | Should -HaveCount 1
+        # La otra copia: no sabe de nadie y recibe los datos.
+        $field = [Sleeper].GetField('naps', [Reflection.BindingFlags]'NonPublic, Static'); $field.GetValue($null).Clear()
+        [Sleeper]::Unpack(@($packed[0] -replace '^(\d+)\|\d+', '$1|5')); [Sleeper]::Count | Should -Be 0
+        [Sleeper]::Unpack($packed); @([Sleeper]::Names) | Should -Be @('sinusar')
+        [Sleeper]::Wake('sinusar'); $nap.Refresh(); $nap.PriorityClass | Should -Be 'Normal'
+    }
+    Context 'cerrar lo que no se usa' {
+        BeforeEach { [UseWatch]::Reset(); [UseWatch]::Begin((Get-Date).AddDays(-20)); [Sleeper]::NoClose(@()); [Sleeper]::Avoid(@()); [void][Sleeper]::TakeClosed()
+            [Sleeper].GetField('tries', [Reflection.BindingFlags]'NonPublic, Static').GetValue($null).Clear()
+            [Sleeper]::Configure('^(?!sinusar$)', '^$', $windowsPrefix, $note); [void][Sleeper]::Sweep(0, 0) }
+        AfterAll { [UseWatch]::Reset(); [Sleeper]::NoClose(@()) }
+        It 'cierra el que duerme, no tiene ventana y no se usa hace días' {
+            [Sleeper]::CloseUnused(7, 0) | Should -Be 1; $nap.HasExited | Should -BeTrue
+            @([Sleeper]::TakeClosed())[0] | Should -Match '^sinusar\|.+\|\d+\|(19|20)$'; [Sleeper]::Count | Should -Be 0
+        }
+        It 'lo deja si <Caso>' -ForEach @(
+            @{ Caso = 'todavía no se midió una semana'; Antes = { [UseWatch]::Reset(); [UseWatch]::Begin((Get-Date).AddDays(-5)) } }
+            @{ Caso = 'lo usaste hace poco'; Antes = { [UseWatch]::Seen('sinusar', 'x', (Get-Date).AddDays(-2)) } }
+            @{ Caso = 'elegiste no tocarlo'; Antes = { [Sleeper]::NoClose(@('SinUsar')) } }
+            @{ Caso = 'está despierto'; Antes = { [Sleeper]::Wake('sinusar') } }
+        ) { & $Antes; [Sleeper]::CloseUnused(7, 0) | Should -Be 0; $nap.HasExited | Should -BeFalse }
+        It 'lo deja si se durmió recién' { [Sleeper]::CloseUnused(7, 30) | Should -Be 0; $nap.HasExited | Should -BeFalse }
+    }
     Context 'la IA elige' {
         BeforeEach { Install-AIEngine; Reset-Learning; $script:none = @{ DormirSi = @(); DormirNo = @() } }
         AfterAll { Uninstall-AIEngine }
@@ -1109,4 +1135,38 @@ Describe 'Quitar procesos que no se usan' {
         $source = Get-Content (Join-Path (Split-Path $PSScriptRoot) 'Optimizar.ps1') -Raw -Encoding UTF8
         foreach ($name in $offWindows.Keys) { ([regex]::Matches($source, "'$name'")).Count | Should -BeGreaterThan 0; $offWindows[$name][1] | Should -Not -BeNullOrEmpty }
     }
+}
+
+Describe 'Qué programas se usan' {
+    BeforeEach { [UseWatch]::Reset() }
+    AfterAll { [UseWatch]::Reset() }
+    It 'sin una semana de datos no dice nada' {
+        $now = Get-Date; [UseWatch]::Unused('uno', $now) | Should -Be -1
+        [UseWatch]::Begin($now.AddDays(-6)); [UseWatch]::Unused('uno', $now) | Should -Be -1
+        [UseWatch]::Begin($now.AddDays(-8)); [UseWatch]::Unused('uno', $now) | Should -Be 8
+    }
+    It 'cuenta días y rato de uso, y queda guardado' {
+        $now = Get-Date; $file = Join-Path $TestDrive 'uso-real.txt'
+        [UseWatch]::Begin($now.AddDays(-30)); foreach ($day in 9, 5, 3) { [UseWatch]::Seen('uno', 'C:\x\uno.exe', $now.AddDays(-$day)) }
+        [UseWatch]::Unused('uno', $now) | Should -Be 3; [UseWatch]::Week('uno', $now) | Should -Be 2
+        [UseWatch]::Front('dos', 'C:\x\dos.exe', $now.AddHours(-9)); [UseWatch]::Front('uno', 'C:\x\uno.exe', $now); [UseWatch]::Hours('dos') | Should -Be 0.5
+        [UseWatch]::Save($file); [UseWatch]::Reset(); [UseWatch]::Load($file)
+        [UseWatch]::Unused('uno', $now) | Should -Be 0; [UseWatch]::Week('uno', $now) | Should -Be 3; [UseWatch]::Hours('dos') | Should -Be 0.5
+    }
+    It 'un archivo roto no molesta' { $file = Join-Path $TestDrive 'roto.txt'; [IO.File]::WriteAllText($file, "desde`tx`nuno`tdos`n`t`t`t`t`t"); [UseWatch]::Load($file); [UseWatch]::Since | Should -Be ([DateTime]::MinValue) }
+}
+
+Describe 'Lo que se cerró por falta de uso' {
+    BeforeAll { function Get-FileTitle([string]$path, [string]$name) { $name } }
+    BeforeEach { if ([IO.File]::Exists($optimizerFile)) { [IO.File]::Delete($optimizerFile) }; $line = 'viejo|C:\Ejemplo\viejo.exe|104857600|12' }
+    It 'a la segunda vez en el día queda dormido, y al otro día se vuelve a probar' {
+        $now = Get-Date; @(Register-ClosedPrograms $line $now)[0].Bytes | Should -Be 100MB; @(Get-NeverClose $now) | Should -Not -Contain 'viejo'
+        [void](Register-ClosedPrograms $line $now); @(Get-NeverClose $now) | Should -Contain 'viejo'; @(Get-NeverClose $now.AddDays(1)) | Should -Not -Contain 'viejo'
+    }
+    It 'a los tres días distintos lo saca del arranque, una sola vez' {
+        Mock Get-StartupItems { [pscustomobject]@{ Programa = 'C:\Ejemplo\viejo.exe'; Encendido = $true; Admin = $false; Nombre = 'Viejo' } }; Mock Disable-StartupItems { }
+        foreach ($day in 0, 1) { [void](Register-ClosedPrograms $line (Get-Date).AddDays($day)) }; Should -Invoke Disable-StartupItems -Times 0
+        foreach ($day in 2, 3) { [void](Register-ClosedPrograms $line (Get-Date).AddDays($day)) }; Should -Invoke Disable-StartupItems -Times 1 -Exactly
+    }
+    It 'impresoras y nube no se tocan: <_>' -ForEach @('HPScan', 'E_YATIYKE', 'EPSON Status Monitor', 'CNMNSST2', 'BrStMonW', 'PrintDisp', 'OneDrive', 'GoogleDriveFS', 'Dropbox', 'iCloudServices', 'MEGAsync', 'pCloud') { $_ -match "(?i)$sleepKeep" | Should -BeTrue }
 }

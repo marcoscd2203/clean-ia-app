@@ -96,6 +96,10 @@ En **Seguridad** elegís vos cómo se actualiza Windows (todo, solo seguridad, a
 
 **Dormir lo que no uso** (opcional): los programas sin ventana a la vista pasan al modo de eficiencia de Windows, sin cerrarse, y se despiertan en cuanto los abrís. Quedan afuera Windows, las descargas, las copias, las llamadas, los programas de IA y todo lo que esté trabajando fuerte. La IA local elige a quién conviene dormir y aprende sola: si tuviste que despertar a un programa enseguida, lo deja; si pasa horas sin usarse, lo duerme. «Qué trabaja de fondo» muestra cada programa, cuánto usa y por qué se lo deja o no, y ahí podés cambiar la decisión.
 
+**Cerrar lo que no uso** (opcional): mide qué programas usás de verdad y cierra los que no tienen ninguna ventana y no usás hace una semana, con un aviso. Nunca impresoras, escáneres, la nube, descargas, copias, juegos, chats ni algo abierto.
+
+**Aligerar la PC ahora**, en Optimizar y en Rendimiento: duerme en el momento lo que no estás usando y muestra la diferencia de memoria y procesador, medida.
+
 No trae trucos sin efecto como «liberar RAM» o limpiar el registro.
 
 ### 🩺 Diagnóstico
@@ -147,7 +151,7 @@ Si ComfyUI u Ollama dejaron un modelo en la memoria de la placa y no están trab
 
 Antes de jugar podés ver el **ping por región** y si **tu PC corre un juego**, comparado con lo que pide en Steam. 
 
-**Métricas en pantalla:** mientras jugás, la app puede mostrar los FPS, el uso, la temperatura, el ventilador, la velocidad y el consumo de la placa, y el uso del procesador y de la RAM. En Juegos › Configurar elegís cuáles se ven, en qué esquina, el tamaño, el color y el fondo.
+**Métricas en pantalla:** mientras jugás, la app puede mostrar la hora con segundos, los FPS, el uso, la temperatura, el ventilador, la velocidad y el consumo de la placa, y el uso del procesador y de la RAM. En Juegos › Configurar elegís cuáles se ven, en qué esquina, el tamaño, el color y el fondo.
 
 | Teclas (se pueden cambiar) | Qué hacen |
 |---|---|
@@ -173,6 +177,8 @@ Para contar los FPS, Windows pide permiso una vez por sesión. La temperatura de
 </table>
 
 ### 🤖 Piloto automático
+
+En la bandeja queda un guardián de unos 25 MB, y la app completa se abre solo cuando hay algo para hacer. Abajo a la derecha se ve si está trabajando, en verde, o no, en rojo.
 
 Desde la bandeja mide el espacio libre cada media hora, pronostica cuándo se llena el disco y limpia antes de que haga falta, cuando no estás usando la PC. No molesta mientras jugás, presentás o mirás algo en pantalla completa, y trabaja con prioridad baja para que vos vayas primero.
 
