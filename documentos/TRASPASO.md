@@ -361,6 +361,15 @@ usuarios. No hay forma de frenarlo después.
 - La espera la hace la versión instalada, no la nueva: el arreglo se nota recién en la actualización que sigue a la 2.10.1.
 - GitHub da 60 consultas por hora sin cuenta a cada conexión. Si se agotan, la app espera 15 minutos y vuelve a probar: pasó con la 2.10.1. Al probar, usar `gh` (con cuenta) y no `Invoke-RestMethod` a su API.
 
+### 2.33.0: limpieza a fondo, memoria de video y sugerencias
+
+- **Limpieza a fondo** (`Get-DeepCleanPlan`, `Get-KeptFolders`, `Invoke-DeepClean`, `Show-DeepClean`): una lista con todo lo que ocupa lugar en el disco de Windows y un consejo por fila: «Conviene» (marcado), «Elegís vos» (sin vuelta atrás) y «Dejalo» (no se puede marcar). Lo grande que no se limpia se explica con `Get-PathExplanation`.
+- **Seguridad:** `Test-PersonalPath` rechaza cualquier ruta que sea del usuario o que la contenga, al armar el catálogo y otra vez al borrar. Solo la categoría `apps-ia` puede estar adentro de Documentos o Descargas. `ReadUnit` (Ayudantes.cs) nunca entrega documentos (.docx, .psd, .blend…): entre los temporales pueden ser la única copia. La caché de Go se acepta solo si tiene su forma (`00` y `ff`), porque `GOCACHE` se puede apuntar a cualquier lado.
+- **Limpieza automática:** mide una vez por día (`Save-JunkSize`) y limpia si se juntó el 2 % del disco (entre 2 y 10 GB) y nadie usa la PC. `Select-BusyCaches` aprende qué cachés se llenan enseguida y las deja un mes. Se guarda en `limpiador.json`, al lado de `ajustes.json`. Nunca acorta plazos. Con poco lugar espera al menos seis horas entre limpiezas: antes se repetía cada media hora.
+- **Memoria de video:** `Clear-VideoMemory` pide a ComfyUI y a Ollama que suelten el modelo si no trabajan. Los programas de IA no se cierran, duermen ni limitan (`Get-ModelFamily`): al jugar se avisa con `GameNotice` (Herramientas.cs), un cartel sobre el juego que no toma el foco, porque los avisos de Windows no se ven en pantalla completa.
+- **Frenos ocultos nuevos:** `rebar`, `ranura`, `superposicion` y `modo-energia`. Se ven en Diagnóstico, en Juegos («Lo que falta») y en Optimizar («Sugerencias para mejorar el rendimiento»). Resizable BAR se lee con NVML (`Sensors.CardWindow`) en NVIDIA; en las demás, por la zona de memoria que informa Windows. `Get-BarNotice` lo sugiere cada dos semanas y confirma una vez al quedar activado.
+- **Superposición de NVIDIA:** se apaga solo desde NVIDIA App. Probado el 29/12: cambiar `IsShadowPlayEnabledUser` no alcanza, y si se cierra el proceso el servicio lo vuelve a abrir. Por eso la app la sugiere y abre NVIDIA App, sin tocar el registro.
+
 ### 2.32.0: carga revisada cada dos minutos, íconos y juegos que se corrigen solos
 
 - **Quién usa qué:** `ProgramUse.Table` (`Diagnostico.cs`) lee todos los procesos con una sola llamada al núcleo (1 ms) y no necesita permiso para los servicios ni el antivirus. `InUse` es el número del Administrador de tareas; `Memory` es lo reservado.
