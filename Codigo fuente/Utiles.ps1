@@ -65,6 +65,134 @@ function Test-GameWarning([string]$path, [DateTime]$now = (Get-Date)) {
     [pscustomobject]@{ Nombre = [string]$entry.Nombre; Texto = Get-GameTrendText $trend }
 }
 
+# ---------------------------------------------------------------- Cuando un juego va mal
+
+# $m es lo medido con el juego adelante: Fps y Bajo (el 1 % más lento), Hz del monitor, Placa y Memoria en %, Grados, Fondo (procesador que usan los
+# demás programas), Disco (bytes por segundo de los demás) y Usual (los FPS de siempre en ese juego).
+function Get-GameHealth($m) {
+    $answer = { param($state, $causes) [pscustomobject]@{ Estado = $state; Mal = $state -in 'Lento', 'Tirones', 'Peor'; Causas = @($causes) } }
+    if (-not $m -or [double]$m.Fps -le 0) { return & $answer 'Sin datos' @() }
+    $hz = if ([int]$m.Hz -gt 0) { [int]$m.Hz } else { 60 }
+    # Un juego parejo en 30, 40, 60 o lo que da el monitor, con la placa descansada, tiene puesto un tope: no hay nada que arreglar.
+    $steady = $m.Bajo -ge 0.8 * $m.Fps -and $m.Placa -lt 90
+    if ($steady -and @(30, 40, 60, $hz | Where-Object { [Math]::Abs($m.Fps - $_) -le 0.03 * $_ + 0.5 }).Count) { return & $answer 'Tope' @() }
+    $state = if ($m.Fps -lt 0.8 * [Math]::Min(60, $hz)) { 'Lento' } elseif ([double]$m.Usual -gt 0 -and $m.Fps -lt 0.85 * $m.Usual -and $m.Fps -lt 0.95 * $hz) { 'Peor' }
+             elseif ($m.Bajo -gt 0 -and $m.Bajo -lt 0.5 * $m.Fps -and $m.Bajo -lt 42) { 'Tirones' } else { 'Bien' }
+    if ($state -eq 'Bien') { return & $answer $state @() }
+    $causes = @(if ($m.Memoria -ge 85) { 'memoria' }; if ($m.Fondo -ge 6) { 'fondo' }; if ($m.Disco -ge 5MB) { 'disco' }; if ($m.Grados -ge 84) { 'calor' }
+                if ($m.Placa -ge 93) { 'placa' } elseif ($m.Placa -gt 0 -and $m.Placa -lt 85 -and $m.Memoria -lt 85) { 'procesador' })
+    & $answer $state $causes
+}
+
+# De todo lo anotado, el valor del medio: el menú y las pantallas de carga no cuentan. $samples: una fila cada cinco segundos.
+function Get-GameMeasures($samples, [int]$hz, [double]$usual) {
+    $samples = @($samples | Where-Object { $_ }); $m = @{ Hz = $hz; Usual = $usual; Muestras = $samples.Count }
+    foreach ($name in 'Fps', 'Bajo', 'Placa', 'Grados', 'Memoria', 'Fondo', 'Disco') { $values = @($samples | ForEach-Object { [double]$_[$name] } | Where-Object { $_ -gt 0 }); $m[$name] = if ($values.Count) { [Math]::Round([double](Get-Middle $values), 1) } else { 0.0 } }
+    return $m
+}
+
+function Get-GameUsual([string]$path) {
+    $values = @((Get-GameEntry $path).Partidas | Where-Object { $_ -and [int]$_.Fps -gt 0 -and [int]$_.Minutos -ge 10 } | Select-Object -Last 10 | ForEach-Object { [double]$_.Fps })
+    if ($values.Count -ge 3) { [double](Get-Middle $values) } else { 0.0 }
+}
+
+$gameCauses = @{
+    memoria    = @('la memoria estaba casi llena', 'Cerrá el navegador antes de jugar, o sumalo en «Cerrar al jugar».')
+    fondo      = @('otros programas usaban el procesador', '')
+    disco      = @('otros programas usaban el disco', '')
+    calor      = @('la placa de video estaba muy caliente y baja la velocidad para cuidarse', 'Limpiale el polvo o subí los ventiladores en Rendimiento.')
+    placa      = @('la placa de video estaba al máximo', 'Lo que más se nota es bajar sombras y resolución, o activar DLSS, FSR o XeSS en el juego.')
+    procesador = @('el procesador no llegaba a darle trabajo a la placa', 'En el juego, bajá la distancia de dibujado, las multitudes y la física.')
+}
+
+# Al cerrar el juego: mira si lo que se corrigió la vez pasada sirvió y, si anduvo mal, corrige lo que falta. $heavy: los programas que más
+# procesador usaron de fondo. Los límites los pone la ventana, que es la que guarda los ajustes.
+function Complete-GameTuning([string]$path, $m, $heavy = @()) {
+    $log = Read-Json $gameLogFile @{}; $entry = $log[(Get-GameFolder $path).ToLowerInvariant()]
+    if (-not $entry -or [double]$m.Fps -le 0) { return }
+    $health = Get-GameHealth $m; $state = Get-OptimizerState
+    $answer = [pscustomobject]@{ Nombre = [string]$entry.Nombre; Fps = [int]$m.Fps; Estado = $health.Estado; Mal = $health.Mal; Causas = @($health.Causas); Hechos = @(); Limitar = @(); Antes = 0; Deshechos = @() }
+    $last = $entry.Mejora
+    if ($last -and -not $last.Despues) {
+        $last.Despues = [int]$m.Fps; $answer.Antes = [int]$last.Fps
+        # Si anduvo bastante peor que antes de tocar Windows, eso vuelve atrás y no se insiste.
+        if ($m.Fps -lt 0.85 * $last.Fps -and @($last.Ajustes | Where-Object { $_ }).Count) {
+            $ids = @($last.Ajustes | Where-Object { $_ }); $answer.Deshechos = @(Undo-Tweaks $ids | Where-Object { $_.Ok } | ForEach-Object { $_.Nombre }); Add-TweakRejection $ids; $state = Get-OptimizerState
+        }
+    }
+    if ($health.Mal) {
+        $done = @(); $names = @()
+        if (-not $entry.Exigente) { $entry.Exigente = $true; $names += 'apretar a los demás programas desde que lo abrís' }
+        if (-not $answer.Deshechos.Count) {
+            # Una sola vez cada uno: si después aparece como estaba, lo cambió alguien y se respeta.
+            $quiet = -not (Test-ElevationPrompt)
+            $missing = @(Get-GamePreparation | Where-Object { $_.Id -notin $state.Rechazados -and $_.Id -notin $state.Aplicados -and ($quiet -or -not $_.Admin) })
+            if ($missing.Count) {
+                $results = @(Invoke-Tweaks @($missing | ForEach-Object { $_.Id }) $null | Where-Object { $_.Ok }); $done = @($results | ForEach-Object { $_.Id }); $names += @($results | ForEach-Object { $_.Nombre })
+                $state = Get-OptimizerState; $state.Aplicados = @(@($state.Aplicados) + @($missing | ForEach-Object { $_.Id }) | Select-Object -Unique); Write-Json $optimizerFile $state
+            }
+        }
+        $limited = @((Get-Settings).Limitados | ForEach-Object { $_.Ruta })
+        $answer.Limitar = @($heavy | Where-Object { $_ -and $_.Cpu -ge 3 -and $_.Ruta -notin $limited -and "limite|$($_.Proceso)" -notin $state.Rechazados -and (Test-CanLimit $_) } | Sort-Object Cpu -Descending | Select-Object -First 2 | ForEach-Object { @{ Proceso = $_.Proceso; Nombre = $_.Nombre; Ruta = $_.Ruta; Solo = $true } })
+        $names += @($answer.Limitar | ForEach-Object { "limitar $($_.Nombre)" })
+        $answer.Hechos = $names
+        if ($names.Count) { $entry.Mejora = @{ Fecha = (Get-Date).ToString('o'); Fps = [int]$m.Fps; Hechos = $names; Ajustes = $done; Causas = @($health.Causas) } }
+    }
+    $entry.Salud = @{ Fecha = (Get-Date).ToString('o'); Estado = $health.Estado; Causas = @($health.Causas); Fps = [int]$m.Fps }
+    $fresh = Read-Json $gameLogFile @{}; $key = (Get-GameFolder $path).ToLowerInvariant()
+    if ($fresh[$key]) { $fresh[$key].Exigente = $entry.Exigente; $fresh[$key].Mejora = $entry.Mejora; $fresh[$key].Salud = $entry.Salud; Write-Json $gameLogFile $fresh }
+    return $answer
+}
+
+# Lo que ya está arreglado para jugar y lo que falta, con quién lo tiene que hacer. $apply: antes, pone lo que falta en Windows y se puede sin preguntar.
+# Lo que deshiciste, o lo que ya puse una vez y cambiaste, no se toca de nuevo.
+function Get-GameFixes([bool]$apply = $false, $limits = $null) {
+    $row = { param($state, $name, $text, $who) [pscustomobject]@{ Estado = $state; Nombre = [string]$name; Detalle = [string]$text; Quien = $who } }
+    $state = Get-OptimizerState; $new = @()
+    if ($apply) {
+        $quiet = -not (Test-ElevationPrompt)
+        $ids = @(Get-GamePreparation | Where-Object { $_.Id -notin $state.Rechazados -and $_.Id -notin $state.Aplicados -and ($quiet -or -not $_.Admin) } | ForEach-Object { $_.Id })
+        if ($ids.Count) {
+            $new = @(Invoke-Tweaks $ids $null | Where-Object { $_.Ok } | ForEach-Object { $_.Nombre })
+            $state = Get-OptimizerState; $state.Aplicados = @(@($state.Aplicados) + $ids | Select-Object -Unique); Write-Json $optimizerFile $state
+        }
+    }
+    $rows = @(
+        $missing = @(Get-GamePreparation | ForEach-Object { $_.Id })
+        foreach ($tweak in @(Get-Tweaks | Where-Object { $_.Id -in $gameTweaks })) {
+            if ($tweak.Estado -eq 'Bien') { & $row $(if ($tweak.Cambiado) { 'Arreglado' } else { 'Bien' }) $tweak.Nombre $(if ($tweak.FaltaReiniciar) { 'Funciona desde que reinicies la PC.' } else { $tweak.Que }) 'app' }
+            elseif ($tweak.Id -in $missing) { & $row 'Falta' $tweak.Nombre $(if ($tweak.Id -in $state.Rechazados -or $tweak.Id -in $state.Aplicados) { 'Lo volviste a cambiar vos, así que no lo toco. Está en «Preparar Windows».' } else { 'Lo hago con «Preparar Windows»: necesita tu permiso.' }) 'permiso' }
+        }
+        foreach ($one in @((Get-Settings).Limitados | Where-Object { $_.Solo })) { & $row 'Arreglado' "$($one.Nombre) limitado" 'Trabajaba de fondo sin parar. Ahora cede el paso.' 'app' }
+        foreach ($limit in @($(if ($null -ne $limits) { $limits } else { Get-HiddenLimits }) | Where-Object { $_ -and $_.Estado -eq 'Mirar' })) { & $row 'Falta' $limit.Nombre "$($limit.Que) $($limit.Arreglo)".Trim() 'vos' }
+        $log = Read-Json $gameLogFile @{}
+        foreach ($entry in @($log.Values | Where-Object { $_ -and $_.Nombre -and $_.Salud } | Sort-Object { $_.Salud.Fecha } -Descending | Select-Object -First 6)) {
+            $gain = if ($entry.Mejora -and [int]$entry.Mejora.Despues -gt 0) { " Pasó de $($entry.Mejora.Fps) a $($entry.Mejora.Despues) FPS desde lo que corregí." } else { '' }
+            if ($entry.Salud.Estado -notin 'Lento', 'Tirones', 'Peor') { if ($entry.Mejora) { & $row 'Arreglado' $entry.Nombre "Ahora anda bien: $($entry.Salud.Fps) FPS.$gain" 'app' }; continue }
+            $advice = @($entry.Salud.Causas | ForEach-Object { $gameCauses[$_][1] } | Where-Object { $_ }) -join ' '
+            & $row 'Falta' $entry.Nombre "$($entry.Salud.Fps) FPS la última vez.$gain $(if ($advice) { $advice } else { 'La próxima partida aprieto más desde el principio.' })" $(if ($advice) { 'vos' } else { 'app' })
+        }
+    )
+    [pscustomobject]@{ Filas = $rows; Nuevos = $new }
+}
+
+# Qué se le cuenta a la persona, o nada si no hay novedad. Los números son de partidas distintas: se dice, no se promete.
+function Format-GameTuning($r) {
+    if (-not $r) { return }
+    $better = $r.Antes -gt 0 -and $r.Fps -ge 1.08 * $r.Antes
+    if (-not $r.Mal) { if ($better) { return @{ Titulo = "$($r.Nombre) anda mejor"; Texto = "Pasó de $($r.Antes) a $($r.Fps) FPS desde lo que corregí en la partida anterior." } }; return }
+    $lines = @()
+    if ($better) { $lines += "Mejoró de $($r.Antes) a $($r.Fps) FPS, pero todavía le falta." }
+    $why = @($r.Causas | ForEach-Object { $gameCauses[$_][0] }) -join ' y '
+    if ($why) { $lines += "La causa: $why." }
+    if ($r.Deshechos.Count) { $lines += "Lo que cambié en Windows la vez pasada no ayudó, así que lo dejé como estaba." }
+    if ($r.Hechos.Count) { $lines += "Para la próxima partida corregí: $($r.Hechos -join ', ')." }
+    $advice = @($r.Causas | ForEach-Object { $gameCauses[$_][1] } | Where-Object { $_ } | Select-Object -First 1)
+    if ($advice) { $lines += $advice[0] }
+    if (-not $lines.Count) { return }
+    @{ Titulo = "$($r.Nombre) $(switch ($r.Estado) { 'Tirones' { 'dio tirones' } 'Peor' { 'anduvo peor que siempre' } default { 'anduvo lento' } }): $($r.Fps) FPS"; Texto = $lines -join ' ' }
+}
+
 # ---------------------------------------------------------------- Copia de partidas guardadas
 
 $savesFolderName = 'NitroSweep - Partidas'

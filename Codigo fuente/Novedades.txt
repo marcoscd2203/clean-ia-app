@@ -1,4 +1,19 @@
 ﻿# Novedades de cada versión. La app las muestra después de actualizarse y salen en el Release de GitHub.
+## 2.32.0
+- Optimizar muestra, con su ícono, los programas abiertos y los que trabajan de fondo, como el Administrador de tareas: cuánto procesador, memoria y disco usa cada uno, en vivo.
+- «Qué trabaja de fondo» separa lo tuyo de lo de Windows, suma el disco y la placa de video, y después de dormir programas te muestra cuánto cambió, medido.
+- «Optimizar solo» ahora revisa la carga cada dos minutos. Si abrís algo pesado o queda poca memoria, aprieta más a lo que no usás. Si un programa carga la PC varios días seguidos, le pone un límite que queda.
+- También hace por su cuenta los ajustes que necesitan permiso, si tu Windows lo da sin preguntar. Todo se deshace.
+- Modo juego más fuerte: deja más memoria libre al empezar, frena las ventanas de Steam, Epic y otras tiendas, y para durante la partida tres servicios de Windows que un juego no necesita. Al salir vuelve todo a como estaba.
+- Si un juego va lento o da tirones, busca la causa y aprieta en plena partida. Al cerrarlo corrige lo que falte en Windows, en la siguiente comprueba si sirvió y, si anduvo peor, lo deshace.
+- La comparación de FPS con y sin modo juego viene activada: se hace sola la primera vez que jugás a algo. No aparece si Windows necesita mostrar su cartel de permiso.
+- Juegos tiene una sección nueva: a un lado lo que arreglé y al otro lo que falta. Lo que se puede, lo hago solo; el resto te dice cómo.
+- «Qué usa la memoria» muestra los mismos números que el Administrador de tareas y cuánto se lleva Windows.
+- Menú lateral nuevo: cada página tiene su color y su ícono, y la elegida se ve como una pastilla. Las tarjetas, los botones y los títulos también tienen otro estilo.
+- La letra es un poco más grande, y en Ajustes la podés elegir: pequeña, mediana o grande.
+- Todo se adapta al tamaño de la ventana y a la resolución de la pantalla: al agrandarla crecen juntos la letra, los botones y las tarjetas.
+- El optimizador ya no sugiere volver a encender los avisos de permiso de Windows (UAC). El ajuste sigue en «Ver todos», para quien lo quiera.
+- Ajustes nuevos: que Chrome se cierre de verdad y que Windows no reabra las apps al volver a entrar.
 ## 2.31.0
 - «Cambiar velocidad», en Rendimiento → Ventiladores: automática, silenciosa, lenta, intermedia, rápida, máxima, rápida solo al jugar o el porcentaje que quieras. Para todos a la vez o uno por uno.
 - Lo que elegís queda guardado y se aplica solo al prender la PC, sin abrir la app y sin tocar la BIOS.

@@ -10651,3 +10651,332 @@ es> a pleno por calor
 en> full speed due to heat
 
 igual> fan rpm rapida lenta silenciosa maxima automatica curva control bios
+
+es> Ver todo
+en> See all
+
+es> Qué arreglé y qué falta
+en> What I fixed and what's left
+
+es> Mirando cómo está la PC para jugar…
+en> Checking how ready the PC is for gaming…
+
+es> Qué arreglé y qué falta…
+en> What I fixed and what's left…
+
+es> Medir y mejorar los juegos solo…
+en> Measure and improve games automatically…
+
+es> Sin límite
+en> No limit
+
+es> Con ventana
+en> With a window
+
+es> De fondo
+en> In the background
+
+es>  y liberé $(Format-Size $App.Guard.Liberada) de memoria
+en>  and freed $(Format-Size $App.Guard.Liberada) of memory
+
+es> Hoy revisé la carga $($App.Guard.Veces) {0}{1}. $why
+en> Today I checked the load $($App.Guard.Veces) {0}{1}. $why
+
+es> Una vez por día, con la compu enchufada y sin usar hace diez minutos, analizo memoria, procesos, arranque y ajustes, con prioridad baja.\n\nAplico sola nada más lo que no quita funciones: publicidad y sugerencias de Windows, grabación de juegos de fondo, trabajos y esperas de Windows que frenan la PC, y programas de arranque que ya no existen. Mientras tanto, duermo los programas que no estás usando: no se cierran, y se despiertan al abrirlos.\n\nCada dos minutos miro cómo está la carga. Si abrís algo pesado o queda poca memoria, aprieto más a lo que no usás; y si un programa de fondo carga la PC varios días seguidos, le pongo un límite que queda. Nunca toco Defender, las actualizaciones, la Microsoft Store ni cómo se ve Windows. Lo que necesita tu permiso te lo dejo anotado, salvo que tu Windows lo dé sin preguntar.\n\nTodo se puede deshacer, y lo que deshagas no lo vuelvo a poner.
+en> Once a day, with the PC plugged in and idle for ten minutes, I look at memory, processes, startup and settings, at low priority.\n\nOn my own I only apply what doesn't take anything away: Windows ads and suggestions, background game recording, Windows chores and waits that slow the PC down, and startup programs that no longer exist. Meanwhile, I put the programs you aren't using to sleep: they don't close, and they wake up when you open them.\n\nEvery two minutes I check the load. If you open something heavy or memory runs low, I squeeze what you aren't using harder; and if a background program loads the PC for several days in a row, I give it a lasting limit. I never touch Defender, updates, the Microsoft Store or how Windows looks. Anything that needs your permission is left noted for you, unless your Windows grants it without asking.\n\nEverything can be undone, and what you undo I don't put back.
+
+es> revisar la carga
+en> =
+
+es> $found = @(Get-ProcessReport 3 $true); @{ Programas = $found; Carga = Get-PcLoad $found }
+en> =
+
+es> Programas abiertos
+en> Open programs
+
+es> En segundo plano
+en> In the background
+
+es> De Windows
+en> From Windows
+
+es> Windows usa $('{0:0.0}' -f $load.WindowsCpu) % del procesador y $(Format-Size $load.WindowsBytes) de memoria. Tus programas, $('{0:0.0}' -f $load.TuyosCpu) % y $(Format-Size $load.TuyosBytes). Quedan $(Format-Size $load.Libre) disponibles.`n$text
+en> Windows is using $('{0:0.0}' -f $load.WindowsCpu) % of the processor and $(Format-Size $load.WindowsBytes) of memory. Your programs, $('{0:0.0}' -f $load.TuyosCpu) % and $(Format-Size $load.TuyosBytes). $(Format-Size $load.Libre) is available.`n$text
+
+es> Aligerar ahora
+en> Lighten now
+
+es> Duermen $count {0}. Procesador: de $('{0:0.0}' -f $was.Cpu) a $('{0:0.0}' -f $now.Cpu) %. Memoria disponible: de $(Format-Size $was.Libre) a $(Format-Size $now.Libre).
+en> $count {0} asleep. Processor: from $('{0:0.0}' -f $was.Cpu) to $('{0:0.0}' -f $now.Cpu) %. Available memory: from $(Format-Size $was.Libre) to $(Format-Size $now.Libre).
+
+es> Programas abiertos ahora
+en> Programs open now
+
+es> Trabajando en segundo plano ahora
+en> Working in the background now
+
+es> Tus programas ocupan $(Format-Size $use.Tuyos); los de Windows, $(Format-Size $use.Sistema). Otros $(Format-Size $rest) son del núcleo de Windows, los controladores y lo que comparten entre ellos.`n`nHay $(Format-Size $use.Libre) libres de $(Format-Size $use.Total). $advice No «libero RAM»: vaciarla a la fuerza hace que todo vuelva a cargarse más lento.
+en> Your programs take up $(Format-Size $use.Tuyos); Windows' own, $(Format-Size $use.Sistema). Another $(Format-Size $rest) belongs to the Windows kernel, the drivers and what they share with each other.`n`n$(Format-Size $use.Libre) of $(Format-Size $use.Total) is free. $advice I don't ""free up RAM"": forcing it empty makes everything load again more slowly.
+
+es> Revisar la carga cada tanto
+en> Check the load every so often
+
+es> Start-GameMode $id $(ConvertTo-Literal $path) `$false `$$hard
+en> =
+
+es> Preparé Windows para jugar: $(@($answer.Nuevos) -join ', '). Se deshace desde Optimizar.
+en> I got Windows ready for gaming: $(@($answer.Nuevos) -join ', '). You can undo it from Optimize.
+
+es> Todo listo para jugar
+en> All set for gaming
+
+es> No queda nada por arreglar. En cada partida vuelvo a mirar.
+en> Nothing left to fix. I check again in every session.
+
+es> Windows ya está preparado. Con el modo juego activado, además mido y corrijo en cada partida.
+en> Windows is already prepared. With game mode on, I also measure and correct in every session.
+
+es> Lo que falta
+en> What's left
+
+es> Lo que arreglé
+en> What I fixed
+
+es> Ya estaba bien
+en> Already fine
+
+es> En la próxima partida
+en> Next time you play
+
+es> Lo hacés vos
+en> Up to you
+
+es> Con el modo juego activado, lo que se arregla en Windows lo pongo solo y lo que cambia en cada partida vuelve a como estaba al salir. Lo que queda para vos está en el juego, en el BIOS o en el equipo.
+en> With game mode on, I put what can be fixed in Windows in place by myself, and what changes in each session goes back to how it was when you leave. What's left for you is in the game, the BIOS or the hardware.
+
+es>  Este juego venía lento, así que aprieto al máximo.
+en>  This game was running slow, so I'm squeezing everything else as hard as I can.
+
+es> try { Measure-GameFps $place$how } catch { @{ Ok = `$false; Motivo = `$_.Exception.Message } } finally { [IO.File]::WriteAllText((Join-Path $place 'terminar'), '') }
+en> =
+
+es> Está {0}. Con el modo juego puesto, en cada partida:`n`n•  Cuento los FPS y miro la placa, la memoria y lo que trabaja de fondo.`n•  Si el juego va lento o da tirones, aprieto más ahí mismo. Al salir todo vuelve a como estaba.`n•  Al cerrarlo corrijo lo que falte en Windows, y en la partida siguiente compruebo si sirvió. Si anduvo peor, lo deshago.`n•  La primera vez en cada juego comparo los FPS con y sin modo juego. Son unos cuatro minutos y se repite una vez por mes.`n`nSolo lo hago si Windows no necesita mostrarte su cartel de permiso en medio de la partida.
+en> It is {0}. With game mode on, in every session:`n`n•  I count the FPS and watch the graphics card, the memory and what works in the background.`n•  If the game runs slow or stutters, I squeeze harder right there. When you leave, everything goes back to how it was.`n•  When you close it I fix what's missing in Windows, and next time you play I check whether it helped. If it ran worse, I undo it.`n•  The first time you play each game I compare the FPS with and without game mode. It takes about four minutes and is repeated once a month.`n`nI only do it if Windows doesn't need to show you its permission prompt in the middle of the game.
+
+es> Medir y mejorar los juegos solo
+en> Measure and improve games automatically
+
+es> Ya no mido ni corrijo los juegos solo.
+en> I no longer measure or fix games on my own.
+
+es> Listo: en cada partida mido los FPS y corrijo lo que pueda.
+en> Done: in every session I measure the FPS and fix what I can.
+
+es> Bloc de ejemplo
+en> Sample notepad
+
+es> 38 FPS la última vez. Lo que más se nota es bajar sombras y resolución, o activar DLSS, FSR o XeSS en el juego.
+en> 38 FPS last time. What helps most is lowering shadows and resolution, or turning on DLSS, FSR or XeSS in the game.
+
+es> Tu memoria trabaja a 2133 y puede llegar a 3200. Entrá al BIOS al prender la PC y activá el perfil XMP, EXPO o DOCP.
+en> Your memory runs at 2133 and can reach 3200. Enter the BIOS when turning on the PC and enable the XMP, EXPO or DOCP profile.
+
+es> Grabación de juegos en segundo plano
+en> Background game recording
+
+es> Windows no graba mientras jugás.
+en> Windows doesn't record while you play.
+
+es> Actualizador de ejemplo limitado
+en> Sample updater limited
+
+es> Trabajaba de fondo sin parar. Ahora cede el paso.
+en> It worked in the background non-stop. Now it gives way.
+
+es> Modo de juego de Windows
+en> Windows Game Mode
+
+es> Le da prioridad al juego.
+en> Gives the game priority.
+
+es> Chrome abierto después de cerrarlo
+en> Chrome open after you close it
+
+es> Chrome se cierra de verdad al cerrar su ventana, y devuelve su memoria.
+en> Chrome really closes when you close its window, and gives its memory back.
+
+es> Sus avisos llegan solo con Chrome abierto, y sus ajustes dicen «administrado por tu organización».
+en> Its notifications only arrive with Chrome open, and its settings say "managed by your organization".
+
+es> Reabrir las apps al volver a entrar
+en> Reopen apps when signing back in
+
+es> Al prender la PC, Windows no vuelve a abrir solo lo que habías dejado abierto. Arranca con más memoria libre.
+en> When you turn on the PC, Windows doesn't reopen what you had left open. It starts with more free memory.
+
+es> Lo que tenías abierto al apagar lo abrís vos.
+en> What you had open when shutting down, you open yourself.
+
+es> Revisar la carga cada tanto y aligerarla
+en> Check the load every so often and lighten it
+
+es> Para que dure: miro cada dos minutos y, si algo carga la PC, lo pongo a trabajar al mínimo. Me quedo en la bandeja.
+en> So it lasts: I check every two minutes and, if something loads the PC, I make it work at a minimum. I stay in the tray.
+
+es> $($hog.Nombre) ocupa $(Format-Size $hog.Bytes) de memoria aunque no lo uses. Si no lo necesitás, cerralo o quitalo de los que se abren solos.
+en> $($hog.Nombre) takes up $(Format-Size $hog.Bytes) of memory even when you don't use it. If you don't need it, close it or remove it from the ones that open by themselves.
+
+es> $($hog.Nombre) usa el disco sin parar cuando no estás. Si no lo dejás trabajando a propósito, fijate si lo necesitás.
+en> $($hog.Nombre) uses the disk non-stop when you're away. If you didn't leave it working on purpose, check whether you need it.
+
+es> Es un servicio
+en> It's a service
+
+es> en reposo
+en> when idle
+
+es> mientras la usás
+en> while you use it
+
+es> usa $($load.Cpu) % del procesador
+en> uses $($load.Cpu) % of the processor
+
+es> no para de usar el disco
+en> never stops using the disk
+
+es> Limitar $($load.Nombre)
+en> Limit $($load.Nombre)
+
+es> De fondo $use casi todos los días. Sigue andando, pero cede el paso. Se saca en Herramientas, «Límite por programa».
+en> In the background it $use almost every day. It keeps working, but gives way. You can remove it in Tools, ""Limit per program"".
+
+es> Compara los FPS de un juego con y sin modo juego, en la misma partida, para que veas si sirve. Con el modo juego activado lo mido solo la primera vez que jugás a algo, si Windows no pide permiso.
+en> Compares a game's FPS with and without game mode, in the same session, so you can see if it helps. With game mode on I measure it by myself the first time you play something, if Windows doesn't ask for permission.
+
+es> la memoria estaba casi llena
+en> memory was almost full
+
+es> Cerrá el navegador antes de jugar, o sumalo en «Cerrar al jugar».
+en> Close the browser before playing, or add it to "Close when gaming".
+
+es> otros programas usaban el procesador
+en> other programs were using the processor
+
+es> otros programas usaban el disco
+en> other programs were using the disk
+
+es> la placa de video estaba muy caliente y baja la velocidad para cuidarse
+en> the graphics card was very hot and slows down to protect itself
+
+es> Limpiale el polvo o subí los ventiladores en Rendimiento.
+en> Clean out its dust or raise the fans in Performance.
+
+es> la placa de video estaba al máximo
+en> the graphics card was at its limit
+
+es> Lo que más se nota es bajar sombras y resolución, o activar DLSS, FSR o XeSS en el juego.
+en> What helps most is lowering shadows and resolution, or turning on DLSS, FSR or XeSS in the game.
+
+es> el procesador no llegaba a darle trabajo a la placa
+en> the processor couldn't keep the graphics card busy
+
+es> En el juego, bajá la distancia de dibujado, las multitudes y la física.
+en> In the game, lower the draw distance, crowds and physics.
+
+es> apretar a los demás programas desde que lo abrís
+en> squeeze other programs from the moment you open it
+
+es> Funciona desde que reinicies la PC.
+en> Works after you restart the PC.
+
+es> Lo volviste a cambiar vos, así que no lo toco. Está en «Preparar Windows».
+en> You changed it back, so I don't touch it. It's in "Prepare Windows".
+
+es> Lo hago con «Preparar Windows»: necesita tu permiso.
+en> I do it with "Prepare Windows": it needs your permission.
+
+es>  Pasó de $($entry.Mejora.Fps) a $($entry.Mejora.Despues) FPS desde lo que corregí.
+en>  It went from $($entry.Mejora.Fps) to $($entry.Mejora.Despues) FPS since what I fixed.
+
+es> Ahora anda bien: $($entry.Salud.Fps) FPS.$gain
+en> It runs well now: $($entry.Salud.Fps) FPS.$gain
+
+es> La próxima partida aprieto más desde el principio.
+en> Next time you play I'll squeeze harder from the start.
+
+es> $($entry.Salud.Fps) FPS la última vez.$gain {0}
+en> $($entry.Salud.Fps) FPS last time.$gain {0}
+
+es> $($r.Nombre) anda mejor
+en> $($r.Nombre) runs better
+
+es> Pasó de $($r.Antes) a $($r.Fps) FPS desde lo que corregí en la partida anterior.
+en> It went from $($r.Antes) to $($r.Fps) FPS since what I fixed last time.
+
+es> Mejoró de $($r.Antes) a $($r.Fps) FPS, pero todavía le falta.
+en> It improved from $($r.Antes) to $($r.Fps) FPS, but it still falls short.
+
+es> La causa: $why.
+en> The cause: $why.
+
+es> Lo que cambié en Windows la vez pasada no ayudó, así que lo dejé como estaba.
+en> What I changed in Windows last time didn't help, so I put it back.
+
+es> Para la próxima partida corregí: $($r.Hechos -join ', ').
+en> For next time I fixed: $($r.Hechos -join ', ').
+
+es> dio tirones
+en> stuttered
+
+es> anduvo peor que siempre
+en> ran worse than usual
+
+es> anduvo lento
+en> ran slow
+
+igual> Limite ; Abierto ; Vivo ; Arreglado ; Lento ; Tirones ; Bajo
+
+es> Ver detalle
+en> See details
+
+es> Todavía nada: se completa solo con el modo juego.
+en> Nothing yet: it fills in by itself with game mode.
+
+es> Nada: está todo listo para jugar.
+en> Nothing: everything is ready for gaming.
+
+es> Tamaño de la letra
+en> Text size
+
+es> Pequeña
+en> Small
+
+es> Mediana
+en> Medium
+
+es> Letra
+en> =
+
+es> Pequena
+en> =
+
+es> Listo: vas a ver la letra nueva la próxima vez que me abras.
+en> Done: you'll see the new text size next time you open me.
+
+es> Cambiar el tamaño de la letra
+en> Change text size
+
+es> Me cierro y vuelvo a abrirme en unos segundos, con todo en el tamaño nuevo.
+en> I close and reopen in a few seconds, with everything in the new size.
+
+es> dialogo-$tone-juegos-solo
+en> =
+
+es> Además se adapta sola: en una ventana o pantalla más grande, crece todo junto.
+en> It also adapts by itself: in a larger window or screen, everything grows together.
+
+es> zoom $step en $took ms
+en> =
+
+es> al volver, $name · $($gap.SideIndicator) $($gap.InputObject)
+en> =

@@ -17,12 +17,12 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 
 | Qué | Dónde |
 |---|---|
-| Código al día | `main` en GitHub, con la 2.30.0 |
+| Código al día | `main` en GitHub, con la 2.31.0 |
 | Copia vieja | `D:\Clean App\.claude\worktrees\project-status-check-0de100`: quedó en la 2.8.2, no trabajar ahí |
 | Carpeta principal | `D:\Clean App`: rama `main`. Antes de trabajar ahí, traer lo último de GitHub |
 | GitHub | `https://github.com/marcoscd2203/clean-ia-app` (**público**), rama principal `main` |
 | Nombres viejos del repo | `shana2203/limpiador-ia` y `marcoscd2203/limpiador-ia` (redirigen) |
-| App instalada | `C:\Program Files\Clean IA App` (2.27.0 desde el 24/12 a las 05:24; se actualiza sola desde la bandeja; instalador Inno, para todos los usuarios) |
+| App instalada | `C:\Program Files\Clean IA App` (2.31.0 desde el 25/12 a las 23:37; se actualiza sola desde la bandeja; instalador Inno, para todos los usuarios) |
 | Datos reales del usuario | `%LOCALAPPDATA%\LimpiadorIA` (ajustes, historial, índice de cuarentena, registro, IA) |
 | Cuarentena | Unidad del sistema: `%LOCALAPPDATA%\LimpiadorIA\Cuarentena`. Otras unidades: `X:\LimpiadorIA.Cuarentena` (oculta) |
 | Inno Setup 6 | `%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe` |
@@ -360,6 +360,24 @@ usuarios. No hay forma de frenarlo después.
   esa versión quedaba en pausa 3 días. Ahora pregunta con `Get-Process` hasta que no esté, con un tope de 60 segundos. No volver a `Wait-Process`.
 - La espera la hace la versión instalada, no la nueva: el arreglo se nota recién en la actualización que sigue a la 2.10.1.
 - GitHub da 60 consultas por hora sin cuenta a cada conexión. Si se agotan, la app espera 15 minutos y vuelve a probar: pasó con la 2.10.1. Al probar, usar `gh` (con cuenta) y no `Invoke-RestMethod` a su API.
+
+### 2.32.0: carga revisada cada dos minutos, íconos y juegos que se corrigen solos
+
+- **Quién usa qué:** `ProgramUse.Table` (`Diagnostico.cs`) lee todos los procesos con una sola llamada al núcleo (1 ms) y no necesita permiso para los servicios ni el antivirus. `InUse` es el número del Administrador de tareas; `Memory` es lo reservado.
+- **`ProcessBoard`** (`Herramientas.cs`): junta los procesos por programa, dice si están abiertos, de fondo o son de Windows, y de dónde sale su ícono. `RefreshAsync` mide aparte; `Measure` espera unos segundos y puede sumar la placa. En Optimizar lo muestra `BoardTimer`, solo con la página a la vista.
+- **Revisión cada dos minutos:** `SleepTimer` mide y `GuardTimer` decide 2,5 s después (`Invoke-LoadGuard`). `Get-SweepPlan` elige la fuerza. Con «Optimizar solo», `Add-LoadSample` guarda en `carga.json` siete días de quién trabaja, en reposo y en uso; `Get-ChronicLoad` pide un tercio de las veces en tres días distintos, y `Get-LimitPlan` propone el límite. Los límites que puso la app llevan `Solo = $true`.
+- **Con permiso silencioso:** si `Test-ElevationPrompt` dice que Windows no va a preguntar, el optimizador automático también hace los ajustes de `$autoTweaks` que piden administrador.
+- **UAC:** el usuario pidió no sugerirlo. Tiene puntaje 0 y queda en «Ver todos» como opcional.
+- **Modo juego:** al empezar pide memoria desde el 55 % de uso (antes 80 %), frena las ventanas de las tiendas (`$gameShells`) y para `WSearch`, `SysMain` y `DiagTrack` con `Set-GameService`. No cambia cómo arrancan: si la PC se corta, al prender vuelven. Se anotan en `juego.json` antes de pararlos.
+- **Juego lento:** `Add-GameLook` anota cada cinco segundos, solo con el juego adelante. Cada dos minutos, `Get-GameHealth` decide si va lento, con tirones o peor que siempre, y la causa. En la partida, `Start-GameMode … $hard` baja lo demás a la prioridad más baja (`GameBooster.Press`) y pide memoria. Al cerrar, `Complete-GameTuning` pone los ajustes que falten; en la partida siguiente compara y, si dio 15 % menos, los deshace y los anota como rechazados. Queda en `partidas.json`: `Exigente`, `Mejora` y `Salud`.
+- **FPS solos:** ajuste `MedirFps`, activado de fábrica. `Test-FpsDue` decide: una vez por mes y por juego, tres intentos, y nunca si Windows va a mostrar su cartel. Para contar durante la partida usa la misma copia con permiso de las métricas (`Sync-GameLink`).
+- **Sección de Juegos:** `Get-GameFixes` arma lo arreglado y lo que falta, y `FixBoard` lo dibuja. Con el modo juego y `MedirFps` activados, además pone lo que falta en Windows.
+- **En las pruebas** `$gameServices = @()` y `$gameShells = '^$'`: sin eso pararían servicios y frenarían Steam de verdad.
+- **Sin probar todavía:** todo lo anterior con un juego de verdad.
+- **Tamaño que se adapta:** `Get-TextZoom` (`Motor.ps1`) sale de la letra elegida (`Letra`: Pequena 1, Mediana 1,1, Grande 1,25), del tamaño de la ventana y del alto de la pantalla. `$App.Scale` = escala de Windows (`ScreenScale`) × `Zoom`, así `S` ya devuelve todo agrandado. `Set-UiZoom` cambia en vivo lo que está armado con `UiZoom.Apply` (`Ayudantes.cs`), que recuerda la medida original de cada cosa para que ir y volver no la corra. Lo que se guarde en píxeles fuera de un control hay que agrandarlo ahí. Los diálogos se arman cada vez, ya con el tamaño nuevo. La ventana mínima y las métricas del juego usan `ScreenScale`.
+- **Tipografía:** se compararon ocho; queda Segoe UI Variable. Es la de Windows 11 y no hay que incluirla.
+- **Estilo:** cada página tiene su color en `$pageHues`, para el menú (`NavButton.Hue`) y el título (`HeaderTile`). Los degradés salen de `Shapes.Partner`.
+- **Captura rápida del tamaño:** `--captura carpeta --parte zoom` prueba cinco tamaños en cada página y que al volver quede igual. Tarda un minuto.
 
 ### 2.31.0: velocidad de los ventiladores
 

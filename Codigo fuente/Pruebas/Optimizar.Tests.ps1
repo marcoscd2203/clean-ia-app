@@ -14,7 +14,7 @@ BeforeAll {
     $logFile = Join-Path $dataFolder 'registro.log'
     $tweaksFile = Join-Path $dataFolder 'optimizar.json'
     $optimizerFile = Join-Path $dataFolder 'optimizador.json'
-    $gameFile = Join-Path $dataFolder 'juego.json'; $gameLogFile = Join-Path $dataFolder 'partidas.json'; $settingsFile = Join-Path $dataFolder 'ajustes.json'
+    $gameFile = Join-Path $dataFolder 'juego.json'; $gameLogFile = Join-Path $dataFolder 'partidas.json'; $settingsFile = Join-Path $dataFolder 'ajustes.json'; $loadFile = Join-Path $dataFolder 'carga.json'; $gameServices = @(); $gameShells = '^$'
     $learningFile = Join-Path $dataFolder 'aprendizaje.json'; $aiFolder = Join-Path $dataFolder 'ia'; $aiModelFile = Join-Path $aiFolder 'modelo.json'
     # Todo lo «HKCU» de los ajustes cae debajo de esta clave.
     $sandbox = 'Software\CleanIAPrueba'
@@ -497,7 +497,7 @@ Describe 'Perfiles de uso' {
         Get-Score 'edge' @('internet') @{ EdgePrincipal = $true } | Should -Be 0
     }
     It 'para juegos no propone quitar el freno de los programas de fondo' { Get-Score 'limite-energia' @('juegos') | Should -Be 0 }
-    It 'volver a encender los permisos de Windows se ofrece sin marcar' { Get-Score 'uac' @() | Should -BeLessThan 60 }
+    It 'los avisos de permiso de Windows no se proponen' { Get-Score 'uac' @() | Should -Be 0; (Get-TweakCatalog $desktop | Where-Object { $_.Id -eq 'uac' }).Sugerir | Should -Be 'Opcional' }
 }
 
 Describe 'Dormir lo que no se usa' {
@@ -537,6 +537,18 @@ Describe 'Dormir lo que no se usa' {
             [Sleeper]::Sweep(0, 0) | Should -Be 0
             $busy.Refresh(); $busy.PriorityClass | Should -Be 'Normal'
         } finally { $busy.Kill(); $busy.WaitForExit() }
+    }
+    It 'con un juego lento baja un escalón más, y vuelve a como estaba' {
+        $done = [GameBooster]::Quiet($nap.Id); [GameBooster]::Press($nap.Id) | Should -BeTrue; $nap.Refresh(); $nap.PriorityClass | Should -Be 'Idle'
+        [GameBooster]::Restore($nap.Id, $done); $nap.Refresh(); $nap.PriorityClass | Should -Be 'Normal'
+        [GameBooster]::Press($nap.Id) | Should -BeFalse
+    }
+    It 'también cede el disco y la placa, y con poca memoria la suya aunque ya durmiera' {
+        [Sleeper]::Configure('^(?!sinusar$)', '^$', $windowsPrefix, $note); $before = [GameBooster]::Shape($nap.Id)
+        [Sleeper]::Sweep(0, 0) | Should -Be 1
+        if ($before[0] -eq 2) { [GameBooster]::Shape($nap.Id)[0] | Should -Be 1 }
+        $full = $nap.WorkingSet64; [void][Sleeper]::Sweep(0, 100); $nap.Refresh(); $nap.WorkingSet64 | Should -BeLessThan $full
+        [Sleeper]::Wake('sinusar'); [GameBooster]::Shape($nap.Id)[0..1] | Should -Be $before[0..1]
     }
     It 'respeta al que la IA deja despierto, y lo despierta si ya dormía' {
         [Sleeper]::Configure('^(?!sinusar$)', '^$', $windowsPrefix, $note); [void][Sleeper]::TakeNotes()
@@ -750,6 +762,9 @@ Describe 'Modo juego' {
             [void](Clear-GameMemory @($entry) 50); $entry.Vaciado | Should -BeNullOrEmpty
             [void](Clear-GameMemory @($entry) 90); $entry.Vaciado | Should -BeTrue
             Clear-GameMemory @($entry) 90 | Should -Be 0
+            # Al empezar la partida se hace lugar antes; y a los veinte minutos puede volver a pedir.
+            $entry.Vaciado = $null; [void](Clear-GameMemory @($entry) 60 55); $entry.Vaciado | Should -BeTrue
+            $old = (Get-Date).AddMinutes(-30).ToString('o'); $entry.VaciadoEn = $old; [void](Clear-GameMemory @($entry) 90); $entry.VaciadoEn | Should -Not -Be $old
             $other.HasExited | Should -BeFalse
         }
         It 'si la app se corta, al volver sigue la partida o la deshace' {
@@ -790,7 +805,10 @@ Describe 'Optimizador automático' {
         Mock Invoke-Tweaks { foreach ($id in $ids) { [pscustomobject]@{ Id = $id; Nombre = $id; Ok = $true } } }
         Mock Disable-StartupItems { foreach ($entry in $items) { [pscustomobject]@{ Nombre = $entry.Nombre; Ok = $true; Error = $null } } }
         Mock Invoke-ElevatedRemoval { throw 'nunca pide permiso solo' }
-        Mock Write-CleanupLog { }
+        Mock Write-CleanupLog { }; $script:asks = $true; Mock Test-ElevationPrompt { $script:asks }
+    }
+    It 'si Windows da el permiso sin preguntar, también hace lo que lo necesita' {
+        $script:asks = $false; (Invoke-AutoOptimize).Hechos | Should -Be @('publicidad', 'recomendados')
     }
     It 'aplica solo lo seguro: ni lo que pide permiso, ni lo que cambia cómo se ve, ni lo que no conviene' {
         $done = Invoke-AutoOptimize
@@ -798,14 +816,14 @@ Describe 'Optimizador automático' {
         $done.Esperan | Should -Be 3
         Should -Invoke Invoke-Tweaks -Times 1 -Exactly -ParameterFilter { "$ids" -eq 'publicidad' }
     }
-    It 'lo que puede cambiar solo es siempre del usuario, nunca de seguridad' {
+    It 'lo que puede cambiar solo nunca es de seguridad ni quita algo que se use' {
         $catalog = @(Get-TweakCatalog $desktop)
         foreach ($id in $autoTweaks) {
             $tweak = $catalog | Where-Object { $_.Id -eq $id }
             $tweak | Should -Not -BeNullOrEmpty
             $tweak.Grupo | Should -Not -Be 'Seguridad'
-            foreach ($value in $tweak.Valores) { Test-TweakAdmin $value | Should -BeFalse -Because $id }
         }
+        foreach ($id in 'apps-fondo', 'telemetria', 'buscador', 'impresion', 'xbox', 'indice', 'animaciones', 'memoria-virtual', 'tope-procesador') { $autoTweaks | Should -Not -Contain $id }
     }
     It 'lo deshecho no vuelve, y no insiste con lo que ya aplicó' {
         Add-TweakRejection @('publicidad')
@@ -843,9 +861,86 @@ Describe 'Optimizador automático' {
         [void](Invoke-AutoOptimize)
         Test-OptimizeDue $on 900 $false | Should -BeFalse
     }
+    It 'limita una sola vez a lo que carga siempre, y avisa a la ventana cuáles' {
+        $limit = { param($name) [pscustomobject]@{ Tipo = 'Limite'; Id = "limite|$name"; Nombre = "Limitar $name"; Costo = 'c'; Admin = $false; Marcado = $true; Elemento = @{ Proceso = $name; Ruta = "C:\x\$name.exe" } } }
+        $script:plan = @(foreach ($name in 'a', 'b', 'c', 'd') { & $limit $name })
+        $first = Invoke-AutoOptimize; $first.Limitar.Proceso | Should -Be @('a', 'b', 'c'); $first.Hechos | Should -Be @('Limitar a', 'Limitar b', 'Limitar c')
+        (Invoke-AutoOptimize).Limitar.Proceso | Should -Be 'd'
+        @((Invoke-AutoOptimize).Limitar).Count | Should -Be 0
+    }
+    It 'avisa también de la memoria y del disco' {
+        Mock Get-ProcessSample { @{ Nombre = 'gordo'; Titulo = 'Programa gordo'; Cpu = 0; Bytes = 900MB; Disco = 0L }; @{ Nombre = 'lector'; Titulo = 'Lector'; Cpu = 0; Bytes = 0L; Disco = 3MB } }
+        foreach ($i in 1..3) { [void](Invoke-AutoOptimize) }
+        $hogs = @(Get-BackgroundHogs); ($hogs | Where-Object { $_.Que -eq 'memoria' }).Nombre | Should -Be 'Programa gordo'; ($hogs | Where-Object { $_.Que -eq 'disco' }).Nombre | Should -Be 'Lector'
+    }
     It 'el puntaje queda entre 0 y 100' {
         Get-TuneScore 0 0 | Should -Be 100
         Get-TuneScore 50 50 | Should -Be 10
+    }
+}
+
+Describe 'Qué carga la PC' {
+    BeforeAll {
+        function New-Live([string]$name, [double]$cpu, [string]$kind = 'Fondo', [double]$disk = 0, [bool]$mine = $true) { $one = New-Object LiveProgram; $one.Name = $name; $one.Title = "Programa $name"; $one.File = "C:\Ejemplo\$name.exe"; $one.Kind = $kind; $one.Cpu = $cpu; $one.Disk = $disk; $one.Mine = $mine; $one }
+        function New-Diary([int]$days, $programs, [string]$front = '', [int]$times = 20, [bool]$idle = $true) {
+            $diary = @{ Dias = @{} }
+            foreach ($day in 1..$days) { foreach ($i in 1..$times) { Add-LoadSample $diary $programs $idle $front ([DateTime]'2026-11-01').AddDays($day) } }
+            $diary
+        }
+    }
+    It 'lee todos los procesos de una vez, también los que no se dejan abrir' {
+        $all = [ProgramUse]::All(); $mine = $all[$PID]
+        $mine.Name | Should -Be ([Diagnostics.Process]::GetCurrentProcess().ProcessName)
+        $mine.InUse | Should -BeGreaterThan 1MB; $mine.Seconds | Should -BeGreaterThan 0; $mine.Session | Should -Be ([Diagnostics.Process]::GetCurrentProcess().SessionId)
+        [Math]::Abs(($mine.Started - [Diagnostics.Process]::GetCurrentProcess().StartTime).TotalSeconds) | Should -BeLessThan 2
+        @($all.Values | Where-Object { $_.Name -eq 'csrss' -and $_.InUse -gt 0 }).Count | Should -BeGreaterThan 0
+        # Lo mismo que dice Windows, proceso por proceso.
+        foreach ($process in [Diagnostics.Process]::GetProcessesByName('svchost') | Select-Object -First 5) { $all[$process.Id].Name | Should -Be 'svchost' }
+    }
+    It 'sabe qué archivo es cada uno y de dónde sale su ícono' {
+        $id = @([Diagnostics.Process]::GetProcessesByName('services'))[0].Id
+        [GameBooster]::FileOf($id) | Should -Be "$env:SystemRoot\System32\services.exe"
+        [GameBooster]::FileOf($PID) | Should -Be ([Diagnostics.Process]::GetCurrentProcess().MainModule.FileName)
+        foreach ($source in [ProcessBoard]::ServiceIcon, [ProcessBoard]::PlainIcon, [ProcessBoard]::IconOf("$env:SystemRoot\explorer.exe"), [ProcessBoard]::IconOf("$env:SystemRoot\System32\svchost.exe"), [ProcessBoard]::IconOf('')) {
+            $icon = [AppIcons]::Load($source, 32); $icon | Should -Not -BeNullOrEmpty -Because $source; $icon.Dispose()
+        }
+        Get-ProgramIcon @() | Should -Be ([ProcessBoard]::ServiceIcon)
+        (Get-ProgramIcon @('C:\Ejemplo\actualizador.exe') "C:\Ejemplo\app.exe|0") -split "`n" | Should -Be @('C:\Ejemplo\actualizador.exe|0', 'C:\Ejemplo\app.exe|0', [ProcessBoard]::PlainIcon)
+    }
+    It 'junta los procesos de cada programa y separa lo de Windows' {
+        $all = @([ProcessBoard]::Measure(300, $false)); $services = $all | Where-Object { $_.Name -eq 'svchost' }
+        $services.Kind | Should -Be 'Windows'; $services.Count | Should -BeGreaterThan 3; $services.Title | Should -Be 'Servicios de Windows'
+        @($all | Where-Object { -not $_.Icon }).Count | Should -Be 0
+        $report = @(Get-ProcessReport 1); @($report | Where-Object { $_.Proceso -eq 'svchost' })[0].Decision | Should -BeNullOrEmpty
+        @($report | Where-Object { $_.Estado -eq 'Es un servicio' -and $_.Decision }).Count | Should -Be 0
+        $load = Get-PcLoad $report; $load.Libre | Should -BeGreaterThan 0; $load.WindowsBytes | Should -BeGreaterThan 50MB
+    }
+    It 'aprieta más con un programa pesado, con poca memoria o con mucho trabajo de fondo' {
+        (Get-SweepPlan $true '' 40 2).Minutos | Should -Be 5
+        (Get-SweepPlan $true 'Editor' 40 2).Minutos | Should -Be 1; (Get-SweepPlan $true 'Editor' 40 2).Apretar | Should -Be 50
+        (Get-SweepPlan $true '' 75 2).Motivo | Should -Be 'memoria'; (Get-SweepPlan $true '' 40 22).Motivo | Should -Be 'procesador'
+        # Sin «Optimizar solo» no cambia nada de lo que ya hacía.
+        (Get-SweepPlan $false 'Editor' 95 50).Minutos | Should -Be 5
+    }
+    It 'reconoce lo que carga la PC varios días, y no una tarea suelta ni lo que estás usando' {
+        $found = @(Get-ChronicLoad (New-Diary 3 @((New-Live 'zorzal' 6), (New-Live 'quieto' 0.5), (New-Live 'editor' 40)) 'editor'))
+        $found.Proceso | Should -Be 'zorzal'; $found[0].Cpu | Should -Be 6; $found[0].Dias | Should -Be 3; $found[0].Cuando | Should -Be 'en reposo'
+        @(Get-ChronicLoad (New-Diary 2 @(New-Live 'zorzal' 6))).Count | Should -Be 0
+        @(Get-ChronicLoad (New-Diary 3 @(New-Live 'zorzal' 6) '' 8)).Count | Should -Be 0
+        @(Get-ChronicLoad (New-Diary 3 @(New-Live 'copia' 0 'Fondo' 5MB) '' 20 $false))[0].Cuando | Should -Be 'mientras la usás'
+        (New-Diary 12 @(New-Live 'zorzal' 6)).Dias.Count | Should -Be 7
+    }
+    It 'el registro se guarda y se lee igual' {
+        Write-Json $loadFile (New-Diary 3 @(New-Live 'zorzal' 6))
+        (Get-ChronicLoad (Get-LoadDiary)).Cpu | Should -Be 6
+    }
+    It 'propone un límite solo para lo tuyo: ni Windows, ni servicios, ni lo que trabaja a propósito' {
+        Write-Json $loadFile (New-Diary 3 @((New-Live 'zorzal' 6), (New-Live 'servicio' 9 'Fondo' 0 $false), (New-Live 'discord' 9), (New-Live 'ffmpeg' 60)))
+        try {
+            $plan = @(Get-LimitPlan); $plan.Id | Should -Be 'limite|zorzal'; $plan[0].Marcado | Should -BeTrue; $plan[0].Elemento.Ruta | Should -Be 'C:\Ejemplo\zorzal.exe'
+            $settings = Get-Settings; $settings.Limitados = @($plan[0].Elemento); Save-Settings $settings; @(Get-LimitPlan).Count | Should -Be 0
+            $settings.Limitados = @(); Save-Settings $settings; Add-TweakRejection @('limite|zorzal'); @(Get-LimitPlan)[0].Marcado | Should -BeFalse
+        } finally { [IO.File]::Delete($loadFile); [IO.File]::Delete($optimizerFile); [IO.File]::Delete($settingsFile) }
     }
 }
 

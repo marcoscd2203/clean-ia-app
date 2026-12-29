@@ -1259,6 +1259,9 @@ public sealed class ListViewSorter : IComparer
 
 internal static class Shapes
 {
+    // El otro extremo de los degradés: el mismo color, corrido hacia el azul.
+    public static Color Partner(Color color) { return Motion.Mix(color, Color.FromArgb(0x2C, 0x7E, 0xF0), 0.35f); }
+
     public static GraphicsPath Rounded(RectangleF bounds, float radius)
     {
         var path = new GraphicsPath();
@@ -1829,14 +1832,205 @@ public class CardPanel : Panel
         using (var brush = new SolidBrush(outside))
             e.Graphics.FillRectangle(brush, ClientRectangle);
         e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-        var bounds = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
+        // Con sombra abajo y el borde de arriba más claro, como si le diera la luz: la tarjeta se despega del fondo.
+        bool dark = outside.GetBrightness() < 0.5f; Color line = lift.Now > 0 ? Motion.Mix(borderColor, HoverBorder, lift.Now) : borderColor;
+        var bounds = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 3.5f);
+        if (bounds.Width < 2 || bounds.Height < 2) return;
+        for (int i = 2; i > 0; i--)
+            using (var shade = Shapes.Rounded(new RectangleF(bounds.X, bounds.Y + i, bounds.Width, bounds.Height), Radius)) using (var ink = new SolidBrush(Color.FromArgb(dark ? 70 : 13, Color.Black))) e.Graphics.FillPath(ink, shade);
         using (var path = Shapes.Rounded(bounds, Radius))
         using (var fill = new SolidBrush(BackColor))
-        using (var pen = new Pen(lift.Now > 0 ? Motion.Mix(borderColor, HoverBorder, lift.Now) : borderColor, 1f + 0.6f * lift.Now))
+        using (var glow = new LinearGradientBrush(new RectangleF(0, -1, Width, Height + 2), Motion.Mix(line, Color.White, dark ? 0.16f : 0.4f), line, 90f))
+        using (var pen = new Pen(glow, 1f + 0.6f * lift.Now))
         {
             e.Graphics.FillPath(fill, path);
             e.Graphics.DrawPath(pen, path);
         }
+    }
+}
+
+// Agranda o achica de una vez todo lo que ya está armado: letras, márgenes, filas, columnas y tamaños.
+// Recuerda la medida original de cada cosa: ir y volver muchas veces no la corre ni un píxel.
+public static class UiZoom
+{
+    private sealed class Kept { public readonly Dictionary<string, float> Base = new Dictionary<string, float>(); public readonly Dictionary<string, int> Put = new Dictionary<string, int>(); }
+    private sealed class Plan { public Control Item; public Action Do; }
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, Kept> memory = new System.Runtime.CompilerServices.ConditionalWeakTable<object, Kept>();
+    private static Action screen;
+
+    // Tamaño de la ventana la primera vez: en un monitor grande no arranca como una estampilla.
+    public static Size Usual(Size area, float scale)
+    {
+        float grow = Math.Max(1f, Math.Min(area.Width * 0.55f / (1180 * scale), area.Height * 0.72f / (760 * scale)));
+        return new Size((int)(1180 * scale * grow), (int)(760 * scale * grow));
+    }
+
+    public static void WatchScreen(Control form, Action changed)
+    {
+        screen = changed;
+        Microsoft.Win32.SystemEvents.DisplaySettingsChanged += delegate { try { if (form.IsHandleCreated && !form.IsDisposed) form.BeginInvoke(screen); } catch (InvalidOperationException) { } };
+    }
+
+    private static int Next(object owner, string what, int now, float from, float to)
+    {
+        if (now == 0) return 0;
+        Kept kept = memory.GetOrCreateValue(owner); int put; float real;
+        if (!kept.Put.TryGetValue(what, out put) || put != now || !kept.Base.TryGetValue(what, out real)) real = now / from;
+        int next = (int)Math.Round(real * to); kept.Base[what] = real; kept.Put[what] = next;
+        return next;
+    }
+    private static Padding Next(object owner, string what, Padding now, float from, float to)
+    {
+        return new Padding(Next(owner, what + "l", now.Left, from, to), Next(owner, what + "t", now.Top, from, to), Next(owner, what + "r", now.Right, from, to), Next(owner, what + "b", now.Bottom, from, to));
+    }
+
+    public static void Apply(Control[] roots, float from, float to, Dictionary<Font, Font> fonts)
+    {
+        var plans = new List<Plan>(); var hosts = new List<Control>(); var scrolls = new List<KeyValuePair<ScrollableControl, int>>();
+        foreach (Control root in roots) Walk(root, from, to, fonts, plans, hosts, scrolls);
+        foreach (Control host in hosts) host.SuspendLayout();
+        try { foreach (Plan plan in plans) plan.Do(); }
+        finally { for (int i = hosts.Count - 1; i >= 0; i--) hosts[i].ResumeLayout(false); foreach (Control root in roots) root.PerformLayout(); foreach (Control host in hosts) host.PerformLayout(); }
+        foreach (var one in scrolls) one.Key.AutoScrollPosition = new Point(0, (int)(one.Value * to / from));
+    }
+
+    private static void Walk(Control c, float from, float to, Dictionary<Font, Font> fonts, List<Plan> plans, List<Control> hosts, List<KeyValuePair<ScrollableControl, int>> scrolls)
+    {
+        if (c is SlimScroll || c is PageFade) return;
+        var scroll = c as ScrollableControl;
+        if (scroll != null && scroll.AutoScroll && scroll.AutoScrollPosition.Y != 0) { scrolls.Add(new KeyValuePair<ScrollableControl, int>(scroll, -scroll.AutoScrollPosition.Y)); scroll.AutoScrollPosition = Point.Empty; }
+        Font font; bool swap = fonts.TryGetValue(c.Font, out font);
+        bool natural = c is ModernButton && c.Size == c.GetPreferredSize(Size.Empty);
+        Padding padding = Next(c, "p", c.Padding, from, to), margin = Next(c, "m", c.Margin, from, to);
+        var most = new Size(Next(c, "xw", c.MaximumSize.Width, from, to), Next(c, "xh", c.MaximumSize.Height, from, to));
+        var least = new Size(Next(c, "nw", c.MinimumSize.Width, from, to), Next(c, "nh", c.MinimumSize.Height, from, to));
+        int left = Next(c, "x", c.Left, from, to), top = Next(c, "y", c.Top, from, to), width = Next(c, "w", c.Width, from, to), height = Next(c, "h", c.Height, from, to);
+        bool auto = c.AutoSize;
+        var more = new List<Action>();
+        var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public;
+        foreach (var each in c.GetType().GetProperties(flags))
+        {
+            var info = each;
+            if (!info.CanWrite || !info.CanRead || info.GetIndexParameters().Length > 0 || info.Name == "Font") continue;
+            if (info.PropertyType == typeof(Font)) { var now = info.GetValue(c, null) as Font; Font next; if (now != null && fonts.TryGetValue(now, out next)) more.Add(() => info.SetValue(c, next, null)); }
+            else if (info.PropertyType == typeof(int) && info.Name == "Radius") { int next = Next(c, "r", (int)info.GetValue(c, null), from, to); more.Add(() => info.SetValue(c, next, null)); }
+            else if (info.PropertyType == typeof(float) && (info.Name == "Zoom" || info.Name == "Scaling")) { float next = (float)Math.Round((float)info.GetValue(c, null) * to / from, 3); more.Add(() => info.SetValue(c, next, null)); }
+        }
+        foreach (var each in c.GetType().GetFields(flags))
+        {
+            var info = each;
+            if (info.FieldType == typeof(Font)) { var now = info.GetValue(c) as Font; Font next; if (now != null && fonts.TryGetValue(now, out next)) more.Add(() => info.SetValue(c, next)); }
+            else if (info.FieldType == typeof(float) && info.Name == "Zoom") { float next = (float)Math.Round((float)info.GetValue(c) * to / from, 3); more.Add(() => info.SetValue(c, next)); }
+        }
+        var list = c as ListView;
+        if (list != null)
+        {
+            foreach (ColumnHeader each in list.Columns) { var column = each; int wide = Next(column, "w", column.Width, from, to); more.Add(() => column.Width = wide); }
+            var rows = list.SmallImageList;
+            if (rows != null && rows.ImageSize.Width == 1) { int tall = Math.Min(256, Next(rows, "h", rows.ImageSize.Height, from, to)); more.Add(() => { rows.ImageSize = new Size(1, tall); list.SmallImageList = null; list.SmallImageList = rows; }); }
+        }
+        var table = c as ModernList;
+        if (table != null && table.Wanted != null)
+        {
+            var widths = new int[table.Wanted.Length];
+            for (int i = 0; i < widths.Length; i++) widths[i] = Next(c, "c" + i, table.Wanted[i], from, to);
+            more.Add(() => table.Wanted = widths);
+        }
+        var combo = c as ComboBox;
+        if (combo != null) { int tall = Next(combo, "i", combo.ItemHeight, from, to); more.Add(() => combo.ItemHeight = tall); }
+        plans.Add(new Plan { Item = c, Do = () => {
+            if (swap) c.Font = font;
+            foreach (Action one in more) one();
+            c.Padding = padding; c.Margin = margin;
+            if (c.MinimumSize != least) c.MinimumSize = least;
+            if (c.MaximumSize != most) c.MaximumSize = most;
+            if (natural) { Size size = c.GetPreferredSize(Size.Empty); c.SetBounds(left, top, size.Width, size.Height); }
+            else if (auto) c.Location = new Point(left, top);
+            else c.SetBounds(left, top, width, height);
+            c.Invalidate();
+        } });
+        // Los controles propios acomodan solos lo que llevan adentro.
+        if (!(c is Panel)) return;
+        hosts.Add(c);
+        foreach (Control child in c.Controls) Walk(child, from, to, fonts, plans, hosts, scrolls);
+    }
+}
+
+// La sección de Juegos con lo arreglado y lo que falta, una lista al lado de la otra. En una ventana angosta, una debajo de la otra.
+public class FixBoard : Control
+{
+    private const int Most = 5;
+    private readonly string[][] rows = { new string[0], new string[0], new string[0], new string[0] };
+    private bool ready; private int wanted;
+    public Font SmallFont { get; set; }
+    public Font StrongFont { get; set; }
+    public string DoneTitle { get; set; }
+    public string LeftTitle { get; set; }
+    public string DoneEmpty { get; set; }
+    public string LeftEmpty { get; set; }
+    public string Notice { get; set; }
+    public Color MutedColor { get; set; }
+    public Color GoodColor { get; set; }
+    public Color WarnColor { get; set; }
+    public Color LineColor { get; set; }
+    public int Wanted { get { return wanted; } }
+    public event EventHandler HeightWanted;
+
+    public FixBoard()
+    {
+        SmallFont = StrongFont = Font; Cursor = Cursors.Hand;
+        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);
+    }
+
+    public void SetRows(string[] done, string[] doneText, string[] left, string[] leftText)
+    {
+        rows[0] = done ?? new string[0]; rows[1] = doneText ?? new string[0]; rows[2] = left ?? new string[0]; rows[3] = leftText ?? new string[0]; ready = true;
+        AccessibleName = LeftTitle + ": " + string.Join(", ", rows[2]) + ". " + DoneTitle + ": " + string.Join(", ", rows[0]);
+        Measure(); Invalidate();
+    }
+
+    private float Z { get { return Font.Height / 22f; } }
+    private bool Stacked { get { return Width < 620 * Z; } }
+    private int RowHeight { get { return Font.Height + SmallFont.Height + (int)(8 * Z); } }
+    private int Tall(int side) { int count = rows[side * 2].Length; return StrongFont.Height + (int)(10 * Z) + RowHeight * Math.Max(1, Math.Min(Most, count)) + (count > Most ? SmallFont.Height + (int)(6 * Z) : 0); }
+    private void Measure()
+    {
+        int next = !ready ? Font.Height + (int)(14 * Z) : Stacked ? Tall(0) + Tall(1) + (int)(12 * Z) : Math.Max(Tall(0), Tall(1));
+        if (next == wanted) return;
+        wanted = next; if (HeightWanted != null) HeightWanted(this, EventArgs.Empty);
+    }
+    protected override void OnSizeChanged(EventArgs e) { base.OnSizeChanged(e); if (Width > 0) Measure(); }
+
+    private void Side(Graphics g, int side, Rectangle area)
+    {
+        string[] names = rows[side * 2], texts = rows[side * 2 + 1]; Color tone = side == 0 ? GoodColor : WarnColor; float z = Z;
+        var flags = TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
+        TextRenderer.DrawText(g, (side == 0 ? DoneTitle : LeftTitle) + "  " + names.Length, StrongFont, new Rectangle(area.X, area.Y, area.Width, StrongFont.Height), tone, flags);
+        int top = area.Y + StrongFont.Height + (int)(10 * z), indent = (int)(30 * z);
+        if (names.Length == 0) { TextRenderer.DrawText(g, side == 0 ? DoneEmpty : LeftEmpty, SmallFont, new Rectangle(area.X, top, area.Width, SmallFont.Height), MutedColor, flags); return; }
+        for (int i = 0; i < Math.Min(Most, names.Length); i++, top += RowHeight)
+        {
+            float size = 18 * z; var dot = new RectangleF(area.X + 1, top + (RowHeight - size) / 2f - 3 * z, size, size);
+            using (var fill = new SolidBrush(Color.FromArgb(48, tone))) g.FillEllipse(fill, dot);
+            using (var pen = new Pen(tone, 1.8f * z)) { pen.StartCap = pen.EndCap = LineCap.Round; pen.LineJoin = LineJoin.Round;
+                float x = dot.X, y = dot.Y, u = size / 18f;
+                if (side == 0) g.DrawLines(pen, new[] { new PointF(x + 5 * u, y + 9.5f * u), new PointF(x + 8 * u, y + 12.5f * u), new PointF(x + 13 * u, y + 6 * u) });
+                else { g.DrawLine(pen, x + 9 * u, y + 4.8f * u, x + 9 * u, y + 9.6f * u); using (var end = new SolidBrush(tone)) g.FillEllipse(end, x + 7.8f * u, y + 11.8f * u, 2.4f * u, 2.4f * u); } }
+            TextRenderer.DrawText(g, names[i], Font, new Rectangle(area.X + indent, top, area.Width - indent, Font.Height), ForeColor, flags);
+            TextRenderer.DrawText(g, i < texts.Length ? texts[i] : "", SmallFont, new Rectangle(area.X + indent, top + Font.Height, area.Width - indent, SmallFont.Height), MutedColor, flags);
+        }
+        if (names.Length > Most) TextRenderer.DrawText(g, "+ " + (names.Length - Most), SmallFont, new Rectangle(area.X + indent, top, area.Width - indent, SmallFont.Height), MutedColor, flags);
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics; g.Clear(BackColor); g.SmoothingMode = SmoothingMode.AntiAlias;
+        if (!ready) { TextRenderer.DrawText(g, Notice, SmallFont, new Rectangle(0, 0, Width, SmallFont.Height + 4), MutedColor, TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix); return; }
+        int gap = (int)(36 * Z);
+        if (Stacked) { Side(g, 1, new Rectangle(0, 0, Width, Height)); Side(g, 0, new Rectangle(0, Tall(1) + (int)(12 * Z), Width, Height)); return; }
+        int half = (Width - gap) / 2;
+        Side(g, 0, new Rectangle(0, 0, half, Height)); Side(g, 1, new Rectangle(half + gap, 0, half, Height));
+        using (var pen = new Pen(LineColor)) g.DrawLine(pen, half + gap / 2, 2, half + gap / 2, Height - 4);
     }
 }
 
@@ -1991,7 +2185,8 @@ public class ModernButton : Control, IButtonControl
         using (var fill = new SolidBrush(back))
         using (var pen = new Pen(Focused && ShowFocusCues ? (accent ? fore : accentColor) : border, Focused && ShowFocusCues ? 1.6f : 1f))
         {
-            e.Graphics.FillPath(fill, path);
+            if (Enabled && accent && Width > 2) using (var wash = new LinearGradientBrush(new RectangleF(-1, -1, Width + 2, Height + 2), back, Shapes.Partner(back), 0f)) e.Graphics.FillPath(wash, path);
+            else e.Graphics.FillPath(fill, path);
             if (Enabled) DrawLights(e.Graphics, path, fore);
             e.Graphics.DrawPath(pen, path);
         }
@@ -2024,6 +2219,9 @@ public class NavButton : Control
     private string glyph = "";
     private Color accentColor = Color.SeaGreen, hoverColor = Color.Gainsboro, selectedColor = Color.Honeydew, mutedColor = Color.Gray;
 
+    // El color de la página: tiñe el cuadradito del ícono, y es el mismo que lleva arriba de la página.
+    public Color Hue { get; set; }
+    public Color OnAccentColor { get; set; }
     public Font GlyphFont { get; set; }
     public string Glyph { get { return glyph; } set { glyph = value ?? ""; Invalidate(); } }
     // Menú plegado: solo el ícono, y un punto donde iría el número.
@@ -2068,62 +2266,81 @@ public class NavButton : Control
     protected override void OnPaint(PaintEventArgs e)
     {
         Color outside = Parent != null ? Parent.BackColor : SystemColors.Control;
-        e.Graphics.Clear(outside);
-        e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        var g = e.Graphics; g.Clear(outside); g.SmoothingMode = SmoothingMode.AntiAlias;
         // Las medidas se eligieron con la pantalla al 125 %, donde la letra mide 22 de alto: siguen a la letra.
         float z = Font.Height / 22f;
-        var bounds = new RectangleF(4.5f * z, 1.5f, Width - 9f * z, Height - 3f);
         float over = Focused && ShowFocusCues ? 1f : hover.Now, mark = chosen.Now;
-        if (over > 0 || mark > 0)
+        bool dark = outside.GetBrightness() < 0.5f;
+        Color hue = Hue.IsEmpty ? accentColor : Hue, on = OnAccentColor.IsEmpty ? outside : OnAccentColor;
+        var bounds = new RectangleF(4 * z, 1.5f, Width - 8 * z, Height - 3f);
+        if (over > 0) using (var path = Shapes.Rounded(bounds, 9 * z)) using (var fill = new SolidBrush(Motion.Mix(outside, hoverColor, over * (1 - mark)))) g.FillPath(fill, path);
+        if (mark > 0.02f)
         {
-            using (var path = Shapes.Rounded(bounds, 8 * z))
-            using (var fill = new SolidBrush(Motion.Mix(Motion.Mix(outside, hoverColor, over), selectedColor, mark)))
-                e.Graphics.FillPath(fill, path);
+            // La página elegida es una pastilla de color. Llega desde el lado de la página anterior.
+            var pill = bounds; pill.Y += side * (1 - mark) * Height * 0.4f;
+            using (var path = Shapes.Rounded(pill, 9 * z))
+            using (var fill = new LinearGradientBrush(new RectangleF(pill.X - 1, pill.Y - 1, pill.Width + 2, pill.Height + 2), Color.FromArgb((int)(255 * mark), accentColor), Color.FromArgb((int)(255 * mark), Shapes.Partner(accentColor)), 0f))
+                g.FillPath(fill, path);
         }
-        if (mark > 0.05f)
+        // El ícono va en un cuadradito teñido, y da un saltito al elegir la página.
+        float jump = hop.Now > 0f && hop.Now < 1f ? (float)(4 * z * Math.Sin(Math.PI * hop.Now)) : 0f, side2 = Math.Min(Height - 5f, 25 * z);
+        var tile = new RectangleF(rail ? (Width - side2) / 2f : 10 * z, (Height - side2) / 2f - jump, side2, side2);
+        Color sign = Motion.Mix(dark ? Motion.Mix(hue, Color.White, 0.25f) : Motion.Mix(hue, Color.Black, 0.18f), on, mark);
+        using (var path = Shapes.Rounded(tile, 7 * z)) using (var fill = new SolidBrush(Motion.Mix(Motion.Mix(outside, hue, dark ? 0.2f : 0.15f), Motion.Mix(accentColor, on, 0.16f), mark))) g.FillPath(fill, path);
+        if (glyph.Length > 0)
         {
-            using (var path = Shapes.Rounded(new RectangleF(5 * z, Height / 2f - 9 * z * mark + (selected ? side * (1 - mark) * Height * 0.45f : 0), 3.5f * z, 18 * z * mark), 1.75f * z))
-            using (var fill = new SolidBrush(accentColor))
-                e.Graphics.FillPath(fill, path);
+            var spot = Rectangle.Round(tile); spot.Inflate((int)(6 * z), (int)(6 * z)); if (z > 1.15f) spot.Y += 1;
+            TextRenderer.DrawText(g, glyph, GlyphFont ?? Font, spot, sign, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.NoClipping | TextFormatFlags.NoPadding);
         }
-        var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix;
-        // El texto se corre apenas al pasar el mouse.
-        int left = (int)Math.Round(20 * z + 3 * z * Math.Max(over, mark));
         if (rail)
         {
-            int up = hop.Now > 0f && hop.Now < 1f ? (int)Math.Round(5 * z * Math.Sin(Math.PI * hop.Now)) : 0;
-            TextRenderer.DrawText(e.Graphics, glyph, GlyphFont ?? Font, new Rectangle(0, -up, Width, Height), Motion.Mix(ForeColor, accentColor, mark),
-                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.NoClipping);
-            if (!string.IsNullOrEmpty(Badge))
-            {
-                float dot = (8 + (beat.Now < 1f ? 3f * (float)Math.Sin(Math.PI * beat.Now) : 0f)) * z;
-                using (var fill = new SolidBrush(accentColor)) e.Graphics.FillEllipse(fill, Width / 2f + 13 * z - dot / 2, Height / 2f - 9 * z - dot / 2, dot, dot);
-            }
+            if (string.IsNullOrEmpty(Badge)) return;
+            float dot = (8 + (beat.Now < 1f ? 3f * (float)Math.Sin(Math.PI * beat.Now) : 0f)) * z;
+            var at = new RectangleF(tile.Right - dot * 0.55f, Math.Max(0, tile.Y - dot * 0.3f), dot, dot);
+            using (var ring = new SolidBrush(outside)) g.FillEllipse(ring, at.X - 1.5f * z, at.Y - 1.5f * z, dot + 3 * z, dot + 3 * z);
+            using (var fill = new SolidBrush(accentColor)) g.FillEllipse(fill, at);
             return;
         }
-        if (GlyphFont != null && glyph.Length > 0)
-        {
-            // El ícono da un saltito al elegir la página.
-            int jump = hop.Now > 0f && hop.Now < 1f ? (int)Math.Round(5 * z * Math.Sin(Math.PI * hop.Now)) : 0;
-            TextRenderer.DrawText(e.Graphics, glyph, GlyphFont, new Rectangle(left, -jump, (int)(26 * z), Height),
-                Motion.Mix(ForeColor, accentColor, mark), (flags & ~TextFormatFlags.EndEllipsis) | TextFormatFlags.NoClipping);
-            left += (int)Math.Round(34 * z);
-        }
-        int right = Width - (int)Math.Round(12 * z);
+        Color ink = Motion.Mix(ForeColor, on, mark);
+        var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix;
+        // El texto se corre apenas al pasar el mouse.
+        int left = (int)Math.Round(tile.Right + 7 * z + 3 * z * over * (1 - mark));
+        int right = Width - (int)Math.Round(11 * z);
         if (!string.IsNullOrEmpty(Badge))
         {
             Size size = TextRenderer.MeasureText(Badge, Font);
-            var pill = new RectangleF(right - size.Width - 8 * z, Height / 2f - 11 * z, size.Width + 8 * z, 22 * z);
+            float tall = Math.Min(22 * z, Height - 5f);
+            var pill = new RectangleF(right - size.Width - 8 * z, (Height - tall) / 2f, size.Width + 8 * z, tall);
             float grow = beat.Now < 1f ? 2.5f * (float)Math.Sin(Math.PI * beat.Now) : 0f;
             pill.Inflate(grow, grow);
-            using (var path = Shapes.Rounded(pill, pill.Height / 2f))
-            using (var fill = new SolidBrush(selected ? accentColor : hoverColor))
-                e.Graphics.FillPath(fill, path);
-            TextRenderer.DrawText(e.Graphics, Badge, Font, Rectangle.Round(pill),
-                selected ? outside : ForeColor, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            using (var path = Shapes.Rounded(pill, pill.Height / 2f)) using (var fill = new SolidBrush(Motion.Mix(hoverColor, on, mark))) g.FillPath(fill, path);
+            TextRenderer.DrawText(g, Badge, Font, Rectangle.Round(pill), Motion.Mix(ForeColor, dark ? on.GetBrightness() < 0.5f ? Color.White : accentColor : accentColor, mark), TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
             right = (int)(pill.X - 4 * z);
         }
-        TextRenderer.DrawText(e.Graphics, Text, Font, new Rectangle(left, 0, Math.Max(0, right - left), Height), ForeColor, flags);
+        TextRenderer.DrawText(g, Text, Font, new Rectangle(left, 0, Math.Max(0, right - left), Height), ink, flags);
+    }
+}
+
+// El ícono grande de arriba de cada página, con el color de esa página.
+public class HeaderTile : Control
+{
+    private string glyph = "";
+    public string Glyph { get { return glyph; } set { glyph = value ?? ""; Invalidate(); } }
+    public Color Hue { get; set; }
+    public HeaderTile() { SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true); TabStop = false; }
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics; g.Clear(Parent != null ? Parent.BackColor : BackColor); g.SmoothingMode = SmoothingMode.AntiAlias;
+        var box = new RectangleF(1, 1, Width - 3, Height - 3); Color hue = Hue.IsEmpty ? Color.Teal : Hue;
+        using (var path = Shapes.Rounded(box, Width * 0.27f))
+        {
+            using (var fill = new LinearGradientBrush(new RectangleF(0, 0, Width, Height), Motion.Mix(hue, Color.White, 0.12f), Motion.Mix(hue, Color.FromArgb(0x1B, 0x1F, 0x4A), 0.38f), 55f)) g.FillPath(fill, path);
+            GraphicsState saved = g.Save(); g.SetClip(path);
+            using (var shine = new SolidBrush(Color.FromArgb(26, Color.White))) g.FillEllipse(shine, -Width * 0.3f, -Height * 0.75f, Width * 1.5f, Height * 1.2f);
+            g.Restore(saved);
+            using (var edge = new Pen(Color.FromArgb(60, Color.White))) g.DrawPath(edge, path);
+        }
+        TextRenderer.DrawText(g, glyph, Font, ClientRectangle, Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
     }
 }
 
@@ -2713,6 +2930,9 @@ public class ModernList : ListView
     [DllImport("user32.dll")] private static extern int GetWindowLong(IntPtr window, int index);
     public bool HasHorizontalBar { get { return IsHandleCreated && (GetWindowLong(Handle, -16) & 0x100000) != 0; } }
 
+    // El ancho que pide cada columna, antes de repartir el lugar.
+    public int[] Wanted { get { return wanted; } set { wanted = value; FitColumns(); } }
+
     public void FitColumns()
     {
         if (fitting || FillColumn < 0 || FillColumn >= Columns.Count) return;
@@ -3214,7 +3434,12 @@ public class AppList : ModernList
     public event EventHandler MarkedChanged;
     public int IconCount { get { return icons.Count; } }
 
-    public AppList() { DetailColumn = 4; }
+    // Lado del dibujo en la vista de lista. Las filas sin Name no llevan ícono.
+    public int IconSide { get; set; }
+    // Al ordenar por otra columna, que los grupos sigan.
+    public bool KeepGroups { get; set; }
+
+    public AppList() { DetailColumn = 4; IconSide = 38; }
 
     public string LayoutName
     {
@@ -3431,7 +3656,8 @@ public class AppList : ModernList
 
     protected override int DrawLead(Graphics g, ListViewItem item, Rectangle cell)
     {
-        int used = 0, side = Px(38);
+        int used = base.DrawLead(g, item, cell), side = Px(IconSide);
+        if (item.Name.Length == 0) return used;
         if (AllowMarks)
         {
             int box = Px(18);
@@ -3439,7 +3665,7 @@ public class AppList : ModernList
             used = box + Px(12);
         }
         DrawIcon(g, item, new Rectangle(cell.X + used + Px(2), cell.Y + (cell.Height - side) / 2, side, side));
-        return used + side + Px(14);
+        return used + side + Px(IconSide < 38 ? 10 : 14);
     }
 
     public string[] Marked { get { var all = new string[marked.Count]; marked.CopyTo(all); return all; } }
@@ -3462,7 +3688,7 @@ public class AppList : ModernList
     protected override void OnColumnClick(ColumnClickEventArgs e)
     {
         // Los grupos son por uso: con otro orden se muestra una sola lista.
-        if (Groups.Count > 0) ShowGroups = e.Column == 1;
+        if (Groups.Count > 0 && !KeepGroups) ShowGroups = e.Column == 1;
         base.OnColumnClick(e);
     }
 
@@ -3774,10 +4000,40 @@ public static class GameBooster
         try { return EmptyWorkingSet(handle); } finally { CloseHandle(handle); }
     }
 
+    public static long TotalMemory()
+    {
+        var status = new MemoryStatus(); status.Length = (uint)Marshal.SizeOf(status);
+        return GlobalMemoryStatusEx(ref status) ? (long)status.TotalPhys : 0;
+    }
+
     public static long FreeMemory()
     {
         var status = new MemoryStatus(); status.Length = (uint)Marshal.SizeOf(status);
         return GlobalMemoryStatusEx(ref status) ? (long)status.AvailPhys : 0;
+    }
+
+    [StructLayout(LayoutKind.Sequential)] private struct ImageOf { public IntPtr Id; public ushort Length, Room; public IntPtr Text; }
+    [DllImport("ntdll.dll")] private static extern int NtQuerySystemInformation(int kind, ref ImageOf data, int size, out int needed);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern int QueryDosDevice(string drive, System.Text.StringBuilder target, int size);
+
+    // De los servicios y del antivirus, Windows no deja abrir el proceso, pero sí dice qué archivo es. Solo para mostrar su ícono y su nombre.
+    public static string FileOf(int id)
+    {
+        string path = PathOf(id); if (path.Length > 0) return path;
+        var data = new ImageOf { Id = (IntPtr)id, Room = 1040, Text = Marshal.AllocHGlobal(1040) };
+        try
+        {
+            int needed; if (NtQuerySystemInformation(88, ref data, Marshal.SizeOf(typeof(ImageOf)), out needed) != 0 || data.Length == 0) return "";
+            path = Marshal.PtrToStringUni(data.Text, data.Length / 2);
+        }
+        finally { Marshal.FreeHGlobal(data.Text); }
+        foreach (var drive in DriveInfo.GetDrives())
+        {
+            string letter = drive.Name.Substring(0, 2); var target = new System.Text.StringBuilder(260);
+            if (QueryDosDevice(letter, target, 260) == 0) continue;
+            string device = target + "\\"; if (path.StartsWith(device, StringComparison.OrdinalIgnoreCase)) return letter + "\\" + path.Substring(device.Length);
+        }
+        return "";
     }
 
     // Tiempo de procesador usado hasta ahora, en segundos.
@@ -3809,7 +4065,7 @@ public static class GameBooster
         lock (slowed) { Slow own; if (slowed.Count == 0 || (slowed.TryGetValue(id, out own) && own.Times > 0 && own.Born == BornAt(id))) return false; }
         IntPtr handle = OpenProcess(Query, false, id);
         if (handle == IntPtr.Zero) return false;
-        try { if (GetPriorityClass(handle) != BelowNormal || !Inherited(handle, id)) return false; } finally { CloseHandle(handle); }
+        try { uint now = GetPriorityClass(handle); if ((now != BelowNormal && now != Idle) || !Inherited(handle, id)) return false; } finally { CloseHandle(handle); }
         Set(id, Normal | DidMemory | DidDisk | DidVideo | DidCores);
         return true;
     }
@@ -3855,6 +4111,14 @@ public static class GameBooster
         finally { CloseHandle(handle); }
     }
 
+    // Un escalón más abajo, para un juego que va lento: trabaja solo con lo que sobra. Restore lo deja como estaba.
+    public static bool Press(int id)
+    {
+        IntPtr handle = OpenProcess(Query | SetInfo, false, id);
+        if (handle == IntPtr.Zero) return false;
+        try { return GetPriorityClass(handle) == BelowNormal && SetPriorityClass(handle, Idle); } finally { CloseHandle(handle); }
+    }
+
     public static void Restore(int id, uint done)
     {
         lock (slowed) { Slow mine; if (slowed.TryGetValue(id, out mine) && mine.Times > 0) mine.Times--; }
@@ -3868,7 +4132,8 @@ public static class GameBooster
         try
         {
             uint priority = done & 0xFFFFF;
-            if ((priority == Normal || priority == AboveNormal) && GetPriorityClass(handle) == BelowNormal) SetPriorityClass(handle, priority);
+            uint current = GetPriorityClass(handle);
+            if ((priority == Normal || priority == AboveNormal || priority == BelowNormal) && (current == BelowNormal || current == Idle) && current != priority) SetPriorityClass(handle, priority);
             uint memory = 5;
             var free = new Throttling { Version = 1 };
             if ((done & DidMemory) != 0) SetProcessInformation(handle, 0, ref memory, 4);
@@ -3902,7 +4167,7 @@ public static class GameBooster
 // los congela. Se despiertan en el momento en que pasan adelante: Windows avisa el cambio de ventana, no hay que estar preguntando.
 public static class Sleeper
 {
-    private sealed class Nap { public int Id; public long Born; public uint Done; public string Name, Path; public DateTime Since; public HashSet<string> Chain; }
+    private sealed class Nap { public int Id; public long Born; public uint Done; public string Name, Path; public DateTime Since, Trimmed; public HashSet<string> Chain; }
     private delegate void FrontChanged(IntPtr hook, uint kind, IntPtr window, int obj, int child, uint thread, uint time);
     private delegate bool WindowFound(IntPtr window, IntPtr data);
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] private struct Entry { public uint Size, Usage; public int Id; public IntPtr Heap; public uint Module, Threads; public int Parent; public int Priority; public uint Flags; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string File; }
@@ -4069,6 +4334,10 @@ public static class Sleeper
 
     public static Task SweepAsync(int minutes, int tightAt) { return Task.Run(() => { try { Sweep(minutes, tightAt); } catch { } }); }
 
+    private static long released;
+    // Memoria que devolvieron los dormidos desde la última vez que se preguntó.
+    public static long TakeReleased() { return Interlocked.Exchange(ref released, 0); }
+
     // Duerme lo que lleva esos minutos sin usarse. Con poca memoria libre, además le pide a Windows que le saque la que no está usando.
     public static int Sweep(int minutes, int tightAt)
     {
@@ -4082,7 +4351,7 @@ public static class Sleeper
             if (snapshot == new IntPtr(-1)) return 0;
             try { var entry = new Entry(); entry.Size = (uint)Marshal.SizeOf(typeof(Entry)); if (Process32FirstW(snapshot, ref entry)) do parents[entry.Id] = entry; while (Process32NextW(snapshot, ref entry)); }
             finally { CloseHandle(snapshot); }
-            bool tight = GameBooster.Memory() > 100 - tightAt;
+            bool tight = GameBooster.Memory() > 100 - tightAt; long room = tight ? GameBooster.FreeMemory() : 0;
             DateTime now = DateTime.UtcNow; int added = 0; var next = new Dictionary<int, Mark>();
             lock (gate)
             {
@@ -4096,7 +4365,12 @@ public static class Sleeper
                         if (working) Note("trabajo", nap.Name, nap.Path); else if (needed && (now - nap.Since).TotalMinutes < 15) Note("pronto", nap.Name, nap.Path);
                         WakeOne(nap); naps.Remove(id); still.Remove(nap.Name);
                     }
-                    else Rested(nap.Name, nap.Path, now);
+                    else
+                    {
+                        Rested(nap.Name, nap.Path, now);
+                        // Falta memoria y este sigue dormido: también cede la suya. Cada tanto: repetirlo seguido haría trabajar al disco.
+                        if (tight && (now - nap.Trimmed).TotalMinutes >= 30) { Shrink(id); nap.Trimmed = now; }
+                    }
                 }
                 foreach (var entry in parents.Values)
                 {
@@ -4123,11 +4397,14 @@ public static class Sleeper
                     if (avoid.Contains(name)) { Rested(name, path, now); continue; }
                     uint done = GameBooster.Quiet(entry.Id);
                     if (done == 0) continue;
-                    naps[entry.Id] = new Nap { Id = entry.Id, Born = born, Done = done, Name = name, Path = path, Since = now, Chain = chain }; added++;
-                    if (tight) Shrink(entry.Id);
+                    // El disco y la placa de video también son primero para lo que estás usando. Al despertar vuelve todo.
+                    done |= GameBooster.Yield(entry.Id, null);
+                    var fresh = new Nap { Id = entry.Id, Born = born, Done = done, Name = name, Path = path, Since = now, Chain = chain }; naps[entry.Id] = fresh; added++;
+                    if (tight) { Shrink(entry.Id); fresh.Trimmed = now; }
                 }
                 marks = next; Save();
             }
+            if (tight) Interlocked.Add(ref released, Math.Max(0, GameBooster.FreeMemory() - room));
             GameBooster.HealAll();
             return added;
         }

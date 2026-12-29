@@ -97,6 +97,10 @@ public sealed class LoadMeter
 public sealed class ProgramUse
 {
     public int Id; public string Name = "", Path = ""; public double Seconds; public long Read, Written, Other, Memory; public DateTime Started;
+    // Lo que ocupa ahora en los módulos, sin lo compartido: el mismo número que el Administrador de tareas. Memory es lo que tiene reservado.
+    public long InUse;
+    // En qué sesión corre: los servicios van en la 0.
+    public int Session;
 
     [StructLayout(LayoutKind.Sequential)] private struct Io { public ulong ReadOps, WriteOps, OtherOps, ReadBytes, WriteBytes, OtherBytes; }
     [DllImport("kernel32.dll")] private static extern IntPtr OpenProcess(uint access, bool inherit, int id);
@@ -104,8 +108,47 @@ public sealed class ProgramUse
     [DllImport("kernel32.dll")] private static extern bool GetProcessTimes(IntPtr process, out long created, out long exited, out long kernel, out long user);
     [DllImport("kernel32.dll")] private static extern bool GetProcessIoCounters(IntPtr process, out Io counters);
 
+    [DllImport("ntdll.dll")] private static extern int NtQuerySystemInformation(int kind, IntPtr data, int size, out int needed);
+
+    // Todos los procesos en una sola lectura, como el Administrador de tareas: no hay que abrirlos de a uno, y así también
+    // se ven los servicios y el antivirus, que sin permisos no se dejan abrir.
+    private static Dictionary<int, ProgramUse> Table()
+    {
+        if (IntPtr.Size != 8) return null;
+        int size = 1 << 20, needed;
+        for (int turn = 0; turn < 5; turn++)
+        {
+            IntPtr data = Marshal.AllocHGlobal(size);
+            try
+            {
+                int answer = NtQuerySystemInformation(5, data, size, out needed);
+                if (answer == unchecked((int)0xC0000004)) { size = Math.Max(needed, size) + 262144; continue; }
+                if (answer != 0) return null;
+                var found = new Dictionary<int, ProgramUse>();
+                for (long at = data.ToInt64(); ; )
+                {
+                    var row = new IntPtr(at); int next = Marshal.ReadInt32(row), id = (int)Marshal.ReadInt64(row, 80);
+                    if (id > 4)
+                    {
+                        int length = Marshal.ReadInt16(row, 56) / 2; IntPtr text = Marshal.ReadIntPtr(row, 64);
+                        string name = text == IntPtr.Zero ? "" : Marshal.PtrToStringUni(text, length);
+                        if (name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) name = name.Substring(0, name.Length - 4);
+                        var use = new ProgramUse { Id = id, Name = name, Memory = Marshal.ReadInt64(row, 200), InUse = Marshal.ReadInt64(row, 8), Session = Marshal.ReadInt32(row, 100), Seconds = (Marshal.ReadInt64(row, 40) + Marshal.ReadInt64(row, 48)) / 1e7,
+                            Read = Marshal.ReadInt64(row, 232), Written = Marshal.ReadInt64(row, 240), Other = Marshal.ReadInt64(row, 248) };
+                        long born = Marshal.ReadInt64(row, 32); if (born > 0) use.Started = DateTime.FromFileTime(born);
+                        found[id] = use;
+                    }
+                    if (next == 0) return found; at += next;
+                }
+            }
+            finally { Marshal.FreeHGlobal(data); }
+        }
+        return null;
+    }
+
     public static Dictionary<int, ProgramUse> All()
     {
+        try { var table = Table(); if (table != null && table.Count > 0) return table; } catch (Exception) { }
         var found = new Dictionary<int, ProgramUse>();
         foreach (var process in Process.GetProcesses())
         {
@@ -114,7 +157,7 @@ public sealed class ProgramUse
                 try
                 {
                     if (process.Id <= 4) continue;
-                    var use = new ProgramUse { Id = process.Id, Name = process.ProcessName, Memory = process.PrivateMemorySize64 };
+                    var use = new ProgramUse { Id = process.Id, Name = process.ProcessName, Memory = process.PrivateMemorySize64, Session = process.SessionId };
                     IntPtr handle = OpenProcess(0x1000, false, process.Id);
                     if (handle != IntPtr.Zero)
                     {

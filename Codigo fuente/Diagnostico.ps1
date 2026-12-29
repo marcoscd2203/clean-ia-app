@@ -403,7 +403,8 @@ function Save-FrameTrace($item, [string]$owner) {
 }
 
 # Corre callado mientras la persona abre el juego. Cuatro tramos alternados (sin, con, sin, con): así un cambio de escena no favorece a ninguno.
-function Measure-GameFps([string]$folder, [int]$part = 25, [int]$warm = 40, [int]$patience = 1500) {
+# $auto: la primera vez que se juega a algo, sin que nadie la pida. El modo juego queda puesto mientras espera a que empiece la partida.
+function Measure-GameFps([string]$folder, [int]$part = 25, [int]$warm = 40, [int]$patience = 1500, [bool]$auto = $false) {
     $stop = { param($text) try { [IO.File]::WriteAllText("$folder\cancelar", '') } catch { }; [pscustomobject]@{ Ok = $false; Motivo = $text } }
     $reason = { $text = ''; try { $text = [IO.File]::ReadAllText("$folder\cancelar") } catch { }; if (-not $text) { $text = 'Cancelaste la medición.' }; [pscustomobject]@{ Ok = $false; Motivo = $text } }
     $clock = [Diagnostics.Stopwatch]::StartNew(); $known = @(Get-KnownGames); $seen = 0; $game = $null
@@ -414,6 +415,7 @@ function Measure-GameFps([string]$folder, [int]$part = 25, [int]$warm = 40, [int
         $front = [GameBooster]::Foreground()
         if ($front.Path -and $front.Id -ne $PID -and (Test-IsGame $front.Path $front.FullScreen (Get-Settings) $known)) { if ($seen -eq $front.Id) { $game = $front } else { $seen = $front.Id } } else { $seen = 0 }
     }
+    if ($auto) { [void](Start-GameMode $game.Id $game.Path $true) }
     # El menú y la carga no cuentan.
     Start-Sleep -Seconds $warm
     [IO.File]::WriteAllText("$folder\empezar", '')
@@ -443,9 +445,27 @@ function Save-FpsResult([string]$name, [DateTime[]]$frames, $parts) {
     $off = & $measure $false; $on = & $measure $true
     if ($off.Frames -lt 60 -or $on.Frames -lt 60) { return [pscustomobject]@{ Ok = $false; Motivo = 'Salieron muy pocas imágenes para comparar.' } }
     $entry = @{ Fecha = (Get-Date).ToString('o'); Nombre = $name; Sin = [Math]::Round($off.Average, 1); Con = [Math]::Round($on.Average, 1); SinBajo = [Math]::Round($off.Low, 1); ConBajo = [Math]::Round($on.Low, 1) }
-    Write-Json $fpsFile @{ Pruebas = @(@((Read-Json $fpsFile @{}).Pruebas | Where-Object { $_ }) + $entry | Select-Object -Last 30) }
+    $saved = Read-Json $fpsFile @{}; $saved.Pruebas = @(@($saved.Pruebas | Where-Object { $_ }) + $entry | Select-Object -Last 30)
+    if ($saved.Intentos -is [hashtable]) { $saved.Intentos.Remove($name) }
+    Write-Json $fpsFile $saved
     [pscustomobject]@{ Ok = $true; Prueba = $entry }
 }
+# ¿Toca medir solo este juego? Una vez por mes cada uno, y si no sale en tres partidas no se insiste.
+# Nunca si Windows va a mostrar el cartel de permiso: sacaría a la persona de la partida.
+function Test-FpsDue([string]$path) {
+    if (-not (Get-Settings).MedirFps) { return $false }
+    $name = Get-GameName $path; $saved = Read-Json $fpsFile @{}
+    if ($saved.Intentos -is [hashtable] -and [int]$saved.Intentos[$name] -ge 3) { return $false }
+    if (@($saved.Pruebas | Where-Object { $_ -and $_.Nombre -eq $name -and ((Get-Date) - [DateTime]::Parse($_.Fecha)).TotalDays -lt 30 }).Count) { return $false }
+    return -not (Test-ElevationPrompt)
+}
+
+function Add-FpsTry([string]$path) {
+    $name = Get-GameName $path; $saved = Read-Json $fpsFile @{}
+    if ($saved.Intentos -isnot [hashtable]) { $saved.Intentos = @{} }
+    $saved.Intentos[$name] = 1 + [int]$saved.Intentos[$name]; Write-Json $fpsFile $saved
+}
+
 function Get-FpsTests { @((Read-Json $fpsFile @{}).Pruebas | Where-Object { $_ } | Sort-Object { $_.Fecha } -Descending) }
 
 # Menos de 3 % de diferencia entra en lo que varía una partida de un momento a otro: no se vende como mejora.
@@ -530,7 +550,7 @@ function Get-Diagnosis($internet = $null) {
 
     $tests = @(Get-FpsTests)
     if ($tests.Count) { & $row 'fps' 'FPS antes y después' 'Info' "$($tests[0].Nombre): $([int]$tests[0].Sin) → $([int]$tests[0].Con) FPS" (Format-FpsResult $tests[0]) 'Medir un juego' $tests }
-    else { & $row 'fps' 'FPS antes y después' 'Info' 'Todavía sin medir' 'Compara los FPS de un juego con y sin modo juego, en la misma partida, para que veas si sirve.' 'Medir un juego' $tests }
+    else { & $row 'fps' 'FPS antes y después' 'Info' 'Todavía sin medir' 'Compara los FPS de un juego con y sin modo juego, en la misma partida, para que veas si sirve. Con el modo juego activado lo mido solo la primera vez que jugás a algo, si Windows no pide permiso.' 'Medir un juego' $tests }
 
     if ($internet) {
         $verdict = Get-InternetVerdict $internet
