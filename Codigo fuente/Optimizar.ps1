@@ -55,6 +55,8 @@ function Set-TweakValue($item, [string]$owner) {
                 "$hp\Windows\WindowsAI" = 'DisableAIDataAnalysis'
                 "$hp\Dsh" = 'AllowNewsAndInterests'
                 "$hp\Edge" = 'StartupBoostEnabled', 'BackgroundModeEnabled'
+                'HKLM\SOFTWARE\Policies\Google\Chrome' = 'BackgroundModeEnabled'
+                'HKCU\Software\Microsoft\Windows NT\CurrentVersion\Winlogon' = 'RestartApps'
                 "$cv\Explorer\AutoplayHandlers" = 'DisableAutoplay'
                 "$hp\Windows\WindowsUpdate" = 'TargetReleaseVersion', 'TargetReleaseVersionInfo', 'ProductVersion', 'ExcludeWUDriversInQualityUpdate', 'SetDisableUXWUAccess'
                 "$hp\Windows\WindowsUpdate\AU" = 'NoAutoUpdate', 'AUOptions'
@@ -214,6 +216,7 @@ function Get-PcProfile {
     try { $build = [int](Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -ErrorAction Stop).CurrentBuildNumber } catch { }
     return @{
         Compilacion = $build
+        Chrome = [bool]@('HKLM:', 'HKCU:' | Where-Object { Test-Path -LiteralPath "$_\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe" }).Count
         Portatil = $portable; Planes = $plans; Hibernacion = ($power -and [string]$power.HibernateEnabled -eq '1')
         SistemaEn = $(if ($system) { $system.Tipo } else { '' }); HaySsd = [bool]@($disks | Where-Object { $_.Tipo -eq 'SSD' }).Count
     }
@@ -349,6 +352,14 @@ function Get-TweakCatalog($pc) {
     @{ Id = 'edge'; Grupo = 'Segundo plano'; Nombre = 'Edge siempre cargado'; Sugerir = 'Opcional'; Bien = 'Apagado'; Mal = 'Permitido'; Reinicio = 'sesion'
        Que = 'Edge no queda cargado en memoria cuando lo cerrás ni al prender la compu.'; Costo = 'Abre un poco más lento, y sus ajustes dicen «administrado por tu organización».'
        Valores = @((New-TweakValue "$policy\Edge" 'StartupBoostEnabled' 0 1), (New-TweakValue "$policy\Edge" 'BackgroundModeEnabled' 0 1)) }
+    if ($pc.Chrome) {
+        @{ Id = 'chrome'; Grupo = 'Segundo plano'; Nombre = 'Chrome abierto después de cerrarlo'; Sugerir = 'Opcional'; Bien = 'Apagado'; Mal = 'Permitido'; Reinicio = 'sesion'
+           Que = 'Chrome se cierra de verdad al cerrar su ventana, y devuelve su memoria.'; Costo = 'Sus avisos llegan solo con Chrome abierto, y sus ajustes dicen «administrado por tu organización».'
+           Valores = @(New-TweakValue 'HKLM\SOFTWARE\Policies\Google\Chrome' 'BackgroundModeEnabled' 0 1) }
+    }
+    @{ Id = 'reabrir-apps'; Grupo = 'Segundo plano'; Nombre = 'Reabrir las apps al volver a entrar'; Sugerir = 'Opcional'; Bien = 'Apagado'; Mal = 'Activado'; Reinicio = 'sesion'
+       Que = 'Al prender la PC, Windows no vuelve a abrir solo lo que habías dejado abierto. Arranca con más memoria libre.'; Costo = 'Lo que tenías abierto al apagar lo abrís vos.'
+       Valores = @(New-TweakValue 'HKCU\Software\Microsoft\Windows NT\CurrentVersion\Winlogon' 'RestartApps' 0 0) }
     $widgets = if ($eleven) { New-TweakValue "$policy\Dsh" 'AllowNewsAndInterests' 0 1 } else { New-TweakValue "$policy\Windows\Windows Feeds" 'EnableFeeds' 0 1 }
     @{ Id = 'widgets'; Grupo = 'Segundo plano'; Nombre = $(if ($eleven) { 'Widgets' } else { 'Noticias e intereses' }); Sugerir = 'Opcional'; Bien = 'Apagados'; Mal = 'Activados'; Reinicio = 'equipo'
        Que = 'Saca el panel de clima y noticias, que mantiene varios procesos abiertos.'; Costo = 'Perdés el clima en la barra de tareas.'; Valores = @($widgets) }
@@ -828,24 +839,14 @@ function Invoke-DriveOptimize([string[]]$letters, $progress) {
 
 # ---------------------------------------------------------------- Qué usa la memoria
 
-# Junta los procesos de un mismo programa. La memoria privada es la que de verdad se libera al cerrarlo.
+# Junta los procesos de un mismo programa. El número es el del Administrador de tareas: lo que ocupa ahora, sin lo compartido.
+# Sistema y Tuyos son la suma de todos, no solo de los que se muestran.
 function Get-MemoryUse([int]$top = 12) {
-    $groups = @{}
-    foreach ($process in [Diagnostics.Process]::GetProcesses()) {
-        try {
-            $name = $process.ProcessName
-            if ($name -in 'Idle', 'System', 'Registry', 'Memory Compression') { continue }
-            if (-not $groups[$name]) { $groups[$name] = @{ Bytes = 0L; Procesos = 0; Titulo = '' } }
-            $groups[$name].Bytes += $process.PrivateMemorySize64; $groups[$name].Procesos++
-            if (-not $groups[$name].Titulo) { $groups[$name].Titulo = try { ([string]$process.MainModule.FileVersionInfo.FileDescription).Trim() } catch { '' } }
-        } catch { } finally { $process.Dispose() }
-    }
     $os = Get-CimInstance Win32_OperatingSystem
-    $list = @($groups.Keys | Sort-Object { -$groups[$_].Bytes } | Select-Object -First $top | ForEach-Object {
-        $title = $groups[$_].Titulo
-        [pscustomobject]@{ Proceso = $_; Nombre = $(if ($_ -eq 'svchost') { 'Servicios de Windows' } elseif ($title) { $title } else { $_ }); Procesos = $groups[$_].Procesos; Bytes = [long]$groups[$_].Bytes }
-    })
-    return [pscustomobject]@{ Total = [long]$os.TotalVisibleMemorySize * 1KB; Libre = [long]$os.FreePhysicalMemory * 1KB; Programas = $list }
+    $all = @([ProcessBoard]::Measure(0, $false)); $system = 0L; $yours = 0L
+    foreach ($program in $all) { if ($program.Kind -eq 'Windows') { $system += $program.Memory } else { $yours += $program.Memory } }
+    $list = @($all | Select-Object -First $top | ForEach-Object { [pscustomobject]@{ Proceso = $_.Name; Nombre = $_.Title; Procesos = $_.Count; Bytes = [long]$_.Memory; Icono = $_.Icon } })
+    return [pscustomobject]@{ Total = [long]$os.TotalVisibleMemorySize * 1KB; Libre = [long]$os.FreePhysicalMemory * 1KB; Sistema = $system; Tuyos = $yours; Programas = $list }
 }
 
 # ---------------------------------------------------------------- Frenos ocultos del equipo
@@ -970,7 +971,7 @@ function Get-TweakScore($tweak, $facts, [int]$level) {
     if ($web -and $tweak.Id -eq 'entrega') { return 80 }
     if ($office -and $tweak.Id -eq 'menus') { return 64 }
     $weak = $facts.Ram -le 8.5GB -or $facts.Nucleos -le 4
-    $base = @{ entrega = 70; compatibilidad = 68; telemetria = 65; widgets = 63; edge = 63; servicios = 62; xbox = 62; destacados = 61; opinion = 61; 'a-medida' = 61
+    $base = @{ entrega = 70; compatibilidad = 68; telemetria = 65; widgets = 63; edge = 63; 'reabrir-apps' = 62; chrome = 58; servicios = 62; xbox = 62; destacados = 61; opinion = 61; 'a-medida' = 61
                bloqueo = 50; actividad = 50; errores = 48; efectos = 48; transparencias = 48; animaciones = 46; sysmain = 35; indice = 35 }[[string]$tweak.Id]
     if (-not $base) { return 0 }
     if ($tweak.Grupo -in 'Segundo plano', 'Fluidez') { $base += 8 * $level; if ($weak) { $base += 10 } }
@@ -1009,6 +1010,12 @@ function Get-SystemAnalysis($startup = $null, $progress = $null) {
     if (-not (Get-Settings).DormirFondo) {
         $plan = @([pscustomobject]@{ Tipo = 'Dormir'; Id = 'dormir'; Grupo = 'Segundo plano'; Nombre = 'Dormir lo que no uso'; Costo = 'Los programas sin ventana a la vista trabajan al mínimo, sin cerrarse. Al abrirlos se despiertan.'; Admin = $false; Puntaje = 90; Marcado = 'dormir' -notin (Get-OptimizerState).Rechazados; Elemento = $null }) + $plan
     }
+    $settings = Get-Settings
+    if (-not $settings.OptimizarSolo) {
+        $plan += [pscustomobject]@{ Tipo = 'Solo'; Id = 'solo'; Grupo = 'Segundo plano'; Nombre = 'Revisar la carga cada tanto y aligerarla'; Costo = 'Para que dure: miro cada dos minutos y, si algo carga la PC, lo pongo a trabajar al mínimo. Me quedo en la bandeja.'; Admin = $false; Puntaje = 85
+                                   Marcado = [bool]$settings.Bandeja -and 'solo' -notin (Get-OptimizerState).Rechazados; Elemento = $null }
+    }
+    $plan += @(Get-LimitPlan)
     $plan += @($startup | Where-Object { $_ -and $_.Encendido -and $_.Sobra -and -not $_.Cuidado } | ForEach-Object {
         [pscustomobject]@{ Tipo = 'Arranque'; Id = "arranque|$($_.Id)"; Grupo = 'Arranque'; Nombre = "Que $($_.Nombre) no se abra solo"; Costo = $_.Motivo; Admin = $_.Admin; Puntaje = 80; Marcado = $true; Elemento = $_ }
     })
@@ -1020,7 +1027,13 @@ function Get-SystemAnalysis($startup = $null, $progress = $null) {
     if ($facts.Disco -eq 'Disco rígido') { $tips.Add('Pasar Windows a un SSD acelera más que todos los ajustes juntos.') }
     elseif ($facts.Ram -le 4.5GB) { $tips.Add('Sumar memoria es lo que más se va a notar.') }
     foreach ($limit in @($facts.Limites | Where-Object { $_ -and $_.Estado -eq 'Mirar' })) { $tips.Add("$($limit.Que) $($limit.Arreglo)") }
-    foreach ($hog in @(Get-BackgroundHogs | Select-Object -First 2)) { $tips.Add("$($hog.Nombre) usa $($hog.Cpu) % del procesador cuando no estás. Si no lo dejás trabajando a propósito, fijate si lo necesitás.") }
+    foreach ($hog in @(Get-BackgroundHogs | Select-Object -First 2)) {
+        $tips.Add($(switch ($hog.Que) {
+            'memoria' { "$($hog.Nombre) ocupa $(Format-Size $hog.Bytes) de memoria aunque no lo uses. Si no lo necesitás, cerralo o quitalo de los que se abren solos." }
+            'disco' { "$($hog.Nombre) usa el disco sin parar cuando no estás. Si no lo dejás trabajando a propósito, fijate si lo necesitás." }
+            default { "$($hog.Nombre) usa $($hog.Cpu) % del procesador cuando no estás. Si no lo dejás trabajando a propósito, fijate si lo necesitás." }
+        }))
+    }
     [pscustomobject]@{ Puntaje = Get-TuneScore $load.Puntos @($plan | Where-Object { $_.Marcado }).Count; Hechos = $facts; Carga = $load; Plan = $plan; Consejos = $tips.ToArray(); ConIA = [bool]$trained; Instalada = Test-AIInstalled; Ajustes = $tweaks }
 }
 
@@ -1046,6 +1059,9 @@ function Get-TuneScore([int]$points, [int]$missing) { 100 - [Math]::Min(50, 5 * 
 $notGames = '^(chrome|msedge|firefox|opera|opera_gx|brave|vivaldi|iexplore|vlc|mpc-hc.*|mpc-be.*|potplayer.*|kodi|plex.*|stremio.*|netflix|spotify|powerpnt|winword|excel|outlook|ms-teams|teams|zoom|slack|mstsc|anydesk|teamviewer|parsecd|rustdesk|explorer|applicationframehost|searchhost|lockapp|obs64|code|devenv|photoshop|illustrator|premiere.*|afterfx|resolve|blender|wallpaper(32|64)|steam|steamwebhelper|epicgameslauncher|battle\.net|cleaniaapp|nitrosweep|powershell|pwsh|windowsterminal|vmware.*|virtualbox.*|vmconnect)$'
 # Con un juego abierto se siguen necesitando: tiendas, voz, grabación, sonido, música, placa de video, periféricos, antitrampas y antivirus.
 $gameFriends = '^(.*launcher.*|playnite.*|heroic.*|itch|rockstar.*|socialclub.*|amazon games.*|steam.*|gameoverlayui.*|epic.*|eos.*|battle\.net.*|agent|riot.*|valorant.*|ea(desktop|background.*|launcher|app)?|origin.*|ubisoft.*|upc|uplay.*|gog.*|galaxy.*|xbox.*|gaming.*|gamebar.*|gameinput.*|discord.*|teamspeak.*|ts3client.*|mumble|obs.*|streamlabs.*|medal.*|spotify|nv.*|nvidia.*|amd.*|radeon.*|atie.*|igfx.*|intel.*|rtss.*|msiafterburner|lghub.*|lcore|razer.*|rz.*|steelseries.*|corsair.*|icue.*|hyperx.*|ngenuity.*|logi.*|joytokey|ds4windows|rewasd.*|rtk.*|realtek.*|nahimic.*|voicemeeter.*|audio.*|easyanticheat.*|beservice.*|battleye.*|vgc|vgtray|vgk|faceit.*|esea.*|msmpeng|parsec.*|sunshine|virtualdesktop.*|vr.*|oculus.*|ovr.*|cleaniaapp)$'
+
+# Las ventanas de las tiendas son navegadores enteros: durante la partida nadie las mira. La tienda en sí, sus descargas y la nube siguen igual.
+$gameShells = '^(steamwebhelper|epicwebhelper|battle\.net helper|galaxyclient helper|uplaywebcore|upcwebcore|eacefsubprocess|qtwebengineprocess|socialclubhelper|riotclientuxrender)$'
 
 # Ayudantes de Windows que se pueden frenar sin que se note. El escritorio, el sonido, el teclado y todo lo demás de Windows no se toca.
 $windowsHelpers = '^(searchhost|searchapp|searchui|startmenuexperiencehost|widgets|widgetservice|widgetboard|phoneexperiencehost|yourphone.*|crossdeviceservice|backgroundtaskhost|onedrive.*|onedrivesetup|compattelrunner|mobsync|useroobebroker|copilot.*|aihost|msteams.*)$'
@@ -1117,37 +1133,45 @@ function Register-SleepNotes([string[]]$notes, [int]$band = [Math]::Floor((Get-D
     Save-Learning $learning
 }
 
-# Qué es cada programa abierto y qué se hace con él. Solo mira.
-function Get-ProcessReport([int]$seconds = 3) {
-    $all = @([Diagnostics.Process]::GetProcesses() | Where-Object { $_.Id -gt 4 })
-    $start = @{}; foreach ($process in $all) { $start[$process.Id] = [GameBooster]::Spent($process.Id) }
-    $watch = [Diagnostics.Stopwatch]::StartNew(); Start-Sleep -Seconds $seconds
-    $visible = [Sleeper]::Visible(); $sleeping = [Sleeper]::Names; $groups = @{}
-    $model = Get-SleepModel; $settings = Get-Settings
-    $total = $watch.Elapsed.TotalSeconds * [Environment]::ProcessorCount
-    foreach ($process in $all) {
-        try {
-            $name = $process.ProcessName; if ($name -in 'Registry', 'Memory Compression', 'Idle') { continue }
-            $path = [GameBooster]::PathOf($process.Id)
-            if (-not $groups[$name]) {
-                $state = if ($name -in $sleeping) { 'Dormido' } elseif (-not $path -or ($path.StartsWith($windowsPrefix, [StringComparison]::OrdinalIgnoreCase) -and $name -notmatch "(?i)$windowsHelpers")) { 'Lo necesita Windows' }
-                         elseif ($visible.Contains($name)) { 'En uso' } elseif ($name -match "(?i)$sleepKeep") { 'Lo dejo trabajar' } else { 'Sin usar' }
-                $decision = if ($state -in 'Dormido', 'En uso', 'Sin usar' -and $name -notmatch "(?i)$sleepKeep") { Get-SleepDecision $name $path $model $settings } else { $null }
-                if ($state -eq 'Sin usar' -and -not $decision.Dormir) { $state = 'Lo dejo despierto' }
-                $title = ''; if ($path -and $name -ne 'svchost') { try { $title = ([string][Diagnostics.FileVersionInfo]::GetVersionInfo($path).FileDescription).Trim() } catch { } }
-                $groups[$name] = [pscustomobject]@{ Proceso = $name; Nombre = $(if ($name -eq 'svchost') { 'Servicios de Windows' } elseif ($title) { $title } else { $name }); Estado = $state; Decision = $decision; Cpu = 0.0; Bytes = 0L; Procesos = 0 }
-            }
-            $group = $groups[$name]; $group.Procesos++; $group.Bytes += $process.PrivateMemorySize64
-            $group.Cpu += 100 * [Math]::Max(0.0, [GameBooster]::Spent($process.Id) - $start[$process.Id]) / $total
-        } catch { } finally { $process.Dispose() }
+# Qué es cada programa abierto y qué se hace con él. Solo mira. Con $video también dice cuánto usa de la placa: tarda un segundo más.
+function Get-ProcessReport([int]$seconds = 3, [bool]$video = $false) {
+    $programs = @([ProcessBoard]::Measure(1000 * $seconds, $video))
+    $visible = [Sleeper]::Visible(); $sleeping = [Sleeper]::Names; $model = Get-SleepModel; $settings = Get-Settings
+    $rows = foreach ($program in $programs) {
+        $name = $program.Name; $path = $program.File
+        $state = if ($name -in $sleeping) { 'Dormido' } elseif (-not $path -or ($path.StartsWith($windowsPrefix, [StringComparison]::OrdinalIgnoreCase) -and $name -notmatch "(?i)$windowsHelpers")) { 'Lo necesita Windows' }
+                 elseif (-not $program.Mine) { 'Es un servicio' } elseif ($visible.Contains($name)) { 'En uso' } elseif ($name -match "(?i)$sleepKeep") { 'Lo dejo trabajar' } else { 'Sin usar' }
+        $decision = if ($state -in 'Dormido', 'En uso', 'Sin usar' -and $name -notmatch "(?i)$sleepKeep") { Get-SleepDecision $name $path $model $settings } else { $null }
+        if ($state -eq 'Sin usar' -and -not $decision.Dormir) { $state = 'Lo dejo despierto' }
+        [pscustomobject]@{ Proceso = $name; Nombre = $program.Title; Estado = $state; Decision = $decision; Cpu = [double]$program.Cpu; Bytes = [long]$program.Memory; Disco = [double]$program.Disk; Placa = [double]$program.Gpu
+                           Procesos = $program.Count; Clase = $program.Kind; Icono = $program.Icon }
     }
-    $groups.Values | Sort-Object @{ Expression = { [Math]::Round($_.Cpu, 1) }; Descending = $true }, @{ Expression = 'Bytes'; Descending = $true }
+    @($rows) | Sort-Object @{ Expression = { [Math]::Round($_.Cpu, 1) }; Descending = $true }, @{ Expression = 'Bytes'; Descending = $true }
+}
+
+# Cuánto pesa todo junto. Lo de la propia app no cuenta: mientras mide, trabaja.
+function Get-PcLoad($programs) {
+    $sum = { param($rows, $field) [double](@($rows) | Measure-Object $field -Sum).Sum }
+    $others = @($programs | Where-Object { $_ -and $_.Proceso -notin 'CleanIAApp', 'powershell' }); $windows = @($others | Where-Object { $_.Clase -eq 'Windows' }); $rest = @($others | Where-Object { $_.Clase -ne 'Windows' })
+    @{ Cpu = & $sum $others 'Cpu'; Disco = & $sum $others 'Disco'; Libre = [GameBooster]::FreeMemory()
+       WindowsCpu = & $sum $windows 'Cpu'; WindowsBytes = [long](& $sum $windows 'Bytes'); TuyosCpu = & $sum $rest 'Cpu'; TuyosBytes = [long](& $sum $rest 'Bytes') }
+}
+
+# Cada cuánto y con qué fuerza se duerme lo que no se usa. Tranquila: a los cinco minutos sin usarse, y solo se pide memoria si queda poca.
+# Con un programa pesado adelante (un juego sin modo juego, un editor de video) o con la PC cargada, enseguida. $heavy: el nombre del pesado.
+function Get-SweepPlan([bool]$auto, [string]$heavy, [int]$memory, [double]$background) {
+    if (-not $auto) { return @{ Minutos = 5; Apretar = 25; Motivo = '' } }
+    if ($heavy) { return @{ Minutos = 1; Apretar = 50; Motivo = 'pesado' } }
+    if ($memory -ge 70) { return @{ Minutos = 2; Apretar = 40; Motivo = 'memoria' } }
+    if ($background -ge 15) { return @{ Minutos = 2; Apretar = 25; Motivo = 'procesador' } }
+    return @{ Minutos = 5; Apretar = 25; Motivo = '' }
 }
 
 # ---------------------------------------------------------------- Optimizador automático
 
 # Lo único que puede cambiar solo: nada de esto quita una función, cambia cómo se ve Windows ni pide permiso. El resto espera tu visto bueno.
-$autoTweaks = 'modo-juego', 'grabacion', 'apps-solas', 'publicidad', 'sugerencias', 'recomendados', 'destacados', 'opinion', 'a-medida'
+$autoTweaks = 'modo-juego', 'grabacion', 'apps-solas', 'publicidad', 'sugerencias', 'recomendados', 'destacados', 'opinion', 'a-medida',
+    'espera-inicio', 'menus', 'entrega', 'edge', 'compatibilidad', 'turnos', 'red-ventana', 'cache-servidor', 'trim', 'mantenimiento'
 
 function Get-OptimizerState {
     $state = Read-Json $optimizerFile @{}
@@ -1172,33 +1196,89 @@ function Test-OptimizeDue($settings, [int]$idle, [bool]$battery) {
 
 function Test-StillIdle { try { [Presence]::IdleSeconds() -ge 60 -and -not [Presence]::IsBusy() } catch { $false } }
 
-# Qué programas trabajan con la PC libre: compara el tiempo de procesador al principio y al final de unos segundos.
+# Qué programas cargan la PC cuando está libre: procesador, disco, o mucha memoria sin tener una ventana. Solo los que se notan.
 function Get-ProcessSample([int]$seconds = 5) {
-    $read = {
-        $times = @{}
-        foreach ($process in [Diagnostics.Process]::GetProcesses()) {
-            try { if ($process.Id -gt 4 -and $process.Id -ne $PID) { $times[$process.Id] = @{ Nombre = $process.ProcessName; Tiempo = $process.TotalProcessorTime.TotalSeconds } } } catch { } finally { $process.Dispose() }
-        }
-        $times
-    }
-    $clock = [Diagnostics.Stopwatch]::StartNew()
-    $before = & $read; Start-Sleep -Seconds $seconds; $after = & $read
-    $total = $clock.Elapsed.TotalSeconds * [Environment]::ProcessorCount
-    $sum = @{}
-    foreach ($id in $after.Keys) { if ($before[$id] -and $before[$id].Nombre -eq $after[$id].Nombre) { $sum[$after[$id].Nombre] += $after[$id].Tiempo - $before[$id].Tiempo } }
-    foreach ($name in $sum.Keys) {
-        $cpu = [Math]::Round(100 * $sum[$name] / $total, 1)
-        if ($cpu -ge 3) { @{ Nombre = $name; Cpu = $cpu } }
+    $big = [Math]::Max(700MB, 0.06 * [GameBooster]::TotalMemory())
+    foreach ($program in [ProcessBoard]::Measure(1000 * $seconds, $false)) {
+        if ($program.Name -in 'CleanIAApp', 'powershell') { continue }
+        $cpu = [Math]::Round($program.Cpu, 1); $heavy = $program.Kind -eq 'Fondo' -and $program.Memory -ge $big; $disk = $program.Disk -ge 1MB
+        if ($cpu -ge 3 -or $heavy -or $disk) { @{ Nombre = $program.Name; Titulo = $program.Title; Cpu = $(if ($cpu -ge 3) { $cpu } else { 0 }); Bytes = $(if ($heavy) { [long]$program.Memory } else { 0L }); Disco = $(if ($disk) { [long]$program.Disk } else { 0L }) } }
     }
 }
 
 # Los que aparecen en al menos tres de los últimos análisis. Uno solo puede ser una tarea suelta.
 function Get-BackgroundHogs {
     $seen = @{}
-    foreach ($sample in (Get-OptimizerState).Muestras) { foreach ($program in @($sample.Programas | Where-Object { $_ })) { $seen[[string]$program.Nombre] = @($seen[[string]$program.Nombre]) + [double]$program.Cpu | Where-Object { $_ } } }
-    @(foreach ($name in $seen.Keys) {
-        if (@($seen[$name]).Count -ge 3) { [pscustomobject]@{ Nombre = $name; Veces = @($seen[$name]).Count; Cpu = [int][Math]::Round((@($seen[$name]) | Measure-Object -Average).Average) } }
-    }) | Sort-Object Cpu -Descending
+    foreach ($sample in (Get-OptimizerState).Muestras) { foreach ($program in @($sample.Programas | Where-Object { $_ })) { $name = [string]$program.Nombre; if (-not $seen[$name]) { $seen[$name] = New-Object Collections.Generic.List[object] }; $seen[$name].Add($program) } }
+    $found = foreach ($name in $seen.Keys) {
+        # Uno por programa: lo que más se nota primero.
+        foreach ($kind in @('procesador', 'Cpu'), @('memoria', 'Bytes'), @('disco', 'Disco')) {
+            $values = @($seen[$name] | ForEach-Object { [double]$_[$kind[1]] } | Where-Object { $_ -gt 0 })
+            if ($values.Count -lt 3) { continue }
+            $average = ($values | Measure-Object -Average).Average; $title = [string]@($seen[$name] | ForEach-Object { $_.Titulo } | Where-Object { $_ })[-1]
+            [pscustomobject]@{ Nombre = $(if ($title) { $title } else { $name }); Que = $kind[0]; Veces = $values.Count; Cpu = $(if ($kind[0] -eq 'procesador') { [int][Math]::Round($average) } else { 0 }); Bytes = $(if ($kind[0] -eq 'procesador') { 0L } else { [long]$average }) }
+            break
+        }
+    }
+    @($found) | Where-Object { $_ } | Sort-Object Cpu, Bytes -Descending
+}
+
+# ---- Lo que carga la PC día tras día
+
+# Cada dos minutos se anota qué programas de fondo estaban trabajando, con la PC en reposo o en uso. Una vez es una tarea suelta; casi siempre, varios
+# días seguidos, es una carga: ahí conviene un límite que quede, no frenarlo un rato.
+$loadFile = Join-Path $dataFolder 'carga.json'
+function Get-LoadDiary { $diary = Read-Json $loadFile @{}; if ($diary.Dias -isnot [hashtable]) { $diary.Dias = @{} }; $diary }
+
+# $front: el proceso que está adelante, que trabaja porque lo estás usando.
+function Add-LoadSample([hashtable]$diary, $programs, [bool]$idle, [string]$front, [DateTime]$now = (Get-Date)) {
+    $key = $now.ToString('yyyy-MM-dd'); $when = if ($idle) { 'Reposo' } else { 'Uso' }
+    if ($diary.Dias[$key] -isnot [hashtable]) {
+        $diary.Dias[$key] = @{ Reposo = 0; Uso = 0; Programas = @{} }
+        $oldest = $now.AddDays(-7).ToString('yyyy-MM-dd'); foreach ($day in @($diary.Dias.Keys)) { if ($day -le $oldest) { $diary.Dias.Remove($day) } }
+    }
+    $today = $diary.Dias[$key]; $today[$when] = 1 + [int]$today[$when]
+    foreach ($program in $programs) {
+        if (($program.Cpu -lt 2 -and $program.Disk -lt 2MB) -or $program.Name -eq $front -or $program.Name -in 'CleanIAApp', 'powershell') { continue }
+        $entry = $today.Programas[$program.Name]
+        if ($entry -isnot [hashtable]) { $entry = $today.Programas[$program.Name] = @{ Titulo = $program.Title; Ruta = $program.File; Mio = $program.Mine; Reposo = 0; Uso = 0; Cpu = 0.0; Disco = 0.0 } }
+        $entry[$when] = 1 + [int]$entry[$when]; $entry.Cpu = [Math]::Round([double]$entry.Cpu + $program.Cpu, 1); $entry.Disco = [Math]::Round([double]$entry.Disco + $program.Disk)
+    }
+}
+
+# Los que estaban trabajando en un tercio de las veces que se miró, en tres días distintos o más.
+function Get-ChronicLoad($diary) {
+    $seen = @{}
+    foreach ($day in $diary.Dias.Values) {
+        foreach ($when in 'Reposo', 'Uso') {
+            if ([int]$day[$when] -lt 15) { continue }
+            foreach ($name in $day.Programas.Keys) {
+                $entry = $day.Programas[$name]; if ([int]$entry[$when] -lt [int]$day[$when] / 3) { continue }
+                if (-not $seen[$name]) { $seen[$name] = @{ Dias = @{}; Cuando = @{}; Veces = 0; Cpu = 0.0; Disco = 0.0; Entrada = $entry } }
+                $seen[$name].Dias[$day] = $true; $seen[$name].Cuando[$when] = $true
+                if ($seen[$name].Dias.Count -gt $seen[$name].Vistos) { $seen[$name].Vistos = $seen[$name].Dias.Count; $seen[$name].Veces += [int]$entry.Reposo + [int]$entry.Uso; $seen[$name].Cpu += [double]$entry.Cpu; $seen[$name].Disco += [double]$entry.Disco }
+            }
+        }
+    }
+    foreach ($name in $seen.Keys) {
+        $one = $seen[$name]; if ($one.Dias.Count -lt 3) { continue }
+        [pscustomobject]@{ Proceso = $name; Nombre = [string]$one.Entrada.Titulo; Ruta = [string]$one.Entrada.Ruta; Mio = [bool]$one.Entrada.Mio; Dias = $one.Dias.Count; Cpu = [Math]::Round($one.Cpu / [Math]::Max(1, $one.Veces), 1)
+                           Disco = [long]($one.Disco / [Math]::Max(1, $one.Veces)); Cuando = $(if ($one.Cuando.Count -eq 2) { 'siempre' } elseif ($one.Cuando.Reposo) { 'en reposo' } else { 'mientras la usás' }) }
+    }
+}
+
+# Se puede limitar lo tuyo que no trabaja a propósito. Windows, el antivirus, los servicios y lo que hace falta para jugar quedan como están.
+function Test-CanLimit($load) {
+    $load.Mio -and $load.Ruta -and $load.Proceso -notmatch "(?i)$sleepKeep" -and -not $load.Ruta.StartsWith($windowsPrefix, [StringComparison]::OrdinalIgnoreCase) -and (Test-CanQuiet $load.Proceso $load.Ruta '?:\')
+}
+
+function Get-LimitPlan {
+    $limited = @((Get-Settings).Limitados | ForEach-Object { $_.Ruta })
+    foreach ($load in @(Get-ChronicLoad (Get-LoadDiary) | Where-Object { $_.Ruta -notin $limited -and (Test-CanLimit $_) } | Sort-Object Cpu -Descending)) {
+        $use = if ($load.Cpu -ge 2) { "usa $($load.Cpu) % del procesador" } else { 'no para de usar el disco' }
+        [pscustomobject]@{ Tipo = 'Limite'; Id = "limite|$($load.Proceso)"; Grupo = 'Segundo plano'; Nombre = "Limitar $($load.Nombre)"; Costo = "De fondo $use casi todos los días. Sigue andando, pero cede el paso. Se saca en Herramientas, «Límite por programa»."
+                           Admin = $false; Puntaje = 75; Marcado = "limite|$($load.Proceso)" -notin (Get-OptimizerState).Rechazados; Elemento = @{ Proceso = $load.Proceso; Nombre = $load.Nombre; Ruta = $load.Ruta; Solo = $true } }
+    }
 }
 
 # Analiza con prioridad baja, aplica lo seguro y deja anotado el resto. Si volvés a usar la compu, no cambia nada y prueba otro día.
@@ -1208,22 +1288,26 @@ function Invoke-AutoOptimize {
     $tune = Get-SystemAnalysis @(Get-StartupItems @())
     if (-not (Test-StillIdle)) { return }
     $state = Get-OptimizerState
-    $safe = @($tune.Plan | Where-Object { $_.Tipo -eq 'Ajuste' -and $_.Marcado -and -not $_.Admin -and $_.Id -in $autoTweaks -and $_.Id -notin $state.Rechazados -and $_.Id -notin $state.Aplicados })
+    # Lo que necesita permisos también, si Windows los da sin mostrar su cartel.
+    $silent = -not (Test-ElevationPrompt)
+    $safe = @($tune.Plan | Where-Object { $_.Tipo -eq 'Ajuste' -and $_.Marcado -and ($silent -or -not $_.Admin) -and $_.Id -in $autoTweaks -and $_.Id -notin $state.Rechazados -and $_.Id -notin $state.Aplicados })
     $gone = 'Su programa ya no existe*'
     $dead = @($tune.Plan | Where-Object { $_.Tipo -eq 'Arranque' -and -not $_.Admin -and $_.Costo -like $gone -and $_.Id -notin $state.Aplicados })
     $done = @(if ($safe.Count) { Invoke-Tweaks @($safe | ForEach-Object { $_.Id }) $null })
     if ($dead.Count) { $done += @(Disable-StartupItems @($dead | ForEach-Object { $_.Elemento }) | ForEach-Object { [pscustomobject]@{ Nombre = $_.Nombre; Ok = $_.Ok } }) }
-    $names = @($done | Where-Object { $_.Ok } | ForEach-Object { $_.Nombre })
+    # Los límites los pone la ventana, que es la que guarda los ajustes. Pocos por vez: así se nota cuál molestó, si alguno molesta.
+    $limits = @($tune.Plan | Where-Object { $_.Tipo -eq 'Limite' -and $_.Marcado -and $_.Id -notin $state.Rechazados -and $_.Id -notin $state.Aplicados } | Select-Object -First 3)
+    $names = @(@($done | Where-Object { $_.Ok } | ForEach-Object { $_.Nombre }) + @($limits | ForEach-Object { $_.Nombre }))
     # Una sola vez cada uno: si después aparece de nuevo como estaba, lo cambió alguien y se respeta.
-    $state.Aplicados = @(@($state.Aplicados) + @($safe + $dead | ForEach-Object { $_.Id }) | Select-Object -Unique)
-    $tried = @($safe + $dead | ForEach-Object { $_.Id })
+    $state.Aplicados = @(@($state.Aplicados) + @($safe + $dead + $limits | ForEach-Object { $_.Id }) | Select-Object -Unique)
+    $tried = @($safe + $dead + $limits | ForEach-Object { $_.Id })
     $waiting = @($tune.Plan | Where-Object { $_.Marcado -and $_.Id -notin $tried -and $_.Id -notin $state.Rechazados }).Count
     $score = Get-TuneScore $tune.Carga.Puntos $waiting
     $state.Muestras = @(@($state.Muestras) + @{ Fecha = (Get-Date).ToString('o'); Programas = $programs } | Select-Object -Last 14)
     $state.Puntajes = @(@($state.Puntajes) + @{ Fecha = (Get-Date).ToString('o'); Puntaje = $score } | Select-Object -Last 60)
     $state.Fecha = (Get-Date).ToString('o'); $state.Ultimos = $names; $state.Esperan = $waiting
     Write-Json $optimizerFile $state
-    [pscustomobject]@{ Hechos = $names; Esperan = $waiting; Puntaje = $score }
+    [pscustomobject]@{ Hechos = $names; Esperan = $waiting; Puntaje = $score; Limitar = @($limits | ForEach-Object { $_.Elemento }) }
 }
 
 # ---------------------------------------------------------------- Modo juego
@@ -1293,9 +1377,30 @@ function Save-GameProfile([string]$path, [string[]]$close, [string[]]$leave, [bo
     Save-Settings $settings
 }
 
+function Get-GameEntry([string]$path) { (Read-Json $gameLogFile @{})[(Get-GameFolder $path).ToLowerInvariant()] }
+# ¿La última vez anduvo mal? Entonces se aprieta desde el principio.
+function Test-GameSlow([string]$path) { [bool](Get-GameEntry $path).Exigente }
+
+# Servicios de Windows que usan disco y procesador y que un juego no necesita: el índice del buscador, la carga anticipada y el envío de datos de uso.
+# Se paran solo durante la partida. No se cambia cómo arrancan: aunque se corte la luz, al prender la PC están de nuevo. Defender, el sonido, la red
+# y las actualizaciones no se tocan.
+$gameServices = 'WSearch', 'SysMain', 'DiagTrack'
+
+# También corre como administrador (ver Invoke-ElevatedRemoval): no depende de nada más que de sí misma.
+function Set-GameService($item, [string]$owner) {
+    if ([string]$item.Servicio -notin 'WSearch', 'SysMain', 'DiagTrack') { throw 'Servicio no permitido.' }
+    if ($item.Parar) { Stop-Service -Name $item.Servicio -Force -ErrorAction Stop } else { Start-Service -Name $item.Servicio -ErrorAction Stop }
+}
+
+function Switch-GameServices([string[]]$names, [bool]$stop) {
+    if (-not @($names).Count -or (Test-ElevationPrompt)) { return }
+    $index = 0; $items = @(foreach ($name in $names) { @{ Indice = $index++; Servicio = $name; Parar = $stop } })
+    try { [void](Invoke-ElevatedRemoval $items 'Set-GameService' 'juego-servicios') } catch { }
+}
+
 # También sirve para repasar durante la partida: suma lo que se abrió después y no repite lo ya hecho.
-# $bare: sin cerrar programas, para medir (ver Measure-GameFps).
-function Start-GameMode([int]$id, [string]$path, [bool]$bare = $false) {
+# $bare: sin cerrar programas, para medir (ver Measure-GameFps). $hard: el juego va lento, así que lo demás trabaja solo con lo que sobra.
+function Start-GameMode([int]$id, [string]$path, [bool]$bare = $false, [bool]$hard = $false) {
     $own = Get-GameProfile $path
     $state = Read-Json $gameFile $null
     if ($state -and [int]$state.Id -ne $id) { [void](Stop-GameMode); $state = $null }
@@ -1317,41 +1422,54 @@ function Start-GameMode([int]$id, [string]$path, [bool]$bare = $false) {
     $done = @{}
     $first = $null -eq $state.Antes
     if ($first) { $state.Antes = 0; $state.Despues = 0; $state.Cerrados = @() }
+    # Una vez por partida, aunque antes se haya puesto a medias para medir.
+    $full = -not $bare -and -not $state.Entero
+    if ($full) {
+        $state.Entero = $true; $hard = $hard -or (Test-GameSlow $path)
+        $state.Servicios = @(if (-not (Test-ElevationPrompt)) { foreach ($name in $gameServices) { $service = Get-Service $name -ErrorAction SilentlyContinue; if ($service -and $service.Status -eq 'Running') { $name } } })
+        Write-Json $gameFile $state
+        Switch-GameServices $state.Servicios $true
+    }
+    if ($hard) { $state.Exigente = $true }
     foreach ($entry in @($state.Procesos | Where-Object { $_ })) { $list.Add($entry); $done["$($entry.Id)|$($entry.Inicio)"] = $true }
-    $close = @(if ($first -and -not $bare) { @((Get-Settings).CerrarAlJugar) + $own.Cerrar | Where-Object { $_ -and $_ -notin $own.Dejar } })
+    $close = @(if ($full) { @((Get-Settings).CerrarAlJugar) + $own.Cerrar | Where-Object { $_ -and $_ -notin $own.Dejar } })
     $found = New-Object Collections.Generic.List[object]
     # Los demás programas van a unos pocos núcleos aparte. El juego puede usar todos.
     $cores = [GameBooster]::SpareCores()
     foreach ($process in [Diagnostics.Process]::GetProcesses()) {
         try {
             if ($process.SessionId -ne $session -or $process.Id -in $id, $PID -or $process.ProcessName -in $own.Dejar) { continue }
-            if (-not (Test-CanQuiet $process.ProcessName ([GameBooster]::PathOf($process.Id)) $folder)) { continue }
+            $shell = $process.ProcessName -match "(?i)$gameShells"
+            if (-not $shell -and -not (Test-CanQuiet $process.ProcessName ([GameBooster]::PathOf($process.Id)) $folder)) { continue }
             # Como tocar la X: si hay algo sin guardar, el programa pregunta y queda abierto.
             if ($process.ProcessName -in $close -and $process.CloseMainWindow()) { $state.Cerrados = @(@($state.Cerrados) + $process.ProcessName | Select-Object -Unique) }
             $born = [string][GameBooster]::BornAt($process.Id)
-            if (-not $done["$($process.Id)|$born"]) { $found.Add(@{ Id = $process.Id; Inicio = $born; Prioridad = ''; Nombre = $process.ProcessName }) }
+            if (-not $done["$($process.Id)|$born"]) { $found.Add(@{ Id = $process.Id; Inicio = $born; Prioridad = ''; Nombre = $process.ProcessName; Tienda = $shell }) }
         } catch { } finally { $process.Dispose() }
     }
     if ($first -and $found.Count) { $state.Antes = Measure-Background @($found | ForEach-Object { $_.Id }) }
     foreach ($entry in $found) {
         $before = [GameBooster]::Quiet($entry.Id)
-        if ($before) { $entry.Prioridad = [string]($before -bor [GameBooster]::Yield($entry.Id, $cores)); $list.Add($entry) }
+        if ($before) { $entry.Prioridad = [string]($before -bor [GameBooster]::Yield($entry.Id, $(if ($entry.Tienda) { $null } else { $cores }))); $list.Add($entry) }
     }
+    if ($state.Exigente) { foreach ($entry in $list) { if ([string][GameBooster]::BornAt([int]$entry.Id) -eq [string]$entry.Inicio) { [void][GameBooster]::Press([int]$entry.Id) } } }
     if ($found.Count) { $state.Nucleos = @($cores).Count }
-    if (-not $bare) { $state.Liberada = [long]$state.Liberada + (Clear-GameMemory $list) }
+    # Al empezar se hace lugar antes: lo que el juego carga al principio ya encuentra memoria libre. Después, solo si se está por llenar.
+    if (-not $bare) { $state.Liberada = [long]$state.Liberada + (Clear-GameMemory $list ([GameBooster]::Memory()) $(if ($state.Exigente) { 45 } elseif ($full) { 55 } else { 80 })) }
     $state.Procesos = $list.ToArray()
     Write-Json $gameFile $state
     if ($first -and $found.Count) { $state.Despues = Measure-Background @($found | ForEach-Object { $_.Id }); Write-Json $gameFile $state }
     return Get-GameSummary $state
 }
 
-# Con la memoria casi llena, el juego espera al disco. Se saca lo que los frenados no están usando, una sola vez cada uno: repetirlo haría trabajar al disco.
-function Clear-GameMemory($entries, [int]$load = [GameBooster]::Memory()) {
-    if ($load -lt 80) { return 0L }
+# Con la memoria casi llena, el juego espera al disco. Se saca lo que los frenados no están usando.
+function Clear-GameMemory($entries, [int]$load = [GameBooster]::Memory(), [int]$from = 80) {
+    if ($load -lt $from) { return 0L }
     $before = [GameBooster]::FreeMemory(); $any = $false
     foreach ($entry in $entries) {
-        if ($entry.Vaciado -or [string][GameBooster]::BornAt([int]$entry.Id) -ne [string]$entry.Inicio) { continue }
-        if ([GameBooster]::Trim([int]$entry.Id)) { $entry.Vaciado = $true; $any = $true }
+        # Otra vez, recién a los veinte minutos: repetirlo seguido haría trabajar al disco.
+        if (($entry.Vaciado -and (-not $entry.VaciadoEn -or ((Get-Date) - [DateTime]::Parse($entry.VaciadoEn)).TotalMinutes -lt 20)) -or [string][GameBooster]::BornAt([int]$entry.Id) -ne [string]$entry.Inicio) { continue }
+        if ([GameBooster]::Trim([int]$entry.Id)) { $entry.Vaciado = $true; $entry.VaciadoEn = (Get-Date).ToString('o'); $any = $true }
     }
     if ($any) { return [Math]::Max(0L, [GameBooster]::FreeMemory() - $before) }
     return 0L
@@ -1361,7 +1479,7 @@ function Clear-GameMemory($entries, [int]$load = [GameBooster]::Memory()) {
 function Get-GameSummary($state) {
     [pscustomobject]@{ Id = [int]$state.Id; Ruta = $state.Ruta; Nombre = $state.Nombre; Desde = $state.Desde; Frenados = @($state.Procesos | Where-Object { $_ }).Count; Plan = [bool]$state.PlanPuesto
                        Antes = [double]$state.Antes; Despues = [double]$state.Despues; Cerrados = @($state.Cerrados | Where-Object { $_ }).Count
-                       Nucleos = [int]$state.Nucleos; Liberada = [long]$state.Liberada }
+                       Nucleos = [int]$state.Nucleos; Liberada = [long]$state.Liberada; Exigente = [bool]$state.Exigente; Servicios = @($state.Servicios | Where-Object { $_ }).Count }
 }
 
 # Programas abiertos con ventana que se podrían cerrar antes de jugar, del que más memoria usa al que menos.
@@ -1404,13 +1522,14 @@ function Stop-GameMode {
         try { if ([string][GameBooster]::BornAt([int]$entry.Id) -eq [string]$entry.Inicio) { [GameBooster]::Restore([int]$entry.Id, [uint32]$entry.Prioridad) } } catch { }
     }
     [void][GameBooster]::HealAll()
+    Switch-GameServices @($state.Servicios | Where-Object { $_ }) $false
     if ($state.PlanPuesto -and (Get-TweakValue @{ Tipo = 'Plan' }).Dato -eq $state.PlanPuesto) { try { Set-TweakValue @{ Tipo = 'Plan'; Dato = $state.Plan } '' } catch { } }
     $minutes = [int]((Get-Date) - [DateTime]::Parse($state.Desde)).TotalMinutes
     $log = Read-Json $gameLogFile @{}
     $folder = (Get-GameFolder $state.Ruta).ToLowerInvariant()
     $old = $log[$folder]
     $log[$folder] = @{ Nombre = $state.Nombre; Ruta = $state.Ruta; Ultima = (Get-Date).ToString('o'); Minutos = $minutes + $(if ($old) { [int]$old.Minutos } else { 0 }) }
-    if ($old) { $log[$folder].Partidas = @($old.Partidas | Where-Object { $_ }); $log[$folder].Avisado = $old.Avisado }
+    if ($old) { $log[$folder].Partidas = @($old.Partidas | Where-Object { $_ }); $log[$folder].Avisado = $old.Avisado; $log[$folder].Exigente = $old.Exigente; $log[$folder].Mejora = $old.Mejora; $log[$folder].Salud = $old.Salud }
     Write-Json $gameLogFile $log
     [IO.File]::Delete($gameFile)
     return [pscustomobject]@{ Nombre = $state.Nombre; Minutos = $minutes; Ruta = $state.Ruta }
@@ -1548,6 +1667,14 @@ function Get-Launchers($apps) {
 # Los actualizadores cambian el número de versión de su servicio: sin números sigue siendo el mismo.
 function Get-LauncherKey($piece) { ("$($piece.Tipo)|$($piece.Ruta)|$($piece.Valor)" -replace '\{[0-9A-Fa-f\-]{36}\}', '' -replace '\d+(\.\d+)*', '#').ToLowerInvariant() }
 
+# Un actualizador suele venir sin dibujo: ahí sirve el del programa al que pertenece.
+function Get-ProgramIcon([string[]]$files, [string]$app = '') {
+    $files = @($files | Where-Object { $_ })
+    if (-not $files.Count) { return $(if ($app) { "$app`n$([ProcessBoard]::ServiceIcon)" } else { [ProcessBoard]::ServiceIcon }) }
+    $own = @($files | ForEach-Object { [ProcessBoard]::IconOf($_) -split "`n" })
+    (@($own | Where-Object { $_ -notin [ProcessBoard]::PlainIcon, [ProcessBoard]::ServiceIcon }) + @($app -split "`n" | Where-Object { $_ }) + @($own[-1]) | Select-Object -Unique) -join "`n"
+}
+
 function Get-OffPrograms { @((Read-Json $offFile @{}).Programas | Where-Object { $_ -and $_.Id }) }
 function Save-OffPrograms($programs) { Write-Json $offFile @{ Programas = @($programs | Where-Object { @($_.Piezas).Count }) } }
 
@@ -1604,8 +1731,9 @@ function Get-RemovablePrograms($apps, $launchers = $null) {
         }
         $unused = [bool]@($pieces | Where-Object { $_.Sobra }).Count -or ($app -and $app.Nivel -eq 'Poco' -and $app.UltimoUso -and ((Get-Date) - $app.UltimoUso).TotalDays -ge $unusedAppDays)
         $how = @($pieces | ForEach-Object { switch ($_.Tipo) { 'Servicio' { 'Servicio' } 'Tarea' { 'Tarea' } default { 'Arranque' } } } | Select-Object -Unique) -join ', '
+        $files = @($pieces | ForEach-Object { $_.Programa } | Where-Object { $_ } | Select-Object -Unique)
         [pscustomobject]@{
-            Id = $key; Nombre = $name; Como = $how; Bytes = $bytes; Andando = [bool]($bytes -or @($pieces | Where-Object { $_.Andando }).Count)
+            Id = $key; Nombre = $name; Como = $how; Icono = Get-ProgramIcon $files ([string]$app.Icono); Bytes = $bytes; Andando = [bool]($bytes -or @($pieces | Where-Object { $_.Andando }).Count)
             Grupo = $(if ($first.Windows) { 'Windows' } elseif ($unused) { 'SinUso' } else { 'Programa' })
             Costo = $(if ($first.Windows) { $offWindows[$first.Valor][1] } else { Get-OffCost $text ([bool]@($pieces | Where-Object { $_.Tipo -eq 'Servicio' }).Count) (-not @($pieces | Where-Object { "$title $($_.Nombre) $($_.Programa)" -notmatch '(?i)updat|upgrade|actualiz' }).Count) })
             Admin = [bool]@($pieces | Where-Object { $_.Admin }).Count; Piezas = $pieces

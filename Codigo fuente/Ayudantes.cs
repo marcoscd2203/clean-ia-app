@@ -3214,7 +3214,12 @@ public class AppList : ModernList
     public event EventHandler MarkedChanged;
     public int IconCount { get { return icons.Count; } }
 
-    public AppList() { DetailColumn = 4; }
+    // Lado del dibujo en la vista de lista. Las filas sin Name no llevan ícono.
+    public int IconSide { get; set; }
+    // Al ordenar por otra columna, que los grupos sigan.
+    public bool KeepGroups { get; set; }
+
+    public AppList() { DetailColumn = 4; IconSide = 38; }
 
     public string LayoutName
     {
@@ -3431,7 +3436,8 @@ public class AppList : ModernList
 
     protected override int DrawLead(Graphics g, ListViewItem item, Rectangle cell)
     {
-        int used = 0, side = Px(38);
+        int used = base.DrawLead(g, item, cell), side = Px(IconSide);
+        if (item.Name.Length == 0) return used;
         if (AllowMarks)
         {
             int box = Px(18);
@@ -3439,7 +3445,7 @@ public class AppList : ModernList
             used = box + Px(12);
         }
         DrawIcon(g, item, new Rectangle(cell.X + used + Px(2), cell.Y + (cell.Height - side) / 2, side, side));
-        return used + side + Px(14);
+        return used + side + Px(IconSide < 38 ? 10 : 14);
     }
 
     public string[] Marked { get { var all = new string[marked.Count]; marked.CopyTo(all); return all; } }
@@ -3462,7 +3468,7 @@ public class AppList : ModernList
     protected override void OnColumnClick(ColumnClickEventArgs e)
     {
         // Los grupos son por uso: con otro orden se muestra una sola lista.
-        if (Groups.Count > 0) ShowGroups = e.Column == 1;
+        if (Groups.Count > 0 && !KeepGroups) ShowGroups = e.Column == 1;
         base.OnColumnClick(e);
     }
 
@@ -3774,10 +3780,40 @@ public static class GameBooster
         try { return EmptyWorkingSet(handle); } finally { CloseHandle(handle); }
     }
 
+    public static long TotalMemory()
+    {
+        var status = new MemoryStatus(); status.Length = (uint)Marshal.SizeOf(status);
+        return GlobalMemoryStatusEx(ref status) ? (long)status.TotalPhys : 0;
+    }
+
     public static long FreeMemory()
     {
         var status = new MemoryStatus(); status.Length = (uint)Marshal.SizeOf(status);
         return GlobalMemoryStatusEx(ref status) ? (long)status.AvailPhys : 0;
+    }
+
+    [StructLayout(LayoutKind.Sequential)] private struct ImageOf { public IntPtr Id; public ushort Length, Room; public IntPtr Text; }
+    [DllImport("ntdll.dll")] private static extern int NtQuerySystemInformation(int kind, ref ImageOf data, int size, out int needed);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern int QueryDosDevice(string drive, System.Text.StringBuilder target, int size);
+
+    // De los servicios y del antivirus, Windows no deja abrir el proceso, pero sí dice qué archivo es. Solo para mostrar su ícono y su nombre.
+    public static string FileOf(int id)
+    {
+        string path = PathOf(id); if (path.Length > 0) return path;
+        var data = new ImageOf { Id = (IntPtr)id, Room = 1040, Text = Marshal.AllocHGlobal(1040) };
+        try
+        {
+            int needed; if (NtQuerySystemInformation(88, ref data, Marshal.SizeOf(typeof(ImageOf)), out needed) != 0 || data.Length == 0) return "";
+            path = Marshal.PtrToStringUni(data.Text, data.Length / 2);
+        }
+        finally { Marshal.FreeHGlobal(data.Text); }
+        foreach (var drive in DriveInfo.GetDrives())
+        {
+            string letter = drive.Name.Substring(0, 2); var target = new System.Text.StringBuilder(260);
+            if (QueryDosDevice(letter, target, 260) == 0) continue;
+            string device = target + "\\"; if (path.StartsWith(device, StringComparison.OrdinalIgnoreCase)) return letter + "\\" + path.Substring(device.Length);
+        }
+        return "";
     }
 
     // Tiempo de procesador usado hasta ahora, en segundos.
@@ -3809,7 +3845,7 @@ public static class GameBooster
         lock (slowed) { Slow own; if (slowed.Count == 0 || (slowed.TryGetValue(id, out own) && own.Times > 0 && own.Born == BornAt(id))) return false; }
         IntPtr handle = OpenProcess(Query, false, id);
         if (handle == IntPtr.Zero) return false;
-        try { if (GetPriorityClass(handle) != BelowNormal || !Inherited(handle, id)) return false; } finally { CloseHandle(handle); }
+        try { uint now = GetPriorityClass(handle); if ((now != BelowNormal && now != Idle) || !Inherited(handle, id)) return false; } finally { CloseHandle(handle); }
         Set(id, Normal | DidMemory | DidDisk | DidVideo | DidCores);
         return true;
     }
@@ -3855,6 +3891,14 @@ public static class GameBooster
         finally { CloseHandle(handle); }
     }
 
+    // Un escalón más abajo, para un juego que va lento: trabaja solo con lo que sobra. Restore lo deja como estaba.
+    public static bool Press(int id)
+    {
+        IntPtr handle = OpenProcess(Query | SetInfo, false, id);
+        if (handle == IntPtr.Zero) return false;
+        try { return GetPriorityClass(handle) == BelowNormal && SetPriorityClass(handle, Idle); } finally { CloseHandle(handle); }
+    }
+
     public static void Restore(int id, uint done)
     {
         lock (slowed) { Slow mine; if (slowed.TryGetValue(id, out mine) && mine.Times > 0) mine.Times--; }
@@ -3868,7 +3912,8 @@ public static class GameBooster
         try
         {
             uint priority = done & 0xFFFFF;
-            if ((priority == Normal || priority == AboveNormal) && GetPriorityClass(handle) == BelowNormal) SetPriorityClass(handle, priority);
+            uint current = GetPriorityClass(handle);
+            if ((priority == Normal || priority == AboveNormal || priority == BelowNormal) && (current == BelowNormal || current == Idle) && current != priority) SetPriorityClass(handle, priority);
             uint memory = 5;
             var free = new Throttling { Version = 1 };
             if ((done & DidMemory) != 0) SetProcessInformation(handle, 0, ref memory, 4);
@@ -3902,7 +3947,7 @@ public static class GameBooster
 // los congela. Se despiertan en el momento en que pasan adelante: Windows avisa el cambio de ventana, no hay que estar preguntando.
 public static class Sleeper
 {
-    private sealed class Nap { public int Id; public long Born; public uint Done; public string Name, Path; public DateTime Since; public HashSet<string> Chain; }
+    private sealed class Nap { public int Id; public long Born; public uint Done; public string Name, Path; public DateTime Since, Trimmed; public HashSet<string> Chain; }
     private delegate void FrontChanged(IntPtr hook, uint kind, IntPtr window, int obj, int child, uint thread, uint time);
     private delegate bool WindowFound(IntPtr window, IntPtr data);
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] private struct Entry { public uint Size, Usage; public int Id; public IntPtr Heap; public uint Module, Threads; public int Parent; public int Priority; public uint Flags; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string File; }
@@ -4069,6 +4114,10 @@ public static class Sleeper
 
     public static Task SweepAsync(int minutes, int tightAt) { return Task.Run(() => { try { Sweep(minutes, tightAt); } catch { } }); }
 
+    private static long released;
+    // Memoria que devolvieron los dormidos desde la última vez que se preguntó.
+    public static long TakeReleased() { return Interlocked.Exchange(ref released, 0); }
+
     // Duerme lo que lleva esos minutos sin usarse. Con poca memoria libre, además le pide a Windows que le saque la que no está usando.
     public static int Sweep(int minutes, int tightAt)
     {
@@ -4082,7 +4131,7 @@ public static class Sleeper
             if (snapshot == new IntPtr(-1)) return 0;
             try { var entry = new Entry(); entry.Size = (uint)Marshal.SizeOf(typeof(Entry)); if (Process32FirstW(snapshot, ref entry)) do parents[entry.Id] = entry; while (Process32NextW(snapshot, ref entry)); }
             finally { CloseHandle(snapshot); }
-            bool tight = GameBooster.Memory() > 100 - tightAt;
+            bool tight = GameBooster.Memory() > 100 - tightAt; long room = tight ? GameBooster.FreeMemory() : 0;
             DateTime now = DateTime.UtcNow; int added = 0; var next = new Dictionary<int, Mark>();
             lock (gate)
             {
@@ -4096,7 +4145,12 @@ public static class Sleeper
                         if (working) Note("trabajo", nap.Name, nap.Path); else if (needed && (now - nap.Since).TotalMinutes < 15) Note("pronto", nap.Name, nap.Path);
                         WakeOne(nap); naps.Remove(id); still.Remove(nap.Name);
                     }
-                    else Rested(nap.Name, nap.Path, now);
+                    else
+                    {
+                        Rested(nap.Name, nap.Path, now);
+                        // Falta memoria y este sigue dormido: también cede la suya. Cada tanto: repetirlo seguido haría trabajar al disco.
+                        if (tight && (now - nap.Trimmed).TotalMinutes >= 30) { Shrink(id); nap.Trimmed = now; }
+                    }
                 }
                 foreach (var entry in parents.Values)
                 {
@@ -4123,11 +4177,14 @@ public static class Sleeper
                     if (avoid.Contains(name)) { Rested(name, path, now); continue; }
                     uint done = GameBooster.Quiet(entry.Id);
                     if (done == 0) continue;
-                    naps[entry.Id] = new Nap { Id = entry.Id, Born = born, Done = done, Name = name, Path = path, Since = now, Chain = chain }; added++;
-                    if (tight) Shrink(entry.Id);
+                    // El disco y la placa de video también son primero para lo que estás usando. Al despertar vuelve todo.
+                    done |= GameBooster.Yield(entry.Id, null);
+                    var fresh = new Nap { Id = entry.Id, Born = born, Done = done, Name = name, Path = path, Since = now, Chain = chain }; naps[entry.Id] = fresh; added++;
+                    if (tight) { Shrink(entry.Id); fresh.Trimmed = now; }
                 }
                 marks = next; Save();
             }
+            if (tight) Interlocked.Add(ref released, Math.Max(0, GameBooster.FreeMemory() - room));
             GameBooster.HealAll();
             return added;
         }

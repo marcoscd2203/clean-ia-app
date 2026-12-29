@@ -10,6 +10,7 @@ BeforeAll {
     $settingsFile = Join-Path $dataFolder 'ajustes.json'; $tweaksFile = Join-Path $dataFolder 'optimizar.json'; $optimizerFile = Join-Path $dataFolder 'optimizador.json'; $offFile = Join-Path $dataFolder 'apagados.json'
     $gameFile = Join-Path $dataFolder 'juego.json'; $gameLogFile = Join-Path $dataFolder 'partidas.json'
     $logFile = Join-Path $dataFolder 'registro-limpieza.log'; $historyFile = Join-Path $dataFolder 'historial.json'; $usageFile = Join-Path $dataFolder 'uso.json'; $backupFolder = Join-Path $dataFolder 'respaldos'; $healthFile = Join-Path $dataFolder 'salud.json'; $growthFile = Join-Path $dataFolder 'crecimiento.json'; $sleepFile = Join-Path $dataFolder 'dormidos.txt'; $learningFile = Join-Path $dataFolder 'aprendizaje.json'
+    $loadFile = Join-Path $dataFolder 'carga.json'; $gameServices = @(); $gameShells = '^$'
     $spikeFile = Join-Path $dataFolder 'picos.json'; $bootFile = Join-Path $dataFolder 'arranques.json'; $fpsFile = Join-Path $dataFolder 'fps.json'; $heatFile = Join-Path $dataFolder 'calor.json'; $errorFile = Join-Path $dataFolder 'errores.log'; $fpsFolder = Join-Path $dataFolder 'fps'
     function New-Spike($when, [string]$kind = 'Procesador', [string]$name = 'ejemplo', [int]$value = 95, [bool]$front = $false) { [pscustomobject]@{ When = $when; Kind = $kind; Name = $name; Path = ''; Value = $value; Front = $front } }
     function New-Use([int]$id, [string]$name, [double]$seconds, [long]$read = 0, [long]$memory = 0) { $use = New-Object ProgramUse; $use.Id = $id; $use.Name = $name; $use.Seconds = $seconds; $use.Read = $read; $use.Memory = $memory; $use }
@@ -178,6 +179,17 @@ Describe 'FPS' {
     It 'no vende como mejora una diferencia que no se nota' {
         Format-FpsResult @{ Nombre = 'J'; Sin = 100; Con = 101; SinBajo = 60; ConBajo = 61 } | Should -BeLike '*No cambia nada*'
         Format-FpsResult @{ Nombre = 'J'; Sin = 100; Con = 90; SinBajo = 60; ConBajo = 50 } | Should -BeLike '*peor*'
+    }
+    It 'solo se mide sola la primera vez, sin insistir, y nunca si Windows va a preguntar' {
+        [IO.File]::Delete($fpsFile); $path = 'C:\Games\steamapps\common\Juego Uno\uno.exe'; $script:asks = $false
+        Mock Test-ElevationPrompt { $script:asks }
+        Test-FpsDue $path | Should -BeTrue
+        $script:asks = $true; Test-FpsDue $path | Should -BeFalse; $script:asks = $false
+        foreach ($i in 1..3) { Add-FpsTry $path }; Test-FpsDue $path | Should -BeFalse
+        Write-Json $fpsFile @{ Pruebas = @(@{ Nombre = 'Juego Uno'; Fecha = (Get-Date).AddDays(-3).ToString('o') }) }; Test-FpsDue $path | Should -BeFalse
+        Write-Json $fpsFile @{ Pruebas = @(@{ Nombre = 'Juego Uno'; Fecha = (Get-Date).AddDays(-40).ToString('o') }) }; Test-FpsDue $path | Should -BeTrue
+        Mock Get-Settings { @{ MedirFps = $false } }; Test-FpsDue $path | Should -BeFalse
+        [IO.File]::Delete($fpsFile)
     }
     It 'con pocas imágenes no opina' { (Save-FpsResult 'J' @(New-Frames $t0 5 4) @(@{ Con = $false; Desde = $t0; Hasta = $t0.AddSeconds(2) }, @{ Con = $true; Desde = $t0.AddSeconds(2); Hasta = $t0.AddSeconds(4) })).Ok | Should -BeFalse; [IO.File]::Exists($fpsFile) | Should -BeFalse }
     It 'la parte con permisos solo escribe en su carpeta' -ForEach @('C:\Windows\System32', 'C:\x\fps\..\..\Windows', 'C:\x\fps\corto', '\\otra\fps\0123456789abcdef0123456789abcdef') { { Save-FrameTrace @{ Ruta = $_ } '' } | Should -Throw 'Carpeta no permitida.' }

@@ -286,6 +286,21 @@ public sealed class LiveFrames : IDisposable
     }
 }
 
+// Cómo vienen la placa, la memoria y el procesador durante una partida. Se lee aparte: la primera lectura puede tardar.
+public static class GameEyes
+{
+    private static Sensors sensors; private static int busy;
+    public static volatile Dictionary<string, double> Last = new Dictionary<string, double>();
+    public static void LookAsync()
+    {
+        if (Interlocked.Exchange(ref busy, 1) == 1) return;
+        ThreadPool.QueueUserWorkItem(delegate { try { if (sensors == null) sensors = new Sensors(); Last = sensors.Read(null); } catch { } finally { busy = 0; } });
+    }
+    public static double Get(string name) { double value; return Last.TryGetValue(name, out value) ? value : 0; }
+    // Al terminar la partida se suelta: no queda nada abierto.
+    public static void Close() { if (Interlocked.Exchange(ref busy, 1) == 1) return; try { if (sensors != null) sensors.Dispose(); } catch { } finally { sensors = null; Last = new Dictionary<string, double>(); busy = 0; } }
+}
+
 // Lo que muestran las métricas. Todo se lee sin permisos y sin tocar el juego; lo que la PC no informa, no figura.
 public sealed class Sensors : IDisposable
 {
@@ -1156,7 +1171,7 @@ public static class SecureErase
 // ---------------------------------------------------------------- Página Rendimiento
 
 // Lo que un programa está usando ahora. Disco es lo que lee y escribe por segundo.
-public sealed class PerfProgram { public string Name = "", Title = ""; public double Cpu, Memory, Disk, Gpu; }
+public sealed class PerfProgram { public string Name = "", Title = ""; public double Cpu, Memory, Disk, Gpu; public int Count; }
 
 // Mide la PC una vez por segundo mientras la página está a la vista. Todo se lee sin permisos y sin cambiar nada.
 // Un ventilador de la PC. En -1, ese dato no se informa.
@@ -1500,7 +1515,7 @@ public sealed class PerfMonitor : IDisposable
         {
             if (use.Name == "Memory Compression" || use.Name == "Registry") continue;
             PerfProgram program; if (!found.TryGetValue(use.Name, out program)) found[use.Name] = program = new PerfProgram { Name = use.Name, Title = use.Name };
-            program.Memory += use.Memory; double card; if (gpu != null && gpu.TryGetValue(use.Id, out card)) program.Gpu += card;
+            program.Count++; program.Memory += use.InUse > 0 ? use.InUse : use.Memory; double card; if (gpu != null && gpu.TryGetValue(use.Id, out card)) program.Gpu += card;
             ProgramUse old; if (seconds <= 0 || !before.TryGetValue(use.Id, out old) || old.Started != use.Started) continue;
             program.Cpu += 100 * Math.Max(0, use.Seconds - old.Seconds) / seconds / processors;
             program.Disk += Math.Max(0, use.Read + use.Written - old.Read - old.Written) / seconds;
@@ -1527,8 +1542,11 @@ public sealed class PerfMonitor : IDisposable
     private Dictionary<int, double> ReadEngines()
     {
         if (noEngines) return null;
-        try
-        {
+        try { return ReadEngines(ref engines); } catch (Exception) { noEngines = true; return null; }
+    }
+
+    internal static Dictionary<int, double> ReadEngines(ref Dictionary<string, CounterSample> engines)
+    {
             var next = new Dictionary<string, CounterSample>(); var used = new Dictionary<int, double>();
             foreach (System.Collections.DictionaryEntry entry in new PerformanceCounterCategory("GPU Engine").ReadCategory()["Utilization Percentage"])
             {
@@ -1537,8 +1555,6 @@ public sealed class PerfMonitor : IDisposable
                 double most; used.TryGetValue(id, out most); used[id] = Math.Max(most, CounterSample.Calculate(old, sample));
             }
             engines = next; return used;
-        }
-        catch (Exception) { noEngines = true; return null; }
     }
 
     // Los que más usan esa pieza, de mayor a menor. Lo que no llega a verse no figura.
@@ -1563,5 +1579,166 @@ public sealed class PerfMonitor : IDisposable
         double wanted = Math.Max(1, most * 8 / 1e6 * 1.1), power = Math.Pow(10, Math.Floor(Math.Log10(wanted)));
         foreach (double nice in new double[] { 1, 2, 5, 10 }) if (wanted <= nice * power * 1.0000001) return nice * power * 1e6 / 8;
         return 10 * power * 1e6 / 8;
+    }
+}
+
+// Un programa abierto ahora, con todos sus procesos juntos, como en el Administrador de tareas.
+public sealed class LiveProgram
+{
+    public string Name = "", Title = "", File = "", Icon = "";
+    // Abierto: tiene una ventana. Fondo: trabaja sin ventana. Windows: es del sistema.
+    public string Kind = "Fondo";
+    public int Count; public long Memory; public double Cpu, Disk, Gpu;
+    // De tu sesión. Si no, es un servicio: no se puede dormir.
+    public bool Mine;
+}
+
+// Qué está trabajando en la PC. Todo se lee sin permisos: una lectura cuesta unos milisegundos y no abre los programas.
+public static class ProcessBoard
+{
+    [StructLayout(LayoutKind.Sequential)] private struct Box { public int Left, Top, Right, Bottom; }
+    private delegate bool Found(IntPtr window, IntPtr data);
+    [DllImport("user32.dll")] private static extern bool EnumWindows(Found action, IntPtr data);
+    [DllImport("user32.dll")] private static extern bool EnumChildWindows(IntPtr parent, Found action, IntPtr data);
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll")] private static extern int GetWindowTextLengthW(IntPtr window);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassNameW(IntPtr window, System.Text.StringBuilder text, int size);
+    [DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr window, int kind);
+    [DllImport("user32.dll")] private static extern int GetWindowLongW(IntPtr window, int index);
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out int id);
+    [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(IntPtr window, int kind, out int value, int size);
+
+    // Los que tienen una ventana de las que salen en la barra de tareas, aunque esté minimizada.
+    public static HashSet<int> WithWindow()
+    {
+        var ids = new HashSet<int>();
+        EnumWindows(delegate(IntPtr window, IntPtr data)
+        {
+            if (!IsWindowVisible(window) || GetWindowTextLengthW(window) == 0) return true;
+            int style = GetWindowLongW(window, -20), cloaked, id;
+            // Ni ventanas de herramientas ni diálogos de otra, salvo las que piden estar en la barra.
+            if ((style & 0x40000) == 0 && ((style & 0x80) != 0 || GetWindow(window, 4) != IntPtr.Zero)) return true;
+            if (DwmGetWindowAttribute(window, 14, out cloaked, 4) == 0 && cloaked != 0) return true;
+            var kind = new System.Text.StringBuilder(64); GetClassNameW(window, kind, 64); string name = kind.ToString();
+            if (name == "Progman" || name == "WorkerW") return true;
+            GetWindowThreadProcessId(window, out id);
+            // Las apps de la Tienda muestran su ventana dentro de una de Windows.
+            if (name == "ApplicationFrameWindow") { int inside = 0; EnumChildWindows(window, delegate(IntPtr child, IntPtr more) { int own; GetWindowThreadProcessId(child, out own); if (own == id) return true; inside = own; return false; }, IntPtr.Zero); if (inside == 0) return true; id = inside; }
+            ids.Add(id); return true;
+        }, IntPtr.Zero);
+        return ids;
+    }
+
+    private sealed class About { public string File, Title, Icon; public DateTime When; }
+    private static readonly Dictionary<string, About> known = new Dictionary<string, About>(StringComparer.OrdinalIgnoreCase);
+    private static readonly string windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows).TrimEnd('\\') + "\\";
+    // Para lo que no trae dibujo propio: el de los servicios de Windows y el de un programa cualquiera.
+    public static readonly string ServiceIcon = windows + @"System32\shell32.dll|71", PlainIcon = windows + @"System32\imageres.dll|11";
+
+    // Dónde buscar el dibujo de un programa, del mejor al peor.
+    public static string IconOf(string file)
+    {
+        if (string.IsNullOrEmpty(file)) return PlainIcon;
+        string store = StoreIcon(file), rest = file.StartsWith(windows, StringComparison.OrdinalIgnoreCase) ? ServiceIcon : PlainIcon;
+        return (store.Length > 0 ? store + "\n" : "") + file + "|0\n" + rest;
+    }
+
+    // Las apps de la Tienda guardan su dibujo aparte: C:\Program Files\WindowsApps\Nombre_versión_x64__editor\…
+    private static string StoreIcon(string file)
+    {
+        var place = System.Text.RegularExpressions.Regex.Match(file, @"^(.*\\(?:WindowsApps|SystemApps)\\(([^\\_]+)_(?:[^\\]*_)?([0-9a-z]{13})))\\(.+)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        if (!place.Success) return "";
+        try
+        {
+            string text = System.IO.File.ReadAllText(place.Groups[1].Value + @"\AppxManifest.xml"), first = "", own = System.IO.Path.GetFileName(file);
+            foreach (System.Text.RegularExpressions.Match app in System.Text.RegularExpressions.Regex.Matches(text, @"<Application\s[^>]*>"))
+            {
+                var id = System.Text.RegularExpressions.Regex.Match(app.Value, "\\sId=\"([^\"]+)\""); if (!id.Success) continue;
+                if (first.Length == 0) first = id.Groups[1].Value;
+                if (app.Value.IndexOf("\\" + own + "\"", StringComparison.OrdinalIgnoreCase) >= 0 || app.Value.IndexOf("\"" + own + "\"", StringComparison.OrdinalIgnoreCase) >= 0) { first = id.Groups[1].Value; break; }
+            }
+            return first.Length == 0 ? "" : @"shell:AppsFolder\" + place.Groups[3].Value + "_" + place.Groups[4].Value + "!" + first;
+        }
+        catch (Exception) { return ""; }
+    }
+
+    private static About Describe(string name, int id)
+    {
+        About about;
+        lock (known) if (known.TryGetValue(name, out about) && (DateTime.UtcNow - about.When).TotalMinutes < 30) return about;
+        string file = GameBooster.FileOf(id), title = "";
+        if (name.Equals("svchost", StringComparison.OrdinalIgnoreCase)) title = "Servicios de Windows";
+        else if (name.Equals("dwm", StringComparison.OrdinalIgnoreCase)) title = "Ventanas de Windows";
+        else if (file.Length > 0) try { title = (FileVersionInfo.GetVersionInfo(file).FileDescription ?? "").Trim(); } catch (Exception) { }
+        // Hay quien publica su programa sin completar la descripción.
+        if (title.Length == 0 || title.StartsWith("TODO", StringComparison.Ordinal) || title.IndexOf('<') >= 0) title = name;
+        about = new About { File = file, Title = title, Icon = IconOf(file), When = DateTime.UtcNow };
+        lock (known) { if (known.Count > 600) known.Clear(); known[name] = about; }
+        return about;
+    }
+
+    private static readonly object gate = new object();
+    private static Dictionary<int, ProgramUse> before; private static DateTime beforeAt = DateTime.MinValue;
+    private static LiveProgram[] last = new LiveProgram[0]; private static int busy, turn;
+
+    // La última lectura, y cuántas van: así la página sabe si hay algo nuevo.
+    public static LiveProgram[] Last { get { lock (gate) return last; } }
+    public static int Turn { get { return turn; } }
+
+    // Mide aparte, sin hacer esperar a la ventana.
+    public static void RefreshAsync()
+    {
+        if (Interlocked.Exchange(ref busy, 1) == 1) return;
+        ThreadPool.QueueUserWorkItem(delegate { try { Refresh(); } catch (Exception) { } finally { Interlocked.Exchange(ref busy, 0); } });
+    }
+
+    // Compara con la lectura anterior. Si es vieja, saca dos seguidas: el uso es de ahora, no del último rato.
+    public static LiveProgram[] Refresh()
+    {
+        Dictionary<int, ProgramUse> old; DateTime at;
+        lock (gate) { old = before; at = beforeAt; }
+        if (old == null || (DateTime.UtcNow - at).TotalSeconds > 30) { old = ProgramUse.All(); at = DateTime.UtcNow; Thread.Sleep(1000); }
+        var now = ProgramUse.All(); DateTime time = DateTime.UtcNow;
+        var made = Group(old, now, (time - at).TotalSeconds, null, WithWindow());
+        lock (gate) { before = now; beforeAt = time; last = made; }
+        Interlocked.Increment(ref turn); return made;
+    }
+
+    // Durante esos segundos, con la placa de video si se pide. Hace esperar: va en una tarea aparte.
+    public static LiveProgram[] Measure(int milliseconds, bool video)
+    {
+        Dictionary<string, CounterSample> engines = null;
+        if (video) try { PerfMonitor.ReadEngines(ref engines); } catch (Exception) { video = false; }
+        var clock = Stopwatch.StartNew(); var old = ProgramUse.All(); Thread.Sleep(milliseconds);
+        var now = ProgramUse.All(); double seconds = clock.Elapsed.TotalSeconds; Dictionary<int, double> used = null;
+        if (video) try { used = PerfMonitor.ReadEngines(ref engines); } catch (Exception) { }
+        return Group(old, now, seconds, used, WithWindow());
+    }
+
+    public static LiveProgram[] Group(Dictionary<int, ProgramUse> old, Dictionary<int, ProgramUse> now, double seconds, Dictionary<int, double> video, HashSet<int> open)
+    {
+        var first = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase); var shown = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var mine = new HashSet<string>(StringComparer.OrdinalIgnoreCase); int session; using (var me = Process.GetCurrentProcess()) session = me.SessionId;
+        foreach (var use in now.Values) { if (use.Session == session && mine.Add(use.Name) || !first.ContainsKey(use.Name)) first[use.Name] = use.Id; if (open.Contains(use.Id)) shown.Add(use.Name); }
+        var list = new List<LiveProgram>();
+        foreach (var use in PerfMonitor.Compare(old, now, seconds, Environment.ProcessorCount, video))
+        {
+            if (use.Name.Length == 0) continue;
+            var about = Describe(use.Name, first[use.Name]);
+            bool system = about.File.Length == 0 || about.File.StartsWith(windows, StringComparison.OrdinalIgnoreCase) || about.File.IndexOf(@"\Windows Defender\", StringComparison.OrdinalIgnoreCase) >= 0;
+            list.Add(new LiveProgram { Name = use.Name, Title = about.Title, File = about.File, Icon = about.Icon, Mine = mine.Contains(use.Name), Kind = shown.Contains(use.Name) ? "Abierto" : system ? "Windows" : "Fondo",
+                Count = use.Count, Memory = (long)use.Memory, Cpu = use.Cpu, Disk = use.Disk, Gpu = use.Gpu });
+        }
+        list.Sort(delegate(LiveProgram a, LiveProgram b) { int order = b.Memory.CompareTo(a.Memory); return order != 0 ? order : string.CompareOrdinal(a.Name, b.Name); });
+        return list.ToArray();
+    }
+
+    // El programa que está adelante, si es pesado: usa un quinto del procesador, o 2 GB o más de memoria.
+    public static string HeavyFront(LiveProgram[] all)
+    {
+        string path = GameBooster.Foreground().Path; if (path.Length == 0 || path.StartsWith(windows, StringComparison.OrdinalIgnoreCase)) return "";
+        string name = System.IO.Path.GetFileNameWithoutExtension(path);
+        foreach (var one in all) if (string.Equals(one.Name, name, StringComparison.OrdinalIgnoreCase)) return one.Cpu >= 20 || one.Memory >= 2147483648L ? one.Title : "";
+        return "";
     }
 }

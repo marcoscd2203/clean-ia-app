@@ -10,6 +10,7 @@ BeforeAll {
     foreach ($entry in @{ settingsFile = 'ajustes'; tweaksFile = 'optimizar'; optimizerFile = 'optimizador'; offFile = 'apagados'; gameFile = 'juego'; gameLogFile = 'partidas'; historyFile = 'historial'; usageFile = 'uso'; bootFile = 'arranques'; fpsFile = 'fps'
         heatFile = 'calor'; copyFile = 'copias'; savesFile = 'guardados'; speedFile = 'velocidad'; workFile = 'trabajo'; tidyFile = 'orden'; movesFile = 'mudanzas'; quarantineFile = 'cuarentena'; learningFile = 'aprendizaje'; healthFile = 'salud'; spikeFile = 'picos' }.GetEnumerator()) { Set-Variable $entry.Key (Join-Path $dataFolder "$($entry.Value).json") }
     $logFile = Join-Path $dataFolder 'registro-limpieza.log'; $errorFile = Join-Path $dataFolder 'errores.log'; $backupFolder = Join-Path $dataFolder 'respaldos'
+    $loadFile = Join-Path $dataFolder 'carga.json'; $gameServices = @()
     function New-Folder([string]$path) { [void][IO.Directory]::CreateDirectory($path); $path }
     function New-Text([string]$path, [string]$text = 'hola') { [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($path)); [IO.File]::WriteAllText($path, $text); $path }
     function New-Place([string]$name) { New-Folder (Join-Path $TestDrive "$name-$([guid]::NewGuid().ToString('N'))") }
@@ -69,6 +70,64 @@ Describe 'Encontrar las partidas guardadas' {
         $found = @(Get-SavePlaces $games $roots); $found.Count | Should -Be 2; $found.Ruta | Should -Contain "$home_\Local\JuegoDePrueba3\Saved\SaveGames"; @($found.Nombre | Select-Object -Unique).Count | Should -Be 2
     }
     It 'sin juegos ni carpetas no falla' { @(Get-SavePlaces @() $roots).Count | Should -Be 0 }
+}
+
+Describe 'Cuando un juego va mal' {
+    BeforeAll {
+        $gameServices = @(); $loadFile = Join-Path $dataFolder 'carga.json'; $script:exe = 'C:\Games\steamapps\common\Juego Lento\lento.exe'; $script:key = (Get-GameFolder $script:exe).ToLowerInvariant()
+        function New-Look([double]$fps, [double]$low, [int]$card = 60, [int]$memory = 50, [double]$others = 0) { @{ Fps = $fps; Bajo = $low; Placa = $card; Memoria = $memory; Fondo = $others; Disco = 0; Grados = 65; Hz = 144; Usual = 0 } }
+        function Reset-Game($more = @{}) { $entry = @{ Nombre = 'Juego Lento'; Ruta = $script:exe; Ultima = (Get-Date).ToString('o'); Minutos = 30 }; foreach ($name in $more.Keys) { $entry[$name] = $more[$name] }; Write-Json $gameLogFile @{ $script:key = $entry }; [IO.File]::Delete($optimizerFile) }
+    }
+    BeforeEach {
+        Mock Test-ElevationPrompt { $false }; Mock Get-GamePreparation { @([pscustomobject]@{ Id = 'grabacion'; Admin = $false }, [pscustomobject]@{ Id = 'gpu'; Admin = $true }) }
+        Mock Invoke-Tweaks { foreach ($id in $ids) { [pscustomobject]@{ Id = $id; Nombre = "Ajuste $id"; Ok = $true } } }; Mock Undo-Tweaks { foreach ($id in $ids) { [pscustomobject]@{ Id = $id; Nombre = "Ajuste $id"; Ok = $true } } }
+    }
+    It 'reconoce si va mal y por qué: <State>' -ForEach @(
+        @{ Look = @(38, 30, 98); State = 'Lento'; Why = 'placa' }, @{ Look = @(38, 30, 55); State = 'Lento'; Why = 'procesador' }, @{ Look = @(90, 20, 60, 92); State = 'Tirones'; Why = 'memoria' }
+        @{ Look = @(30, 29, 40); State = 'Tope'; Why = $null }, @{ Look = @(60, 57, 45); State = 'Tope'; Why = $null }, @{ Look = @(110, 80, 97); State = 'Bien'; Why = $null }, @{ Look = @(0, 0); State = 'Sin datos'; Why = $null }
+    ) {
+        $health = Get-GameHealth (New-Look @Look); $health.Estado | Should -Be $State; @($health.Causas)[0] | Should -Be $Why; $health.Mal | Should -Be ($State -in 'Lento', 'Tirones')
+    }
+    It 'nota si anda peor que siempre' { $look = New-Look 80 60 60; $look.Usual = 120; (Get-GameHealth $look).Estado | Should -Be 'Peor'; $look.Usual = 90; (Get-GameHealth $look).Estado | Should -Be 'Bien' }
+    It 'toma el valor del medio: ni el menú ni la carga cuentan' {
+        $samples = @(foreach ($i in 1..21) { @{ Fps = 50.0; Bajo = 40.0; Placa = 97 } }) + @(foreach ($i in 1..6) { @{ Fps = 900.0; Bajo = 2.0; Placa = 10 } })
+        $m = Get-GameMeasures $samples 144 0; $m.Fps | Should -Be 50; $m.Bajo | Should -Be 40; $m.Placa | Should -Be 97; $m.Hz | Should -Be 144
+    }
+    It 'si anduvo mal corrige una sola vez, y desde ahí aprieta al empezar' {
+        Reset-Game; Test-GameSlow $script:exe | Should -BeFalse
+        $r = Complete-GameTuning $script:exe (New-Look 38 30 98) @([pscustomobject]@{ Proceso = 'zorzal'; Nombre = 'Zorzal'; Ruta = 'C:\Ejemplo\zorzal.exe'; Mio = $true; Cpu = 7 }, [pscustomobject]@{ Proceso = 'discord'; Nombre = 'Discord'; Ruta = 'C:\Ejemplo\discord.exe'; Mio = $true; Cpu = 9 })
+        $r.Mal | Should -BeTrue; $r.Hechos | Should -Contain 'Ajuste gpu'; @($r.Limitar).Count | Should -Be 1; $r.Limitar[0].Proceso | Should -Be 'zorzal'
+        Test-GameSlow $script:exe | Should -BeTrue; (Get-GameEntry $script:exe).Mejora.Ajustes | Should -Be @('grabacion', 'gpu')
+        (Format-GameTuning $r).Texto | Should -Match 'DLSS'
+        $again = Complete-GameTuning $script:exe (New-Look 40 30 98); $again.Hechos.Count | Should -Be 0; $again.Antes | Should -Be 38
+        Should -Invoke Invoke-Tweaks -Times 1 -Exactly
+    }
+    It 'sin permiso silencioso no toca lo que lo necesita' { Mock Test-ElevationPrompt { $true }; Reset-Game; (Complete-GameTuning $script:exe (New-Look 38 30 98)).Hechos | Should -Not -Contain 'Ajuste gpu' }
+    It 'si después anduvo peor, deshace lo de Windows y no insiste; si mejoró, lo cuenta' {
+        Reset-Game @{ Exigente = $true; Mejora = @{ Fps = 50; Ajustes = @('gpu') } }
+        $r = Complete-GameTuning $script:exe (New-Look 38 30 98); $r.Deshechos | Should -Be 'Ajuste gpu'; 'gpu' -in (Get-OptimizerState).Rechazados | Should -BeTrue; Should -Invoke Invoke-Tweaks -Times 0 -Exactly
+        Reset-Game @{ Exigente = $true; Mejora = @{ Fps = 40; Ajustes = @('gpu') } }
+        $r = Complete-GameTuning $script:exe (New-Look 72 60 90); $r.Mal | Should -BeFalse; (Format-GameTuning $r).Texto | Should -Match 'de 40 a 72 FPS'
+        Reset-Game; Format-GameTuning (Complete-GameTuning $script:exe (New-Look 100 80 90)) | Should -BeNullOrEmpty
+    }
+    It 'una partida nueva no pierde lo aprendido del juego' {
+        Reset-Game @{ Exigente = $true; Mejora = @{ Fps = 40; Despues = 60 } }
+        Write-Json $gameFile @{ Id = 1; Ruta = $script:exe; Nombre = 'Juego Lento'; Desde = (Get-Date).AddMinutes(-9).ToString('o'); Plan = 'x'; PlanPuesto = ''; Procesos = @() }
+        [void](Stop-GameMode); Test-GameSlow $script:exe | Should -BeTrue; (Get-GameEntry $script:exe).Mejora.Despues | Should -Be 60
+    }
+    It 'dice qué arregló, qué falta y quién lo hace' {
+        Reset-Game @{ Salud = @{ Fecha = (Get-Date).ToString('o'); Estado = 'Lento'; Causas = @('placa'); Fps = 38 } }
+        Mock Get-Tweaks { @([pscustomobject]@{ Id = 'grabacion'; Estado = 'Bien'; Cambiado = $true; Nombre = 'Grabación'; Que = 'q'; FaltaReiniciar = $false }, [pscustomobject]@{ Id = 'gpu'; Estado = 'Opcional'; Nombre = 'Placa'; Que = 'q' }) }
+        Mock Get-GamePreparation { @([pscustomobject]@{ Id = 'gpu'; Admin = $true }) }
+        $found = Get-GameFixes $true @([pscustomobject]@{ Estado = 'Mirar'; Nombre = 'Velocidad'; Que = 'Va lenta.'; Arreglo = 'Entrá al BIOS.' })
+        $found.Nuevos | Should -Be 'Ajuste gpu'
+        ($found.Filas | Where-Object Nombre -eq 'Grabación').Estado | Should -Be 'Arreglado'
+        ($found.Filas | Where-Object Nombre -eq 'Velocidad').Quien | Should -Be 'vos'
+        ($found.Filas | Where-Object Nombre -eq 'Juego Lento').Detalle | Should -Match '38 FPS.*DLSS'
+        # La segunda vez no insiste con lo mismo.
+        [void](Get-GameFixes $true @()); Should -Invoke Invoke-Tweaks -Times 1 -Exactly
+    }
+    It 'solo puede parar los tres servicios que no hacen falta para jugar' { { Set-GameService @{ Servicio = 'WinDefend'; Parar = $true } '' } | Should -Throw 'Servicio no permitido.' }
 }
 
 Describe 'Copia de partidas' {

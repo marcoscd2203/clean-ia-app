@@ -213,6 +213,7 @@ function Read-Settings {
         OptimizarSolo = $false
         Usos = @('juegos', 'internet', 'oficina')
         ModoJuego = $false
+        MedirFps = $true
         PuntoRestauracion = $true
         VigilarInstalaciones = $true
         DormirFondo = $false
