@@ -5,6 +5,15 @@ en [`TRASPASO.md`](TRASPASO.md).
 
 ## 1. Publicación
 
+La **2.33.0** (29/12) mejora a fondo la limpieza del disco de Windows, el modo juego y el optimizador, a pedido del usuario. Cómo está hecha: TRASPASO, «2.33.0».
+
+- [ ] Que el usuario active Resizable BAR en el BIOS («Above 4G Decoding» y «Re-Size BAR») y ver que la app lo confirme: detectarlo encendido se probó solo con datos armados.
+- [ ] Abrir un juego con el programa de imágenes con IA abierto y ver el cartel sobre el juego.
+- [ ] Quitar controladores viejos de verdad: en la PC del usuario no hay ninguno.
+- [ ] Ver el modo de energía en una portátil o en una PC con un solo plan.
+- [ ] Mirar en unas semanas si `limpiador.json` encontró cachés que se llenan enseguida, y si dejarlas tiene sentido.
+- [x] Superposición de NVIDIA apagada en la PC del usuario el 29/12, desde NVIDIA App. Copia de lo anterior: `%USERPROFILE%\.clean-ia-app\nvidia-superposicion-antes.reg`.
+
 La **2.30.0** (25/12, PR 54) está publicada y firmada. Suma los ventiladores reales, el estado de la refrigeración, una animación por pieza y el tutorial para conectar los del gabinete, a pedido del usuario. Cómo está hecha: TRASPASO, «2.30.0».
 
 La **2.32.0** (29/12, PR 59) está publicada y firmada, y la PC del usuario se actualizó sola a las 04:36. Adapta la interfaz a la ventana y a la pantalla, revisa la carga cada dos minutos, muestra los procesos con su ícono y corrige los juegos que van mal, a pedido del usuario. Cómo está hecha: TRASPASO, «2.32.0».

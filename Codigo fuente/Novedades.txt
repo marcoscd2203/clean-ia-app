@@ -1,4 +1,23 @@
 ﻿# Novedades de cada versión. La app las muestra después de actualizarse y salen en el Release de GitHub.
+## 2.33.0
+- «Limpieza a fondo», en Limpieza, para el disco de Windows y también para los demás: junta en una sola lista todo lo que se puede liberar, con lo que ocupa cada cosa y qué pasa si lo borrás. Al terminar te dice cuánto lugar había y cuánto hay.
+- Encuentra lo que antes no veía: las compilaciones guardadas de Go, Rust y C++, los controladores viejos, lo que dejan los instaladores de la placa de video y los restos de una actualización de Windows.
+- Si al disco le queda poco lugar, la limpieza que hacés vos espera menos para limpiar temporales y descargas. Los sombreadores de los juegos no: rehacerlos los traba.
+- El modo juego mira la memoria de la placa de video. Si ComfyUI u Ollama dejaron un modelo cargado y no están trabajando, les pide que lo suelten, sin cerrarlos.
+- Si abrís un juego con tu programa de imágenes con IA abierto, te aviso arriba del juego que así no va a andar de manera óptima. No lo cierro.
+- En portátiles y PC con un solo plan de energía, el modo juego ahora pone a Windows en su modo de mejor rendimiento, y al salir vuelve al que tenías.
+- Si Resizable BAR está desactivado en el BIOS, te lo sugiero, con qué ganás y los pasos para encenderlo, y te confirmo cuando quede activado.
+- Optimizar y Juegos te sugieren apagar la superposición de NVIDIA si está abierta y no la usás. Un botón te lleva a NVIDIA App.
+- Optimizar suma «Sugerencias para mejorar el rendimiento», con lo que frena la PC y se arregla afuera de la app.
+- Optimizador de discos SSD y rígidos: muestra cuándo se optimizó cada uno, cuánto está fragmentado y qué conviene. A los SSD les pasa TRIM y a los rígidos los desfragmenta. Está en Optimizar y en Disco › Más.
+- La limpieza a fondo muestra solo lo que se puede borrar sin afectar a tus programas ni a Windows, con un consejo en cada fila: «Conviene» o «Elegís vos».
+- Limpieza más segura: nada que esté en tus documentos, fotos, descargas o partidas guardadas puede contar como caché, y un documento que quedó entre los temporales no se borra.
+- La limpieza automática piensa más: mide una vez por día y limpia cuando de verdad se juntó basura, sin esperar la semana y mientras no usás la PC.
+- También aprende: si una caché se vuelve a llenar enseguida, la deja, porque vaciarla solo hace más lento al programa. Y no acorta los plazos aunque falte lugar.
+- Arreglado: con poco lugar libre, la limpieza automática se repetía cada media hora.
+- «Frenos ocultos» suma tres: Resizable BAR apagado, la placa de video en una ranura lenta y Windows en modo de ahorro.
+- La sección «Qué arreglé y qué falta» avisa si un juego está en un disco rígido y tenés un SSD.
+- «Optimizar solo» recupera la memoria de un modelo de IA que nadie usa hace veinte minutos, si hace falta lugar. Los programas de IA que trabajan no se duermen ni se limitan.
 ## 2.32.0
 - Optimizar muestra, con su ícono, los programas abiertos y los que trabajan de fondo, como el Administrador de tareas: cuánto procesador, memoria y disco usa cada uno, en vivo.
 - «Qué trabaja de fondo» separa lo tuyo de lo de Windows, suma el disco y la placa de video, y después de dormir programas te muestra cuánto cambió, medido.

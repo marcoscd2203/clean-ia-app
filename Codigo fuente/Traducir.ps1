@@ -126,7 +126,7 @@ function Test-HumanText([string]$text) {
     if ($plain -notmatch '[A-Za-zÁ-ú]{2}') { return $false }
     if ($plain -match '[áéíóúñÁÉÍÓÚÑ¿¡…«»]') { return $plain -notmatch '^\(\?i\)|\\[bsdw]|\[\^' }
     if ($plain -match '^\s*(HK(LM|CU)|[A-Za-z]:|\\|/|https?:|--|\(\?|\^|\{?[0-9a-f]{8}-)|[\\|]{1}\w+\\|\\[bsdw]|^\w+\.\w+$|^[\w.]+/[\w./]+$') { return $false }
-    if ($plain.Trim() -cmatch '^[A-Z][a-z]+( [A-Za-z]+)*[.:]?$' -or $plain -cmatch '[a-z]{3,}[,;:]? +\(?[A-Za-z]{3,}|[a-z]ã') { return $true }
+    if ($plain.Trim() -cmatch '^[A-Z][a-z]+( [A-Za-z]+)*[.:]?$|^[A-Z][a-z]{3,}: |^[A-Z][A-Za-z+]*[^·]* · [A-Za-z]{3,}' -or $plain -cmatch '[a-z]{3,}[,;:]? +\(?[A-Za-z]{3,}|[a-z]ã') { return $true }
     $plain -match '\b(el|la|los|las|de|del|que|no|se|en|con|por|para|un|una|tu|tus|lo|al|es|ya|y|o|solo|sin|hay|más|programas?|cada|ese|esta|este|sigue|ni|si|a|su|Windows)\b' -and $plain -match '\s' -or $plain -match '\b(MB|GB|libres?|hoy|ayer|minutos?|horas?|veces|vez)\b'
 }
 

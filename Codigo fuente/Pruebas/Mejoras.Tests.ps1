@@ -350,6 +350,27 @@ Describe 'Piloto automático' {
         Test-CleanupDue $settings 10 | Should -BeTrue
     }
 
+    It 'se adelanta si se juntó basura de verdad, y con poco lugar no se repite a cada rato' {
+        Mock Get-Forecast { $null }; Mock Get-CleanerMemory { @{ Caches = @{}; Basura = @{ Fecha = (Get-Date).ToString('o'); Bytes = $script:junk } } }
+        $settings = @{ AutoLimpieza = $true; UmbralGB = 0; UltimaAutoLimpieza = (Get-Date).AddDays(-2).ToString('o') }
+        $script:junk = 200MB; Test-CleanupDue $settings 600 | Should -BeFalse
+        $script:junk = 11GB; Test-CleanupDue $settings 600 | Should -BeTrue; Test-CleanupDue $settings 10 | Should -BeFalse -Because 'estás usando la compu'
+        $settings = @{ AutoLimpieza = $true; UmbralGB = 900000; UltimaAutoLimpieza = (Get-Date).AddMinutes(-30).ToString('o') }
+        Test-CleanupDue $settings 600 | Should -BeFalse; $settings.UltimaAutoLimpieza = (Get-Date).AddHours(-7).ToString('o'); Test-CleanupDue $settings 600 | Should -BeTrue
+    }
+
+    It 'aprende qué cachés se llenan enseguida y las deja un mes' {
+        $memory = @{ Caches = @{} }; $now = [DateTime]'2026-12-01'
+        $row = { param($id, $bytes, $kind = 'apps', $open = $false) [pscustomobject]@{ Id = $id; Categoria = $kind; Bytes = [long]$bytes; Abierta = $open } }
+        $rows = @((& $row 'vuelve' 500MB), (& $row 'pesada' 5GB), (& $row 'tmp' 500MB 'temporales'), (& $row 'abierta' 500MB 'apps' $true))
+        foreach ($week in 0..2) { @(Select-BusyCaches $rows $memory $false $now.AddDays(7 * $week)).Count | Should -Be 0 }
+        @(Select-BusyCaches $rows $memory $false $now.AddDays(21)) | Should -Be @('vuelve')
+        @(Select-BusyCaches $rows $memory $true $now.AddDays(22)).Count | Should -Be 0 -Because 'con poco lugar se limpia igual'
+        $memory.Caches.vuelve = @{ Fecha = $now.ToString('o'); Bytes = 500MB; Vuelve = 3; Dejada = $now.ToString('o') }
+        @(Select-BusyCaches $rows $memory $false $now.AddDays(20)) | Should -Be @('vuelve'); @(Select-BusyCaches $rows $memory $false $now.AddDays(31)).Count | Should -Be 0
+        @(Select-BusyCaches @((& $row 'vuelve' 5MB)) $memory $false $now.AddDays(38)).Count | Should -Be 0; $memory.Caches.vuelve.Vuelve | Should -Be 0
+    }
+
     It 'se adelanta si el disco se va a llenar pronto' {
         Mock Get-Forecast { [pscustomobject]@{ BytesPorDia = -1GB; DiasHastaLleno = 10; Muestras = 20 } }
         $settings = @{ AutoLimpieza = $true; UmbralGB = 0; UltimaAutoLimpieza = (Get-Date).AddDays(-2).ToString('o') }

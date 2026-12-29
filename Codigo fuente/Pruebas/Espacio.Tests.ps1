@@ -56,7 +56,66 @@ Describe 'Comprimidos ya descomprimidos' {
     }
 }
 
+Describe 'Qué ofrece la limpieza a fondo' {
+    It 'en otro disco mira solo lo de ese disco, sin nada de Windows' {
+        $other = 'Q:\'; $entry = { param($id, $paths, $admin) $list = New-Object Collections.Generic.List[string]; foreach ($p in $paths) { $list.Add($p) }; [pscustomobject]@{ Id = $id; Nombre = $id; Categoria = 'apps'; Admin = $admin; Rutas = $list } }
+        $both = & $entry 'dos' @("${systemRoot}a", 'Q:\a') $null
+        $here = @(Select-DriveCatalog @($both, (& $entry 'c' @("${systemRoot}b") $null), (& $entry 'w' @('t') 'descargas')) $other (Get-Settings))
+        ($here | ForEach-Object Id) -join ',' | Should -Be 'dos'; @($here[0].Rutas) | Should -Be @('Q:\a'); $both.Rutas.Count | Should -Be 2 -Because 'no cambia el catálogo'
+        @(Get-DeepDrives)[0] | Should -Be $systemRoot
+        $row = { param($id, $kind, $path) [pscustomobject]@{ Id = $id; Nombre = $id; Categoria = $kind; Bytes = 1GB; Abierta = $false; SinMedir = $false; Entrada = [pscustomobject]@{ Admin = $null; Rutas = @($path) } } }
+        $plan = @(Get-DeepCleanPlan @((& $row 'x' 'apps' 'Q:\a'), (& $row 'tmp:raiz' 'temporales' 'Q:\Temp'), (& $row 'y' 'apps' "${systemRoot}b")) @() 5MB @{ Niveles = @{} } $other)
+        ($plan | ForEach-Object { "$($_.Id)=$($_.Marcado)" }) -join ',' | Should -Be 'programas=True,raiz|temp=False,papelera=False'
+    }
+    It 'aconseja en cada fila' {
+        Get-DeepAdvice ([pscustomobject]@{ Id = 'papelera' }) $false | Should -Be 'Elegís vos'; Get-DeepAdvice ([pscustomobject]@{ Id = 'programas' }) $true | Should -Be 'Conviene'
+    }
+    It 'no ofrece lo que cambia cómo funciona Windows' {
+        $space = @(foreach ($part in $windowsSpaceParts.Keys) { [pscustomobject]@{ Parte = $part; Nombre = $part; Texto = 't'; Bytes = 1GB } })
+        @(Get-DeepCleanPlan @() $space 0 @{ Niveles = @{} } | ForEach-Object Id) | Should -Be @('espacio|anterior', 'espacio|sobras')
+    }
+    It 'un documento entre los temporales no se borra, aunque sea viejo' {
+        $base = Join-Path $TestDrive 'temporales'; [void](New-Item -ItemType Directory "$base\correo" -Force); $old = (Get-Date).AddDays(-60)
+        foreach ($name in 'correo\informe.docx', 'correo\x.tmp', 'suelto.tmp', 'dibujo.psd') { [IO.File]::WriteAllText("$base\$name", 'x'); $file = Get-Item "$base\$name"; $file.CreationTime = $old; $file.LastWriteTime = $old }
+        (Get-Item "$base\correo").CreationTime = $old
+        [void][FileTools]::DeleteUnits($base, 2, 7, [string[]]@(), [string[]]@())
+        (Get-ChildItem $base -Recurse -File | ForEach-Object Name | Sort-Object) -join ',' | Should -Be 'dibujo.psd,informe.docx'
+    }
+}
+
+Describe 'Limpieza a fondo' {
+    BeforeAll {
+        function New-Row($category, $bytes, $admin = $null, $open = $false, $path = "$($systemRoot)Ejemplo") { [pscustomobject]@{ Id = "x:$category"; Nombre = "Fila $category"; Categoria = $category; Bytes = [long]$bytes; Archivos = 1; Abierta = $open; SinMedir = $admin -eq 'componentes'; Entrada = [pscustomobject]@{ Admin = $admin; Rutas = @($path) } } }
+        $settings = @{ Niveles = @{ desarrollo = 'Nunca' } }
+    }
+    It 'junta todo, marca lo que vuelve solo y deja sin marcar lo que no tiene vuelta' {
+        $rows = @((New-Row 'apps' 100MB), (New-Row 'navegadores' 50MB $null $true), (New-Row 'temporales' 20MB), (New-Row 'compilado' 11GB), (New-Row 'windows' 0 'componentes'), (New-Row 'windows' 1GB 'descargas'), (New-Row 'desarrollo' 9GB), (New-Row 'apps' 7GB $null $false 'Q:\Otro'))
+        $space = @([pscustomobject]@{ Parte = 'anterior'; Nombre = 'Vieja'; Texto = 't'; Bytes = $null }, [pscustomobject]@{ Parte = 'sobras'; Nombre = 'Restos'; Texto = 't'; Bytes = 2GB })
+        $plan = @(Get-DeepCleanPlan $rows $space 300MB $settings)
+        @($plan | Where-Object Marcado | ForEach-Object Id) | Should -Be @('programas', 'temporales', 'todo|x:compilado', 'windows|componentes', 'windows|descargas', 'espacio|sobras')
+        @($plan | Where-Object { -not $_.Marcado } | ForEach-Object Id) | Should -Be @('espacio|anterior', 'papelera', 'abiertas')
+        Get-DeepCleanTotal $plan | Should -Be (120MB + 11GB + 1GB + 2GB) -Because 'lo que está en Nunca, abierto o en otro disco no cuenta'
+    }
+    It 'hace solo lo elegido' {
+        Mock Invoke-CacheClean { @([pscustomobject]@{ Nombre = 'a'; Bytes = 5MB }) }; Mock Invoke-WindowsSpace { @([pscustomobject]@{ Nombre = 'b'; Bytes = 7MB; Motivo = '' }) }
+        $plan = @(Get-DeepCleanPlan @((New-Row 'apps' 100MB), (New-Row 'compilado' 11GB)) @([pscustomobject]@{ Parte = 'anterior'; Nombre = 'h'; Texto = 't'; Bytes = 1GB }) 0 $settings)
+        (Invoke-DeepClean @($plan | Where-Object Marcado) $null).Bytes | Should -Be 5MB
+        Should -Invoke Invoke-WindowsSpace -Times 0 -Exactly; Should -Invoke Invoke-CacheClean -Times 1 -Exactly -ParameterFilter { @($rows).Count -eq 2 }
+        (Invoke-DeepClean @($plan | Where-Object Id -like 'espacio*') $null).Bytes | Should -Be 7MB
+        Should -Invoke Invoke-WindowsSpace -Times 1 -Exactly -ParameterFilter { $parts -eq 'anterior' }
+    }
+}
+
 Describe 'Espacio de Windows' {
+    It 'los restos de una actualización se quitan recién a los diez días' {
+        $root = Join-Path $TestDrive 'restos'; $old = Join-Path $root '$Windows.~BT'; $new = Join-Path $root '$Windows.~WS'
+        New-File "$old\Sources\a.wim" 3MB | Out-Null; New-File "$new\b.bin" 1MB | Out-Null
+        [IO.Directory]::SetLastWriteTime($old, (Get-Date).AddDays(-20))
+        ($found = @(Get-WindowsSpaceInfo $root | Where-Object Parte -eq 'sobras')).Count | Should -Be 1; $found[0].Bytes | Should -Be 3MB
+        (Clear-WindowsSpacePart $root 'sobras').Motivo | Should -Be ''
+        [IO.Directory]::Exists($old) | Should -BeFalse; [IO.Directory]::Exists($new) | Should -BeTrue
+        (Clear-WindowsSpacePart $root 'sobras').Motivo | Should -Be 'ya no estaba'
+    }
     It 'borra la versión anterior aunque sus archivos sean de otro dueño' {
         $root = Join-Path $TestDrive 'disco'
         New-File (Join-Path $root 'Windows.old\Windows\System32\a.dll') 1MB | Out-Null

@@ -130,6 +130,12 @@ function Set-TweakValue($item, [string]$owner) {
             $active = (Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Control\Power\User\PowerSchemes' -ErrorAction SilentlyContinue).ActivePowerScheme
             if ([string]$active -eq "$plan") { & "$env:SystemRoot\System32\cmd.exe" /d /c "powercfg /setactive $plan >nul 2>&1" }
         }
+        # El «Modo de energía» de Configuración: normal, eficiencia, intermedio o máximo rendimiento.
+        'Energia' {
+            if ([string]$item.Dato -notin '00000000-0000-0000-0000-000000000000', '961cc777-2547-4f9d-8174-7d86181b8a7a', '3af9b8d9-7c97-431d-ad78-34a8bfea439f', 'ded574b5-45a0-4f42-8737-46345c09c238') { throw 'Modo de energía no permitido.' }
+            if ($item.Probar) { return }
+            if (-not [GameBooster]::SetPowerMode([string]$item.Dato)) { throw 'Windows no dejó cambiar el modo de energía.' }
+        }
         # Cuánto puede recibir Windows de una vez por internet.
         'Red' {
             if ([string]$item.Dato -notin 'disabled', 'highlyrestricted', 'restricted', 'normal', 'experimental') { throw 'Ajuste de red no permitido.' }
@@ -176,6 +182,7 @@ function Get-TweakValue($item) {
             $limit = (Get-ItemProperty -LiteralPath "HKLM:\SYSTEM\CurrentControlSet\Control\Power\User\PowerSchemes\$($item.Ruta)\54533251-82be-4824-96c1-47b60b740d00\bc5038f7-23e0-4960-96da-33abaf5935ec" -ErrorAction SilentlyContinue).ACSettingIndex
             if ($null -ne $limit) { $now = @{ Existe = $true; Clase = ''; Dato = [string]$limit } }
         }
+        'Energia' { $mode = [GameBooster]::PowerMode(); if ($mode) { $now = @{ Existe = $true; Clase = ''; Dato = $mode } } }
         'Red' {
             $level = (Get-CimInstance -Namespace root/StandardCimv2 -ClassName MSFT_NetTCPSetting -Filter "SettingName='Internet'" -ErrorAction SilentlyContinue).AutoTuningLevelLocal
             if ($null -ne $level -and [int]$level -le 4) { $now = @{ Existe = $true; Clase = ''; Dato = @('disabled', 'highlyrestricted', 'restricted', 'normal', 'experimental')[[int]$level] } }
@@ -232,8 +239,41 @@ function Get-FixedDrives {
         $letter = [string]$partition.DriveLetter
         $disk = $kinds[[string]$partition.DiskNumber]
         if (-not $volumes[$letter] -or ($disk -and [int]$disk.BusType -eq 7)) { continue }
-        $kind = switch ([int]$disk.MediaType) { 4 { 'SSD' } 3 { 'Disco rígido' } default { 'Disco' } }
-        [pscustomobject]@{ Letra = $letter; Nombre = [string]$volumes[$letter].FileSystemLabel; Tipo = $kind; Bytes = [long]$volumes[$letter].Size }
+        [pscustomobject]@{ Letra = $letter; Nombre = [string]$volumes[$letter].FileSystemLabel; Tipo = $(if ($disk) { Get-DiskKind $disk } else { 'Disco' }); Bytes = [long]$volumes[$letter].Size
+                           Libre = [long]$volumes[$letter].SizeRemaining; Salud = $(if ($disk) { [int]$disk.HealthStatus } else { 0 }); Volumen = [string]$volumes[$letter].UniqueId }
+    }
+}
+
+# Lo que anotó Windows la última vez que optimizó una unidad: la fecha y cuánto quedó fragmentada. Se lee sin permiso.
+function Read-DriveStatistics([string]$volume) {
+    if ($volume -notmatch 'Volume\{[0-9a-fA-F-]+\}') { return }
+    $saved = Get-ItemProperty -LiteralPath "HKLM:\SOFTWARE\Microsoft\Dfrg\Statistics\$($Matches[0])" -ErrorAction SilentlyContinue
+    $raw = [byte[]]$saved.LastRunTime
+    if (-not $raw -or $raw.Length -lt 16) { return }
+    $n = @(0..7 | ForEach-Object { [BitConverter]::ToUInt16($raw, 2 * $_) })
+    if ($n[0] -lt 2000) { return }
+    try { @{ Ultima = New-Object DateTime($n[0], $n[1], $n[3], $n[4], $n[5], $n[6]); Fragmentado = $(if ([long]$saved.MovableFiles) { [int]$saved.LastRunPercentFragmentation } else { -1 }) } } catch { }
+}
+
+# Qué conviene hacer con una unidad: el consejo y por qué. Windows las revisa cada semana; si pasó un mes, no lo está haciendo.
+function Get-DriveAdvice($drive, [DateTime]$now = (Get-Date)) {
+    $ssd = $drive.Tipo -eq 'SSD'; $share = $drive.Libre / [Math]::Max(1.0, [double]$drive.Bytes); $days = if ($drive.Ultima) { ($now - $drive.Ultima).TotalDays } else { -1 }
+    if ($drive.Salud -in 1, 2) { return 'Dejalo', 'El disco avisa que está fallando. Copiá tus archivos antes que nada.' }
+    if (-not $ssd -and $share -lt 0.1) { return 'Liberar', 'Liberá lugar primero: sin espacio no se puede desfragmentar bien.' }
+    if (-not $ssd -and $drive.Fragmentado -ge 10) { return 'Conviene', 'Conviene: los archivos están en pedazos y tardan más en abrir.' }
+    if ($days -lt 0) { return 'Conviene', $(if ($ssd) { 'Conviene: Windows nunca le pasó TRIM.' } else { 'Conviene: Windows nunca lo optimizó.' }) }
+    if ($days -gt 30) { return 'Conviene', $(if ($ssd) { 'Conviene: hace más de un mes que no recibe TRIM.' } else { 'Conviene: hace más de un mes que no se optimiza.' }) }
+    if ($share -lt 0.1) { return 'Liberar', 'Al día, pero casi lleno: un SSD sin lugar escribe más lento.' }
+    'Bien', 'Al día: no hace falta.'
+}
+
+function Get-DriveHealth($drives = $null) {
+    foreach ($drive in @(if ($null -ne $drives) { $drives } else { Get-FixedDrives })) {
+        $saved = Read-DriveStatistics $drive.Volumen
+        $one = [pscustomobject]@{ Letra = $drive.Letra; Nombre = $drive.Nombre; Tipo = $drive.Tipo; Bytes = $drive.Bytes; Libre = $drive.Libre; Salud = $drive.Salud
+                                  Ultima = $(if ($saved) { $saved.Ultima }); Fragmentado = $(if ($saved) { $saved.Fragmentado } else { -1 }); Consejo = ''; Texto = '' }
+        $one.Consejo, $one.Texto = Get-DriveAdvice $one
+        $one
     }
 }
 
@@ -495,6 +535,12 @@ function Get-TweakCatalog($pc) {
     @{ Id = 'red-ventana'; Grupo = 'Reparar'; Nombre = 'Velocidad de descarga'; Sugerir = 'Recomendado'; Bien = 'Normal'; Mal = 'Limitada'; Reinicio = ''; SoloSiMal = $true
        Que = 'Windows tiene un límite que frena las descargas en conexiones rápidas. Lo saca.'; Costo = 'Con un módem muy viejo puede haber cortes. Se deshace desde acá.'
        Valores = @(@{ Tipo = 'Red'; Ruta = ''; Valor = 'autotuninglevel'; Clase = ''; Dato = 'normal'; Defecto = 'normal'; Sirve = { param($v) $v -eq 'experimental' } }) }
+    # En una portátil puede estar así a propósito, para que la batería dure.
+    if (-not $pc.Portatil) {
+        @{ Id = 'modo-energia'; Grupo = 'Reparar'; Nombre = 'Modo de energía'; Sugerir = 'Recomendado'; Bien = 'Sin freno'; Mal = 'Ahorro'; Reinicio = ''; SoloSiMal = $true
+           Que = 'Windows está en «Mejor eficiencia energética»: el procesador tarda más en tomar velocidad. Vuelve al modo equilibrado.'; Costo = 'Gasta algo más de luz.'
+           Valores = @(@{ Tipo = 'Energia'; Ruta = ''; Valor = 'modo'; Clase = ''; Dato = '00000000-0000-0000-0000-000000000000'; Defecto = '00000000-0000-0000-0000-000000000000'; Sirve = { param($v) $v -ne '961cc777-2547-4f9d-8174-7d86181b8a7a' } }) }
+    }
     if ($active) {
         @{ Id = 'tope-procesador'; Grupo = 'Reparar'; Nombre = 'Tope del procesador'; Sugerir = $(if ($pc.Portatil) { 'Opcional' } else { 'Recomendado' }); Bien = 'Sin tope'; Mal = 'Con tope'; Reinicio = ''; SoloSiMal = $true
            Que = 'Tu plan de energía no deja que el procesador llegue a toda su velocidad. Le saca el tope.'; Costo = 'Calienta y gasta más. Si lo pusiste para que no caliente, dejalo.'
@@ -860,8 +906,37 @@ function Get-LimitFacts {
     try { $facts.Hilos = [int](Get-CimInstance -Query 'SELECT ThreadCount FROM Win32_Processor' -ErrorAction Stop | Measure-Object ThreadCount -Sum).Sum } catch { }
     $facts.Opciones = [string](Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Control' -ErrorAction SilentlyContinue).SystemStartOptions
     try { $facts.Pantallas = @([ScreenRates]::All()) } catch { }
+    try { $facts.Placa = Get-CardFacts } catch { }
+    try { $facts.Discos = @(Get-DriveHealth) } catch { }
+    try { $facts.Superpuesta = [long](Get-Process 'NVIDIA Overlay' -ErrorAction SilentlyContinue | Measure-Object PrivateMemorySize64 -Sum).Sum } catch { }
     return $facts
 }
+
+# La placa de video principal: cuánta memoria tiene, de a cuánta la ve el procesador y por cuántas líneas se habla con él.
+function Get-CardFacts {
+    $card = @(Get-CimInstance Win32_VideoController -ErrorAction Stop | Where-Object { $_.PNPDeviceID -like 'PCI\*' } | ForEach-Object { @{ Nombre = [string]$_.Name; Id = [string]$_.PNPDeviceID; Memoria = Get-VideoMemory ([string]$_.Name) } } | Sort-Object { $_.Memoria } -Descending)[0]
+    if (-not $card) { return }
+    $card.Uefi = $env:firmware_type -eq 'UEFI'
+    $starts = @(Get-CimInstance Win32_PnPAllocatedResource -ErrorAction SilentlyContinue | Where-Object { $_.Dependent.DeviceID -eq $card.Id } | ForEach-Object { $_.Antecedent.StartingAddress } | Where-Object { $null -ne $_ })
+    $card.Ventana = [long](@(Get-CimInstance Win32_DeviceMemoryAddress -ErrorAction SilentlyContinue | Where-Object { $_.StartingAddress -in $starts } | ForEach-Object { [long]($_.EndingAddress - $_.StartingAddress + 1) }) | Measure-Object -Maximum).Maximum
+    # NVIDIA lo dice derecho. En las demás se deduce: apagado, siempre hay una zona de 256 MB; encendido, esa zona no está o es más grande.
+    if ($card.Nombre -match 'NVIDIA') { $own = [Sensors]::CardWindow(); if ($own) { $card.Ventana = $own } }
+    foreach ($one in @(Get-PnpDeviceProperty -InstanceId $card.Id -KeyName 'DEVPKEY_PciDevice_CurrentLinkWidth', 'DEVPKEY_PciDevice_MaxLinkWidth' -ErrorAction SilentlyContinue)) { $card[$(if ($one.KeyName -like '*Current*') { 'Lineas' } else { 'LineasMax' })] = [int]$one.Data }
+    return $card
+}
+
+# Memoria de la placa, en bytes. Win32_VideoController se queda en 4 GB: el dato bueno está en el registro.
+function Get-VideoMemory([string]$name = '') {
+    $most = 0L
+    foreach ($key in @(Get-ChildItem -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}' -ErrorAction SilentlyContinue | Where-Object { $_.PSChildName -match '^\d{4}$' })) {
+        if ($name -and [string]$key.GetValue('DriverDesc') -ne $name) { continue }
+        $size = $key.GetValue('HardwareInformation.qwMemorySize'); if ($null -ne $size -and $size -isnot [byte[]]) { $most = [Math]::Max($most, [long]$size) }
+    }
+    return $most
+}
+
+# Placas que aceptan que el procesador vea toda su memoria: RTX 30 en adelante, Radeon RX 6000 en adelante e Intel Arc.
+$wideCards = '(?i)RTX\s*[3-9]0[5-9]0|RX\s*(6|7|9)\d{3}|\bArc\b'
 
 # Velocidad de fábrica de un módulo: la que informa, o la que dice su código si es mayor (sin XMP, muchos informan la básica).
 function Get-MemoryRating($module) {
@@ -901,12 +976,38 @@ function Get-HiddenLimits($facts = (Get-LimitFacts)) {
         if ($cap -and $cap -lt $facts.Hilos) { & $row 'nucleos' 'Núcleos del procesador' $true "Windows arranca limitado: usa $cap de los $($facts.Hilos) hilos de tu procesador." 'Apretá Windows + R, escribí msconfig y en Arranque, Opciones avanzadas, destildá Número de procesadores. Después reiniciá.' }
         else { & $row 'nucleos' 'Núcleos del procesador' $false "Windows usa los $($facts.Hilos) hilos." '' }
     }
+    $card = $facts.Placa
+    if ($card -and -not $facts.Portatil) {
+        # Apagado, la ventana es de 256 MB justos. Con un arranque antiguo (sin UEFI) no se propone: Windows no prendería.
+        if ($card.Uefi -and $card.Nombre -match $wideCards -and $card.Memoria -ge 4GB) {
+            if ($card.Ventana -eq 256MB) { & $row 'rebar' 'Resizable BAR' $true "El procesador ve la memoria de tu $($card.Nombre) de a 256 MB, y puede verla entera. Activarlo beneficia a los juegos nuevos: las texturas llegan más directo, con algunos FPS más y menos tirones. En unos pocos juegos suma hasta un 10 %, y en otros no cambia nada." 'Es una sugerencia: entrá al BIOS al prender la PC y activá «Above 4G Decoding» y «Re-Size BAR» (en placas AMD, «Smart Access Memory»). Si no aparecen, actualizá el BIOS desde la página de tu placa madre.' }
+            elseif ($card.Ventana -gt 0) { & $row 'rebar' 'Resizable BAR' $false 'Activado: el procesador ve toda la memoria de la placa.' '' }
+        }
+        if ($card.Lineas -and $card.LineasMax -ge 8) {
+            if ($card.Lineas -le 4) { & $row 'ranura' 'Conexión de la placa de video' $true "Tu placa de video usa $($card.Lineas) líneas de las $($card.LineasMax) que tiene: los datos le llegan más despacio." 'Con la PC desenchufada, pasala a la ranura larga más cercana al procesador y empujala hasta que trabe.' }
+            else { & $row 'ranura' 'Conexión de la placa de video' $false "Usa $($card.Lineas) líneas." '' }
+        }
+    }
+    # Se apaga solo desde NVIDIA App: cerrarla o tocar el registro no sirve, el servicio la vuelve a abrir.
+    if ($facts.Superpuesta) { & $row 'superposicion' 'Superposición de NVIDIA' $true "Está abierta todo el tiempo y usa $(Format-Size $facts.Superpuesta) de memoria. Con los filtros de juego encendidos puede restar hasta un 10 % de los FPS." 'Si no grabás ni la abrís con Alt + Z, apagala: en NVIDIA App, Configuración, «Superposición de NVIDIA».' }
+    $late = @($facts.Discos | Where-Object { $_ -and $_.Consejo -eq 'Conviene' })
+    if ($late.Count) { & $row 'discos' 'Optimización de los discos' $true "$(@($late | ForEach-Object { "$($_.Letra):" }) -join ', ') lleva más de un mes sin optimizarse o tiene los archivos en pedazos: abrir y guardar tarda más." 'Tocá «Optimizar discos», en Optimizar o en Disco › Más.' }
+    elseif (@($facts.Discos | Where-Object { $_ -and $_.Consejo -eq 'Bien' }).Count) { & $row 'discos' 'Optimización de los discos' $false 'Windows los optimizó hace menos de un mes.' '' }
     $index = 0
     foreach ($screen in @($facts.Pantallas | Where-Object { $_ })) {
         $index++; $name = if (@($facts.Pantallas).Count -gt 1) { "Monitor $index" } else { 'Monitor' }
         if ($screen.Max -ge 75 -and $screen.Now -le $screen.Max - 10) { & $row 'monitor' $name $true "Está a $($screen.Now) Hz y puede mostrar $($screen.Max) Hz: todo se vería más fluido." 'En Configuración de Windows, Pantalla, Pantalla avanzada, elegí la frecuencia más alta.' }
         elseif ($screen.Now -gt 1) { & $row 'monitor' $name $false "Está a $($screen.Now) Hz, lo más alto que permite con esta resolución." '' }
     }
+}
+
+# Qué avisar sobre Resizable BAR, que se enciende en el BIOS y la app no puede cambiar: cada dos semanas mientras siga apagado, y una vez al quedar bien.
+function Get-BarNotice($limits, $last, [DateTime]$now = (Get-Date)) {
+    $bar = @($limits | Where-Object { $_ -and $_.Id -eq 'rebar' })[0]
+    if (-not $bar) { return }
+    if ($bar.Estado -eq 'Bien') { if ($last) { return @{ Titulo = 'Resizable BAR ya está activado'; Texto = 'El procesador ve toda la memoria de tu placa de video.'; Listo = $true } }; return }
+    if ($last -and ($now - [DateTime]::Parse($last)).TotalDays -lt 14) { return }
+    @{ Titulo = 'Sugerencia: activá Resizable BAR en el BIOS'; Texto = 'El procesador pasa a ver toda la memoria de la placa de video, y no de a 256 MB: más FPS y menos tirones en varios juegos. Los pasos están en Juegos, «Qué arreglé y qué falta».'; Listo = $false }
 }
 
 # ---------------------------------------------------------------- Análisis del sistema
@@ -1024,7 +1125,7 @@ function Get-SystemAnalysis($startup = $null, $progress = $null) {
     $waiting = @($tweaks | Where-Object { $_.FaltaReiniciar } | ForEach-Object { $_.Nombre })
     if ($waiting.Count) { $tips.Add("Reiniciá la compu para que se noten estos cambios: $($waiting -join ', ').") }
     elseif ($facts.Encendida -ge 7) { $tips.Add("Reiniciá la compu: hace $($facts.Encendida) días que no se apaga del todo.") }
-    if ($facts.DiscoLibre -lt 15) { $tips.Add('Liberá espacio desde Limpieza: con el disco lleno, Windows se arrastra.') }
+    if ($facts.DiscoLibre -lt 15) { $tips.Add('Liberá espacio con «Limpieza a fondo», en Limpieza: con el disco lleno, Windows se arrastra.') }
     if ($facts.Disco -eq 'Disco rígido') { $tips.Add('Pasar Windows a un SSD acelera más que todos los ajustes juntos.') }
     elseif ($facts.Ram -le 4.5GB) { $tips.Add('Sumar memoria es lo que más se va a notar.') }
     foreach ($limit in @($facts.Limites | Where-Object { $_ -and $_.Estado -eq 'Mirar' })) { $tips.Add("$($limit.Que) $($limit.Arreglo)") }
@@ -1172,7 +1273,7 @@ function Get-SweepPlan([bool]$auto, [string]$heavy, [int]$memory, [double]$backg
 
 # Lo único que puede cambiar solo: nada de esto quita una función, cambia cómo se ve Windows ni pide permiso. El resto espera tu visto bueno.
 $autoTweaks = 'modo-juego', 'grabacion', 'apps-solas', 'publicidad', 'sugerencias', 'recomendados', 'destacados', 'opinion', 'a-medida',
-    'espera-inicio', 'menus', 'entrega', 'edge', 'compatibilidad', 'turnos', 'red-ventana', 'cache-servidor', 'trim', 'mantenimiento'
+    'espera-inicio', 'menus', 'entrega', 'edge', 'compatibilidad', 'turnos', 'red-ventana', 'cache-servidor', 'modo-energia', 'trim', 'mantenimiento'
 
 function Get-OptimizerState {
     $state = Read-Json $optimizerFile @{}
@@ -1274,8 +1375,8 @@ function Test-CanLimit($load) {
 }
 
 function Get-LimitPlan {
-    $limited = @((Get-Settings).Limitados | ForEach-Object { $_.Ruta })
-    foreach ($load in @(Get-ChronicLoad (Get-LoadDiary) | Where-Object { $_.Ruta -notin $limited -and (Test-CanLimit $_) } | Sort-Object Cpu -Descending)) {
+    $limited = @((Get-Settings).Limitados | ForEach-Object { $_.Ruta }); $family = @(try { Get-ModelFamily } catch { })
+    foreach ($load in @(Get-ChronicLoad (Get-LoadDiary) | Where-Object { $_.Ruta -notin $limited -and $_.Proceso -notin $family -and (Test-CanLimit $_) } | Sort-Object Cpu -Descending)) {
         $use = if ($load.Cpu -ge 2) { "usa $($load.Cpu) % del procesador" } else { 'no para de usar el disco' }
         [pscustomobject]@{ Tipo = 'Limite'; Id = "limite|$($load.Proceso)"; Grupo = 'Segundo plano'; Nombre = "Limitar $($load.Nombre)"; Costo = "De fondo $use casi todos los días. Sigue andando, pero cede el paso. Se saca en Herramientas, «Límite por programa»."
                            Admin = $false; Puntaje = 75; Marcado = "limite|$($load.Proceso)" -notin (Get-OptimizerState).Rechazados; Elemento = @{ Proceso = $load.Proceso; Nombre = $load.Nombre; Ruta = $load.Ruta; Solo = $true } }
@@ -1382,6 +1483,119 @@ function Get-GameEntry([string]$path) { (Read-Json $gameLogFile @{})[(Get-GameFo
 # ¿La última vez anduvo mal? Entonces se aprieta desde el principio.
 function Test-GameSlow([string]$path) { [bool](Get-GameEntry $path).Exigente }
 
+# ---- La memoria de la placa de video
+
+# Cuando no alcanza, el juego manda texturas a la memoria común y da tirones. Un programa de IA puede dejar cargado un modelo de varios GB
+# aunque no esté haciendo nada. $use: lo que ocupa cada proceso, de más a menos sale lo que se nota.
+function Get-VideoHogs([string]$gameFolder = '?:\', $use = [GameBooster]::VideoUse(), [long]$total = (Get-VideoMemory)) {
+    $least = [Math]::Max(400MB, 0.06 * $total)
+    foreach ($id in @($use.Keys | Sort-Object { $use[$_] } -Descending)) {
+        if ($use[$id] -lt $least -or $id -eq $PID) { continue }
+        $path = [GameBooster]::FileOf($id); $name = [IO.Path]::GetFileNameWithoutExtension($path)
+        if (-not $path -or -not (Test-CanQuiet $name $path $gameFolder)) { continue }
+        [pscustomobject]@{ Id = [int]$id; Proceso = $name; Nombre = Get-VideoHogName $name $path; Bytes = [long]$use[$id] }
+    }
+}
+
+# «python» solo no dice nada: se suma la carpeta del programa que lo trae.
+function Get-VideoHogName([string]$name, [string]$path) {
+    if ($name -notmatch '(?i)^(python|pythonw|node|java|javaw)[\d.]*$') { $title = try { ([string][Diagnostics.FileVersionInfo]::GetVersionInfo($path).FileDescription).Trim() } catch { '' }; if ($title) { return $title } else { return $name } }
+    for ($folder = [IO.Path]::GetDirectoryName($path); $folder -and $folder.Length -gt 3; $folder = [IO.Path]::GetDirectoryName($folder)) {
+        $leaf = [IO.Path]::GetFileName($folder)
+        if ($leaf -notmatch '(?i)^(\.?v?env|scripts|bin|python.*|embed.*|runtime|motor|engine|programs|local|appdata|program files.*)$') { return "$name ($leaf)" }
+    }
+    return $name
+}
+
+function Invoke-LocalAnswer([int]$port, [string]$path, [string]$body = '') {
+    $request = [Net.HttpWebRequest][Net.WebRequest]::Create("http://127.0.0.1:$port$path"); $request.Proxy = $null; $request.Timeout = 2500; $request.ReadWriteTimeout = 2500
+    if ($body) { $request.Method = 'POST'; $request.ContentType = 'application/json'; $bytes = [Text.Encoding]::UTF8.GetBytes($body); $request.ContentLength = $bytes.Length; $stream = $request.GetRequestStream(); try { $stream.Write($bytes, 0, $bytes.Length) } finally { $stream.Dispose() } }
+    $answer = $request.GetResponse()
+    try { $reader = New-Object IO.StreamReader($answer.GetResponseStream()); $reader.ReadToEnd() } finally { $answer.Dispose() }
+}
+
+# Le pide a ComfyUI o a Ollama que saquen el modelo de la placa, con su propio pedido para eso. El programa sigue abierto y lo carga de nuevo
+# cuando haga falta. Si está trabajando no se toca. Devuelve si lo pidió.
+function Request-VideoRelease([int]$id, [string]$name, [int[]]$ports = [GameBooster]::Ports($id)) {
+    if ($name -match '(?i)^ollama') {
+        # El que atiende es otro proceso del mismo programa.
+        foreach ($port in @(@($ports) + @(Get-Process ollama -ErrorAction SilentlyContinue | ForEach-Object { [GameBooster]::Ports($_.Id) }) | Select-Object -Unique)) {
+            try { $models = @((ConvertFrom-Json (Invoke-LocalAnswer $port '/api/ps')).models | Where-Object { $_.name }) } catch { continue }
+            foreach ($model in $models) { [void](Invoke-LocalAnswer $port '/api/generate' (ConvertTo-Json @{ model = [string]$model.name; keep_alive = 0 } -Compress)) }
+            return [bool]$models.Count
+        }
+        return $false
+    }
+    foreach ($port in $ports) {
+        try { $queue = ConvertFrom-Json (Invoke-LocalAnswer $port '/queue') } catch { continue }
+        if ($null -eq $queue.PSObject.Properties['queue_running'] -or $null -eq $queue.PSObject.Properties['queue_pending']) { continue }
+        if (@($queue.queue_running | Where-Object { $_ }).Count + @($queue.queue_pending | Where-Object { $_ }).Count) { return $false }
+        try { [void](Invoke-LocalAnswer $port '/free' '{"unload_models":true,"free_memory":true}'); return $true } catch { return $false }
+    }
+    return $false
+}
+
+# Programas de IA con mucha memoria que no trabajan hace al menos veinte minutos. $seen guarda, entre una vuelta y otra, cuánto procesador llevaban usado.
+function Find-IdleModels([hashtable]$seen, [DateTime]$now = (Get-Date), $processes = $null) {
+    if ($null -eq $processes) {
+        $processes = @(foreach ($process in @(Get-Process python*, ollama* -ErrorAction SilentlyContinue)) {
+            try { if ($process.PrivateMemorySize64 -ge 1500MB) { [pscustomobject]@{ Id = $process.Id; Nombre = $process.ProcessName; Segundos = $process.TotalProcessorTime.TotalSeconds; Nacio = [string][GameBooster]::BornAt($process.Id) } } } catch { } finally { $process.Dispose() }
+        })
+    }
+    $alive = @{}
+    foreach ($process in $processes) {
+        $key = "$($process.Id)|$($process.Nacio)"; $alive[$key] = $true; $was = $seen[$key]
+        # Más de dos segundos de procesador entre una vuelta y otra: está haciendo algo.
+        if (-not $was -or $process.Segundos - $was.Segundos -gt 2) { $seen[$key] = @{ Segundos = $process.Segundos; Desde = $now }; continue }
+        $was.Segundos = $process.Segundos
+        if (($now - $was.Desde).TotalMinutes -ge 20) { @{ Id = [int]$process.Id; Nombre = [string]$process.Nombre } }
+    }
+    foreach ($key in @($seen.Keys)) { if (-not $alive[$key]) { $seen.Remove($key) } }
+}
+
+# Programas para generar imágenes o texto en la propia PC. Que ocupen la placa mientras trabajan es lo normal: no se avisa.
+$modelPrograms = '(?i)^(python|pythonw|ollama|llama-server|koboldcpp|lm studio)'
+
+$modelStop = '(?i)^(explorer|cmd|powershell|pwsh|conhost|windowsterminal|openconsole|svchost|services|wininit|winlogon|sihost|system|steam|cleaniaapp|bash|sh|claude|code|cursor|devenv|node)$'
+function Get-ProcessTree { @(Get-CimInstance -Query 'SELECT ProcessId, ParentProcessId, Name, PrivatePageCount FROM Win32_Process' -ErrorAction SilentlyContinue | ForEach-Object { [pscustomobject]@{ Id = [int]$_.ProcessId; Padre = [int]$_.ParentProcessId; Nombre = [IO.Path]::GetFileNameWithoutExtension($_.Name); Bytes = [long]$_.PrivatePageCount } }) }
+
+# Un programa de IA suele ser varios: el que trabaja con la placa y los que lo abrieron, como su ventana. A ninguno se lo duerme ni se lo limita.
+# $processes: Id, Padre, Nombre y Bytes de cada proceso abierto.
+function Get-ModelFamily($processes = (Get-ProcessTree)) {
+    $byId = @{}; foreach ($one in $processes) { $byId[$one.Id] = $one }; $family = @{}; $ids = @{}
+    foreach ($worker in @($processes | Where-Object { $_.Nombre -match $modelPrograms -and $_.Bytes -ge 1GB })) {
+        for (($one = $worker), ($turn = 0); $one -and $turn -lt 6 -and $one.Nombre -notmatch $modelStop; $turn++) { $family[$one.Nombre] = $true; $ids[$one.Id] = $true; $one = $byId[$one.Padre] }
+    }
+    # Los otros procesos que abrió la misma ventana son parte del mismo programa.
+    foreach ($one in $processes) { if ($ids[$one.Padre] -and $one.Nombre -ne 'conhost') { $family[$one.Nombre] = $true } }
+    @($family.Keys)
+}
+
+# El programa de IA que está abierto y usando la placa, con el nombre de su ventana y no el del motor. Nada si no hay ninguno.
+function Get-ModelApp($processes = (Get-ProcessTree), $use = [GameBooster]::VideoUse()) {
+    $byId = @{}; foreach ($one in $processes) { $byId[$one.Id] = $one }; $found = @{}
+    foreach ($worker in @($processes | Where-Object { $_.Nombre -match $modelPrograms -and [long]$use[$_.Id] -ge 100MB })) {
+        $top = $worker
+        for ($turn = 0; $turn -lt 6; $turn++) { $parent = $byId[$top.Padre]; if (-not $parent -or $parent.Nombre -match $modelStop) { break }; $top = $parent }
+        if (-not $found[$top.Id]) { $path = [GameBooster]::FileOf($top.Id); $found[$top.Id] = @{ Nombre = $(if ($path) { Get-VideoHogName $top.Nombre $path } else { $top.Nombre }); Bytes = 0L } }
+        $found[$top.Id].Bytes += [long]$use[$worker.Id]
+    }
+    @($found.Values | Sort-Object { $_.Bytes } -Descending)[0]
+}
+
+function Format-ModelWarning($model) { "$($model.Nombre) está abierto y usa $(Format-Size $model.Bytes) de la memoria de la placa de video. No lo cierro, pero así los juegos no van a andar de manera óptima." }
+
+# Al empezar la partida. Devuelve cuánto se liberó y quiénes siguen ocupándola.
+function Clear-VideoMemory([string]$gameFolder, [string[]]$leave = @()) {
+    $family = @(try { Get-ModelFamily } catch { }); $total = Get-VideoMemory; $use = [GameBooster]::VideoUse(); $model = Get-ModelApp (Get-ProcessTree) $use; $hogs = @(Get-VideoHogs $gameFolder $use $total | Where-Object { $_.Proceso -notin $leave }); $freed = 0L
+    $asked = @($hogs | Where-Object { try { Request-VideoRelease $_.Id $_.Proceso } catch { $false } })
+    if ($asked.Count) {
+        Start-Sleep -Milliseconds 2500; $use = [GameBooster]::VideoUse()
+        foreach ($hog in $asked) { $now = [long]$use[$hog.Id]; $freed += [Math]::Max(0L, $hog.Bytes - $now); $hog.Bytes = $now }
+    }
+    @{ IA = $model; Total = $total; Liberada = $freed; Quedan = @($hogs | Where-Object { $_.Proceso -notmatch $modelPrograms -and $_.Proceso -notin $family -and $_.Bytes -ge [Math]::Max(400MB, 0.06 * $total) } | Select-Object -First 3 | ForEach-Object { @{ Nombre = $_.Nombre; Bytes = $_.Bytes } }) }
+}
+
 # Servicios de Windows que usan disco y procesador y que un juego no necesita: el índice del buscador, la carga anticipada y el envío de datos de uso.
 # Se paran solo durante la partida. No se cambia cómo arrancan: aunque se corte la luz, al prender la PC están de nuevo. Defender, el sonido, la red
 # y las actualizaciones no se tocan.
@@ -1414,6 +1628,11 @@ function Start-GameMode([int]$id, [string]$path, [bool]$bare = $false, [bool]$ha
         # Se anota antes de cambiar: si la app se corta, al abrirla de nuevo lo deja como estaba.
         Write-Json $gameFile $state
         if ($state.PlanPuesto) { try { Set-TweakValue @{ Tipo = 'Plan'; Dato = $high } '' } catch { $state.PlanPuesto = '' } }
+        # Muchas portátiles traen un solo plan: ahí lo que manda es el «Modo de energía» de Windows.
+        elseif ($own.Plan -and $active -eq '381b4222-f694-41f0-9685-ff5bb260df2e' -and -not (Test-OnBattery)) {
+            $best = 'ded574b5-45a0-4f42-8737-46345c09c238'; $mode = (Get-TweakValue @{ Tipo = 'Energia' }).Dato
+            if ($mode -and $mode -ne $best) { $state.Modo = $mode; $state.ModoPuesto = $best; Write-Json $gameFile $state; try { Set-TweakValue @{ Tipo = 'Energia'; Dato = $best } '' } catch { $state.ModoPuesto = '' } }
+        }
     }
     # Si lo abrió un programa frenado, el juego nació frenado: se le devuelve lo normal. Es lo único que se le toca.
     [void][GameBooster]::Heal($id)
@@ -1459,6 +1678,11 @@ function Start-GameMode([int]$id, [string]$path, [bool]$bare = $false, [bool]$ha
     if (-not $bare) { $state.Liberada = [long]$state.Liberada + (Clear-GameMemory $list ([GameBooster]::Memory()) $(if ($state.Exigente) { 45 } elseif ($full) { 55 } else { 80 })) }
     $state.Procesos = $list.ToArray()
     Write-Json $gameFile $state
+    # La placa se mira al empezar y, si el juego viene mal, otra vez.
+    if ($full -or ($hard -and -not $state.VideoOtra)) {
+        if (-not $full) { $state.VideoOtra = $true }
+        try { $video = Clear-VideoMemory $folder $own.Dejar; $state.Video = @($video.Quedan); $state.IA = $video.IA; $state.VideoLibre = [long]$state.VideoLibre + $video.Liberada; Write-Json $gameFile $state } catch { }
+    }
     if ($first -and $found.Count) { $state.Despues = Measure-Background @($found | ForEach-Object { $_.Id }); Write-Json $gameFile $state }
     return Get-GameSummary $state
 }
@@ -1480,7 +1704,8 @@ function Clear-GameMemory($entries, [int]$load = [GameBooster]::Memory(), [int]$
 function Get-GameSummary($state) {
     [pscustomobject]@{ Id = [int]$state.Id; Ruta = $state.Ruta; Nombre = $state.Nombre; Desde = $state.Desde; Frenados = @($state.Procesos | Where-Object { $_ }).Count; Plan = [bool]$state.PlanPuesto
                        Antes = [double]$state.Antes; Despues = [double]$state.Despues; Cerrados = @($state.Cerrados | Where-Object { $_ }).Count
-                       Nucleos = [int]$state.Nucleos; Liberada = [long]$state.Liberada; Exigente = [bool]$state.Exigente; Servicios = @($state.Servicios | Where-Object { $_ }).Count }
+                       Nucleos = [int]$state.Nucleos; Liberada = [long]$state.Liberada; Exigente = [bool]$state.Exigente; Servicios = @($state.Servicios | Where-Object { $_ }).Count
+                       Modo = [bool]$state.ModoPuesto; Video = @($state.Video | Where-Object { $_ }); VideoLibre = [long]$state.VideoLibre; IA = $state.IA }
 }
 
 # Programas abiertos con ventana que se podrían cerrar antes de jugar, del que más memoria usa al que menos.
@@ -1525,6 +1750,7 @@ function Stop-GameMode {
     [void][GameBooster]::HealAll()
     Switch-GameServices @($state.Servicios | Where-Object { $_ }) $false
     if ($state.PlanPuesto -and (Get-TweakValue @{ Tipo = 'Plan' }).Dato -eq $state.PlanPuesto) { try { Set-TweakValue @{ Tipo = 'Plan'; Dato = $state.Plan } '' } catch { } }
+    if ($state.ModoPuesto -and (Get-TweakValue @{ Tipo = 'Energia' }).Dato -eq $state.ModoPuesto) { try { Set-TweakValue @{ Tipo = 'Energia'; Dato = $state.Modo } '' } catch { } }
     $minutes = [int]((Get-Date) - [DateTime]::Parse($state.Desde)).TotalMinutes
     $log = Read-Json $gameLogFile @{}
     $folder = (Get-GameFolder $state.Ruta).ToLowerInvariant()

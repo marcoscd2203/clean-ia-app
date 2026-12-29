@@ -94,7 +94,36 @@ Describe 'Catálogo' {
         $temporary.Reposo | Should -Be 2
         $temporary.EdadDias | Should -Be 7
         @($catalog | Where-Object { -not $_.Admin } | ForEach-Object { $_.Rutas } | Where-Object { $_ -like '*ScriptCache*' }).Count | Should -Be 0
-        @($catalog | Where-Object Admin).Count | Should -Be 3
+        @($catalog | Where-Object Admin).Count | Should -Be 4
+    }
+    It 'ninguna limpieza apunta a algo tuyo, ni a una carpeta que lo contenga' {
+        foreach ($name in 'Documents', 'Documents\My Games', 'Saved Games\x', 'Pictures', 'Desktop\cache', 'Downloads', '.ssh', '.android\avd\x.avd', '.claude\projects\x', '.codex\sessions') { Test-PersonalPath "$userProfile\$name" | Should -BeTrue -Because $name }
+        foreach ($path in $userProfile, $localAppData, $roamingAppData, $env:ProgramData, (Split-Path $userProfile), '') { Test-PersonalPath $path $true | Should -BeTrue -Because "contiene cosas tuyas: $path" }
+        Test-PersonalPath "$userProfile\Documents\ComfyUI\temp" $true | Should -BeFalse; Test-PersonalPath "$userProfile\Documents\ComfyUI\temp" | Should -BeTrue
+        Test-PersonalPath "$localAppData\Temp" | Should -BeFalse; Test-PersonalPath "$userProfile\.cache\torch\kernels" | Should -BeFalse
+        foreach ($entry in @(Get-CacheCatalog (Get-Settings) $true | Where-Object { -not $_.Admin })) { foreach ($path in $entry.Rutas) { Test-PersonalPath $path ($entry.Categoria -eq 'apps-ia') | Should -BeFalse -Because "$($entry.Id): $path" } }
+    }
+    It 'si la carpeta de Go apunta a tus cosas, no la toca' {
+        $was = $env:GOCACHE; $env:GOCACHE = $userProfile
+        try { @(Get-CacheCatalog (Get-Settings) $false | Where-Object Id -eq 'todo:go').Count | Should -Be 0 } finally { $env:GOCACHE = $was }
+    }
+    It 'encuentra las compilaciones de Go y nunca las borra sin preguntar' {
+        $was = $env:GOCACHE; $env:GOCACHE = Join-Path $TestDrive 'go-build'
+        try {
+            New-OldFile "$env:GOCACHE\00\hoy-d" 0 2MB
+            @(Get-CacheCatalog (Get-Settings) $false | Where-Object Id -eq 'todo:go').Count | Should -Be 0 -Because 'todavía no tiene la forma de una caché de Go'
+            [void](New-Item -ItemType Directory "$env:GOCACHE\ff")
+            $go = @(Get-CacheCatalog (Get-Settings) $false | Where-Object Id -eq 'todo:go'); $go.Count | Should -Be 1
+            @(Measure-Catalog $go $null)[0].Bytes | Should -Be 2MB
+            $settings = Get-Settings; $settings.Niveles = @{ compilado = 'Automatico' }; Get-CategoryLevel $settings 'compilado' | Should -Be 'Sugerido'
+        } finally { $env:GOCACHE = $was }
+    }
+    It 'con poco lugar espera menos, menos en los sombreadores' {
+        $low = @(Get-CacheCatalog (Get-Settings) $true); $temporary = $low | Where-Object { $_.Id -eq 'tmp:usuario' }
+        $temporary.Reposo | Should -Be 1; $temporary.EdadDias | Should -Be 3
+        foreach ($shader in @($low | Where-Object { $_.Id -in 'sys:d3d', 'sys:nvidia' })) { $shader.EdadDias | Should -Be 7 }
+        Test-LowSpace @{ UmbralGB = 15 } ([pscustomobject]@{ AvailableFreeSpace = 20GB; TotalSize = 100GB }) | Should -BeFalse
+        Test-LowSpace @{ UmbralGB = 15 } ([pscustomobject]@{ AvailableFreeSpace = 40GB; TotalSize = 1000GB }) | Should -BeTrue
     }
 
     It 'lo que siempre se pregunta no puede quedar en automático' {
@@ -156,6 +185,15 @@ Describe 'Windows' {
         [IO.File]::Exists("$fake\System32\algo.dll") | Should -BeTrue
     }
 
+    It 'de cada controlador deja el más nuevo, y no mira los que trae Windows' {
+        $one = { param($folder, $inf, $date, $brand = 'Marca', $class = 'A') [pscustomobject]@{ Carpeta = $folder; Inf = $inf; Marca = $brand; Clase = $class; Fecha = [long]$date; Version = [uint64]1 } }
+        New-OldFile "$fake\System32\DriverStore\FileRepository\nv_dispi.inf_amd64_aaa\x.dll" 300 3MB
+        $old = @(Get-OldDriverPackages $fake @((& $one 'nv_dispi.inf_amd64_aaa' 'oem1.inf' 10), (& $one 'nv_dispi.inf_amd64_bbb' 'oem2.inf' 30), (& $one 'nv_dispi.inf_amd64_ccc' 'oem3.inf' 20 'Otra marca'),
+            (& $one 'net.inf_amd64_a' 'net.inf' 10), (& $one 'net.inf_amd64_b' 'net.inf' 20), (& $one 'audio.inf_amd64_a' 'oem4.inf' 5), (& $one 'audio.inf_amd64_b' 'oem5.inf' 6 'Marca' 'B')))
+        $old.Inf | Should -Be 'oem1.inf'; $old.Bytes | Should -Be 3MB
+        { Get-OldDriverPackages "$env:SystemRoot" } | Should -Not -Throw
+    }
+
     # La app corre con el límite viejo de 260 letras; PowerShell no. Por eso se prueba en un ejecutable como el de la app.
     It 'una ruta demasiado larga no corta el análisis' {
         $deep = "$fake\SoftwareDistribution\Download\a"
@@ -190,7 +228,7 @@ public static class ComoLaApp { public static void Main(string[] args) { using (
             $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($code))
             Microsoft.PowerShell.Management\Start-Process -FilePath $FilePath -ArgumentList "-NoProfile -ExecutionPolicy Bypass -EncodedCommand $encoded" -WindowStyle Hidden -PassThru
         }
-        $rows = @(Get-WindowsCatalog | Where-Object { $_.Admin -ne 'componentes' } | ForEach-Object { [pscustomobject]@{ Entrada = $_ } })
+        $rows = @(Get-WindowsCatalog | Where-Object { $_.Admin -notin 'componentes', 'controladores' } | ForEach-Object { [pscustomobject]@{ Entrada = $_ } })
         $results = @(Invoke-CacheClean $rows $null 'Prueba')
         ($results | Measure-Object Archivos -Sum).Sum | Should -Be 3
         @($results | Where-Object Omitida).Count | Should -Be 0

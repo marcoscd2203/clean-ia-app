@@ -10980,3 +10980,390 @@ en> =
 
 es> al volver, $name · $($gap.SideIndicator) $($gap.InputObject)
 en> =
+
+es> Limpieza a fondo de $($env:SystemDrive)
+en> Deep clean of $($env:SystemDrive)
+
+es> Junta todo lo que se puede liberar en el disco de Windows, también lo que Windows guarda. Elegís antes de borrar.
+en> Gathers everything that can be freed on the Windows drive, including what Windows keeps. You choose before anything is deleted.
+
+es> Ver cuánto libero
+en> See how much I can free
+
+es> Buscando todo lo que se puede liberar…
+en> Looking for everything that can be freed…
+
+es> Mirando lo que guarda Windows…
+en> Checking what Windows keeps…
+
+es>  y lo que Windows encuentre de más
+en>  and whatever else Windows finds
+
+es> Limpieza a fondo
+en> Deep clean
+
+es> No encontré nada para liberar: el disco está limpio.
+en> I found nothing to free: the drive is clean.
+
+es>  Para lo de Windows hace falta permiso de administrador.
+en>  The Windows items need administrator permission.
+
+es> Limpiar lo marcado
+en> Clean what's ticked
+
+es> Limpiando a fondo…
+en> Deep cleaning…
+
+es> Liberé $(Format-Size $answer.Bytes). $($env:SystemDrive) tenía $(Format-Size $answer.Antes) libres y ahora tiene $(Format-Size $answer.Ahora).
+en> Freed $(Format-Size $answer.Bytes). $($env:SystemDrive) had $(Format-Size $answer.Antes) free and now has $(Format-Size $answer.Ahora).
+
+es> restos de una actualización ($(Format-Size $item.Bytes))
+en> leftovers from an update ($(Format-Size $item.Bytes))
+
+es> disco c lleno liberar espacio controladores viejos go deep clean
+en> c drive full free up space old drivers go deep clean
+
+es> Un programa de IA tenía un modelo cargado sin usar. Le pedí que lo soltara y quedaron $(Format-Size $answer.Liberada) más de memoria.
+en> An AI program had a model loaded and unused. I asked it to let go, leaving $(Format-Size $answer.Liberada) more memory.
+
+es> $($App.Game.Nombre) no va a andar de manera óptima
+en> $($App.Game.Nombre) won't run at its best
+
+es> Cuando abras un juego, sea de Steam, Epic, Xbox o cualquier otro:\n\n•  Los demás programas, incluidos los ayudantes de Windows, trabajan al mínimo y ceden el procesador y la memoria: el juego pasa siempre primero. También esperan su turno en el disco y la placa de video, y usan unos pocos núcleos aparte.\n•  Si la memoria se está por llenar, les pido la que no usan.\n•  Si ComfyUI u Ollama dejaron un modelo cargado en la placa de video y no están trabajando, les pido que lo suelten. Lo cargan de nuevo cuando los uses.\n•  Cierro los programas que elijas en «Cerrar al jugar», si elegís alguno.\n•  Windows pasa a Alto rendimiento, si estaba en un plan más lento y la compu está enchufada.\n•  Yo no limpio ni analizo nada. Solo te aviso si hay un programa de IA abierto, porque ocupa la placa de video. No lo cierro.\n\nNo toco el juego, así que no molesta a los antitrampas. Discord, OBS, Spotify y los programas de tu placa, sonido y periféricos siguen igual. Al cerrar el juego, todo vuelve a como estaba.
+en> When you open a game, whether from Steam, Epic, Xbox or anywhere else:\n\n•  Every other program, Windows helpers included, works at a minimum and gives up processor and memory: the game always goes first. They also wait their turn for the disk and graphics card, and use a few separate cores.\n•  If memory is about to fill up, I ask them for what they aren't using.\n•  If ComfyUI or Ollama left a model loaded on the graphics card and aren't working, I ask them to let it go. They load it again when you use them.\n•  I close the programs you choose in "Close when playing", if any.\n•  Windows switches to High performance, if it was on a slower plan and the PC is plugged in.\n•  I don't clean or analyze anything. I only warn you if an AI program is open, because it takes up the graphics card. I don't close it.\n\nI don't touch the game, so anti-cheat isn't bothered. Discord, OBS, Spotify and the programs for your graphics card, sound and peripherals carry on as usual. When you close the game, everything goes back to how it was.
+
+es> Programa de IA abierto
+en> AI program open
+
+es>  Liberé $(Format-Size $game.VideoLibre) de la memoria de la placa de video.
+en>  Freed $(Format-Size $game.VideoLibre) of graphics card memory.
+
+es>  $($hog.Nombre) ocupa $(Format-Size $hog.Bytes) de la memoria de la placa: si lo cerrás, el juego anda mejor.
+en>  $($hog.Nombre) is using $(Format-Size $hog.Bytes) of graphics card memory: close it and the game will run better.
+
+es> Cachés de programas
+en> Program caches
+
+es> Navegador de ejemplo, Música de ejemplo, Tienda de ejemplo, NVIDIA · sombreadores y más. Se vuelven a crear solas.
+en> Sample browser, Sample music, Sample store, NVIDIA · shaders and more. They're created again by themselves.
+
+es> Lo que los programas dejaron y nadie tocó en días.
+en> What programs left behind and nobody has touched in days.
+
+es> No perdés nada: la próxima compilación tarda más, porque se arma de nuevo.
+en> You lose nothing: the next build takes longer, because it starts from scratch.
+
+es> Lo que borraste y todavía se puede recuperar. Después de esto, no.
+en> What you deleted and can still get back. After this, you can't.
+
+es> Está abierto y lo salto
+en> It's open, so I skip it
+
+es> Chat de ejemplo. Cerralos antes si querés que los limpie también.
+en> Sample chat. Close them first if you want me to clean them too.
+
+es> Compilaciones guardadas
+en> Saved builds
+
+es> Rust (descargas)
+en> Rust (downloads)
+
+es> Composer (descargas)
+en> Composer (downloads)
+
+es> Electron (descargas)
+en> Electron (downloads)
+
+es> Rust y C++ · compilaciones (sccache)
+en> Rust and C++ · builds (sccache)
+
+es> C++ · compilaciones (ccache)
+en> C++ · builds (ccache)
+
+es> vcpkg · paquetes compilados
+en> vcpkg · built packages
+
+es> Instaladores de la placa de video
+en> Graphics card installers
+
+es> Controladores viejos
+en> Old drivers
+
+es> Versiones anteriores de la placa de video y otras piezas. Queda la más nueva, y la que esté en uso no se toca.
+en> Earlier versions for the graphics card and other parts. The newest stays, and any in use is left alone.
+
+es> Restos de una actualización de Windows
+en> Leftovers from a Windows update
+
+es> Los archivos con los que Windows preparó una versión nueva y no borró. Ya no hacen falta.
+en> The files Windows used to prepare a new version and never deleted. They're no longer needed.
+
+es> $(& $names $caches). Se vuelven a crear solas.
+en> $(& $names $caches). They're created again by themselves.
+
+es> $(& $names $open). Cerralos antes si querés que los limpie también.
+en> $(& $names $open). Close them first if you want me to clean them too.
+
+es> A fondo
+en> Deep
+
+es> Vaciando la Papelera…
+en> Emptying the Recycle Bin…
+
+es> Papelera (A fondo)
+en> Recycle Bin (Deep)
+
+es> Modo de energía no permitido.
+en> Power mode not allowed.
+
+es> Windows no dejó cambiar el modo de energía.
+en> Windows didn't let me change the power mode.
+
+es> Modo de energía
+en> Power mode
+
+es> Sin freno
+en> No brake
+
+es> Ahorro
+en> Saving
+
+es> Windows está en «Mejor eficiencia energética»: el procesador tarda más en tomar velocidad. Vuelve al modo equilibrado.
+en> Windows is on "Best power efficiency": the processor takes longer to speed up. Goes back to balanced.
+
+es> Gasta algo más de luz.
+en> Uses a little more power.
+
+es> El procesador ve la memoria de tu $($card.Nombre) de a 256 MB, y puede verla entera. En varios juegos son algunos FPS más; en unos pocos, hasta un 10 %.
+en> The processor sees the memory of your $($card.Nombre) 256 MB at a time, and could see all of it. In several games that's a few more FPS; in a handful, up to 10%.
+
+es> Entrá al BIOS al prender la PC y activá «Above 4G Decoding» y «Re-Size BAR» (en placas AMD, «Smart Access Memory»). Si no aparecen, actualizá el BIOS desde la página de tu placa madre.
+en> Enter the BIOS when you turn on the PC and enable ""Above 4G Decoding"" and ""Re-Size BAR"" (""Smart Access Memory"" on AMD boards). If they aren't there, update the BIOS from your motherboard's page.
+
+es> Activado: el procesador ve toda la memoria de la placa.
+en> On: the processor sees all of the card's memory.
+
+es> Conexión de la placa de video
+en> Graphics card connection
+
+es> Tu placa de video usa $($card.Lineas) líneas de las $($card.LineasMax) que tiene: los datos le llegan más despacio.
+en> Your graphics card uses $($card.Lineas) of its $($card.LineasMax) lanes: data reaches it more slowly.
+
+es> Con la PC desenchufada, pasala a la ranura larga más cercana al procesador y empujala hasta que trabe.
+en> With the PC unplugged, move it to the long slot closest to the processor and push until it clicks.
+
+es> Usa $($card.Lineas) líneas.
+en> It uses $($card.Lineas) lanes.
+
+es> Liberá espacio con «Limpieza a fondo», en Limpieza: con el disco lleno, Windows se arrastra.
+en> Free up space with "Deep clean", in Cleaning: with a full drive, Windows crawls.
+
+es> $($model.Nombre) está abierto y usa $(Format-Size $model.Bytes) de la memoria de la placa de video. No lo cierro, pero así los juegos no van a andar de manera óptima.
+en> $($model.Nombre) is open and using $(Format-Size $model.Bytes) of graphics card memory. I won't close it, but games won't run at their best like this.
+
+es> la memoria de la placa de video estaba llena
+en> the graphics card's memory was full
+
+es> Bajá la calidad de las texturas un punto, y cerrá antes de jugar lo que use la placa.
+en> Turn texture quality down a notch, and close whatever uses the card before playing.
+
+es> $(Format-ModelWarning $model) Cerralo vos antes de jugar.
+en> $(Format-ModelWarning $model) Close it yourself before playing.
+
+es> Está en un disco rígido y tenés un SSD: ahí carga más rápido y da menos tirones. Se lleva en Herramientas, «Mover juegos entre discos».
+en> It's on a hard drive and you have an SSD: it loads faster and stutters less there. Move it in Tools, "Move games between drives".
+
+igual> cartel sobre el juego ; dialogo-$tone-a-fondo ; Version ; Provider ; windows|$($row.Entrada.Admin) ; Energia ; Lineas ; Resizable BAR ; SELECT ProcessId, ParentProcessId, Name, PrivatePageCount FROM Win32_Process
+
+es> El procesador ve la memoria de tu $($card.Nombre) de a 256 MB, y puede verla entera. Activarlo beneficia a los juegos nuevos: las texturas llegan más directo, con algunos FPS más y menos tirones. En unos pocos juegos suma hasta un 10 %, y en otros no cambia nada.
+en> The processor sees the memory of your $($card.Nombre) 256 MB at a time, and could see all of it. Turning it on helps newer games: textures arrive more directly, with a few more FPS and fewer stutters. A handful of games gain up to 10%, and others don't change.
+
+es> Es una sugerencia: entrá al BIOS al prender la PC y activá «Above 4G Decoding» y «Re-Size BAR» (en placas AMD, «Smart Access Memory»). Si no aparecen, actualizá el BIOS desde la página de tu placa madre.
+en> This is a suggestion: enter the BIOS when you turn on the PC and enable ""Above 4G Decoding"" and ""Re-Size BAR"" (""Smart Access Memory"" on AMD boards). If they aren't there, update the BIOS from your motherboard's page.
+
+es> Resizable BAR ya está activado
+en> Resizable BAR is now on
+
+es> El procesador ve toda la memoria de tu placa de video.
+en> The processor sees all of your graphics card's memory.
+
+es> Sugerencia: activá Resizable BAR en el BIOS
+en> Suggestion: turn on Resizable BAR in the BIOS
+
+es> El procesador pasa a ver toda la memoria de la placa de video, y no de a 256 MB: más FPS y menos tirones en varios juegos. Los pasos están en Juegos, «Qué arreglé y qué falta».
+en> The processor gets to see all of the graphics card's memory instead of 256 MB at a time: more FPS and fewer stutters in several games. The steps are in Games, "What I fixed and what's left".
+
+es>  Dejé una caché que se llena enseguida: vaciarla solo hace más lento al programa.
+en>  I left a cache that fills up again right away: emptying it only slows the program down.
+
+es>  Dejé $left cachés que se llenan enseguida: vaciarlas solo hace más lentos a los programas.
+en>  I left $left caches that fill up again right away: emptying them only slows the programs down.
+
+es> Mi consejo
+en> My advice
+
+es> Elegís vos
+en> Your call
+
+es> Sugerencias para mejorar el rendimiento: esto lo hacés vos
+en> Suggestions to improve performance: these are up to you
+
+es> Abrir NVIDIA App
+en> Open NVIDIA App
+
+es> Abrir Pantalla
+en> Open Display
+
+es> Versiones anteriores de la placa de video y otras piezas. Queda la más nueva, y la que esté en uso no se toca. Después no se puede volver a una anterior.
+en> Earlier versions for the graphics card and other parts. The newest stays, and any in use is left alone. You can't go back to an earlier one afterwards.
+
+es> Cerralo antes
+en> Close it first
+
+es> Tus conversaciones y ajustes de Claude Code o Codex.
+en> Your Claude Code or Codex conversations and settings.
+
+es> Si los borrás, perdés el historial.
+en> If you delete them, you lose the history.
+
+es> la dejaría: se vuelve a llenar enseguida ($(Format-Size $row.Bytes))
+en> I'd leave it: it fills up again right away ($(Format-Size $row.Bytes))
+
+es> Superposición de NVIDIA
+en> NVIDIA overlay
+
+es> Está abierta todo el tiempo y usa $(Format-Size $facts.Superpuesta) de memoria. Con los filtros de juego encendidos puede restar hasta un 10 % de los FPS.
+en> It's open all the time and uses $(Format-Size $facts.Superpuesta) of memory. With game filters on it can cost up to 10% of your FPS.
+
+es> Si no grabás ni la abrís con Alt + Z, apagala: en NVIDIA App, Configuración, «Superposición de NVIDIA».
+en> If you don't record or open it with Alt + Z, turn it off: in NVIDIA App, Settings, "NVIDIA overlay".
+
+igual> Documents ; Pictures ; Music ; Saved Games ; Contacts ; Favorites
+
+es> Acá está solo lo que se puede borrar sin afectar a tus programas ni a Windows. Viene marcado lo que se vuelve a crear solo; lo demás lo elegís vos. Esto no pasa por la cuarentena.
+en> This is only what can be deleted without affecting your programs or Windows. Everything that comes back by itself is already ticked; the rest is up to you. This doesn't go through quarantine.
+
+es> Junta todo lo que se puede liberar en un disco; en el de Windows, también lo que Windows guarda. Elegís antes de borrar.
+en> Gathers everything that can be freed on a drive; on the Windows one, also what Windows keeps. You choose before anything is deleted.
+
+es> Disco para limpiar a fondo
+en> Drive to deep clean
+
+es> Optimizar discos (SSD y rígidos)…
+en> Optimize drives (SSD and hard drives)…
+
+es> Optimizar discos, ver su salud y archivos grandes
+en> Optimize drives, check their health and find big files
+
+es> Marcado: $(Format-Size (Get-DeepCleanTotal $App.DeepPlan)){0}.
+en> Ticked: $(Format-Size (Get-DeepCleanTotal $App.DeepPlan)){0}.
+
+es>  En Sugerencias hay $(Format-Size $loose) de este disco para revisar.
+en>  Suggestions has $(Format-Size $loose) from this drive to review.
+
+es> No encontré nada para liberar en $($drive): está limpio.$more
+en> I found nothing to free on $($drive): it's clean.$more
+
+es> Limpieza a fondo de $drive
+en> Deep clean of $drive
+
+es> Liberé $(Format-Size $answer.Bytes). $($answer.Disco) tenía $(Format-Size $answer.Antes) libres y ahora tiene $(Format-Size $answer.Ahora).
+en> I freed $(Format-Size $answer.Bytes). $($answer.Disco) had $(Format-Size $answer.Antes) free and now has $(Format-Size $answer.Ahora).
+
+es> Procesador $('{0:0.0}' -f $program.Cpu) % · Disco $([PerfMonitor]::Bytes($program.Disk)) · $($program.Count) {0}
+en> Processor $('{0:0.0}' -f $program.Cpu) % · Disk $([PerfMonitor]::Bytes($program.Disk)) · $($program.Count) {0}
+
+es> desfragmentar trim ssd hdd disco rigido
+en> defragment trim ssd hdd hard drive
+
+es> Mirando cómo está cada disco…
+en> Checking how each drive is doing…
+
+es> Fragmentado
+en> Fragmented
+
+es> sin fecha
+en> no date
+
+es> no aplica
+en> n/a
+
+es> sin medir
+en> not measured
+
+es> Marqué los que conviene optimizar.
+en> I ticked the ones worth optimizing.
+
+es> Tus discos están al día: no hace falta optimizar ninguno.
+en> Your drives are up to date: none of them needs optimizing.
+
+es> {0} A los SSD les paso TRIM, que tarda poco; a los rígidos los desfragmento, y puede tardar horas. Uso la herramienta de Windows, con su permiso. No borro tus archivos.
+en> {0} SSDs get TRIM, which is quick; hard drives get defragmented, which can take hours. I use the Windows tool, with its permission. I don't delete your files.
+
+es>  $($one.Nombre) pasó de $($was.Fragmentado) % a $($is.Fragmentado) % fragmentado.
+en>  $($one.Nombre) went from $($was.Fragmentado) % to $($is.Fragmentado) % fragmented.
+
+es> Go · compilaciones
+en> Go · builds
+
+es> Copias
+en> Backups
+
+es> Triton · kernels
+en> Triton · kernels
+
+es> PyTorch · kernels
+en> PyTorch · kernels
+
+es> Unity · paquetes
+en> Unity · packages
+
+es> Carpeta Temp del disco
+en> Temp folder on the drive
+
+es> Lo que hay en $(@($row.Entrada.Rutas)[0]) y nadie tocó en una semana. Fijate que no guardes nada tuyo ahí.
+en> What's in $(@($row.Entrada.Rutas)[0]) that nobody has touched in a week. Make sure you don't keep anything of yours there.
+
+es> El disco avisa que está fallando. Copiá tus archivos antes que nada.
+en> The drive reports it's failing. Copy your files before anything else.
+
+es> Liberá lugar primero: sin espacio no se puede desfragmentar bien.
+en> Free up space first: a full drive can't be defragmented properly.
+
+es> Conviene: los archivos están en pedazos y tardan más en abrir.
+en> Worth it: files are in pieces and take longer to open.
+
+es> Conviene: Windows nunca le pasó TRIM.
+en> Worth it: Windows never sent it TRIM.
+
+es> Conviene: Windows nunca lo optimizó.
+en> Worth it: Windows never optimized it.
+
+es> Conviene: hace más de un mes que no recibe TRIM.
+en> Worth it: it hasn't had TRIM for over a month.
+
+es> Conviene: hace más de un mes que no se optimiza.
+en> Worth it: it hasn't been optimized for over a month.
+
+es> Al día, pero casi lleno: un SSD sin lugar escribe más lento.
+en> Up to date, but almost full: an SSD with no room writes more slowly.
+
+es> Al día: no hace falta.
+en> Up to date: nothing to do.
+
+es> Optimización de los discos
+en> Drive optimization
+
+es> {0} lleva más de un mes sin optimizarse o tiene los archivos en pedazos: abrir y guardar tarda más.
+en> {0} went over a month without being optimized or has files in pieces: opening and saving takes longer.
+
+es> Tocá «Optimizar discos», en Optimizar o en Disco › Más.
+en> Click 'Optimize drives', in Optimize or in Disk › More.
+
+es> Windows los optimizó hace menos de un mes.
+en> Windows optimized them less than a month ago.
+
+igual> Dejalo ; Checked ; Unchecked ; Liberar
+
+es> Optimizado
+en> Optimized

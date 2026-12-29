@@ -138,6 +138,17 @@ Describe 'Cuando un juego va mal' {
         # La segunda vez no insiste con lo mismo.
         [void](Get-GameFixes $true @()); Should -Invoke Invoke-Tweaks -Times 1 -Exactly
     }
+    It 'avisa si el programa de IA está abierto' {
+        Mock Get-Tweaks { }; Mock Get-GamePreparation { }
+        ((Get-GameFixes $false @() @() @{ Nombre = 'MiImagen'; Bytes = 5GB }).Filas | Where-Object Nombre -eq 'Programa de IA abierto').Detalle | Should -Match 'MiImagen está abierto'
+        @((Get-GameFixes $false @() @() $null).Filas | Where-Object Nombre -eq 'Programa de IA abierto').Count | Should -Be 0
+    }
+    It 'avisa de los juegos en un disco lento' {
+        $real = Join-Path $TestDrive 'lento.exe'; [IO.File]::WriteAllText($real, 'x'); $log = @{ a = @{ Nombre = 'Lento'; Ruta = $real; Ultima = '2026-12-01' } }; $letter = $real.Substring(0, 1)
+        $slow = [pscustomobject]@{ Letra = $letter; Tipo = 'Disco rígido' }; $fast = [pscustomobject]@{ Letra = 'Q'; Tipo = 'SSD' }
+        Get-SlowDiskGames $log @($slow, $fast) | Should -Be 'Lento'; @(Get-SlowDiskGames $log @($slow)).Count | Should -Be 0; @(Get-SlowDiskGames $log @($fast)).Count | Should -Be 0
+        (Get-GameHealth @{ Fps = 30; Hz = 60; Bajo = 10; Video = 98; Placa = 70; Memoria = 90 }).Causas | Should -Contain 'video'
+    }
     It 'solo puede parar los tres servicios que no hacen falta para jugar' { { Set-GameService @{ Servicio = 'WinDefend'; Parar = $true } '' } | Should -Throw 'Servicio no permitido.' }
 }
 

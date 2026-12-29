@@ -17,6 +17,19 @@ BeforeAll {
 
 AfterAll { [Motion]::Off = $motionWas }
 
+Describe 'Cartel sobre el juego' {
+    It 'entra en la pantalla, no toma el foco y deja pasar los clics' {
+        foreach ($screen in (New-Object Drawing.Rectangle(0, 0, 1920, 1080)), (New-Object Drawing.Rectangle(1920, 0, 800, 600))) {
+            $note = New-Object GameNotice('Juego de ejemplo no va a andar de manera óptima', ('Programa de ejemplo está abierto y usa 5,9 GB de la memoria de la placa de video. ' * 2), $screen, [single]1.25, 5)
+            try {
+                $screen.Contains($note.Bounds) | Should -BeTrue
+                $style = $note.GetType().GetProperty('CreateParams', [Reflection.BindingFlags]'Instance,NonPublic').GetValue($note, $null).ExStyle
+                ($style -band 0x08000020) | Should -Be 0x08000020
+            } finally { $note.Dispose() }
+        }
+    }
+}
+
 Describe 'Lo que usa cada programa' {
     It 'junta los procesos de un programa y reparte el procesador entre todos los núcleos' {
         $before = New-Photo @((New-Use 10 'navegador' 100 1GB 0), (New-Use 11 'navegador' 50 1GB 0), (New-Use 12 'juego' 0 4GB 0))
