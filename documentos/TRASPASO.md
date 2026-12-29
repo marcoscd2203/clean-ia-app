@@ -62,7 +62,8 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 Pedidas por el usuario:
 
 - **Al terminar cada trabajo, sin que lo pida:** actualizar `documentos\PENDIENTES.md` y `documentos\TRASPASO.md`.
-  También durante el trabajo, cada vez que cambie algo importante (un bug encontrado, una decisión, una versión).
+  También constantemente durante el trabajo, cada vez que cambie algo importante (un bug encontrado, una decisión, una versión), junto con la
+  memoria de Claude (repetido el 29/12).
 - **Siempre conectado a local, GitHub y Remote Control** (29/12), igual que Kizuna Image Forge. Un hook de Claude en la PC del usuario
   (`%USERPROFILE%\.claude\hooks\nitrosweep_conexion.py`) lo comprueba al abrir la sesión, cada 30 minutos de uso y después de un reinicio.
   El usuario eligió solo el hook, sin tarea programada.
@@ -132,6 +133,8 @@ temporal, cambiando la carpeta de datos y todo `LimpiadorIA`, y apuntar `$repoUr
    (desde la 2.6.0): las apps no ven los borradores.
 4. En la PC del usuario, con `gh` autenticado: `.\Codigo fuente\Firmar-Release.ps1 -Version X.Y.Z`. Baja los archivos del
    borrador, firma su SHA-256 con la clave privada, sube `firma.json` y `firma.sig` y publica el Release.
+5. Abrir https://nitrosweep.github.io/ y ver que el botón de descarga apunte al instalador de esa versión (pedido del usuario, 29/12). La página lo
+   toma sola del último Release; si no coincide, corregir `index.html` en `nitrosweep/nitrosweep.github.io`. Sumar ahí las funciones importantes.
 
 Si `gh` dice «unable to find git executable in PATH», el PATH de Windows tiene una comilla suelta (en esta PC,
 `C:\Program Files\GitHub CLI"`). Alcanza con sacarla en la consola: `$env:PATH = $env:PATH.Replace('"','')`.
