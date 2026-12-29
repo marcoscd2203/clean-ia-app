@@ -13,8 +13,10 @@ en [`TRASPASO.md`](TRASPASO.md).
 
 ## 1. Publicación
 
-La **2.34.0** (29/12) aligera la app en la bandeja (24 MB en lugar de 203), mide qué programas se usan, suma «Cerrar lo que no uso» y «Aligerar la PC ahora», y le da más lugar a la lista de Optimizar, a pedido del usuario. Cómo está hecha: TRASPASO, «2.34.0».
+La **2.34.0** (29/12, PR 69) está publicada y firmada, la PC del usuario se actualizó sola a las 16:14 y la página web ya la ofrece. Aligera la app en la bandeja (24 MB en lugar de 203), mide qué programas se usan, suma «Cerrar lo que no uso» y «Aligerar la PC ahora», y le da más lugar a la lista de Optimizar, a pedido del usuario. Cómo está hecha: TRASPASO, «2.34.0».
 
+- [ ] Ver en la PC del usuario el texto de la refrigeración («Ventilador 2 gira a … rpm») y el reloj con segundos durante una partida.
+- [ ] Elegir qué sumar después: perfil por juego (el recomendado), perfil para PC con poca memoria, informe semanal, comparar FPS antes y después.
 - [ ] Que el usuario active «Cerrar lo que no uso» y ver qué cierra: necesita siete días de uso medido, así que empieza cerca del 1/1/2027.
 - [ ] Abrir un juego de verdad con el guardián en la bandeja y ver que el modo juego se active.
 - [ ] Reiniciar la PC y ver que arranque el guardián solo, con el tiempo de arranque anotado en Diagnóstico.
@@ -127,7 +129,7 @@ La **2.15.0** (20/12, PR 31) está publicada y firmada, con Defender sin detecci
 
 **Página web** (20/12): https://nitrosweep.github.io/ . Vive en el repo `nitrosweep/nitrosweep.github.io` (organización gratuita creada por el usuario) y se publica sola al subir a su `main`. Las dos direcciones anteriores solo redirigen: `marcoscd2203.github.io/nitrosweep/` (repo `marcoscd2203/nitrosweep`) y `/clean-ia-app/` (carpeta `sitio/` de este repo). `nitrosweep.com` estaba libre el 20/12; el usuario prefirió la gratuita. El botón baja el instalador de la última versión. El repo tiene ahora descripción, temas y la página como sitio.
 
-- [x] Textos de la página web al día (29/12): sección «Lo último» con lo importante hasta la 2.33.1. En cada versión con funciones importantes, sumarlas ahí.
+- [x] Textos de la página web al día (29/12): sección «Lo último» con lo importante hasta la 2.34.0. En cada versión con funciones importantes, sumarlas ahí.
 - [x] Capturas de la página web rehechas con la 2.33.1 y datos de ejemplo (29/12): Rendimiento, Optimizar, Juegos, Diagnóstico, Limpieza y Herramientas. Cómo: TRASPASO, sección de próximos pasos.
 - [x] Alta en Google Search Console: `https://nitrosweep.github.io/` verificada por el usuario el 21/12 con la etiqueta HTML de `index.html` (no sacarla).
 - [ ] Ver si Google ya muestra la página (`site:nitrosweep.github.io`). El usuario envió `sitemap.xml` y pidió la indexación el 21/12. El mapa figuraba «No se ha podido obtener», sin lectura todavía; el archivo responde bien. Si sigue así después del 4/1/2027, revisarlo.

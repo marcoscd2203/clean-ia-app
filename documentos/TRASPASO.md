@@ -22,7 +22,7 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 | Carpeta principal | `D:\Clean App`: rama `main`. El 29/12 estaba 139 commits atrás: antes de trabajar ahí, traer lo último de GitHub |
 | GitHub | `https://github.com/marcoscd2203/clean-ia-app` (**público**), rama principal `main` |
 | Nombres viejos del repo | `shana2203/limpiador-ia` y `marcoscd2203/limpiador-ia` (redirigen) |
-| App instalada | `C:\Program Files\Clean IA App` (2.33.1 desde el 29/12 a las 07:43; se actualiza sola desde la bandeja; instalador Inno, para todos los usuarios) |
+| App instalada | `C:\Program Files\Clean IA App` (2.34.0 desde el 29/12 a las 16:14; se actualiza sola desde la bandeja; instalador Inno, para todos los usuarios) |
 | Datos reales del usuario | `%LOCALAPPDATA%\LimpiadorIA` (ajustes, historial, índice de cuarentena, registro, IA) |
 | Cuarentena | Unidad del sistema: `%LOCALAPPDATA%\LimpiadorIA\Cuarentena`. Otras unidades: `X:\LimpiadorIA.Cuarentena` (oculta) |
 | Inno Setup 6 | `%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe` |
@@ -741,7 +741,7 @@ Todo está en `Cuidado.ps1` y se ve en Diagnóstico (`Get-CareDiagnosis`), Suger
 | 29/12/2026 | **2.32.0 (PR 59):** carga revisada cada dos minutos, juegos que se corrigen solos, menú con color por página y tamaño que se adapta a la ventana |
 | 29/12/2026 | **2.33.0 (PR 61):** limpieza a fondo de cualquier disco, limpieza automática que aprende, optimizador de discos SSD y rígidos, memoria de video en el modo juego y sugerencias de Resizable BAR y de la superposición de NVIDIA |
 | 29/12/2026 | **2.33.1 (PR 65):** la versión nueva se ofrece también con «Actualizarme sola» apagado, y si sale otra mientras una espera, vale la última |
-| 29/12/2026 | **2.34.0:** guardián de 24 MB en la bandeja en lugar de 203, uso medido de cada programa, cerrar lo que no se usa, aligerar ahora y Optimizar con más lugar para la lista |
+| 29/12/2026 | **2.34.0 (PR 69):** guardián de 24 MB en la bandeja en lugar de 203, uso medido de cada programa, cerrar lo que no se usa, aligerar ahora, Optimizar con más lugar para la lista, coolers girando en Rendimiento y hora con segundos en el juego |
 | 24/12/2026 | **2.25.0:** datos más seguros cuando un archivo está ocupado, ventana que vuelve a su lugar y ajustes que no se pierden durante la limpieza automática |
 | 24/12/2026 | **2.24.0:** «Quitar juego» de la lista de Juegos, con vuelta atrás, más animaciones, más velocidad, ventana que se acomoda al tamaño y arreglos de aspecto |
 | 23/12/2026 | **2.21.0:** más animaciones, registro de errores y arreglos para otras escalas de pantalla |
