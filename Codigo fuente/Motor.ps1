@@ -246,6 +246,8 @@ function Read-Settings {
         UltimoAvisoCalor = $null
         UltimoAvisoOptimizar = $null
         UltimoAvisoDefender = $null
+        # Resizable BAR apagado en el BIOS: cuándo se avisó por última vez.
+        UltimoAvisoBar = $null
         AsistenteAcepto = $false
         AsistentePermiso = 0
         GeminiAyuda = $true
@@ -3003,7 +3005,7 @@ function Test-BehindLink([string]$path) {
 # ---------------------------------------------------------------- Exportar e importar ajustes
 
 # Lo que depende de esta computadora o de esta sesión no se exporta.
-$machineSettings = 'AsistentePermiso','UltimaAutoLimpieza','UltimoAvisoSugerencias','UltimoAvisoDefender','UltimaBusquedaActualizacion','ActualizacionFallida',
+$machineSettings = 'AsistentePermiso','UltimaAutoLimpieza','UltimoAvisoSugerencias','UltimoAvisoDefender','UltimoAvisoBar','UltimaBusquedaActualizacion','ActualizacionFallida',
     'InstalacionesIA','UltimoResumenMensual','Ventana','Administrador','VersionOmitida','UltimoAvisoDisco','UltimoResumenSemanal','Limitados','Tareas'
 
 function Export-AppSettings([string]$path) {

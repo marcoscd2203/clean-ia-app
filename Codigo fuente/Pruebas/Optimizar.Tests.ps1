@@ -801,10 +801,18 @@ Describe 'La placa de video' {
         $card = @{ Nombre = 'NVIDIA GeForce RTX 3070 Ti'; Memoria = 8GB; Ventana = 256MB; Uefi = $true; Lineas = 16; LineasMax = 16 }
         $rows = Get-Card $card; ($rows | Where-Object Id -eq 'rebar').Estado | Should -Be 'Mirar'; ($rows | Where-Object Id -eq 'ranura').Estado | Should -Be 'Bien'
         @(Get-Card $card $true).Count | Should -Be 0
+        $card.Ventana = 32MB; (Get-Card $card | Where-Object Id -eq 'rebar').Estado | Should -Be 'Bien' -Because 'activado, Windows deja de listar la zona de 256 MB'
+        $card.Ventana = 0; @(Get-Card $card | Where-Object Id -eq 'rebar').Count | Should -Be 0 -Because 'no se pudo leer'
         $card.Ventana = 8GB; (Get-Card $card | Where-Object Id -eq 'rebar').Estado | Should -Be 'Bien'
         $card.Ventana = 256MB; $card.Uefi = $false; @(Get-Card $card | Where-Object Id -eq 'rebar').Count | Should -Be 0
         foreach ($name in 'NVIDIA GeForce GTX 1070', 'NVIDIA GeForce RTX 2060', 'AMD Radeon RX 580 Series') { @(Get-Card @{ Nombre = $name; Memoria = 8GB; Ventana = 256MB; Uefi = $true }).Count | Should -Be 0 -Because $name }
         foreach ($name in 'NVIDIA GeForce RTX 5090', 'AMD Radeon RX 6700 XT', 'AMD Radeon RX 9070', 'Intel(R) Arc(TM) A770') { @(Get-Card @{ Nombre = $name; Memoria = 8GB; Ventana = 256MB; Uefi = $true }).Count | Should -Be 1 -Because $name }
+    }
+    It 'avisa de Resizable BAR cada dos semanas, y una vez cuando queda activado' {
+        $off = [pscustomobject]@{ Id = 'rebar'; Estado = 'Mirar' }; $on = [pscustomobject]@{ Id = 'rebar'; Estado = 'Bien' }; $now = [DateTime]'2026-12-29'
+        (Get-BarNotice @($off) $null $now).Texto | Should -Match 'más FPS y menos tirones'
+        Get-BarNotice @($off) $now.AddDays(-3).ToString('o') $now | Should -BeNullOrEmpty; (Get-BarNotice @($off) $now.AddDays(-15).ToString('o') $now).Listo | Should -BeFalse
+        (Get-BarNotice @($on) $now.AddDays(-3).ToString('o') $now).Listo | Should -BeTrue; Get-BarNotice @($on) $null $now | Should -BeNullOrEmpty; Get-BarNotice @() $null $now | Should -BeNullOrEmpty
     }
     It 'avisa si la placa quedó en una ranura lenta' { (Get-Card @{ Nombre = 'x'; Memoria = 8GB; Lineas = 4; LineasMax = 16 }).Estado | Should -Be 'Mirar'; @(Get-Card @{ Nombre = 'x'; Memoria = 4GB; Lineas = 4; LineasMax = 4 }).Count | Should -Be 0 }
     It 'encuentra quién ocupa la memoria de la placa, sin contar a Windows' {

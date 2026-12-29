@@ -6,6 +6,7 @@
 - El modo juego mira la memoria de la placa de video. Si ComfyUI u Ollama dejaron un modelo cargado y no están trabajando, les pide que lo suelten, sin cerrarlos.
 - Si abrís un juego con tu programa de imágenes con IA abierto, te aviso arriba del juego que así no va a andar de manera óptima. No lo cierro.
 - En portátiles y PC con un solo plan de energía, el modo juego ahora pone a Windows en su modo de mejor rendimiento, y al salir vuelve al que tenías.
+- Si Resizable BAR está desactivado en el BIOS, te lo sugiero, con qué ganás y los pasos para encenderlo, y te confirmo cuando quede activado.
 - «Frenos ocultos» suma tres: Resizable BAR apagado, la placa de video en una ranura lenta y Windows en modo de ahorro.
 - La sección «Qué arreglé y qué falta» avisa si un juego está en un disco rígido y tenés un SSD.
 - «Optimizar solo» recupera la memoria de un modelo de IA que nadie usa hace veinte minutos, si hace falta lugar. Los programas de IA que trabajan no se duermen ni se limitan.

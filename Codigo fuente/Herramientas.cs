@@ -323,6 +323,26 @@ public sealed class Sensors : IDisposable
     private readonly LoadMeter meter = new LoadMeter(); private readonly bool nvidia; private volatile PerformanceCounter speed; private double baseMhz; private volatile bool noSpeed; private bool started, noEngines, opening, closed; private readonly object closing = new object();
     private Dictionary<string, CounterSample> engines = new Dictionary<string, CounterSample>();
 
+    [StructLayout(LayoutKind.Sequential)] private struct Window { public ulong Total, Free, Used; }
+    [DllImport("nvml.dll"), DefaultDllImportSearchPaths(DllImportSearchPath.System32)] private static extern int nvmlDeviceGetBAR1MemoryInfo(IntPtr card, out Window window);
+
+    // De a cuánta memoria de la placa ve el procesador, según NVIDIA. 0: no hay una placa suya o no lo dice.
+    public static long CardWindow()
+    {
+        try
+        {
+            if (nvmlInit_v2() != 0) return 0;
+            try
+            {
+                uint count; if (nvmlDeviceGetCount_v2(out count) != 0) return 0; long most = 0;
+                for (uint i = 0; i < count; i++) { IntPtr card; Window window; if (nvmlDeviceGetHandleByIndex_v2(i, out card) == 0 && nvmlDeviceGetBAR1MemoryInfo(card, out window) == 0) most = Math.Max(most, (long)window.Total); }
+                return most;
+            }
+            finally { nvmlShutdown(); }
+        }
+        catch (DllNotFoundException) { return 0; } catch (EntryPointNotFoundException) { return 0; } catch (BadImageFormatException) { return 0; }
+    }
+
     public Sensors() { try { nvidia = nvmlInit_v2() == 0; } catch (DllNotFoundException) { } catch (EntryPointNotFoundException) { } catch (BadImageFormatException) { } }
 
     public Dictionary<string, double> Read(FrameLink link)

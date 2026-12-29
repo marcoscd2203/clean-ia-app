@@ -884,6 +884,8 @@ function Get-CardFacts {
     $card.Uefi = $env:firmware_type -eq 'UEFI'
     $starts = @(Get-CimInstance Win32_PnPAllocatedResource -ErrorAction SilentlyContinue | Where-Object { $_.Dependent.DeviceID -eq $card.Id } | ForEach-Object { $_.Antecedent.StartingAddress } | Where-Object { $null -ne $_ })
     $card.Ventana = [long](@(Get-CimInstance Win32_DeviceMemoryAddress -ErrorAction SilentlyContinue | Where-Object { $_.StartingAddress -in $starts } | ForEach-Object { [long]($_.EndingAddress - $_.StartingAddress + 1) }) | Measure-Object -Maximum).Maximum
+    # NVIDIA lo dice derecho. En las demás se deduce: apagado, siempre hay una zona de 256 MB; encendido, esa zona no está o es más grande.
+    if ($card.Nombre -match 'NVIDIA') { $own = [Sensors]::CardWindow(); if ($own) { $card.Ventana = $own } }
     foreach ($one in @(Get-PnpDeviceProperty -InstanceId $card.Id -KeyName 'DEVPKEY_PciDevice_CurrentLinkWidth', 'DEVPKEY_PciDevice_MaxLinkWidth' -ErrorAction SilentlyContinue)) { $card[$(if ($one.KeyName -like '*Current*') { 'Lineas' } else { 'LineasMax' })] = [int]$one.Data }
     return $card
 }
@@ -943,8 +945,8 @@ function Get-HiddenLimits($facts = (Get-LimitFacts)) {
     if ($card -and -not $facts.Portatil) {
         # Apagado, la ventana es de 256 MB justos. Con un arranque antiguo (sin UEFI) no se propone: Windows no prendería.
         if ($card.Uefi -and $card.Nombre -match $wideCards -and $card.Memoria -ge 4GB) {
-            if ($card.Ventana -eq 256MB) { & $row 'rebar' 'Resizable BAR' $true "El procesador ve la memoria de tu $($card.Nombre) de a 256 MB, y puede verla entera. En varios juegos son algunos FPS más; en unos pocos, hasta un 10 %." 'Entrá al BIOS al prender la PC y activá «Above 4G Decoding» y «Re-Size BAR» (en placas AMD, «Smart Access Memory»). Si no aparecen, actualizá el BIOS desde la página de tu placa madre.' }
-            elseif ($card.Ventana -gt 256MB) { & $row 'rebar' 'Resizable BAR' $false 'El procesador ve toda la memoria de la placa.' '' }
+            if ($card.Ventana -eq 256MB) { & $row 'rebar' 'Resizable BAR' $true "El procesador ve la memoria de tu $($card.Nombre) de a 256 MB, y puede verla entera. Activarlo beneficia a los juegos nuevos: las texturas llegan más directo, con algunos FPS más y menos tirones. En unos pocos juegos suma hasta un 10 %, y en otros no cambia nada." 'Es una sugerencia: entrá al BIOS al prender la PC y activá «Above 4G Decoding» y «Re-Size BAR» (en placas AMD, «Smart Access Memory»). Si no aparecen, actualizá el BIOS desde la página de tu placa madre.' }
+            elseif ($card.Ventana -gt 0) { & $row 'rebar' 'Resizable BAR' $false 'Activado: el procesador ve toda la memoria de la placa.' '' }
         }
         if ($card.Lineas -and $card.LineasMax -ge 8) {
             if ($card.Lineas -le 4) { & $row 'ranura' 'Conexión de la placa de video' $true "Tu placa de video usa $($card.Lineas) líneas de las $($card.LineasMax) que tiene: los datos le llegan más despacio." 'Con la PC desenchufada, pasala a la ranura larga más cercana al procesador y empujala hasta que trabe.' }
@@ -957,6 +959,15 @@ function Get-HiddenLimits($facts = (Get-LimitFacts)) {
         if ($screen.Max -ge 75 -and $screen.Now -le $screen.Max - 10) { & $row 'monitor' $name $true "Está a $($screen.Now) Hz y puede mostrar $($screen.Max) Hz: todo se vería más fluido." 'En Configuración de Windows, Pantalla, Pantalla avanzada, elegí la frecuencia más alta.' }
         elseif ($screen.Now -gt 1) { & $row 'monitor' $name $false "Está a $($screen.Now) Hz, lo más alto que permite con esta resolución." '' }
     }
+}
+
+# Qué avisar sobre Resizable BAR, que se enciende en el BIOS y la app no puede cambiar: cada dos semanas mientras siga apagado, y una vez al quedar bien.
+function Get-BarNotice($limits, $last, [DateTime]$now = (Get-Date)) {
+    $bar = @($limits | Where-Object { $_ -and $_.Id -eq 'rebar' })[0]
+    if (-not $bar) { return }
+    if ($bar.Estado -eq 'Bien') { if ($last) { return @{ Titulo = 'Resizable BAR ya está activado'; Texto = 'El procesador ve toda la memoria de tu placa de video.'; Listo = $true } }; return }
+    if ($last -and ($now - [DateTime]::Parse($last)).TotalDays -lt 14) { return }
+    @{ Titulo = 'Sugerencia: activá Resizable BAR en el BIOS'; Texto = 'El procesador pasa a ver toda la memoria de la placa de video, y no de a 256 MB: más FPS y menos tirones en varios juegos. Los pasos están en Juegos, «Qué arreglé y qué falta».'; Listo = $false }
 }
 
 # ---------------------------------------------------------------- Análisis del sistema

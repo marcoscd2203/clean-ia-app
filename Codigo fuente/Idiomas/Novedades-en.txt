@@ -6,6 +6,7 @@
 - Game mode looks at the graphics card's memory. If ComfyUI or Ollama left a model loaded and aren't working, it asks them to let it go, without closing them.
 - If you open a game while your AI image program is open, I warn you on top of the game that it won't run at its best. I don't close it.
 - On laptops and PCs with a single power plan, game mode now puts Windows in its best performance mode, and goes back to yours when you quit.
+- If Resizable BAR is turned off in the BIOS, I suggest it, with what you gain and the steps to enable it, and confirm once it's on.
 - "Hidden brakes" adds three: Resizable BAR turned off, the graphics card in a slow slot and Windows in power saving mode.
 - "What I fixed and what's left" tells you if a game is on a hard drive and you have an SSD.
 - "Optimize automatically" recovers the memory of an AI model nobody has used for twenty minutes, if space is needed. AI programs that are working are never put to sleep or limited.

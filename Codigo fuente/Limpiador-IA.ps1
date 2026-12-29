@@ -3710,6 +3710,18 @@ function Send-FullDiskWarning($settings) {
     Show-Balloon "El disco $drive se llena en $($forecast.DiasHastaLleno) días" "Viene perdiendo $(Format-Size (-$forecast.BytesPorDia)) por día. Tocá para ver qué creció y qué se puede liberar." 'Inicio'
 }
 
+# Una vez cada vez que se abre la app: solo cambia al reiniciar la PC.
+function Start-BarCheck {
+    if ($captureDir -or $App.BarSeen) { return }
+    $App.BarSeen = $true
+    Start-QuietWork 'resizable-bar' 'Get-BarNotice @(Get-HiddenLimits) (Get-Settings).UltimoAvisoBar' {
+        param($r)
+        $note = @($r | Where-Object { $_ })[-1]; if (-not $note) { return }
+        Update-Setting 'UltimoAvisoBar' $(if ($note.Listo) { $null } else { (Get-Date).ToString('o') })
+        Send-UpdateNote @{ Titulo = [Idioma]::T($note.Titulo); Texto = [Idioma]::T($note.Texto); Etiqueta = 'resizable-bar' }
+    }
+}
+
 function Send-DefenderReminder($settings) {
     $hours = 0
     try { $hours = Test-DefenderReminder $settings } catch { return }
@@ -8412,6 +8424,7 @@ function Invoke-AutonomyTick {
     Start-OffWatch
     Start-WindowsWatch
     Send-CopyReminder
+    Start-BarCheck
     if (-not $App.SavesTried -or ((Get-Date) - $App.SavesTried).TotalHours -ge 20) { Start-AutoSaveCopy }
     if (Test-GrowthDue) { Start-QuietWork 'crecimiento' 'Save-GrowthSnapshot $null' { param($r) } }
     if (-not $App.HealthTime -or ((Get-Date) - $App.HealthTime).TotalHours -ge 24) { Update-HealthCard $true }

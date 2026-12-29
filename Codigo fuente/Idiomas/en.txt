@@ -11143,8 +11143,8 @@ en> The processor sees the memory of your $($card.Nombre) 256 MB at a time, and 
 es> Entrá al BIOS al prender la PC y activá «Above 4G Decoding» y «Re-Size BAR» (en placas AMD, «Smart Access Memory»). Si no aparecen, actualizá el BIOS desde la página de tu placa madre.
 en> Enter the BIOS when you turn on the PC and enable ""Above 4G Decoding"" and ""Re-Size BAR"" (""Smart Access Memory"" on AMD boards). If they aren't there, update the BIOS from your motherboard's page.
 
-es> El procesador ve toda la memoria de la placa.
-en> The processor sees all of the card's memory.
+es> Activado: el procesador ve toda la memoria de la placa.
+en> On: the processor sees all of the card's memory.
 
 es> Conexión de la placa de video
 en> Graphics card connection
@@ -11177,3 +11177,21 @@ es> Está en un disco rígido y tenés un SSD: ahí carga más rápido y da meno
 en> It's on a hard drive and you have an SSD: it loads faster and stutters less there. Move it in Tools, "Move games between drives".
 
 igual> cartel sobre el juego ; dialogo-$tone-a-fondo ; Version ; Provider ; windows|$($row.Entrada.Admin) ; Energia ; Lineas ; Resizable BAR ; SELECT ProcessId, ParentProcessId, Name, PrivatePageCount FROM Win32_Process
+
+es> El procesador ve la memoria de tu $($card.Nombre) de a 256 MB, y puede verla entera. Activarlo beneficia a los juegos nuevos: las texturas llegan más directo, con algunos FPS más y menos tirones. En unos pocos juegos suma hasta un 10 %, y en otros no cambia nada.
+en> The processor sees the memory of your $($card.Nombre) 256 MB at a time, and could see all of it. Turning it on helps newer games: textures arrive more directly, with a few more FPS and fewer stutters. A handful of games gain up to 10%, and others don't change.
+
+es> Es una sugerencia: entrá al BIOS al prender la PC y activá «Above 4G Decoding» y «Re-Size BAR» (en placas AMD, «Smart Access Memory»). Si no aparecen, actualizá el BIOS desde la página de tu placa madre.
+en> This is a suggestion: enter the BIOS when you turn on the PC and enable ""Above 4G Decoding"" and ""Re-Size BAR"" (""Smart Access Memory"" on AMD boards). If they aren't there, update the BIOS from your motherboard's page.
+
+es> Resizable BAR ya está activado
+en> Resizable BAR is now on
+
+es> El procesador ve toda la memoria de tu placa de video.
+en> The processor sees all of your graphics card's memory.
+
+es> Sugerencia: activá Resizable BAR en el BIOS
+en> Suggestion: turn on Resizable BAR in the BIOS
+
+es> El procesador pasa a ver toda la memoria de la placa de video, y no de a 256 MB: más FPS y menos tirones en varios juegos. Los pasos están en Juegos, «Qué arreglé y qué falta».
+en> The processor gets to see all of the graphics card's memory instead of 256 MB at a time: more FPS and fewer stutters in several games. The steps are in Games, "What I fixed and what's left".
