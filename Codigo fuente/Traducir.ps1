@@ -133,7 +133,7 @@ function Test-HumanText([string]$text) {
 function Get-SourceCodes { foreach ($name in $scriptNames) { [IO.File]::ReadAllText((Join-Path $languageFolder $name)) } }
 function Get-NativeCode {
     # Lo que C# muestra con Idioma.T no es un identificador.
-    (@('Ayudantes.cs', 'Diagnostico.cs', 'Herramientas.cs', 'Launcher.cs') | ForEach-Object { [IO.File]::ReadAllText((Join-Path $languageFolder $_)) }) -join "`n" -replace 'Idioma\.T\("(?:[^"\\]|\\.)*"\)', ''
+    (@('Ayudantes.cs', 'Diagnostico.cs', 'Herramientas.cs', 'Guardia.cs', 'Launcher.cs') | ForEach-Object { [IO.File]::ReadAllText((Join-Path $languageFolder $_)) }) -join "`n" -replace 'Idioma\.T\("(?:[^"\\]|\\.)*"\)', ''
 }
 
 # Todos los textos que lee una persona: @{ Clave; Archivo; Identificador }.

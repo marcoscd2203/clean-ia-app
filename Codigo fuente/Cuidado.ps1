@@ -548,7 +548,6 @@ function Get-CareDiagnosis {
 
 # ---- Relevo en la bandeja
 
-$relayFile = Join-Path $dataFolder 'relevo.json'
 
 # Con Ctrl+1 a Ctrl+9 se va a una página, y con Ctrl+Tab a la que sigue (con Mayúsculas, a la anterior). Alt aparte: AltGr llega como Ctrl+Alt.
 function Get-ShortcutPage([string[]]$pages, [string]$current, $key, [bool]$control, [bool]$shift, [bool]$alt) {
@@ -583,23 +582,91 @@ function Test-QuietTurn([bool]$visible, $running, [DateTime]$now = (Get-Date)) {
     $visible -or -not @($running | Where-Object { $_ -and ($now - $_.Since).TotalMinutes -lt 2 }).Count
 }
 
-# PowerShell no devuelve lo que usó para trabajar, y destruir la ventana tampoco ayuda: en la bandeja, una copia recién
-# abierta toma el lugar de esta. Solo si nadie la usa hace rato, no hay nada en marcha y de verdad se gana algo.
+# PowerShell no devuelve lo que usó para trabajar, y destruir la ventana tampoco ayuda: en la bandeja se queda el guardián
+# (Guardia.cs), que no lo carga. La app completa se va apenas nadie la usa y no hay nada en marcha.
 function Test-RelayDue($state) {
-    if ($state.Visible -or $state.Ocupada -or $state.Bytes -lt $(if ($state.Primera) { 160MB } else { 190MB })) { return $false }
-    # Con una charla abierta espera más: vive solo en la memoria.
-    if ($state.Oculta -lt $(if ($state.Charla) { 120 } else { 10 })) { return $false }
-    # Recién prendida la PC, el primer pase del piloto deja la memoria inflada: a los veinte minutos la releva una copia, que ya no lo repite.
-    # Después, si no se abrió la ventana, no más de una vez cada dos horas.
-    return [bool]($state.SeAbrio -or $state.Viva -ge 120 -or ($state.Primera -and $state.Viva -ge 20))
+    if ($state.Visible -or $state.Ocupada -or $state.Pendiente) { return $false }
+    # Recién cerrada puede que la vuelvas a abrir. Con una charla del asistente espera más: vive solo en la memoria.
+    return $state.Oculta -ge $(if ($state.Charla) { 120 } elseif ($state.SeAbrio) { 5 } elseif ($state.Primera) { 4 } else { 1.5 })
 }
 
-# Lo que la otra copia no puede volver a averiguar. Vale por pocos minutos y se lee una sola vez.
-function Save-Relay($data) { $data.Fecha = (Get-Date).ToString('o'); Write-Json $relayFile $data }
-function Read-Relay([DateTime]$now = (Get-Date)) {
-    if (-not [IO.File]::Exists($relayFile)) { return @{} }
-    $data = Read-Json $relayFile @{}
-    try { [IO.File]::Delete($relayFile) } catch { }
-    try { if ([Math]::Abs(($now - [DateTime]::Parse($data.Fecha)).TotalMinutes) -le 5) { return $data } } catch { }
-    return @{}
+# ---- Lo que se le pasa al guardián y lo que devuelve. Un renglón por dato: clave, tabulación, valor.
+
+$guardFile = Join-Path $dataFolder 'guardia.txt'
+$guardBack = Join-Path $dataFolder 'guardia-vuelta.txt'
+$useFile = Join-Path $dataFolder 'uso-real.txt'
+
+# La primera vez se aprovecha lo que ya se sabía de cada programa, pero antes de cerrar algo se mide de verdad unos días.
+function Start-UseWatch {
+    if ([UseWatch]::Since -ne [DateTime]::MinValue) { return }
+    if ([IO.File]::Exists($useFile)) { [UseWatch]::Load($useFile); return }
+    $data = Read-Json $usageFile @{}; $from = (Get-Date)
+    if ($data.Apps -is [hashtable]) { foreach ($path in $data.Apps.Keys) { try { [UseWatch]::Seen([IO.Path]::GetFileNameWithoutExtension($path), $path, [DateTime]::Parse($data.Apps[$path].Ultimo)) } catch { } } }
+    try { if ($data.Desde) { $from = [DateTime]::Parse($data.Desde) } } catch { }
+    $most = (Get-Date).AddDays(-4); [UseWatch]::Begin($(if ($from -lt $most) { $most } else { $from })); [UseWatch]::Save($useFile)
+}
+
+# $extra: lo que solo sabe la ventana. Las claves con varios valores van en varios renglones.
+function Save-GuardState([string]$version, [hashtable]$extra, [DateTime]$now = (Get-Date)) {
+    $settings = Get-Settings; $flag = { param($on) if ($on) { '1' } else { '0' } }; $lines = New-Object 'Collections.Generic.List[string]'
+    $add = { param($key, $values) foreach ($value in @($values)) { if ($null -ne $value -and "$value" -ne '') { $lines.Add("$key`t$(([string]$value) -replace '[\r\n]+', ' ')") } } }
+    & $add 'version' $version; & $add 'sitio' "$repoUrl/releases/latest"
+    & $add 'solo' (& $flag $settings.OptimizarSolo); & $add 'dormir' (& $flag $settings.DormirFondo); & $add 'cerrar' (& $flag ($settings.DormirFondo -and $settings.CerrarSinUso))
+    & $add 'juegos' (& $flag $settings.ModoJuego); & $add 'nomolestar' (& $flag $settings.NoMolestar); & $add 'picos' (& $flag $settings.MirarPicos)
+    & $add 'instalaciones' (& $flag $settings.VigilarInstalaciones); & $add 'atajo' (& $flag $settings.AtajoGlobal)
+    & $add 'cuidar' $sleepKeep; & $add 'ayudantes' $windowsHelpers; & $add 'windows' $windowsPrefix; & $add 'avisan' "$tellers|$holders"; & $add 'nocerrar' @(Get-NeverClose $now)
+    & $add 'carpetasjuego' $gameFolders; & $add 'nojuego' $notGames; & $add 'juegosi' @($settings.JuegosSi); & $add 'juegono' @($settings.JuegosNo)
+    & $add 'raiz' @(Get-WatchRoots); & $add 'saltar' $watchSkip
+    if ($settings.PanelTeclas) { foreach ($name in 'TeclaActivar', 'TeclaMostrar', 'TeclaEsquina') { & $add 'tecla' "$name`t$([int]$settings[$name])" } }
+    foreach ($program in @($settings.Limitados | Where-Object { $_ -and $_.Ruta })) { & $add 'limite' "$($program.Proceso)`t$($program.Ruta)" }
+    $task = @($settings.Tareas | Where-Object { $_ } | ForEach-Object { Get-TaskNext $_ $now } | Where-Object { $_ } | Sort-Object)[0]
+    if ($task) { & $add 'tarea' $task.Ticks }
+    foreach ($key in $extra.Keys) { & $add $key $extra[$key] }
+    [GuardFile]::Write($guardFile, $lines)
+}
+
+# Desde cuándo vale la pena despertar a la completa con la PC sin usar: hay una limpieza o una revisión del día por hacer.
+function Get-GuardIdle([DateTime]$now = (Get-Date)) {
+    $settings = Get-Settings; $times = @()
+    if ($settings.OptimizarSolo) { $last = (Get-OptimizerState).Fecha; $times += $(if ($last) { [DateTime]::Parse($last).AddHours(24) } else { $now }) }
+    if ($settings.AutoLimpieza) { $times += $(if ($settings.UltimaAutoLimpieza) { [DateTime]::Parse($settings.UltimaAutoLimpieza).AddHours(24) } else { $now }) }
+    $first = @($times | Sort-Object)[0]; if (-not $first) { return $now.AddDays(30) }
+    # Si ya miró y todavía no hacía falta, no insiste a cada rato.
+    if ($first -lt $now.AddHours(3)) { return $now.AddHours(3) }
+    return $first
+}
+
+# Lo que vio el guardián, una sola vez. $null si no hay.
+function Read-GuardBack {
+    if (-not [IO.File]::Exists($guardBack)) { return }
+    $data = [GuardFile]::Read($guardBack); try { [IO.File]::Delete($guardBack) } catch { }
+    $all = @{}; foreach ($key in $data.Keys) { $all[$key] = @($data[$key]) }
+    return $all
+}
+
+# Pasa a los archivos de siempre lo que juntó. Cada parte por separado: si una falla, las demás igual se guardan.
+function Import-GuardBack([hashtable]$back) {
+    $us = [Globalization.CultureInfo]::InvariantCulture; $date = { param($ticks) [DateTime][long]$ticks }
+    if ($back.pico) { try { Add-Spikes @($back.pico | ForEach-Object { $p = $_ -split "`t"; [pscustomobject]@{ Kind = $p[1]; Name = $p[2]; Path = $p[3]; Value = [int]$p[4]; Front = $p[5] -eq '1'; When = & $date $p[6] } } | Sort-Object When) } catch { Write-ErrorLog 'guardián: momentos lentos' $_ } }
+    if ($back.abierto) { try { Add-UsageSample @($back.abierto | Group-Object { ($_ -split "`t")[0] } | Sort-Object { [long]$_.Name } | ForEach-Object { @{ Fecha = & $date $_.Name; Rutas = @($_.Group | ForEach-Object { ($_ -split "`t")[1] }) } }) } catch { Write-ErrorLog 'guardián: uso' $_ } }
+    if ($back.libre) { try { Add-FreeSpaceSample @($back.libre | ForEach-Object { $when, $list = $_ -split "`t"; $free = @{}; foreach ($one in $list -split ';') { $drive, $bytes = $one -split '='; if ($bytes) { $free[$drive] = [long]$bytes } }; @{ Fecha = & $date $when; Libre = $free } } | Sort-Object { $_.Fecha }) } catch { Write-ErrorLog 'guardián: espacio' $_ } }
+    if ($back.arranque) { try { Add-BootRecord @($back.arranque)[-1] @($back.arranquep) } catch { Write-ErrorLog 'guardián: arranque' $_ } }
+    if ($back.nota) { try { Register-SleepNotes $back.nota } catch { Write-ErrorLog 'guardián: dormidos' $_ } }
+    foreach ($file in @([IO.Directory]::GetFiles($dataFolder, 'guardia-mirada-*.txt') | Sort-Object)) {
+        try {
+            $scan = [GuardFile]::Read($file); [IO.File]::Delete($file)
+            Update-InstallWatch ([pscustomobject]@{ Places = @($scan['lugar']); Programs = @($scan['programa']); Gap = $scan['hueco'][0] -eq '1' }) (& $date $scan['cuando'][0])
+        } catch { Write-ErrorLog 'guardián: instalaciones' $_ }
+    }
+}
+
+# Lo de la carga va aparte: el cuaderno de estos días lo tiene abierto la ventana.
+function Import-GuardLoad([hashtable]$diary, $back) {
+    $us = [Globalization.CultureInfo]::InvariantCulture; $rows = @{}; $order = New-Object Collections.Generic.List[object]; $now = $null
+    foreach ($line in @($back.renglones)) {
+        $p = $line -split "`t"
+        if ($p[0] -eq 'carga') { $now = @{ Fecha = [DateTime][long]$p[1]; Reposo = $p[2] -eq '1'; Adelante = $p[3]; Programas = New-Object Collections.Generic.List[object] }; $order.Add($now) }
+        elseif ($now) { $now.Programas.Add([pscustomobject]@{ Name = $p[1]; Title = $p[2]; File = $p[3]; Mine = $p[4] -eq '1'; Cpu = [double]::Parse($p[5], $us); Disk = [double]::Parse($p[6], $us) }) }
+    }
+    foreach ($one in $order) { Add-LoadSample $diary $one.Programas $one.Reposo $one.Adelante $one.Fecha }
 }

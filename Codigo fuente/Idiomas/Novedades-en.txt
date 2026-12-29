@@ -1,4 +1,16 @@
 ﻿# What changed in each version, for the app in English. The Spanish list is in Novedades.txt.
+## 2.34.0
+- The app is eight times lighter in the tray: when you close it, a guard of about 25 MB stays instead of the 200 it used before. It watches the same things and opens the full app only when there's something to do.
+- At the bottom right you can see whether the guard is working, in green, or not, in red. Click it to see what it does, and if it's off you can turn it on there.
+- I measure which programs you really use and decide with that: the ones you haven't touched for days go to sleep right away and I recover their memory.
+- "Close what I don't use", in Optimize: closes programs with no window that you haven't used for a week, and lets you know. Never printers, scanners, the cloud, downloads, games, chats or anything you have open. It's off by default: you choose it.
+- "Lighten the PC now", in Performance and in Optimize: puts everything you're not using to sleep right away and shows you the measured difference. "Get ready to play" does the same before you open a game.
+- Optimize has more room for the process list: the top part is more compact, with everything it had, and you can drag the strips to make the list as big as you like.
+- Printers, scanners and more cloud services no longer go to sleep.
+- In Performance you see the fans spinning as soon as you go in, each with its real speed. Click them for the details.
+- Gemini's suggestion in Optimize is now a thin strip, so the list gets the room. Click it to read it all.
+- Fixed: Performance said it couldn't see the fan speed even though it showed it above. Now it only says so when the motherboard doesn't report it.
+- The clock in the in-game metrics now shows the seconds too.
 ## 2.33.1
 - If you turned off "Update by myself", I now also let you know when a new version comes out: you see it when you open me and, if I'm in the tray, once a day. You install it with a button.
 - If a version was waiting and another one comes out, I offer you the latest one directly.

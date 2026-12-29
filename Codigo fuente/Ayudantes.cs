@@ -4314,7 +4314,7 @@ public static class Sleeper
 
     private static void OnFront(IntPtr h, uint kind, IntPtr window, int obj, int child, uint thread, uint time)
     {
-        try { int id; GetWindowThreadProcessId(window, out id); string path = GameBooster.PathOf(id); if (path.Length > 0) Wake(Path.GetFileNameWithoutExtension(path)); GameBooster.Heal(id); } catch { }
+        try { int id; GetWindowThreadProcessId(window, out id); string path = GameBooster.PathOf(id); if (path.Length > 0) { string name = Path.GetFileNameWithoutExtension(path); UseWatch.Front(name, path, DateTime.Now); Wake(name); } GameBooster.Heal(id); } catch { }
     }
 
     // Despierta al programa y a todo lo que abrió.
@@ -4382,7 +4382,109 @@ public static class Sleeper
             (helpers.IsMatch(name) || !path.StartsWith(windows, StringComparison.OrdinalIgnoreCase));
     }
 
-    public static Task SweepAsync(int minutes, int tightAt) { return Task.Run(() => { try { Sweep(minutes, tightAt); } catch { } }); }
+    public static Task SweepAsync(int minutes, int tightAt) { return SweepAsync(minutes, tightAt, false); }
+    public static Task SweepAsync(int minutes, int tightAt, bool close) { return Task.Run(() => { try { Sweep(minutes, tightAt); if (close) CloseUnused(CloseDays, 30); } catch { } }); }
+
+    // Cada cuánto y con qué fuerza. Con un programa pesado adelante o la PC cargada, enseguida: lo que estás usando va primero.
+    public sealed class Pace { public int Minutes = 5, Tight = 25; public string Why = ""; }
+    public static Pace Plan(bool auto, string heavy, int memory, double background)
+    {
+        if (!auto) return new Pace();
+        if (!string.IsNullOrEmpty(heavy)) return new Pace { Minutes = 1, Tight = 50, Why = "pesado" };
+        if (memory >= 70) return new Pace { Minutes = 2, Tight = 40, Why = "memoria" };
+        if (background >= 15) return new Pace { Minutes = 2, Why = "procesador" };
+        return new Pace();
+    }
+
+    // ---- Cerrar lo que no se usa. Solo programas sin ninguna ventana, que duermen hace rato y que no usás hace días: a la vista no se pierde nada.
+    // Lo de $sleepKeep (impresoras, la nube, descargas, juegos, sonido, antivirus) no llega a dormirse, así que tampoco se cierra.
+    public const int CloseDays = 7;
+    private static HashSet<string> spare = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    private static readonly Dictionary<string, int> tries = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+    private static readonly List<string> closed = new List<string>();
+    [DllImport("user32.dll")] private static extern bool PostMessageW(IntPtr window, int message, IntPtr a, IntPtr b);
+    public static void NoClose(string[] names) { lock (gate) spare = new HashSet<string>(names ?? new string[0], StringComparer.OrdinalIgnoreCase); }
+    // Un renglón por programa cerrado: nombre|ruta|memoria|días sin usarlo.
+    public static string[] TakeClosed() { lock (gate) { var list = closed.ToArray(); closed.Clear(); return list; } }
+
+    public static int CloseUnused(int days, int minutes)
+    {
+        var ready = new Dictionary<string, List<Nap>>(StringComparer.OrdinalIgnoreCase); DateTime now = DateTime.UtcNow;
+        var open = ProcessBoard.WithWindow(); var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (int id in open) { string path = GameBooster.PathOf(id); if (path.Length > 0) names.Add(Path.GetFileNameWithoutExtension(path)); }
+        lock (gate)
+        {
+            foreach (var nap in naps.Values)
+            {
+                List<Nap> list; if (!ready.TryGetValue(nap.Name, out list)) ready[nap.Name] = list = new List<Nap>();
+                list.Add(nap);
+            }
+            foreach (string name in new List<string>(ready.Keys))
+            {
+                int unused = UseWatch.Unused(name, DateTime.Now), times; tries.TryGetValue(name, out times);
+                bool leave = unused < days || times >= 2 || spare.Contains(name) || avoid.Contains(name) || helpers.IsMatch(name) || names.Contains(name);
+                // Todo el programa tiene que estar dormido hace rato, y nadie que lo haya abierto puede tener una ventana.
+                foreach (var nap in ready[name]) if ((now - nap.Since).TotalMinutes < minutes || nap.Chain.Overlaps(names)) leave = true;
+                if (leave) ready.Remove(name);
+            }
+        }
+        int count = 0;
+        foreach (var one in ready)
+        {
+            var mine = new HashSet<int>(); foreach (var nap in one.Value) mine.Add(nap.Id);
+            bool all = true; long memory = 0;
+            foreach (var process in System.Diagnostics.Process.GetProcessesByName(one.Key)) using (process) { if (!mine.Contains(process.Id)) all = false; try { memory += process.PrivateMemorySize64; } catch { } }
+            if (!all) continue;
+            // Primero se le pide; si a los cinco segundos sigue, se lo termina.
+            EnumWindows((window, data) => { int id; GetWindowThreadProcessId(window, out id); if (mine.Contains(id)) PostMessageW(window, 0x10, IntPtr.Zero, IntPtr.Zero); return true; }, IntPtr.Zero);
+            bool gone = true; var limit = DateTime.UtcNow.AddSeconds(5);
+            foreach (var nap in one.Value)
+                try
+                {
+                    if (GameBooster.BornAt(nap.Id) != nap.Born) continue;
+                    using (var process = System.Diagnostics.Process.GetProcessById(nap.Id))
+                        if (!process.WaitForExit((int)Math.Max(1, (limit - DateTime.UtcNow).TotalMilliseconds)))
+                        {
+                            // En esos segundos pudo abrir una ventana, por ejemplo para preguntar algo: entonces se queda.
+                            if (ProcessBoard.WithWindow().Contains(nap.Id)) { gone = false; break; }
+                            process.Kill(); gone &= process.WaitForExit(3000);
+                        }
+                }
+                catch (ArgumentException) { } catch (InvalidOperationException) { } catch (System.ComponentModel.Win32Exception) { gone = false; }
+            lock (gate)
+            {
+                int times; tries.TryGetValue(one.Key, out times); tries[one.Key] = times + 1;
+                if (!gone) continue;
+                closed.Add(one.Key + "|" + one.Value[0].Path + "|" + memory + "|" + UseWatch.Unused(one.Key, DateTime.Now)); count++;
+                foreach (int id in mine) naps.Remove(id); Save();
+            }
+        }
+        return count;
+    }
+
+    // Los que duermen, para la copia que sigue: así no hay que despertarlos y dormirlos de nuevo.
+    public static string[] Pack()
+    {
+        lock (gate)
+        {
+            var list = new List<string>();
+            foreach (var nap in naps.Values) { var chain = new string[nap.Chain.Count]; nap.Chain.CopyTo(chain); list.Add(string.Join("|", new[] { nap.Id.ToString(), nap.Born.ToString(), nap.Done.ToString(), nap.Since.Ticks.ToString(), nap.Trimmed.Ticks.ToString(), nap.Name, nap.Path, string.Join(";", chain) })); }
+            return list.ToArray();
+        }
+    }
+    public static void Unpack(string[] lines)
+    {
+        lock (gate)
+        {
+            foreach (string line in lines ?? new string[0])
+            {
+                string[] part = (line ?? "").Split('|'); int id; long born, since, trimmed; uint done;
+                if (part.Length != 8 || !int.TryParse(part[0], out id) || !long.TryParse(part[1], out born) || !uint.TryParse(part[2], out done) || !long.TryParse(part[3], out since) || !long.TryParse(part[4], out trimmed) || naps.ContainsKey(id) || born == 0 || GameBooster.BornAt(id) != born) continue;
+                naps[id] = new Nap { Id = id, Born = born, Done = done, Since = new DateTime(since, DateTimeKind.Utc), Trimmed = new DateTime(trimmed, DateTimeKind.Utc), Name = part[5], Path = part[6], Chain = new HashSet<string>(part[7].Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries), StringComparer.OrdinalIgnoreCase) };
+            }
+            Save();
+        }
+    }
 
     private static long released;
     // Memoria que devolvieron los dormidos desde la última vez que se preguntó.
@@ -4401,13 +4503,13 @@ public static class Sleeper
             if (snapshot == new IntPtr(-1)) return 0;
             try { var entry = new Entry(); entry.Size = (uint)Marshal.SizeOf(typeof(Entry)); if (Process32FirstW(snapshot, ref entry)) do parents[entry.Id] = entry; while (Process32NextW(snapshot, ref entry)); }
             finally { CloseHandle(snapshot); }
-            bool tight = GameBooster.Memory() > 100 - tightAt; long room = tight ? GameBooster.FreeMemory() : 0;
+            int load = GameBooster.Memory(); bool tight = load > 100 - tightAt; long room = GameBooster.FreeMemory(); int shrunk = 0; DateTime today = DateTime.Now;
             DateTime now = DateTime.UtcNow; int added = 0; var next = new Dictionary<int, Mark>();
             lock (gate)
             {
                 foreach (int id in new List<int>(naps.Keys)) if (!parents.ContainsKey(id) || GameBooster.BornAt(id) != naps[id].Born) naps.Remove(id);
                 // Una ventana que volvió a la vista sin pasar adelante también cuenta como uso.
-                foreach (string name in visible) used[name] = now;
+                foreach (string name in visible) { used[name] = now; UseWatch.Seen(name, null, today); }
                 foreach (int id in new List<int>(naps.Keys)) { var nap = naps[id]; 
                     bool needed = visible.Contains(nap.Name) || nap.Chain.Overlaps(visible), working = IsWorking(id, nap.Name, nap.Born, now, next);
                     if (needed || working || avoid.Contains(nap.Name))
@@ -4419,7 +4521,9 @@ public static class Sleeper
                     {
                         Rested(nap.Name, nap.Path, now);
                         // Falta memoria y este sigue dormido: también cede la suya. Cada tanto: repetirlo seguido haría trabajar al disco.
-                        if (tight && (now - nap.Trimmed).TotalMinutes >= 30) { Shrink(id); nap.Trimmed = now; }
+                        // Si no falta, la cede una sola vez: pronto el que casi no usás, y a la media hora los demás si la PC va por la mitad.
+                        bool rare = UseWatch.Unused(nap.Name, today) >= 3; double asleep = (now - nap.Since).TotalMinutes;
+                        if (tight ? (now - nap.Trimmed).TotalMinutes >= 30 : nap.Trimmed == DateTime.MinValue && (rare ? asleep >= 10 : load >= 50 && asleep >= 30)) { Shrink(id); nap.Trimmed = now; shrunk++; }
                     }
                 }
                 foreach (var entry in parents.Values)
@@ -4429,7 +4533,10 @@ public static class Sleeper
                     string path = GameBooster.PathOf(entry.Id); if (path.Length == 0) continue;
                     string name = Path.GetFileNameWithoutExtension(path);
                     long born = GameBooster.BornAt(entry.Id);
-                    if (!CanSleep(name, path) || born == 0 || (now - DateTime.FromFileTimeUtc(born)).TotalMinutes < minutes) continue;
+                    if (!CanSleep(name, path)) continue;
+                    // Al que no usás hace días no hace falta esperarlo.
+                    int patience = UseWatch.Unused(name, today) >= 3 ? Math.Min(minutes, 1) : minutes;
+                    if (born == 0 || (now - DateTime.FromFileTimeUtc(born)).TotalMinutes < patience) continue;
                     if (IsWorking(entry.Id, name, born, now, next)) { still.Remove(name); continue; }
                     // Lo que abrió un programa en uso también está en uso. Y si lo abrió uno protegido, se respeta.
                     var chain = new HashSet<string>(StringComparer.OrdinalIgnoreCase); bool busy = false; Entry up = entry;
@@ -4438,7 +4545,7 @@ public static class Sleeper
                         string each = Path.GetFileNameWithoutExtension(up.File); DateTime last;
                         if (i > 0 && (each.Equals("explorer", StringComparison.OrdinalIgnoreCase) || each.Equals("svchost", StringComparison.OrdinalIgnoreCase) || each.Equals("services", StringComparison.OrdinalIgnoreCase))) break;
                         if (i > 0) { chain.Add(each); if (keep.IsMatch(each)) busy = true; }
-                        if (visible.Contains(each) || (used.TryGetValue(each, out last) && (now - last).TotalMinutes < minutes)) busy = true;
+                        if (visible.Contains(each) || (used.TryGetValue(each, out last) && (now - last).TotalMinutes < patience)) busy = true;
                         Entry above; if (busy || !parents.TryGetValue(up.Parent, out above) || above.Id == up.Id || above.Id <= 4) break;
                         up = above;
                     }
@@ -4450,11 +4557,11 @@ public static class Sleeper
                     // El disco y la placa de video también son primero para lo que estás usando. Al despertar vuelve todo.
                     done |= GameBooster.Yield(entry.Id, null);
                     var fresh = new Nap { Id = entry.Id, Born = born, Done = done, Name = name, Path = path, Since = now, Chain = chain }; naps[entry.Id] = fresh; added++;
-                    if (tight) { Shrink(entry.Id); fresh.Trimmed = now; }
+                    if (tight) { Shrink(entry.Id); fresh.Trimmed = now; shrunk++; }
                 }
                 marks = next; Save();
             }
-            if (tight) Interlocked.Add(ref released, Math.Max(0, GameBooster.FreeMemory() - room));
+            if (shrunk > 0) Interlocked.Add(ref released, Math.Max(0, GameBooster.FreeMemory() - room));
             GameBooster.HealAll();
             return added;
         }

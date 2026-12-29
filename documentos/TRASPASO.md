@@ -1,6 +1,6 @@
 ﻿# Traspaso del proyecto NitroSweep PC Optimizer (antes «Clean IA App» y «Limpiador de IA»)
 
-Estado al **29/12/2026**, con la 2.33.1 publicada. Documento para seguir el trabajo desde otra cuenta u otra sesión de Claude sin perder
+Estado al **29/12/2026**, con la 2.34.0 publicada. Documento para seguir el trabajo desde otra cuenta u otra sesión de Claude sin perder
 nada. Leelo entero antes de tocar algo; después, [`PENDIENTES.md`](PENDIENTES.md) (bugs, pruebas sin hacer y plan)
 y [`README.md`](../README.md) (qué hace la app, para el usuario final).
 
@@ -17,7 +17,7 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 
 | Qué | Dónde |
 |---|---|
-| Código al día | `main` en GitHub, con la 2.33.1 |
+| Código al día | `main` en GitHub, con la 2.34.0 |
 | Copias de trabajo | `D:\Clean App\.claude\worktrees\`: una por sesión. Antes de usar una vieja, compararla con `origin/main` |
 | Carpeta principal | `D:\Clean App`: rama `main`. El 29/12 estaba 139 commits atrás: antes de trabajar ahí, traer lo último de GitHub |
 | GitHub | `https://github.com/marcoscd2203/clean-ia-app` (**público**), rama principal `main` |
@@ -35,6 +35,7 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 |---|---|
 | `version.txt` | Versión única: de acá la toman todos los scripts |
 | `Motor.ps1` | Lógica sin interfaz: catálogo de cachés, seguridad de rutas, sugerencias, aprendizaje, cuarentena, historial, limpieza automática, actualizaciones |
+| `Guardia.cs` | El guardián de la bandeja (`Guard`), que no carga PowerShell, y `UseWatch`, que mide qué programas se usan |
 | `Aplicaciones.ps1` | Aplicaciones instaladas, cuánto se usan, recomendaciones, desinstalación, búsqueda de restos, deshacer y programas de arranque. Se carga después de `Motor.ps1` |
 | `Optimizar.ps1` | Ajustes de Windows: catálogo, aplicar y deshacer, optimizar discos y uso de memoria. Se carga después de `Aplicaciones.ps1` |
 | `Asistente.ps1` | Asistente con Gemini: conexión con el servidor, resumen de la PC, acciones que puede proponer. Se carga después de `Optimizar.ps1` |
@@ -370,6 +371,25 @@ usuarios. No hay forma de frenarlo después.
   esa versión quedaba en pausa 3 días. Ahora pregunta con `Get-Process` hasta que no esté, con un tope de 60 segundos. No volver a `Wait-Process`.
 - La espera la hace la versión instalada, no la nueva: el arreglo se nota recién en la actualización que sigue a la 2.10.1.
 - GitHub da 60 consultas por hora sin cuenta a cada conexión. Si se agotan, la app espera 15 minutos y vuelve a probar: pasó con la 2.10.1. Al probar, usar `gh` (con cuenta) y no `Invoke-RestMethod` a su API.
+
+### 2.34.0: guardián liviano, uso medido y cierre de lo que no se usa
+
+- **Por qué:** casi toda la memoria de la app en la bandeja es PowerShell, y no la devuelve ni destruyendo la ventana. Medido con una copia aislada: 203 MB privados la app completa, **24 MB el guardián**, con 0,1 s de procesador al arrancar.
+- **Guardián** (`Guard.Run`, el mismo .exe con `--guardia`): ícono, menú y atajos, dormir y cerrar lo que no se usa, límites, momentos lentos, programas que acumulan memoria, instalaciones, uso, espacio, arranque y versión nueva. `Launcher.cs` carga PowerShell recién en `OpenFull`; no nombrar nada de `System.Management.Automation` en `Main`, o .NET lo carga igual.
+- **Cuándo abre la completa** (`Guard.Call`): al abrirla, limpiar, un juego, una versión nueva, una tarea programada, una instalación, un programa que acumula memoria, un modelo de IA sin usar, y la vuelta de control cada 4 horas o con la PC libre. Trabaja con prioridad baja y se va a los 2 minutos.
+- **Cuándo deja al guardián** (`Test-RelayDue`): 5 minutos después de cerrar la ventana, 2 horas si hay una charla del asistente.
+- **Lo que se pasan:** `guardia.txt` (de la completa al guardián, `Save-GuardState`) y `guardia-vuelta.txt` (al revés, `Import-GuardBack`), renglones «clave, tabulación, valor». Los programas dormidos pasan con `Sleeper.Pack/Unpack`, sin despertarse. Reemplaza a `relevo.json`.
+- **Al prender la PC** arranca solo el guardián si `Guard.CanServe`: misma versión y nada a medias (juego, modo trabajo, actualización). Si no, la completa.
+- **Indicador** (`Get-GuardHealth`): abajo a la derecha, verde si trabaja, rojo si está apagado o no pudo arrancar.
+- **Uso real** (`UseWatch`, `uso-real.txt`): quién pasó adelante, cuándo y cuánto. Antes de siete días de datos no se decide nada; lo que ya sabía `uso.json` cuenta como mucho cuatro.
+- **Cerrar lo que no uso** (`CerrarSinUso`, apagado de fábrica; lo ofrece «Optimizar ahora»): `Sleeper.CloseUnused` cierra solo si todo el programa duerme hace 30 minutos, no tiene ninguna ventana y no se usa hace 7 días. Nunca lo de `$sleepKeep`, que suma impresoras (`$printers`) y más nubes (`$clouds`). Dos veces en un día: queda dormido. Tres días distintos: se saca del arranque una sola vez.
+- **Aligerar la PC ahora** y **Preparar para jugar** (`Start-Lighten`): duermen en el momento y muestran memoria y procesador medidos antes y después.
+- **Coolers a la vista** (`$UI.PerfCoolers`, un segundo `PerfFans` en la tarjeta de abajo de Rendimiento): hasta cuatro, primero los que giran. Con la tarjeta angosta no se muestran.
+- **Texto de la refrigeración** (`Get-CoolingText`): si la placa madre no nombra el conector del procesador, cuenta los ventiladores que ve y sus vueltas. Dice que no puede verlas solo si no informa ninguna.
+- **Tarjeta de Gemini en Optimizar:** una franja de un renglón (el texto se llama `Fino`), que se abre al tocarla. En las demás páginas sigue igual.
+- **Reloj del panel de juegos:** con segundos. `GamePanel.Align` mide apenas cambia el segundo, para no saltear ninguno.
+- **Optimizar:** tarjeta de arriba compacta y franjas que se arrastran (`New-Grip`; `AltoResumen` y `AltoDetalle`, doble clic para volver).
+- **Optimizar y Juegos siguen separadas:** juntas, la lista perdería el lugar que se pidió, y con el guardián no se ahorra memoria.
 
 ### 2.33.1: la versión nueva se ofrece siempre
 
@@ -721,6 +741,7 @@ Todo está en `Cuidado.ps1` y se ve en Diagnóstico (`Get-CareDiagnosis`), Suger
 | 29/12/2026 | **2.32.0 (PR 59):** carga revisada cada dos minutos, juegos que se corrigen solos, menú con color por página y tamaño que se adapta a la ventana |
 | 29/12/2026 | **2.33.0 (PR 61):** limpieza a fondo de cualquier disco, limpieza automática que aprende, optimizador de discos SSD y rígidos, memoria de video en el modo juego y sugerencias de Resizable BAR y de la superposición de NVIDIA |
 | 29/12/2026 | **2.33.1 (PR 65):** la versión nueva se ofrece también con «Actualizarme sola» apagado, y si sale otra mientras una espera, vale la última |
+| 29/12/2026 | **2.34.0:** guardián de 24 MB en la bandeja en lugar de 203, uso medido de cada programa, cerrar lo que no se usa, aligerar ahora y Optimizar con más lugar para la lista |
 | 24/12/2026 | **2.25.0:** datos más seguros cuando un archivo está ocupado, ventana que vuelve a su lugar y ajustes que no se pierden durante la limpieza automática |
 | 24/12/2026 | **2.24.0:** «Quitar juego» de la lista de Juegos, con vuelta atrás, más animaciones, más velocidad, ventana que se acomoda al tamaño y arreglos de aspecto |
 | 23/12/2026 | **2.21.0:** más animaciones, registro de errores y arreglos para otras escalas de pantalla |
@@ -763,7 +784,7 @@ Todo está en `Cuidado.ps1` y se ve en Diagnóstico (`Get-CareDiagnosis`), Suger
 
 1. **Terminar de probar la 2.33.0:** limpieza a fondo, cartel del programa de imágenes sobre un juego, Resizable BAR y optimizador de discos. La lista
    está en la sección 1 de [`PENDIENTES.md`](PENDIENTES.md). Las funciones de las versiones anteriores ya las probó el usuario (29/12).
-2. **Capturas del README:** muestran la 2.8.2. Las de la página web ya son de la 2.33.1. Se hacen con una copia del código fuera del repo: otra carpeta de datos en
+2. **Capturas del README:** muestran la 2.8.2. Las de la página web ya están al día. Se hacen con una copia del código fuera del repo: otra carpeta de datos en
    `Motor.ps1` y, en el bloque de `--captura`, `CacheRows` y los ajustes de `Tune` y `Tweaks` con ejemplos, y `Suggestions`, `Apps`, `Startup` y `Limits` vacíos. Con
    `--escala 1.25` salen de 1457 × 903. Inicio, Aplicaciones, Arranque y Disco todavía no tienen datos de ejemplo.
 3. **Respaldar la clave de los Releases** fuera de la PC (lo hace el usuario).

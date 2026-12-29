@@ -232,6 +232,7 @@ function Read-Settings {
         PuntoRestauracion = $true
         VigilarInstalaciones = $true
         DormirFondo = $false
+        CerrarSinUso = $false
         DormirSi = @()
         DormirNo = @()
         JuegosSi = @()
@@ -245,6 +246,9 @@ function Read-Settings {
         MirarPicos = $true
         UltimoAvisoCalor = $null
         UltimoAvisoOptimizar = $null
+        UltimoAvisoCierre = $null
+        AltoDetalle = 0
+        AltoResumen = 0
         UltimoAvisoDefender = $null
         # Resizable BAR apagado en el BIOS: cuándo se avisó por última vez.
         UltimoAvisoBar = $null
@@ -2543,14 +2547,18 @@ function Add-FreedRecord([long]$bytes, $origin) {
 }
 
 # Guarda el espacio libre de cada unidad, como mucho una vez por hora.
-function Add-FreeSpaceSample {
+# $seen: las medidas que tomó el guardián de la bandeja, como @{ Fecha; Libre }. Sin eso, mide ahora.
+function Add-FreeSpaceSample([object[]]$seen = @()) {
     $history = Get-History
     $last = $history.Muestras | Select-Object -Last 1
-    if ($last -and ((Get-Date) - [DateTime]::Parse($last.Fecha)).TotalMinutes -lt 55) { return }
-    $drives = @{}
-    foreach ($drive in [IO.DriveInfo]::GetDrives()) {
-        if ($drive.IsReady -and $drive.DriveType -eq 'Fixed') { $drives[$drive.Name] = $drive.AvailableFreeSpace }
-    }
+    $from = if ($last) { [DateTime]::Parse($last.Fecha) } else { [DateTime]::MinValue }
+    $fresh = @(if ($seen.Count) { foreach ($one in $seen) { if (($one.Fecha - $from).TotalMinutes -ge 55) { $from = $one.Fecha; @{ Fecha = $from.ToString('o'); Libre = $one.Libre } } } }
+        elseif (((Get-Date) - $from).TotalMinutes -ge 55) {
+            $drives = @{}
+            foreach ($drive in [IO.DriveInfo]::GetDrives()) { if ($drive.IsReady -and $drive.DriveType -eq 'Fixed') { $drives[$drive.Name] = $drive.AvailableFreeSpace } }
+            @{ Fecha = (Get-Date).ToString('o'); Libre = $drives }
+        })
+    if (-not $fresh.Count) { return }
     # Los últimos 90 días quedan completos; de ahí hasta un año, una medición por día para el gráfico.
     $days = @{}
     $history.Muestras = @(foreach ($sample in $history.Muestras) {
@@ -2559,8 +2567,7 @@ function Add-FreeSpaceSample {
         if ($date -lt (Get-Date).AddDays(-365) -or $days[$date.Date]) { continue }
         $days[$date.Date] = $true
         $sample
-    }) +
-        @{ Fecha = (Get-Date).ToString('o'); Libre = $drives }
+    }) + $fresh
     Write-Json $historyFile $history
 }
 

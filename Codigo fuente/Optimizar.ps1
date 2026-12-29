@@ -1117,6 +1117,10 @@ function Get-SystemAnalysis($startup = $null, $progress = $null) {
         $plan += [pscustomobject]@{ Tipo = 'Solo'; Id = 'solo'; Grupo = 'Segundo plano'; Nombre = 'Revisar la carga cada tanto y aligerarla'; Costo = 'Para que dure: miro cada dos minutos y, si algo carga la PC, lo pongo a trabajar al mínimo. Me quedo en la bandeja.'; Admin = $false; Puntaje = 85
                                    Marcado = [bool]$settings.Bandeja -and 'solo' -notin (Get-OptimizerState).Rechazados; Elemento = $null }
     }
+    if (-not $settings.CerrarSinUso) {
+        $plan += [pscustomobject]@{ Tipo = 'Cerrar'; Id = 'cerrar'; Grupo = 'Segundo plano'; Nombre = 'Cerrar lo que no uso'; Costo = 'Los que no tienen ventana y no usás hace una semana. Nunca impresoras, la nube, descargas ni algo abierto. Te aviso cuáles.'; Admin = $false; Puntaje = 84
+                                   Marcado = [bool]$settings.OptimizarSolo -and 'cerrar' -notin (Get-OptimizerState).Rechazados; Elemento = $null }
+    }
     $plan += @(Get-LimitPlan)
     $plan += @($startup | Where-Object { $_ -and $_.Encendido -and $_.Sobra -and -not $_.Cuidado } | ForEach-Object {
         [pscustomobject]@{ Tipo = 'Arranque'; Id = "arranque|$($_.Id)"; Grupo = 'Arranque'; Nombre = "Que $($_.Nombre) no se abra solo"; Costo = $_.Motivo; Admin = $_.Admin; Puntaje = 80; Marcado = $true; Elemento = $_ }
@@ -1173,7 +1177,13 @@ $windowsHelpers = '^(searchhost|searchapp|searchui|startmenuexperiencehost|widge
 $sleepFile = Join-Path $dataFolder 'dormidos.txt'
 # Trabajan a propósito sin que los mires: frenarlos sería romper lo que les pediste. También los que avisan cosas en el momento.
 $workers = '^(fdm|.*download.*|.*forge.*|.*diffusion.*|.*render.*|.*encod.*|tabtip.*|osk|defender.*|python.*|node|deno|bun|ruby|perl|php|java|javaw|ffmpeg.*|comfyui.*|ollama.*|lm studio|lmstudio|koboldcpp.*|llama.*|stable.*|blender.*|handbrake.*|resolve|fusion.*|adobe.*|premiere.*|afterfx|photoshop|lightroom.*|media encoder|audacity|reaper|fl64|ableton.*|davinci.*|unity.*|unrealeditor.*|godot.*|devenv|msbuild|vbcscompiler|cl|link|cargo|rustc|gcc|g\+\+|clang.*|gradle.*|dotnet|docker.*|com\.docker.*|wsl.*|vmware.*|vmmem.*|vmwp|virtualbox.*|vbox.*|qemu.*|7z.*|winrar|rar|robocopy|rsync|qbittorrent|utorrent|bittorrent|transmission.*|deluge.*|jdownloader.*|idman|aria2c|megasync|googledrivefs|dropbox.*|onedrive.*|nextcloud|syncthing.*|.*backup.*|veeam.*|macrium.*|reflect.*|acronis.*|setup.*|.*installer.*|msiexec|winget|claude.*|code|cursor|windsurf|git.*|bash|sh|cmd|powershell|pwsh|conhost|openconsole|windowsterminal|.*vpn.*|wireguard|tailscale.*|warp.*|whatsapp.*|telegram.*|signal|slack|ms-teams|teams|zoom.*|skype.*|anydesk|teamviewer.*|rustdesk|vlc|foobar2000|itunes|applemusic.*|deezer|tidal.*|aimp|musicbee|wallpaper.*|rainmeter|autohotkey.*|powertoys.*|sharex|keepass.*|bitwarden|1password.*|nvda|jaws|.*antivirus.*|avast.*|avg.*|avp.*|bdagent|mbam.*|ekrn|egui)$'
-$sleepKeep = "$($gameFriends)|$workers"
+# La impresora, el escáner y la nube trabajan cuando les toca, no cuando los mirás.
+$printers = '^(.*print.*|.*spool.*|splwow64|hp(scan|ews|network|wuschd|smart|dj|lj|officejet|laserjet).*|hpqt.*|.*epson.*|e_[a-z0-9]+|escndl|eeventmanager|.*canon.*|cnm.*|cnq.*|ijplm.*|brother.*|br(ctrlcntr|statmon|stmon|mfimon|yns|ccm).*|.*lexmark.*|lxk.*|.*kyocera.*|.*ricoh.*|.*pantum.*|.*xerox.*|.*scan(ner|snap).*)$'
+$clouds = '^(icloud.*|appledav.*|applephoto.*|boxdrive|box|boxsync|pcloud|mega.*|google ?drive.*|tresorit|seafile.*|resilio.*|btsync|owncloud|cryptomator|koofr.*|protondrive.*|proton ?drive.*|filen.*|amazonphotos|amazondrive|yandexdisk.*|s3drive|rclone|raidrive|insync)$'
+$sleepKeep = "$($gameFriends)|$workers|$printers|$clouds"
+# Avisan cosas en el momento, o manejan un aparato o un atajo: de entrada se los deja despiertos.
+$tellers = 'mail|outlook|olk|thunderbird|calend|alarm|clock|remind|todo|notif|chat|messenger|sync|cloud|phone'
+$holders = 'shot|captur|snip|clip|ditto|hotkey|keyboard|mouse|macro|flow|everything|monitor|display|fan|light'
 
 # ---- La IA decide a quién conviene dormir. Nunca elige sobre lo de $sleepKeep ni lo de Windows: eso es fijo.
 
@@ -1182,8 +1192,8 @@ function Get-SleepStart([string]$name, [string]$company) {
     if ($name -match '(?i)updat|crash|telemetry|report') { return @(95, 'Busca versiones o informa fallas') }
     if ($name -match "(?i)$windowsHelpers") { return @(90, 'Ayudante de Windows') }
     if ($name -match '(?i)^(chrome|msedge.*|brave|firefox|opera.*|vivaldi)$') { return @(85, 'Navegador sin ventana a la vista') }
-    if ($name -match '(?i)mail|outlook|olk|thunderbird|calend|alarm|clock|remind|todo|notif|chat|messenger|sync|cloud|phone') { return @(35, 'Avisa cosas en el momento') }
-    if ($name -match '(?i)shot|captur|snip|clip|ditto|hotkey|keyboard|mouse|macro|flow|everything|monitor|display|fan|light') { return @(45, 'Responde a un atajo o maneja un aparato') }
+    if ($name -match "(?i)$tellers") { return @(35, 'Avisa cosas en el momento') }
+    if ($name -match "(?i)$holders") { return @(45, 'Responde a un atajo o maneja un aparato') }
     return @(70, 'Sin ventana a la vista')
 }
 
@@ -1262,11 +1272,40 @@ function Get-PcLoad($programs) {
 # Cada cuánto y con qué fuerza se duerme lo que no se usa. Tranquila: a los cinco minutos sin usarse, y solo se pide memoria si queda poca.
 # Con un programa pesado adelante (un juego sin modo juego, un editor de video) o con la PC cargada, enseguida. $heavy: el nombre del pesado.
 function Get-SweepPlan([bool]$auto, [string]$heavy, [int]$memory, [double]$background) {
-    if (-not $auto) { return @{ Minutos = 5; Apretar = 25; Motivo = '' } }
-    if ($heavy) { return @{ Minutos = 1; Apretar = 50; Motivo = 'pesado' } }
-    if ($memory -ge 70) { return @{ Minutos = 2; Apretar = 40; Motivo = 'memoria' } }
-    if ($background -ge 15) { return @{ Minutos = 2; Apretar = 25; Motivo = 'procesador' } }
-    return @{ Minutos = 5; Apretar = 25; Motivo = '' }
+    # La cuenta está en C#: es la misma que usa el guardián de la bandeja.
+    $plan = [Sleeper]::Plan($auto, $heavy, $memory, $background)
+    return @{ Minutos = $plan.Minutes; Apretar = $plan.Tight; Motivo = $plan.Why }
+}
+
+# ---- Cerrar lo que no se usa: lo decide y lo hace Sleeper.CloseUnused. Acá queda anotado y se aprende de lo que pasó.
+
+function Get-ClosedPrograms { $state = Get-OptimizerState; if ($state.Cerrados -is [hashtable]) { $state.Cerrados } else { @{} } }
+
+# Cada renglón es nombre|ruta|memoria|días. El que se cerró en tres días distintos vuelve siempre solo: se lo saca del arranque, una única vez.
+function Register-ClosedPrograms([string[]]$lines, [DateTime]$now = (Get-Date)) {
+    $lines = @($lines | Where-Object { $_ }); if (-not $lines.Count) { return }
+    $state = Get-OptimizerState; if ($state.Cerrados -isnot [hashtable]) { $state.Cerrados = @{} }
+    $today = $now.ToString('yyyy-MM-dd'); $again = @()
+    $done = @(foreach ($line in $lines) {
+        $name, $path, $bytes, $days = $line -split '\|'; $title = Get-FileTitle $path $name
+        Write-CleanupLog 'Programa cerrado' $title 0 "hace $days días que no lo usabas; ocupaba $(Format-Size ([long]$bytes))"
+        $entry = $state.Cerrados[$name]; if ($entry -isnot [hashtable]) { $entry = $state.Cerrados[$name] = @{ Dias = @(); Hoy = 0; Ruta = $path; Arranque = $false } }
+        if ($today -in @($entry.Dias)) { $entry.Hoy = 1 + [int]$entry.Hoy } else { $entry.Dias = @(@($entry.Dias | Where-Object { $_ }) + $today | Select-Object -Last 10); $entry.Hoy = 1 }
+        if (@($entry.Dias).Count -ge 3 -and -not $entry.Arranque) { $entry.Arranque = $true; $again += $path }
+        [pscustomobject]@{ Nombre = $title; Bytes = [long]$bytes; Dias = [int]$days; Arranque = $false }
+    })
+    Write-Json $optimizerFile $state
+    if ($again.Count) {
+        $items = @(Get-StartupItems @() | Where-Object { -not $_.Admin -and $_.Programa -in $again -and $_.Encendido })
+        if ($items.Count) { [void](Disable-StartupItems $items) }
+    }
+    $done
+}
+
+# A quién no cerrar: lo que elegiste dejar despierto y lo que hoy ya se cerró dos veces y volvió, que lo abre algo que lo necesita.
+function Get-NeverClose([DateTime]$now = (Get-Date)) {
+    $today = $now.ToString('yyyy-MM-dd'); $closed = Get-ClosedPrograms
+    @(@((Get-Settings).DormirNo) + @($closed.Keys | Where-Object { [int]$closed[$_].Hoy -ge 2 -and @($closed[$_].Dias)[-1] -eq $today }) | Where-Object { $_ })
 }
 
 # ---------------------------------------------------------------- Optimizador automático

@@ -11370,3 +11370,140 @@ igual> Dejalo ; Checked ; Unchecked ; Liberar
 
 es> Optimizado
 en> Optimized
+
+es> Arrastrá para agrandar la lista. Doble clic: como venía.
+en> Drag to make the list bigger. Double-click: back to how it was.
+
+es> Cerrar lo que no uso
+en> Close what I don't use
+
+es> Aligerar
+en> Lighten
+
+es> Aligerar la PC ahora
+en> Lighten the PC now
+
+es> Duerme lo que no usás, recupera memoria y te muestra la diferencia
+en> Puts what you don't use to sleep, recovers memory and shows you the difference
+
+es> Cierro los programas sin ninguna ventana que no usás hace una semana. Nunca impresoras, la nube, descargas, juegos ni nada que tengas abierto.
+en> I close programs with no window that you haven't used for a week. Never printers, the cloud, downloads, games or anything you have open.
+
+es> Mido qué programas usás de verdad. Si uno no tiene ninguna ventana, duerme hace media hora y no lo usás hace una semana, lo cierro y te aviso.\n\nNunca cierro impresoras, escáneres, la nube, descargas, copias, juegos, chats, el antivirus ni nada con una ventana abierta, aunque esté minimizada. Si alguno vuelve a abrirse solo dos veces en el día, lo dejo dormido; si pasa tres días, lo saco del arranque y lo podés volver a poner.\n\nTodo queda anotado en el registro, y en «Qué trabaja de fondo» elegís los que no se tocan.
+en> I measure which programs you really use. If one has no window, has been asleep for half an hour and you haven't used it for a week, I close it and let you know.\n\nI never close printers, scanners, the cloud, downloads, backups, games, chats, the antivirus or anything with an open window, even if it's minimized. If one opens again by itself twice in a day, I leave it asleep; if that happens on three days, I take it out of startup and you can put it back.\n\nEverything is written down in the log, and in “What runs in the background” you choose the ones I leave alone.
+
+es> día
+en> day
+
+es> Listo: sigo midiendo qué usás. En $left {0} empiezo a cerrar lo que no.
+en> Done: I'm still measuring what you use. In $left {0} I start closing what you don't.
+
+es> Listo: cierro lo que no usás hace una semana y te aviso.
+en> Done: I close what you haven't used for a week and let you know.
+
+es> Ya no cierro programas: los que no usás solo duermen.
+en> I no longer close programs: the ones you don't use just sleep.
+
+es> Aligerando la PC…
+en> Lightening the PC…
+
+es> Durmiendo lo que no usás…
+en> Putting what you don't use to sleep…
+
+es> Midiendo la diferencia…
+en> Measuring the difference…
+
+es> , $(Format-Size $free) más
+en> , $(Format-Size $free) more
+
+es> Memoria disponible: de $(Format-Size $was.Libre) a $(Format-Size $now.Libre){0}.`nProcesador: de $('{0:0.0}' -f $was.Cpu) a $('{0:0.0}' -f $now.Cpu) %.`n`nDuermen $($names.Count) {1} y se despiertan al abrirlos.
+en> Available memory: from $(Format-Size $was.Libre) to $(Format-Size $now.Libre){0}.`nProcessor: from $('{0:0.0}' -f $was.Cpu) to $('{0:0.0}' -f $now.Cpu) %.`n`n$($names.Count) {1} asleep, and they wake up when you open them.
+
+es>  Cerré $(@($closed | ForEach-Object { $_.Nombre }) -join ', '), que no usabas hace días.
+en>  I closed $(@($closed | ForEach-Object { $_.Nombre }) -join ', '), which you hadn't used for days.
+
+es> \n\nTu PC ya estaba liviana: no había mucho más para sacar.
+en> \n\nYour PC was already light: there wasn't much more to take out.
+
+es> Lista para jugar
+en> Ready to play
+
+es> $text`n`nAl abrir el juego, el modo juego frena el resto y le da prioridad.
+en> $text`n`nWhen you open the game, game mode slows down the rest and gives it priority.
+
+es> PC más liviana
+en> Lighter PC
+
+es> Cerré lo que no usabas
+en> I closed what you weren't using
+
+es> $names. Ocupaban $(Format-Size $bytes). Si querés que alguno quede abierto, desmarcalo en «Qué trabaja de fondo».
+en> $names. They took up $(Format-Size $bytes). If you want one to stay open, untick it in “What runs in the background”.
+
+es> Los que no tienen ventana y no usás hace una semana. Nunca impresoras, la nube, descargas ni algo abierto. Te aviso cuáles.
+en> The ones with no window that you haven't used for a week. Never printers, the cloud, downloads or anything open. I tell you which.
+
+es> Programa cerrado
+en> Program closed
+
+es> hace $days días que no lo usabas; ocupaba $(Format-Size ([long]$bytes))
+en> you hadn't used it for $days days; it took up $(Format-Size ([long]$bytes))
+
+igual> Fino ; dejar al guardián ; volver del guardián ; seguir al guardián ; guardián: momentos lentos ; guardián: uso ; guardián: espacio ; guardián: arranque ; guardián: dormidos ; guardián: instalaciones
+
+es> Guardián
+en> Guard
+
+es> Guardián apagado
+en> Guard off
+
+es> Guardián activo
+en> Guard on
+
+es> Guardián con problemas
+en> Guard has a problem
+
+es> Al cerrar la app no queda nadie cuidando la PC. Para encenderlo, activá el piloto automático.
+en> When you close the app, nothing is left looking after the PC. To turn it on, turn on autopilot.
+
+es> No pudo arrancar la última vez, así que me quedo yo en la bandeja y vuelvo a probar en unas horas. La PC sigue cuidada, pero ocupo más memoria.
+en> It couldn't start last time, so I stay in the tray myself and try again in a few hours. The PC is still looked after, but I use more memory.
+
+es> avisar si hay una versión nueva
+en> letting you know about new versions
+
+es> dormir lo que no usás
+en> putting what you don't use to sleep
+
+es> cerrar lo que no usás hace días
+en> closing what you haven't used for days
+
+es> aligerar la carga
+en> lightening the load
+
+es> detectar cuando abrís un juego
+en> noticing when you open a game
+
+es>  Última guardia: $($App.GuardLast).
+en>  Last watch: $($App.GuardLast).
+
+es> Está trabajando. Al cerrar la ventana queda en la bandeja ocupando muy poca memoria, y se encarga de: $((@($does | ForEach-Object { [Idioma]::T($_) })) -join ', ').$last
+en> It's working. When you close the window it stays in the tray using very little memory, and takes care of: $((@($does | ForEach-Object { [Idioma]::T($_) })) -join ', ').$last
+
+es> Tocá para leerlo entero
+en> Click to read all of it
+
+es> Tus ventiladores ahora. Tocá para ver el detalle y cambiar la velocidad.
+en> Your fans right now. Click to see the details and change the speed.
+
+es> {0} gira a {1:0} rpm: es el único que informa tu placa madre.
+en> {0} spins at {1:0} rpm: it's the only one your motherboard reports.
+
+es> Veo $($others.Count) ventiladores girando, a $((@($others | ForEach-Object { '{0:0}' -f $_.Rpm })) -join ', ') rpm. Tu placa madre no dice cuál es el del procesador.
+en> I see $($others.Count) fans spinning, at $((@($others | ForEach-Object { '{0:0}' -f $_.Rpm })) -join ', ') rpm. Your motherboard doesn't say which one is the processor's.
+
+es> Todavía no puedo ver las vueltas de sus ventiladores: tocá «Ver los de la placa madre». La temperatura es buena.
+en> I can't see the speed of its fans yet: click “Show the motherboard ones”. The temperature is fine.
+
+es> No puedo ver las vueltas del ventilador: tu placa madre no las informa. La temperatura es buena.
+en> I can't see the fan speed: your motherboard doesn't report it. The temperature is fine.

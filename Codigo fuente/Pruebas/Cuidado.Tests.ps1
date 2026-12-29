@@ -3,7 +3,7 @@
 BeforeAll {
     $source = Split-Path -Parent $PSScriptRoot
     if (-not ('LeakWatch' -as [type])) {
-        Add-Type -Path (Join-Path $source 'Ayudantes.cs'), (Join-Path $source 'Diagnostico.cs'), (Join-Path $source 'Herramientas.cs') -ReferencedAssemblies System.Windows.Forms, System.Drawing
+        Add-Type -Path (Join-Path $source 'Ayudantes.cs'), (Join-Path $source 'Diagnostico.cs'), (Join-Path $source 'Herramientas.cs'), (Join-Path $source 'Guardia.cs') -ReferencedAssemblies System.Windows.Forms, System.Drawing
     }
     foreach ($file in 'Motor', 'Aplicaciones', 'Optimizar', 'Asistente', 'Diagnostico', 'Herramientas', 'Cuidado') { . (Join-Path $source "$file.ps1") }
     $dataFolder = Join-Path $TestDrive 'datos'; [void][IO.Directory]::CreateDirectory($dataFolder)
@@ -250,23 +250,14 @@ Describe 'Íconos de la lista de aplicaciones' {
 }
 
 Describe 'Relevo en la bandeja' {
-    BeforeEach { $state = @{ Visible = $false; Ocupada = $false; Bytes = 230MB; Oculta = 11; Viva = 30; SeAbrio = $true; Charla = $false } }
-    It 'releva cuando la cerraste hace rato y ocupa de más' { Test-RelayDue $state | Should -BeTrue }
+    BeforeEach { $state = @{ Visible = $false; Ocupada = $false; Pendiente = $false; Oculta = 6; SeAbrio = $true; Charla = $false; Primera = $true } }
+    It 'le deja el lugar al guardián cuando la cerraste hace un rato' { Test-RelayDue $state | Should -BeTrue }
     It 'no releva si <Caso>' -ForEach @(
         @{ Caso = 'está a la vista'; Cambio = @{ Visible = $true } }, @{ Caso = 'está trabajando'; Cambio = @{ Ocupada = $true } }
-        @{ Caso = 'ocupa poco'; Cambio = @{ Bytes = 150MB } }, @{ Caso = 'recién la cerraste'; Cambio = @{ Oculta = 5 } }
-        @{ Caso = 'hay una charla de hace poco'; Cambio = @{ Charla = $true; Oculta = 60 } }, @{ Caso = 'nunca se abrió y lleva poco'; Cambio = @{ SeAbrio = $false } }
+        @{ Caso = 'le falta la revisión que vino a hacer'; Cambio = @{ Pendiente = $true } }, @{ Caso = 'recién la cerraste'; Cambio = @{ Oculta = 3 } }
+        @{ Caso = 'hay una charla de hace poco'; Cambio = @{ Charla = $true; Oculta = 60 } }, @{ Caso = 'recién arrancó la PC'; Cambio = @{ SeAbrio = $false; Oculta = 2 } }
     ) { foreach ($key in $Cambio.Keys) { $state[$key] = $Cambio[$key] }; Test-RelayDue $state | Should -BeFalse }
-    It 'sin abrirse, releva cada dos horas; con charla, también' {
-        $state.SeAbrio = $false; $state.Viva = 121; Test-RelayDue $state | Should -BeTrue
-        $state.Charla = $true; $state.Oculta = 121; Test-RelayDue $state | Should -BeTrue
-    }
-    It 'lo anotado se lee una sola vez, y viejo no vale' {
-        Save-Relay @{ Pista = $true; Avisados = @('5') }
-        $data = Read-Relay; $data.Pista | Should -BeTrue; @($data.Avisados) | Should -Be @('5')
-        (Read-Relay).Count | Should -Be 0
-        Save-Relay @{ Pista = $true }; (Read-Relay (Get-Date).AddMinutes(6)).Count | Should -Be 0
-    }
+    It 'la que abrió el guardián se va apenas termina' { $state.SeAbrio = $false; $state.Primera = $false; $state.Oculta = 2; Test-RelayDue $state | Should -BeTrue }
     It 'el seguimiento de la memoria sigue donde estaba' {
         [LeakWatch]::Reset(); $born = Get-Date
         try {
@@ -348,16 +339,6 @@ Describe 'Atajos de teclado' {
     }
 }
 
-Describe 'Primer relevo después de prender' {
-    BeforeEach { $state = @{ Visible = $false; Ocupada = $false; Bytes = 180MB; Oculta = 25; Viva = 25; SeAbrio = $false; Charla = $false; Primera = $true } }
-    It 'a los veinte minutos, aunque nadie la haya abierto' { Test-RelayDue $state | Should -BeTrue }
-    It 'una sola vez: la copia que quedó espera dos horas' { $state.Primera = $false; Test-RelayDue $state | Should -BeFalse }
-    It 'no si es temprano o no hay nada que ganar' {
-        $state.Viva = 12; Test-RelayDue $state | Should -BeFalse
-        $state.Viva = 25; $state.Bytes = 130MB; Test-RelayDue $state | Should -BeFalse
-    }
-}
-
 Describe 'Buscador' {
     BeforeAll {
         $entries = @(@{ Nombre = 'Qué usa la memoria'; Claves = 'ram' }, @{ Nombre = 'Papelera'; Claves = 'basura' }, @{ Nombre = 'Memoria virtual'; Claves = '' }, @{ Nombre = 'Notepad++'; Claves = '' })
@@ -385,5 +366,55 @@ Describe 'Registro de errores' {
     It 'sale en el informe de ayuda' {
         Write-ErrorLog 'tarea calor' (New-Object Exception 'se rompió')
         Get-HelpReport '9.9' @() @{ Procesador = 'P'; Placa = 'G'; Ram = 16 } | Should -BeLike '*Errores de la app:*se rompió*'
+    }
+}
+
+Describe 'Guardián de la bandeja' {
+    BeforeAll {
+        $guardFile = Join-Path $dataFolder 'guardia.txt'; $guardBack = Join-Path $dataFolder 'guardia-vuelta.txt'; $useFile = Join-Path $dataFolder 'uso-real.txt'
+        function New-Rule([string]$text) { New-Object Text.RegularExpressions.Regex($text, 'IgnoreCase') }
+    }
+    It 'lee lo que le deja la app completa' {
+        Save-GuardState '9.9.9' @{ control = 5; visto = @('a', "b`nc") }
+        $data = [GuardFile]::Read($guardFile); $data['version'][0] | Should -Be '9.9.9'; $data['control'][0] | Should -Be '5'; @($data['visto']) | Should -Be @('a', 'b c')
+        # Lo que el guardián compila tiene que ser una expresión válida, y conocer las impresoras.
+        foreach ($key in 'cuidar', 'ayudantes', 'avisan', 'carpetasjuego', 'nojuego') { { New-Rule $data[$key][0] } | Should -Not -Throw }
+        (New-Rule $data['cuidar'][0]).IsMatch('epsonscan') | Should -BeTrue
+    }
+    It 'reconoce un juego, y no un navegador en pantalla completa' {
+        $games = New-Rule $gameFolders; $never = New-Rule $notGames; $none = [string[]]@(); $check = { param($path, $full, $yes, $no) [Guard]::Maybe($path, $full, $games, $never, $none, [string[]]@($yes), [string[]]@($no), $windowsPrefix) }
+        & $check 'D:\SteamLibrary\steamapps\common\Juego\juego.exe' $false @() @() | Should -BeTrue
+        & $check 'C:\Raro\juego.exe' $true @() @() | Should -BeTrue
+        & $check 'C:\Raro\juego.exe' $false @() @() | Should -BeFalse
+        & $check 'C:\Raro\juego.exe' $false @('C:\Raro\juego.exe') @() | Should -BeTrue
+        & $check 'C:\Raro\juego.exe' $true @() @('C:\Raro') | Should -BeFalse
+        & $check 'C:\Program Files\Google\Chrome\Application\chrome.exe' $true @() @() | Should -BeFalse
+    }
+    It 'ofrece solo una versión más nueva' {
+        [Guard]::Newer('https://github.com/a/b/releases/tag/v2.40.0', '2.33.1') | Should -Be '2.40.0'
+        [Guard]::Newer('https://github.com/a/b/releases/tag/v2.33.1', '2.33.1') | Should -Be ''; [Guard]::Newer($null, '2.33.1') | Should -Be ''; [Guard]::Newer('https://otro/x', '2.33.1') | Should -Be ''
+    }
+    It 'lo que juntó queda en los archivos de siempre' {
+        foreach ($file in $usageFile, $spikeFile, $bootFile, $historyFile) { if ([IO.File]::Exists($file)) { [IO.File]::Delete($file) } }
+        $now = (Get-Date).AddMinutes(-90); $us = $now.Ticks
+        [GuardFile]::Write($guardBack, [Collections.Generic.List[string]]@("motivo`tcontrol`t", "abierto`t$us`tC:\Ejemplo\uno.exe", "abierto`t$us`tC:\Ejemplo\dos.exe", "libre`t$us`tC:\=5000;D:\=7000"
+            "arranque`t$us`t42`t3.5`t1000", "arranquep`tuno`tC:\Ejemplo\uno.exe`t2.5`t300`t4", "pico`t$us`tcpu`tuno`tC:\Ejemplo\uno.exe`t95`t0`t$us"))
+        $back = Read-GuardBack; [IO.File]::Exists($guardBack) | Should -BeFalse; Read-GuardBack | Should -BeNullOrEmpty
+        Import-GuardBack $back
+        $apps = (Read-Json $usageFile @{}).Apps; $apps['C:\Ejemplo\uno.exe'].Muestras | Should -Be 1; $apps.Count | Should -Be 2
+        $boot = @((Read-Json $bootFile @{}).Arranques); $boot[0].Segundos | Should -Be 42; $boot[0].Reposo | Should -Be 3.5; $boot[0].Programas[0].Proceso | Should -Be 'uno'
+        [IO.File]::ReadAllText($historyFile) | Should -Match '7000'
+        [IO.File]::Exists($spikeFile) | Should -BeTrue
+        [IO.File]::Exists($errorFile) | Should -BeFalse
+    }
+    It 'la carga que midió suma a la de estos días' {
+        $diary = @{ Dias = @{} }; $us = (Get-Date).Ticks
+        Import-GuardLoad $diary @{ renglones = @("carga`t$us`t0`tuno", "cargap`tdos`tDos`tC:\Ejemplo\dos.exe`t1`t12.5`t0") }
+        ConvertTo-Json $diary -Depth 8 | Should -Match 'dos'
+    }
+    It 'la primera vez aprovecha lo que ya se sabía, pero mide unos días antes de decidir' {
+        [UseWatch]::Reset(); Write-Json $usageFile @{ Desde = (Get-Date).AddDays(-60).ToString('o'); Apps = @{ 'C:\Ejemplo\uno.exe' = @{ Dias = 5; Muestras = 9; Ultimo = (Get-Date).AddDays(-1).ToString('s') } } }
+        Start-UseWatch; [UseWatch]::Week('uno', (Get-Date)) | Should -Be 1; [UseWatch]::Unused('otro', (Get-Date)) | Should -Be -1; [UseWatch]::Unused('otro', (Get-Date).AddDays(3.1)) | Should -Be 7
+        [UseWatch]::Reset()
     }
 }

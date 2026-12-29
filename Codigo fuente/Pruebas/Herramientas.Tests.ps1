@@ -3,7 +3,7 @@
 BeforeAll {
     $source = Split-Path -Parent $PSScriptRoot
     if (-not ('LeakWatch' -as [type])) {
-        Add-Type -Path (Join-Path $source 'Ayudantes.cs'), (Join-Path $source 'Diagnostico.cs'), (Join-Path $source 'Herramientas.cs') -ReferencedAssemblies System.Windows.Forms, System.Drawing
+        Add-Type -Path (Join-Path $source 'Ayudantes.cs'), (Join-Path $source 'Diagnostico.cs'), (Join-Path $source 'Herramientas.cs'), (Join-Path $source 'Guardia.cs') -ReferencedAssemblies System.Windows.Forms, System.Drawing
     }
     foreach ($file in 'Motor', 'Aplicaciones', 'Optimizar', 'Asistente', 'Diagnostico', 'Herramientas', 'Cuidado') { . (Join-Path $source "$file.ps1") }
     $dataFolder = Join-Path $TestDrive 'datos'; [void][IO.Directory]::CreateDirectory($dataFolder)
@@ -143,10 +143,10 @@ Describe 'Panel durante el juego' {
         try { $bar.Width | Should -BeGreaterThan $list.Width; $bar.Height | Should -BeLessThan $list.Height; $big.Height | Should -BeGreaterThan $bar.Height } finally { $list.Dispose(); $bar.Dispose(); $big.Dispose() }
     }
     It 'escribe la hora como la tenga Windows' {
-        $data = New-Object 'Collections.Generic.Dictionary[string,double]'; $data['hora'] = 21 * 60 + 34; $was = [Threading.Thread]::CurrentThread.CurrentCulture
+        $data = New-Object 'Collections.Generic.Dictionary[string,double]'; $data['hora'] = (21 * 3600 + 34 * 60 + 5) / 60; $was = [Threading.Thread]::CurrentThread.CurrentCulture
         try {
-            [Threading.Thread]::CurrentThread.CurrentCulture = 'en-GB'; [GamePanel]::Format($data, 'hora') | Should -Be '21:34'
-            [Threading.Thread]::CurrentThread.CurrentCulture = 'en-US'; [GamePanel]::Format($data, 'hora') | Should -Be '9:34 PM'
+            [Threading.Thread]::CurrentThread.CurrentCulture = 'en-GB'; [GamePanel]::Format($data, 'hora') | Should -Be '21:34:05'
+            [Threading.Thread]::CurrentThread.CurrentCulture = 'en-US'; [GamePanel]::Format($data, 'hora') | Should -Be '9:34:05 PM'
         } finally { [Threading.Thread]::CurrentThread.CurrentCulture = $was }
         @([GamePanel]::Read($data, [string[]]@('hora'))).Count | Should -Be 1; @([GamePanel]::Read($data, [string[]]@('ram-uso'))).Count | Should -Be 0
     }
@@ -199,7 +199,7 @@ Describe 'La app en inglés' {
         foreach ($name in $scriptNames) { & $names (Join-Path $english "en-$name") | Should -Be (& $names (Join-Path $source $name)) }
     }
     It 'las palabras de C# están en la lista' {
-        foreach ($file in 'Ayudantes.cs', 'Diagnostico.cs', 'Herramientas.cs') { foreach ($m in [regex]::Matches([IO.File]::ReadAllText((Join-Path $source $file)), 'Idioma\.T\("([^"]+)"\)')) { $table.ContainsKey($m.Groups[1].Value) | Should -BeTrue -Because $m.Groups[1].Value } }
+        foreach ($file in 'Ayudantes.cs', 'Diagnostico.cs', 'Herramientas.cs', 'Guardia.cs') { foreach ($m in [regex]::Matches([IO.File]::ReadAllText((Join-Path $source $file)), 'Idioma\.T\("([^"]+)"\)')) { $table.ContainsKey($m.Groups[1].Value) | Should -BeTrue -Because $m.Groups[1].Value } }
     }
     It 'traduce al mostrar y vuelve al español' {
         try { [Idioma]::Load([IO.File]::ReadAllText((Join-Path $english 'en-palabras.txt'))); [Idioma]::English | Should -BeTrue; [Idioma]::T('Limpieza') | Should -Be 'Cleanup'; [Idioma]::T('algo que no está') | Should -Be 'algo que no está' } finally { [Idioma]::Load('') }

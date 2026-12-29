@@ -3,7 +3,7 @@
 BeforeAll {
     $source = Split-Path -Parent $PSScriptRoot
     if (-not ('FileTools' -as [type])) {
-        Add-Type -Path (Join-Path $source 'Ayudantes.cs'), (Join-Path $source 'Diagnostico.cs'), (Join-Path $source 'Herramientas.cs') -ReferencedAssemblies System.Windows.Forms, System.Drawing
+        Add-Type -Path (Join-Path $source 'Ayudantes.cs'), (Join-Path $source 'Diagnostico.cs'), (Join-Path $source 'Herramientas.cs'), (Join-Path $source 'Guardia.cs') -ReferencedAssemblies System.Windows.Forms, System.Drawing
     }
     # Sin una ventana que las dibuje, las animaciones quedarían empezadas para las pruebas que siguen.
     $motionWas = [Motion]::Off; [Motion]::Off = $true
@@ -215,6 +215,11 @@ Describe 'La refrigeración del procesador' {
         . ([scriptblock]::Create($tree.Find({ param($x) $x -is [Management.Automation.Language.FunctionDefinitionAst] -and $x.Name -eq 'Get-CoolingText' }, $true).Extent.Text))
         $good = Get-CoolingText 'Bien' 55 6 2250 $true $true; $good.Titulo | Should -Be 'Funciona bien'; $good.Texto | Should -Match '55 °C con 6 %.*bomba gira a 2250 rpm'
         (Get-CoolingText 'Bien' 55 6 1200 $false $true).Texto | Should -Match 'Su ventilador gira a 1200 rpm'
+        # La placa no nombra el del procesador, pero sí informa las vueltas: no puede decir que no las ve.
+        $one = @([pscustomobject]@{ Name = 'Ventilador 2'; Rpm = 2228 }); $two = $one + [pscustomobject]@{ Name = 'Ventilador 3'; Rpm = 900 }
+        (Get-CoolingText 'Bien' 72 67 -1 $false $true $one).Texto | Should -Match 'Ventilador 2 gira a 2228 rpm'
+        (Get-CoolingText 'Bien' 72 67 -1 $false $true $two).Texto | Should -Match 'Veo 2 ventiladores girando, a 2228, 900 rpm'
+        (Get-CoolingText 'Bien' 72 67 -1 $false $true @()).Texto | Should -Match 'No puedo ver las vueltas'
         (Get-CoolingText 'Problema' 50 5 0 $true $true).Texto | Should -Match '^La bomba giraba y se detuvo'
         (Get-CoolingText 'Problema' 98 20 900 $false $true).Texto | Should -Match 'disipador'
         (Get-CoolingText 'Nada' -1 5 -1 $false $false).Texto | Should -Match 'Ver los de la placa madre'
