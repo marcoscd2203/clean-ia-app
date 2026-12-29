@@ -1,13 +1,13 @@
 ﻿# Pendientes de NitroSweep PC Optimizer (antes Clean IA App)
 
-Actualizado el **25/12/2026**. Versión publicada: **2.31.0**. El contexto general está
+Actualizado el **29/12/2026**. Versión publicada: **2.31.0**. El contexto general está
 en [`TRASPASO.md`](TRASPASO.md).
 
 ## 1. Publicación
 
 La **2.30.0** (25/12, PR 54) está publicada y firmada. Suma los ventiladores reales, el estado de la refrigeración, una animación por pieza y el tutorial para conectar los del gabinete, a pedido del usuario. Cómo está hecha: TRASPASO, «2.30.0».
 
-La **2.31.0** (25/12, PR 57) está publicada y firmada.
+La **2.31.0** (25/12, PR 57) está publicada y firmada, y la PC del usuario se actualizó sola a las 23:37. Revisado el 29/12: sin errores anotados. El servicio de ventiladores está detenido porque no hay ninguna velocidad elegida: es lo esperado.
 
 - [x] **2.31.0:** velocidad de los ventiladores, todos a la vez o uno por uno. Publicada el 25/12.
 - [ ] Reiniciar la PC con una velocidad elegida y ver que se aplica sola. Se probó cerrando y abriendo el servicio, no con un reinicio.
