@@ -137,7 +137,8 @@ temporal, cambiando la carpeta de datos y todo `LimpiadorIA`, y apuntar `$repoUr
    archivos con el nombre viejo que buscan las apps instaladas (`Setup-Clean-IA-App-X.Y.Z.exe`, `Setup-Clean-IA-App.msi` y `CleanIAApp.exe`), y la PC del
    usuario se actualiza sola.
 6. Abrir https://nitrosweep.github.io/ y ver que el botón de descarga apunte al instalador de esa versión (pedido del usuario, 29/12). La página lo
-   toma sola del último Release; si no coincide, corregir `index.html` en `nitrosweep/nitrosweep.github.io`. Sumar ahí las funciones importantes.
+   toma sola del último Release, pero GitHub deja consultar 60 veces por hora por conexión: si se agotan, vale la versión escrita en `index.html`. Por eso,
+   en cada Release, cambiarla también ahí (repo `nitrosweep/nitrosweep.github.io`: los dos botones y el número). Sumar ahí las funciones importantes.
 
 Si `gh` dice «unable to find git executable in PATH», el PATH de Windows tiene una comilla suelta (en esta PC,
 `C:\Program Files\GitHub CLI"`). Alcanza con sacarla en la consola: `$env:PATH = $env:PATH.Replace('"','')`.
