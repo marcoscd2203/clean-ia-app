@@ -1,4 +1,8 @@
 ﻿# Novedades de cada versión. La app las muestra después de actualizarse y salen en el Release de GitHub.
+## 2.33.1
+- Si apagaste «Actualizarme sola», ahora también te aviso cuando sale una versión nueva: la ves al abrirme y, si estoy en la bandeja, una vez por día. La instalás vos con un botón.
+- Si una versión quedó esperando y sale otra, te ofrezco directamente la última.
+- «Más tarde» ya no dice que la instalo sola cuando tenés eso apagado.
 ## 2.33.0
 - «Limpieza a fondo», en Limpieza, para el disco de Windows y también para los demás: junta en una sola lista todo lo que se puede liberar, con lo que ocupa cada cosa y qué pasa si lo borrás. Al terminar te dice cuánto lugar había y cuánto hay.
 - Encuentra lo que antes no veía: las compilaciones guardadas de Go, Rust y C++, los controladores viejos, lo que dejan los instaladores de la placa de video y los restos de una actualización de Windows.

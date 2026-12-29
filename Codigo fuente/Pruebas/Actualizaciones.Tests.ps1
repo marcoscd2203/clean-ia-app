@@ -274,6 +274,17 @@ Describe 'El instalador aparte' {
     }
 }
 
+Describe 'Versión ya bajada' {
+    It 'no la baja de nuevo si es la misma, y sí si no coincide' {
+        $folder = Join-Path $TestDrive 'bajada'; [void][IO.Directory]::CreateDirectory($folder)
+        $file = Join-Path $folder 'CleanIAApp.exe'; [IO.File]::WriteAllText($file, 'contenido')
+        $hash = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash
+        Mock New-WebClient { throw 'bajando' }
+        Save-UpdateFile @{ Nombre = 'CleanIAApp.exe'; Url = 'http://x/'; Sha256 = $hash.ToLowerInvariant() } $folder | Should -Be $file
+        { Save-UpdateFile @{ Nombre = 'CleanIAApp.exe'; Url = 'http://x/'; Sha256 = ('0' * 64) } $folder } | Should -Throw 'bajando'
+    }
+}
+
 Describe 'Save-UpdateFile' {
     BeforeAll {
         $folder = Join-Path $TestDrive 'descarga'

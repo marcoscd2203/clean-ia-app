@@ -62,7 +62,7 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 Pedidas por el usuario:
 
 - **Al terminar cada trabajo, sin que lo pida:** actualizar `documentos\PENDIENTES.md` y `documentos\TRASPASO.md`.
-  También constantemente durante el trabajo, cada vez que cambie algo importante (un bug encontrado, una decisión, una versión), junto con la
+  También el `README.md` y constantemente durante el trabajo, cada vez que cambie algo importante (un bug encontrado, una decisión, una versión), junto con la
   memoria de Claude (repetido el 29/12).
 - **Siempre conectado a local, GitHub y Remote Control** (29/12), igual que Kizuna Image Forge. Un hook de Claude en la PC del usuario
   (`%USERPROFILE%\.claude\hooks\nitrosweep_conexion.py`) lo comprueba al abrir la sesión, cada 30 minutos de uso y después de un reinicio.
@@ -133,7 +133,10 @@ temporal, cambiando la carpeta de datos y todo `LimpiadorIA`, y apuntar `$repoUr
    (desde la 2.6.0): las apps no ven los borradores.
 4. En la PC del usuario, con `gh` autenticado: `.\Codigo fuente\Firmar-Release.ps1 -Version X.Y.Z`. Baja los archivos del
    borrador, firma su SHA-256 con la clave privada, sube `firma.json` y `firma.sig` y publica el Release.
-5. Abrir https://nitrosweep.github.io/ y ver que el botón de descarga apunte al instalador de esa versión (pedido del usuario, 29/12). La página lo
+5. Comprobar que las PC la reciban (pedido del usuario, 29/12): `releases/latest` lleva a la etiqueta nueva; están `firma.json`, `firma.sig` y los tres
+   archivos con el nombre viejo que buscan las apps instaladas (`Setup-Clean-IA-App-X.Y.Z.exe`, `Setup-Clean-IA-App.msi` y `CleanIAApp.exe`), y la PC del
+   usuario se actualiza sola.
+6. Abrir https://nitrosweep.github.io/ y ver que el botón de descarga apunte al instalador de esa versión (pedido del usuario, 29/12). La página lo
    toma sola del último Release; si no coincide, corregir `index.html` en `nitrosweep/nitrosweep.github.io`. Sumar ahí las funciones importantes.
 
 Si `gh` dice «unable to find git executable in PATH», el PATH de Windows tiene una comilla suelta (en esta PC,
@@ -366,6 +369,13 @@ usuarios. No hay forma de frenarlo después.
   esa versión quedaba en pausa 3 días. Ahora pregunta con `Get-Process` hasta que no esté, con un tope de 60 segundos. No volver a `Wait-Process`.
 - La espera la hace la versión instalada, no la nueva: el arreglo se nota recién en la actualización que sigue a la 2.10.1.
 - GitHub da 60 consultas por hora sin cuenta a cada conexión. Si se agotan, la app espera 15 minutos y vuelve a probar: pasó con la 2.10.1. Al probar, usar `gh` (con cuenta) y no `Invoke-RestMethod` a su API.
+
+### 2.33.1: la versión nueva se ofrece siempre
+
+- **Con `ActualizarSolo` apagado**, `Invoke-UpdateTick` también busca y baja (con la firma comprobada), pero `Install-Update` no la instala sola: muestra el cartel y, desde la bandeja, `Send-UpdateOffer` avisa una vez por día. Antes no buscaba.
+- **Una versión en espera** (ajuste apagado o Windows que pide permiso) ya no frena la búsqueda: si sale otra, se ofrece la última. No se cambia la que está en cuenta regresiva ni la que la persona pidió.
+- **Relevo:** una versión en espera con el ajuste apagado no lo frena, para no dejar la bandeja con el doble de memoria. `Save-UpdateFile` no baja de nuevo un archivo que ya está y coincide.
+- «Más tarde» dice la verdad con el ajuste apagado.
 
 ### 2.33.0: limpieza a fondo, memoria de video y sugerencias
 

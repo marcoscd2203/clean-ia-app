@@ -2597,7 +2597,7 @@ if ($launcherPath -and -not $captureDir) { $kind = Get-InstallKind $launcherPath
 $updateCard = New-SettingsCard 'Actualizaciones' "Tenés la versión $appVersion. Las versiones nuevas se publican en GitHub." 250
 $UI.ChkUpdate = New-Check 'Actualizarme sola cuando salga una versión nueva' 22 80
 $UI.ChkUpdate.Add_CheckedChanged({ if (-not $App.Filling) { Update-Setting 'ActualizarSolo' $this.Checked } })
-$updateNote = New-Label 'Me fijo al abrirme y cada 5 minutos. Si me estás usando o estoy trabajando, espero a quedar libre y la instalo sola.' $Fonts.Small 'muted'
+$updateNote = New-Label 'Me fijo al abrirme y cada 5 minutos. Espero a quedar libre y la instalo sola. Si lo apagás, te aviso igual y la instalás vos.' $Fonts.Small 'muted'
 $updateNote.Location = New-Object Drawing.Point((S 42), (S 106))
 $updateFlow = New-Flow 'None'
 $updateFlow.Location = New-Object Drawing.Point((S 14), (S 152))
@@ -8793,7 +8793,7 @@ $form.Add_VisibleChanged({ if ($form.Visible) { $App.WasOpen = $true; $App.Hidde
 
 function Test-RelayBusy {
     [bool]($App.Job -or $App.Quiet.Count -or $App.Opening -or $App.Exiting -or $App.Relay -or $App.Game -or $App.FpsFolder -or $App.GamePanel -or $App.FrameLink -or
-        $App.Update -or $App.PendingUpdate -or $App.Probe -or $App.PendingScan -or $App.UpdateNote -or $App.Assist.Job -or @($App.Queue).Count -or
+        $App.Update -or ($App.PendingUpdate -and (Get-Settings).ActualizarSolo) -or $App.Probe -or $App.PendingScan -or $App.UpdateNote -or $App.Assist.Job -or @($App.Queue).Count -or
         [Windows.Forms.Application]::OpenForms.Count -gt 1)
 }
 
@@ -8857,15 +8857,23 @@ function Restore-Relay {
 
 function Invoke-UpdateTick {
     if ($App.Update) { Complete-UpdateCheck; return }
-    if ($App.PendingUpdate) { Install-Update $false; return }
+    if ($App.PendingUpdate) {
+        Install-Update $false
+        if (-not $App.PendingUpdate -or $App.UpdateAt -or $App.UpdateAsked) { return }
+    }
+    # Con «Actualizarme sola» apagado también miro: la ofrezco, y la instala quien usa la PC. Si una queda esperando y sale otra, vale la última.
     $settings = Get-Settings
-    if (-not $settings.ActualizarSolo -or -not $launcherPath) { return }
+    if (-not $launcherPath) { return }
+    $known = if ($App.PendingUpdate) { [string]$App.PendingUpdate.Version } else { $appVersion }
     if ($App.Probe) {
         if (-not $App.Probe.IsCompleted) { return }
         $location = if ($App.Probe.Status -eq 'RanToCompletion') { [string]$App.Probe.Result } else { '' }
         $App.Probe = $null
         $UI.UpdateTimer.Interval = 60 * 1000
-        if (Test-NewerRelease $location $appVersion $settings.ActualizacionFallida ([string]$settings.VersionOmitida)) { Start-UpdateCheck $false }
+        if (Test-NewerRelease $location $known $settings.ActualizacionFallida ([string]$settings.VersionOmitida)) {
+            if ($App.PendingUpdate) { $App.PendingUpdate = $null; Update-UpdateBanner }
+            Start-UpdateCheck $false
+        }
         return
     }
     # Cada 5 minutos, y apenas se abre. La pregunta es mínima: lo demás arranca solo si hay una versión nueva.
@@ -8977,6 +8985,14 @@ function Test-AppInUse {
     return [Presence]::IdleSeconds() -lt 60
 }
 
+# El globo que la ofrece desde la bandeja, una vez por día.
+function Send-UpdateOffer($update) {
+    if ($App.UpdateNotice -and ((Get-Date) - $App.UpdateNotice).TotalHours -lt 24) { return }
+    $App.UpdateNotice = Get-Date
+    Show-Balloon 'Hay una versión nueva' $(if (Test-UpdateMoves $update) { "La versión $($update.Version) está lista. Tocá para ver qué trae e instalarla. Windows te pide permiso por última vez: después me actualizo sola." }
+        else { "La versión $($update.Version) está lista. Tocá para ver qué trae e instalarla." })
+}
+
 function Install-Update([bool]$asked) {
     $update = $App.PendingUpdate
     if (-not $update) { return }
@@ -8988,8 +9004,14 @@ function Install-Update([bool]$asked) {
         return
     }
     if (-not $asked) {
-        if (-not (Get-Settings).ActualizarSolo) { return }
         if (Test-DoNotDisturb) { Stop-UpdateCount; return }
+        if (-not (Get-Settings).ActualizarSolo) {
+            # Apagado, no la instalo sola: con la ventana abierta está el cartel; desde la bandeja, un aviso por día.
+            Stop-UpdateCount
+            $UI.UpdateTimer.Interval = 60 * 1000
+            if (-not $form.Visible) { Send-UpdateOffer $update }
+            return
+        }
         if ($form.Visible) {
             if ($App.UpdateLater -or (Test-AppInUse)) { Stop-UpdateCount; return }
             if (-not $App.UpdateAt) { $App.UpdateAt = (Get-Date).AddSeconds(10); $UI.UpdateTimer.Interval = 1000 }
@@ -8997,11 +9019,7 @@ function Install-Update([bool]$asked) {
             if ($left -gt 0) { Update-UpdateText $left; return }
         } elseif (Test-UpdateNeedsAdmin $update) {
             Stop-UpdateCount
-            if (-not $App.UpdateNotice -or ((Get-Date) - $App.UpdateNotice).TotalHours -ge 24) {
-                $App.UpdateNotice = Get-Date
-                Show-Balloon 'Hay una versión nueva' $(if (Test-UpdateMoves $update) { "La versión $($update.Version) está lista. Tocá para ver qué trae e instalarla. Windows te pide permiso por última vez: después me actualizo sola." }
-                    else { "La versión $($update.Version) está lista. Tocá para ver qué trae e instalarla." })
-            }
+            Send-UpdateOffer $update
             return
         }
     }
@@ -9045,7 +9063,9 @@ function Set-UpdateLater {
     $App.UpdateLater = $true
     Stop-UpdateCount
     Update-UpdateBanner
-    $alone = (Get-Settings).Bandeja -and -not (Test-UpdateNeedsAdmin $App.PendingUpdate)
+    $settings = Get-Settings
+    if (-not $settings.ActualizarSolo) { Set-Status 'Bueno. Cuando quieras, la instalás desde Ajustes con «Buscar ahora».'; return }
+    $alone = $settings.Bandeja -and -not (Test-UpdateNeedsAdmin $App.PendingUpdate)
     Set-Status $(if ($alone) { 'Bueno. La instalo cuando cierres la ventana y me quede en la bandeja.' } else { 'Bueno. La instalo la próxima vez que me abras.' })
 }
 

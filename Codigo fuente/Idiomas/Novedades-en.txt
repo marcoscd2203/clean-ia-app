@@ -1,4 +1,8 @@
 ﻿# What changed in each version, for the app in English. The Spanish list is in Novedades.txt.
+## 2.33.1
+- If you turned off "Update by myself", I now also let you know when a new version comes out: you see it when you open me and, if I'm in the tray, once a day. You install it with a button.
+- If a version was waiting and another one comes out, I offer you the latest one directly.
+- "Later" no longer says I'll install it by myself when you have that turned off.
 ## 2.33.0
 - "Deep clean", in Cleaning, for the Windows drive and the others too: one list with everything that can be freed, how much each item takes and what happens if you delete it. When it finishes it tells you how much space there was and how much there is.
 - It finds what it couldn't see before: saved Go, Rust and C++ builds, old drivers, what graphics card installers leave behind and leftovers from a Windows update.

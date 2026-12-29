@@ -154,6 +154,22 @@ Describe 'Aviso de versión nueva' {
         Install-Update $false
         $script:installed | Should -Be 0
     }
+    It 'con el ajuste apagado la ofrece igual: un globo por día desde la bandeja, y se instala si lo pedís' {
+        $script:alone = $false
+        Install-Update $false
+        $script:noticed | Should -Be 0
+        $form.Visible = $false
+        $script:busy = $true; Install-Update $false; $script:noticed | Should -Be 0
+        $script:busy = $false; Install-Update $false; Install-Update $false
+        $script:noticed | Should -Be 1
+        $App.UpdateNotice = (Get-Date).AddHours(-25); Install-Update $false
+        $script:noticed | Should -Be 2
+        $script:installed | Should -Be 0
+        $App.PendingUpdate | Should -Not -BeNullOrEmpty
+        $UI.UpdateTimer.Interval | Should -Be 60000
+        Install-Update $true
+        $script:installed | Should -Be 1
+    }
     It 'una limpieza o la pantalla completa reinician la cuenta' {
         $App.UpdateAt = (Get-Date).AddSeconds(-1); $App.Job = @{ }; $App.Job.Nombre = 'limpieza'
         Install-Update $false
@@ -225,5 +241,49 @@ Describe 'Aviso de versión nueva' {
         $App.PendingUpdate.Todos = $true
         Install-Update $true
         $script:installed | Should -Be 1
+    }
+}
+
+Describe 'Búsqueda de versiones cada 5 minutos' {
+    BeforeAll {
+        $code = [IO.File]::ReadAllText((Join-Path $source 'Limpiador-IA.ps1'))
+        $start = $code.IndexOf('function Invoke-UpdateTick')
+        $code = $code.Substring($start, $code.IndexOf('# Instala la versión publicada antes de esta') - $start)
+    }
+    BeforeEach {
+        . ([scriptblock]::Create($code))
+        $script:checks = 0; $script:alone = $true
+        $appVersion = '9.9.0'; $launcherPath = 'C:\prueba\CleanIAApp.exe'
+        function Get-Settings { @{ ActualizarSolo = $script:alone; ActualizacionFallida = $null; VersionOmitida = '' } }
+        function Start-UpdateCheck { $script:checks++ }
+        function Install-Update { }
+        function Update-UpdateBanner { }
+        function New-Answer([string]$version) { @{ IsCompleted = $true; Status = 'RanToCompletion'; Result = "https://github.com/x/y/releases/tag/v$version" } }
+        $UI = @{ UpdateTimer = @{ Interval = 60000 } }
+        $App = @{ UpdateNext = (Get-Date).AddMinutes(5) }
+    }
+    It 'busca también con «Actualizarme sola» apagado' {
+        foreach ($on in $true, $false) { $script:alone = $on; $App.Probe = New-Answer '9.9.1'; Invoke-UpdateTick }
+        $script:checks | Should -Be 2
+        $App.Probe = New-Answer '9.9.0'; Invoke-UpdateTick
+        $script:checks | Should -Be 2
+    }
+    It 'si una espera y sale otra, se queda con la última' {
+        $App.PendingUpdate = @{ Version = '9.9.1' }
+        $App.Probe = New-Answer '9.9.1'; Invoke-UpdateTick
+        $script:checks | Should -Be 0
+        $App.PendingUpdate.Version | Should -Be '9.9.1'
+        $App.Probe = New-Answer '9.9.2'; Invoke-UpdateTick
+        $script:checks | Should -Be 1
+        $App.PendingUpdate | Should -BeNullOrEmpty
+    }
+    It 'no cambia la que ya está por instalarse ni la que pediste' {
+        foreach ($state in @{ UpdateAt = Get-Date }, @{ UpdateAsked = $true }) {
+            $App = @{ UpdateNext = (Get-Date).AddMinutes(5); PendingUpdate = @{ Version = '9.9.1' }; Probe = New-Answer '9.9.2' }
+            foreach ($name in $state.Keys) { $App[$name] = $state[$name] }
+            Invoke-UpdateTick
+            $App.PendingUpdate.Version | Should -Be '9.9.1'
+        }
+        $script:checks | Should -Be 0
     }
 }
