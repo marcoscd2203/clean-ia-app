@@ -56,15 +56,23 @@ Describe 'Comprimidos ya descomprimidos' {
     }
 }
 
-Describe 'Lo que conviene dejar' {
-    It 'muestra lo grande que no limpia, sin contar dos veces ni dejar elegirlo' {
-        $base = Join-Path $TestDrive 'grandes'
-        foreach ($one in @('Programa', 3MB), @('go-build', 3MB), @('.claude', 2MB), @('chica', 1KB)) { [void](New-Item -ItemType Directory (Join-Path $base $one[0]) -Force); [IO.File]::WriteAllBytes((Join-Path $base "$($one[0])\x.bin"), (New-Object byte[] $one[1])) }
-        $rows = @([pscustomobject]@{ Bytes = 3MB; Entrada = [pscustomobject]@{ Admin = $null; Rutas = @((Join-Path $base 'go-build')) } })
-        $kept = @(Get-KeptFolders $rows 1MB @(Get-ChildFolders $base))
-        ($kept | ForEach-Object { $_.Nombre }) -join ',' | Should -Be 'Programa,.claude'
-        @($kept | Where-Object Marcado).Count | Should -Be 0; Get-DeepAdvice $kept[0] $false | Should -Be 'Dejalo'; (Get-PathExplanation "$userProfile\.claude").Que | Should -Match 'conversaciones'
+Describe 'Qué ofrece la limpieza a fondo' {
+    It 'en otro disco mira solo lo de ese disco, sin nada de Windows' {
+        $other = 'Q:\'; $entry = { param($id, $paths, $admin) $list = New-Object Collections.Generic.List[string]; foreach ($p in $paths) { $list.Add($p) }; [pscustomobject]@{ Id = $id; Nombre = $id; Categoria = 'apps'; Admin = $admin; Rutas = $list } }
+        $both = & $entry 'dos' @("${systemRoot}a", 'Q:\a') $null
+        $here = @(Select-DriveCatalog @($both, (& $entry 'c' @("${systemRoot}b") $null), (& $entry 'w' @('t') 'descargas')) $other (Get-Settings))
+        ($here | ForEach-Object Id) -join ',' | Should -Be 'dos'; @($here[0].Rutas) | Should -Be @('Q:\a'); $both.Rutas.Count | Should -Be 2 -Because 'no cambia el catálogo'
+        @(Get-DeepDrives)[0] | Should -Be $systemRoot
+        $row = { param($id, $kind, $path) [pscustomobject]@{ Id = $id; Nombre = $id; Categoria = $kind; Bytes = 1GB; Abierta = $false; SinMedir = $false; Entrada = [pscustomobject]@{ Admin = $null; Rutas = @($path) } } }
+        $plan = @(Get-DeepCleanPlan @((& $row 'x' 'apps' 'Q:\a'), (& $row 'tmp:raiz' 'temporales' 'Q:\Temp'), (& $row 'y' 'apps' "${systemRoot}b")) @() 5MB @{ Niveles = @{} } $other)
+        ($plan | ForEach-Object { "$($_.Id)=$($_.Marcado)" }) -join ',' | Should -Be 'programas=True,raiz|temp=False,papelera=False'
+    }
+    It 'aconseja en cada fila' {
         Get-DeepAdvice ([pscustomobject]@{ Id = 'papelera' }) $false | Should -Be 'Elegís vos'; Get-DeepAdvice ([pscustomobject]@{ Id = 'programas' }) $true | Should -Be 'Conviene'
+    }
+    It 'no ofrece lo que cambia cómo funciona Windows' {
+        $space = @(foreach ($part in $windowsSpaceParts.Keys) { [pscustomobject]@{ Parte = $part; Nombre = $part; Texto = 't'; Bytes = 1GB } })
+        @(Get-DeepCleanPlan @() $space 0 @{ Niveles = @{} } | ForEach-Object Id) | Should -Be @('espacio|anterior', 'espacio|sobras')
     }
     It 'un documento entre los temporales no se borra, aunque sea viejo' {
         $base = Join-Path $TestDrive 'temporales'; [void](New-Item -ItemType Directory "$base\correo" -Force); $old = (Get-Date).AddDays(-60)
@@ -90,11 +98,11 @@ Describe 'Limpieza a fondo' {
     }
     It 'hace solo lo elegido' {
         Mock Invoke-CacheClean { @([pscustomobject]@{ Nombre = 'a'; Bytes = 5MB }) }; Mock Invoke-WindowsSpace { @([pscustomobject]@{ Nombre = 'b'; Bytes = 7MB; Motivo = '' }) }
-        $plan = @(Get-DeepCleanPlan @((New-Row 'apps' 100MB), (New-Row 'compilado' 11GB)) @([pscustomobject]@{ Parte = 'hibernacion'; Nombre = 'h'; Texto = 't'; Bytes = 1GB }) 0 $settings)
+        $plan = @(Get-DeepCleanPlan @((New-Row 'apps' 100MB), (New-Row 'compilado' 11GB)) @([pscustomobject]@{ Parte = 'anterior'; Nombre = 'h'; Texto = 't'; Bytes = 1GB }) 0 $settings)
         (Invoke-DeepClean @($plan | Where-Object Marcado) $null).Bytes | Should -Be 5MB
         Should -Invoke Invoke-WindowsSpace -Times 0 -Exactly; Should -Invoke Invoke-CacheClean -Times 1 -Exactly -ParameterFilter { @($rows).Count -eq 2 }
         (Invoke-DeepClean @($plan | Where-Object Id -like 'espacio*') $null).Bytes | Should -Be 7MB
-        Should -Invoke Invoke-WindowsSpace -Times 1 -Exactly -ParameterFilter { $parts -eq 'hibernacion' }
+        Should -Invoke Invoke-WindowsSpace -Times 1 -Exactly -ParameterFilter { $parts -eq 'anterior' }
     }
 }
 

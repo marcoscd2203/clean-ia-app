@@ -239,8 +239,41 @@ function Get-FixedDrives {
         $letter = [string]$partition.DriveLetter
         $disk = $kinds[[string]$partition.DiskNumber]
         if (-not $volumes[$letter] -or ($disk -and [int]$disk.BusType -eq 7)) { continue }
-        $kind = switch ([int]$disk.MediaType) { 4 { 'SSD' } 3 { 'Disco rígido' } default { 'Disco' } }
-        [pscustomobject]@{ Letra = $letter; Nombre = [string]$volumes[$letter].FileSystemLabel; Tipo = $kind; Bytes = [long]$volumes[$letter].Size }
+        [pscustomobject]@{ Letra = $letter; Nombre = [string]$volumes[$letter].FileSystemLabel; Tipo = $(if ($disk) { Get-DiskKind $disk } else { 'Disco' }); Bytes = [long]$volumes[$letter].Size
+                           Libre = [long]$volumes[$letter].SizeRemaining; Salud = $(if ($disk) { [int]$disk.HealthStatus } else { 0 }); Volumen = [string]$volumes[$letter].UniqueId }
+    }
+}
+
+# Lo que anotó Windows la última vez que optimizó una unidad: la fecha y cuánto quedó fragmentada. Se lee sin permiso.
+function Read-DriveStatistics([string]$volume) {
+    if ($volume -notmatch 'Volume\{[0-9a-fA-F-]+\}') { return }
+    $saved = Get-ItemProperty -LiteralPath "HKLM:\SOFTWARE\Microsoft\Dfrg\Statistics\$($Matches[0])" -ErrorAction SilentlyContinue
+    $raw = [byte[]]$saved.LastRunTime
+    if (-not $raw -or $raw.Length -lt 16) { return }
+    $n = @(0..7 | ForEach-Object { [BitConverter]::ToUInt16($raw, 2 * $_) })
+    if ($n[0] -lt 2000) { return }
+    try { @{ Ultima = New-Object DateTime($n[0], $n[1], $n[3], $n[4], $n[5], $n[6]); Fragmentado = $(if ([long]$saved.MovableFiles) { [int]$saved.LastRunPercentFragmentation } else { -1 }) } } catch { }
+}
+
+# Qué conviene hacer con una unidad: el consejo y por qué. Windows las revisa cada semana; si pasó un mes, no lo está haciendo.
+function Get-DriveAdvice($drive, [DateTime]$now = (Get-Date)) {
+    $ssd = $drive.Tipo -eq 'SSD'; $share = $drive.Libre / [Math]::Max(1.0, [double]$drive.Bytes); $days = if ($drive.Ultima) { ($now - $drive.Ultima).TotalDays } else { -1 }
+    if ($drive.Salud -in 1, 2) { return 'Dejalo', 'El disco avisa que está fallando. Copiá tus archivos antes que nada.' }
+    if (-not $ssd -and $share -lt 0.1) { return 'Liberar', 'Liberá lugar primero: sin espacio no se puede desfragmentar bien.' }
+    if (-not $ssd -and $drive.Fragmentado -ge 10) { return 'Conviene', 'Conviene: los archivos están en pedazos y tardan más en abrir.' }
+    if ($days -lt 0) { return 'Conviene', $(if ($ssd) { 'Conviene: Windows nunca le pasó TRIM.' } else { 'Conviene: Windows nunca lo optimizó.' }) }
+    if ($days -gt 30) { return 'Conviene', $(if ($ssd) { 'Conviene: hace más de un mes que no recibe TRIM.' } else { 'Conviene: hace más de un mes que no se optimiza.' }) }
+    if ($share -lt 0.1) { return 'Liberar', 'Al día, pero casi lleno: un SSD sin lugar escribe más lento.' }
+    'Bien', 'Al día: no hace falta.'
+}
+
+function Get-DriveHealth($drives = $null) {
+    foreach ($drive in @(if ($null -ne $drives) { $drives } else { Get-FixedDrives })) {
+        $saved = Read-DriveStatistics $drive.Volumen
+        $one = [pscustomobject]@{ Letra = $drive.Letra; Nombre = $drive.Nombre; Tipo = $drive.Tipo; Bytes = $drive.Bytes; Libre = $drive.Libre; Salud = $drive.Salud
+                                  Ultima = $(if ($saved) { $saved.Ultima }); Fragmentado = $(if ($saved) { $saved.Fragmentado } else { -1 }); Consejo = ''; Texto = '' }
+        $one.Consejo, $one.Texto = Get-DriveAdvice $one
+        $one
     }
 }
 
@@ -874,6 +907,7 @@ function Get-LimitFacts {
     $facts.Opciones = [string](Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Control' -ErrorAction SilentlyContinue).SystemStartOptions
     try { $facts.Pantallas = @([ScreenRates]::All()) } catch { }
     try { $facts.Placa = Get-CardFacts } catch { }
+    try { $facts.Discos = @(Get-DriveHealth) } catch { }
     try { $facts.Superpuesta = [long](Get-Process 'NVIDIA Overlay' -ErrorAction SilentlyContinue | Measure-Object PrivateMemorySize64 -Sum).Sum } catch { }
     return $facts
 }
@@ -956,6 +990,9 @@ function Get-HiddenLimits($facts = (Get-LimitFacts)) {
     }
     # Se apaga solo desde NVIDIA App: cerrarla o tocar el registro no sirve, el servicio la vuelve a abrir.
     if ($facts.Superpuesta) { & $row 'superposicion' 'Superposición de NVIDIA' $true "Está abierta todo el tiempo y usa $(Format-Size $facts.Superpuesta) de memoria. Con los filtros de juego encendidos puede restar hasta un 10 % de los FPS." 'Si no grabás ni la abrís con Alt + Z, apagala: en NVIDIA App, Configuración, «Superposición de NVIDIA».' }
+    $late = @($facts.Discos | Where-Object { $_ -and $_.Consejo -eq 'Conviene' })
+    if ($late.Count) { & $row 'discos' 'Optimización de los discos' $true "$(@($late | ForEach-Object { "$($_.Letra):" }) -join ', ') lleva más de un mes sin optimizarse o tiene los archivos en pedazos: abrir y guardar tarda más." 'Tocá «Optimizar discos», en Optimizar o en Disco › Más.' }
+    elseif (@($facts.Discos | Where-Object { $_ -and $_.Consejo -eq 'Bien' }).Count) { & $row 'discos' 'Optimización de los discos' $false 'Windows los optimizó hace menos de un mes.' '' }
     $index = 0
     foreach ($screen in @($facts.Pantallas | Where-Object { $_ })) {
         $index++; $name = if (@($facts.Pantallas).Count -gt 1) { "Monitor $index" } else { 'Monitor' }

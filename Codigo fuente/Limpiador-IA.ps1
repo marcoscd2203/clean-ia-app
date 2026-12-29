@@ -1492,11 +1492,15 @@ $UI.CacheList.Add_ItemChecked({ if (-not $App.Filling) { Update-CleanSummary } }
 $card.Controls.Add($UI.CacheList)
 $UI.Deep = New-Card 16
 $UI.Deep.Dock = 'Top'; $UI.Deep.Height = S 76
-$deepTitle = New-Label "Limpieza a fondo de $($env:SystemDrive)" $Fonts.Strong
-$UI.DeepDetail = New-Label 'Junta todo lo que se puede liberar en el disco de Windows, también lo que Windows guarda. Elegís antes de borrar.' $Fonts.Small 'muted'
+$deepTitle = New-Label 'Limpieza a fondo' $Fonts.Strong
+$UI.DeepDetail = New-Label 'Junta todo lo que se puede liberar en un disco; en el de Windows, también lo que Windows guarda. Elegís antes de borrar.' $Fonts.Small 'muted'
 $deepFlow = New-Flow 'Right'
 $UI.DeepRun = New-Button 'Ver cuánto libero' $G.Disk
 $UI.DeepRun.Add_Click({ Start-DeepClean })
+$UI.DeepDrive = New-Combo 72; $UI.DeepDrive.AccessibleName = 'Disco para limpiar a fondo'
+foreach ($root in @(if ($captureDir) { 'C:\', 'D:\' } else { Get-DeepDrives })) { [void]$UI.DeepDrive.Items.Add($root.TrimEnd('\')) }
+$UI.DeepDrive.SelectedIndex = 0; $UI.DeepDrive.Margin = Pad 0 4 8 0
+if ($UI.DeepDrive.Items.Count -gt 1) { $deepFlow.Controls.Add($UI.DeepDrive) }
 $deepFlow.Controls.Add($UI.DeepRun)
 Set-Banner $UI.Deep $G.Clean $deepTitle $UI.DeepDetail $deepFlow
 Add-Stack $page @($header.Panel, $UI.Deep, (New-Box 'Top' 12), (New-Box 'Bottom' 12), $card)
@@ -2148,8 +2152,8 @@ $UI.DiskPick.Add_Click({
 })
 $UI.DiskScan = New-Button 'Analizar unidad' $G.Refresh $true
 $UI.DiskScan.Add_Click({ Start-DiskScan ($App.DiskRoots[[Math]::Max(0, $UI.DiskDrive.SelectedIndex)]) })
-$UI.DiskHealth = New-MenuButton 'Más' $G.Disk @(@('Salud de los discos', { Show-DiskHealth }), @('Archivos grandes de todas las unidades…', { Start-BigFiles }))
-$UI.Tips.SetToolTip($UI.DiskHealth, 'Salud de los discos y archivos grandes')
+$UI.DiskHealth = New-MenuButton 'Más' $G.Disk @(@('Optimizar discos (SSD y rígidos)…', { Show-DriveOptimize }), @('Salud de los discos', { Show-DiskHealth }), @('Archivos grandes de todas las unidades…', { Start-BigFiles }))
+$UI.Tips.SetToolTip($UI.DiskHealth, 'Optimizar discos, ver su salud y archivos grandes')
 $UI.DiskView = New-Button 'Mapa' $G.ViewGrid $false $false
 $UI.DiskView.Add_Click({ $view = if ($App.DiskMap) { 'Lista' } else { 'Mapa' }; Set-DiskView $view; Update-Setting 'VistaDisco' $view })
 $header.Actions.Controls.AddRange(@((New-AskButton 'Disco'), $UI.DiskDrive, $UI.DiskHealth, $UI.DiskView, $UI.DiskUp, $UI.DiskPick, $UI.DiskScan))
@@ -3736,7 +3740,9 @@ function Send-DefenderReminder($settings) {
 # ---- Limpieza a fondo
 
 function Start-DeepClean {
-    [void](Start-Work 'Buscando todo lo que se puede liberar…' '$settings = Get-Settings; $rows = @(Measure-Catalog @(Get-CacheCatalog $settings) $progress); $progress.Texto = ''Mirando lo que guarda Windows…''; $bin = try { [long][DriveRecycleBin]::Query($systemRoot).Bytes } catch { 0L }; Get-DeepCleanPlan $rows @(Get-WindowsSpaceInfo) $bin $settings; Get-KeptFolders $rows 500MB $null $progress' $null {
+    if ($App.Job) { Set-Status 'Esperá a que termine lo que estoy haciendo.' 'warn'; return }
+    $App.DeepRoot = "$($UI.DeepDrive.SelectedItem)\"
+    [void](Start-Work 'Buscando todo lo que se puede liberar…' '$settings = Get-Settings; $root = $entrada.Disco; $rows = @(Measure-Catalog @(Select-DriveCatalog @(Get-CacheCatalog $settings (Test-LowSpace $settings (New-Object IO.DriveInfo($root)))) $root $settings) $progress); $space = @(if ($root -eq $systemRoot) { $progress.Texto = ''Mirando lo que guarda Windows…''; Get-WindowsSpaceInfo }); $bin = try { [long][DriveRecycleBin]::Query($root).Bytes } catch { 0L }; Get-DeepCleanPlan $rows $space $bin $settings $root' @{ Disco = $App.DeepRoot } {
         param($r)
         Set-Status ''; Show-DeepClean @($r | Where-Object { $_ })
     })
@@ -3745,9 +3751,11 @@ function Start-DeepClean {
 function Format-DeepTotal { "Marcado: $(Format-Size (Get-DeepCleanTotal $App.DeepPlan))$(if (@($App.DeepPlan | Where-Object { $_.Marcado -and $_.SinMedir }).Count) { ' y lo que Windows encuentre de más' })." }
 
 function Show-DeepClean($plan) {
-    $plan = @($plan | Where-Object { $_ })
-    $fixed = { param($id) $id -eq 'abiertas' -or $id -like 'dejar|*' }
-    if (-not @($plan | Where-Object { -not (& $fixed $_.Id) }).Count) { [void](Show-Dialog 'Limpieza a fondo' 'No encontré nada para liberar: el disco está limpio.' 'Entendido'); return }
+    $plan = @($plan | Where-Object { $_ }); $drive = if ($App.DeepRoot) { $App.DeepRoot.TrimEnd('\') } else { $env:SystemDrive }
+    # Archivos tuyos que quizás sobran: no son caché, así que van por Sugerencias, con cuarentena.
+    $loose = [long](@($App.Suggestions | Where-Object { $_ -and @($_.Rutas | Where-Object { ([string]$_).StartsWith("$drive\", [StringComparison]::OrdinalIgnoreCase) }).Count }) | Measure-Object Bytes -Sum).Sum
+    $more = if ($loose -ge 100MB) { " En Sugerencias hay $(Format-Size $loose) de este disco para revisar." }
+    if (-not @($plan | Where-Object { $_.Id -ne 'abiertas' }).Count) { [void](Show-Dialog 'Limpieza a fondo' "No encontré nada para liberar en $($drive): está limpio.$more" 'Entendido'); return }
     $list = New-DialogList @(@('Qué', 250), @('Tamaño', 85, $true), @('Mi consejo', 115), @('Qué pasa', 450)) 0 ([Math]::Min(8, $plan.Count) + 2) 900
     $list.CheckBoxes = $true; $list.DetailColumn = 3; $list.SmallImageList.ImageSize = New-Object Drawing.Size(1, (S 42))
     foreach ($item in $plan) {
@@ -3756,29 +3764,29 @@ function Show-DeepClean($plan) {
         [void](Add-Cell $row $(if ($item.Bytes) { Format-Size $item.Bytes } elseif ($item.SinMedir) { 'a medir' } else { '—' }) $item.Bytes)
         $row.UseItemStyleForSubItems = $false; $cell = Add-Cell $row $advice; $cell.ForeColor = if ($advice -eq 'Conviene') { $App.P.Accent } elseif ($advice -eq 'Elegís vos') { $App.P.Warn } else { $App.P.Muted }
         [void](Add-Cell $row $item.Texto)
-        $row.ToolTipText = "$($item.Nombre): $($item.Texto)$(if ($item.Id -like 'dejar|*') { "`n$($item.Id.Substring(6))" })"; $row.Tag = $item; $row.Checked = $item.Marcado
-        if (& $fixed $item.Id) { $row.ForeColor = $App.P.Muted }
+        $row.ToolTipText = "$($item.Nombre): $($item.Texto)"; $row.Tag = $item; $row.Checked = $item.Marcado
+        if ($item.Id -eq 'abiertas') { $row.ForeColor = $App.P.Muted }
         [void]$list.Items.Add($row)
     }
     $App.DeepPlan = $plan
     $list.Add_ItemChecked({
         param($origin, $change)
-        # Lo abierto y lo que conviene dejar se muestran para que se sepa, pero no se pueden elegir.
-        if (($change.Item.Tag.Id -eq 'abiertas' -or $change.Item.Tag.Id -like 'dejar|*') -and $change.Item.Checked) { $change.Item.Checked = $false; return }
+        # Lo abierto se muestra para que se sepa, pero no se puede elegir.
+        if ($change.Item.Tag.Id -eq 'abiertas' -and $change.Item.Checked) { $change.Item.Checked = $false; return }
         $change.Item.Tag.Marcado = $change.Item.Checked
         if ($App.DeepNote -and -not $App.DeepNote.IsDisposed) { $App.DeepNote.Text = Format-DeepTotal }
     })
     $panel = New-Box 'None' 0 ''; $panel.Size = New-Object Drawing.Size($list.Width, ($list.Height + (S 34)))
     $App.DeepNote = New-Label (Format-DeepTotal) $Fonts.Strong 'accent'; $App.DeepNote.Location = New-Object Drawing.Point(0, ($list.Height + (S 12)))
     $panel.Controls.Add($list); $panel.Controls.Add($App.DeepNote)
-    $text = 'Viene marcado lo que se vuelve a crear solo. Lo que no tiene vuelta atrás lo elegís vos, y lo que dice «Dejalo» no se toca. Esto no pasa por la cuarentena.'
+    $text = 'Acá está solo lo que se puede borrar sin afectar a tus programas ni a Windows. Viene marcado lo que se vuelve a crear solo; lo demás lo elegís vos. Esto no pasa por la cuarentena.'
     if (@($plan | Where-Object { $_.Id -match '^(windows|espacio)\|' }).Count) { $text += ' Para lo de Windows hace falta permiso de administrador.' }
-    $yes = Show-Dialog "Limpieza a fondo de $($env:SystemDrive)" $text 'Limpiar lo marcado' 'Cancelar' $false $panel 950
-    $chosen = @($plan | Where-Object { $_.Marcado -and -not (& $fixed $_.Id) })
+    $yes = Show-Dialog "Limpieza a fondo de $drive" "$text$more" 'Limpiar lo marcado' 'Cancelar' $false $panel 950
+    $chosen = @($plan | Where-Object { $_.Marcado -and $_.Id -ne 'abiertas' })
     if (-not $yes -or $captureDir) { return }
     if (-not $chosen.Count) { Set-Status 'No marcaste nada.'; return }
     if (@($chosen | Where-Object { $_.Id -eq 'espacio|anterior' }).Count -and -not (Show-Dialog 'Borrar la versión anterior de Windows' 'Después de esto no vas a poder volver a la versión anterior de Windows desde Configuración. ¿Seguro?' 'Borrar' 'Cancelar' $true)) { return }
-    [void](Start-Work 'Limpiando a fondo…' 'Invoke-DeepClean $entrada.Plan $progress' @{ Plan = $chosen } {
+    [void](Start-Work 'Limpiando a fondo…' 'Invoke-DeepClean $entrada.Plan $progress $entrada.Disco' @{ Plan = $chosen; Disco = "$drive\" } {
         param($r)
         $answer = @($r | Where-Object { $_ })[-1]; if (-not $answer) { return }
         $App.LastClean = @($answer.Limpieza); Set-Shown $UI.CleanDetail ([bool]$App.LastClean.Count)
@@ -3788,7 +3796,7 @@ function Show-DeepClean($plan) {
 }
 
 function Format-DeepResult($answer) {
-    $text = "Liberé $(Format-Size $answer.Bytes). $($env:SystemDrive) tenía $(Format-Size $answer.Antes) libres y ahora tiene $(Format-Size $answer.Ahora)."
+    $text = "Liberé $(Format-Size $answer.Bytes). $($answer.Disco) tenía $(Format-Size $answer.Antes) libres y ahora tiene $(Format-Size $answer.Ahora)."
     foreach ($item in @($answer.Espacio | Where-Object { $_.Motivo })) { $text += " $($item.Nombre): $($item.Motivo)." }
     foreach ($group in @($answer.Limpieza | Where-Object Omitida | Group-Object Motivo)) { $text += " Omití $(@($group.Group | ForEach-Object Nombre) -join ', '): $($group.Name)." }
     $text
@@ -4851,7 +4859,7 @@ function Start-ProgramRefresh {
 function Switch-SelectedProgram {
     $row = Get-SelectedTweak
     if ($row -and $row.Estado -eq 'Vivo') { Show-ProcessReport; return }
-    if ($row -and $row.Estado -eq 'Vos') { $door = Get-LimitDoor $row.Id; if ($door) { Start-Process $door.Abre }; return }
+    if ($row -and $row.Estado -eq 'Vos') { $door = Get-LimitDoor $row.Id; if ($door.Hace) { & $door.Hace } elseif ($door) { Start-Process $door.Abre }; return }
     if (-not $row -or $row.Estado -ne 'Proceso') { return }
     if ($App.Job) { Set-Status 'Esperá a que termine lo que estoy haciendo.' 'warn'; return }
     if (-not $row.Programa) { Start-ProgramRestore @($row.Proceso); return }
@@ -4870,7 +4878,7 @@ $searchActions = @(
     @('Actualizar programas', 'Aplicaciones', 'winget versiones update upgrade', { Show-Page 'Aplicaciones'; Start-AppUpgrades }), @('Quitar apps que vienen con Windows', 'Optimizar', 'bloatware preinstaladas', { Show-BundledApps })
     @('Quitar procesos', 'Optimizar', 'segundo plano fondo cerrar', { Show-RemovePrograms }), @('Volver a activar programas', 'Optimizar', 'restaurar procesos', { Show-OffPrograms })
     @('Qué trabaja de fondo', 'Optimizar', 'procesos cpu administrador de tareas', { Show-ProcessReport }), @('Qué usa la memoria', 'Optimizar', 'ram lenta', { Show-MemoryUse })
-    @('Optimizar discos', 'Optimizar', 'desfragmentar trim', { Show-DriveOptimize }), @('Defender y actualizaciones de Windows', 'Optimizar', 'antivirus seguridad windows update', { Show-Security })
+    @('Optimizar discos', 'Optimizar', 'desfragmentar trim ssd hdd disco rigido', { Show-DriveOptimize }), @('Defender y actualizaciones de Windows', 'Optimizar', 'antivirus seguridad windows update', { Show-Security })
     @('Excluir una carpeta de Defender', 'Optimizar', 'antivirus exclusion', { Add-DefenderFolder }), @('Preparar Windows para jugar', 'Juegos', 'fps rendimiento modo juego', { Show-GamePreparation })
     @('Métricas en pantalla', 'Juegos', 'fps temperatura overlay panel', { Show-PanelDialog }), @('¿Mi PC corre este juego?', 'Juegos', 'requisitos steam', { Start-GameCheck })
     @('Ping por región', 'Juegos', 'lag latencia servidores', { Start-RegionTest }), @('Cerrar programas al jugar', 'Juegos', '', { Show-GameClose }), @('Juegos quitados', 'Juegos', 'recuperar volver mostrar ocultos lista hidden', { Show-Page 'Juegos'; Show-HiddenGames })
@@ -5353,6 +5361,7 @@ function Get-SelectedTweak {
 function Get-LimitDoor([string]$id) {
     switch ($id -replace '^vos\|', '') {
         'superposicion' { $file = "$env:ProgramFiles\NVIDIA Corporation\NVIDIA App\CEF\NVIDIA App.exe"; if ([IO.File]::Exists($file)) { @{ Texto = 'Abrir NVIDIA App'; Abre = $file } } }
+        'discos' { @{ Texto = 'Optimizar discos'; Hace = { Show-DriveOptimize } } }
         'monitor' { @{ Texto = 'Abrir Pantalla'; Abre = 'ms-settings:display-advanced' } }
     }
 }
@@ -5449,7 +5458,7 @@ function Undo-SelectedTweaks {
 }
 
 function Show-DriveOptimize {
-    [void](Start-Work 'Mirando qué discos hay…' 'Get-FixedDrives' $null {
+    [void](Start-Work 'Mirando cómo está cada disco…' 'Get-DriveHealth' $null {
         param($r)
         $drives = @($r | Where-Object { $_ })
         if (-not $drives.Count) { Set-Status 'No encontré discos internos para optimizar.' 'warn'; return }
@@ -5458,26 +5467,35 @@ function Show-DriveOptimize {
 }
 
 function Select-DrivesToOptimize($drives) {
-    $list = New-DialogList @(@('Unidad', 200), @('Tipo', 120), @('Tamaño', 90, $true), @('Qué hace Windows', 330)) 0 $drives.Count 760
+    $list = New-DialogList @(@('Unidad', 170), @('Tipo', 100), @('Libre', 110, $true), @('Última vez', 120), @('Fragmentado', 100, $true), @('Mi consejo', 330)) 0 $drives.Count 950
     $list.CheckBoxes = $true
     foreach ($drive in $drives) {
         $row = New-Object Windows.Forms.ListViewItem("$($drive.Letra): $($drive.Nombre)".Trim())
         [void](Add-Cell $row $drive.Tipo)
-        [void](Add-Cell $row (Format-Size $drive.Bytes) ([long]$drive.Bytes))
-        [void](Add-Cell $row $(switch ($drive.Tipo) { 'SSD' { 'TRIM: segundos o pocos minutos' } 'Disco rígido' { 'Desfragmenta: puede tardar horas' } default { 'Lo que corresponda; puede tardar horas' } }))
-        $row.Tag = $drive; $row.Checked = $drive.Tipo -eq 'SSD'
+        [void](Add-Cell $row "$(Format-Size $drive.Libre) ($([int](100 * $drive.Libre / [Math]::Max(1L, $drive.Bytes))) %)" ([long]$drive.Libre))
+        [void](Add-Cell $row $(if ($drive.Ultima) { Format-Age $drive.Ultima } else { 'sin fecha' }))
+        [void](Add-Cell $row $(if ($drive.Tipo -eq 'SSD') { 'no aplica' } elseif ($drive.Fragmentado -ge 0) { "$($drive.Fragmentado) %" } else { 'sin medir' }))
+        [void](Add-Cell $row $drive.Texto)
+        $row.Tag = $drive; $row.Checked = $drive.Consejo -eq 'Conviene'
+        if ($drive.Consejo -eq 'Dejalo') { $row.ForeColor = $App.P.Warn }
         [void]$list.Items.Add($row)
     }
-    $App.DriveChoice = @($drives | Where-Object { $_.Tipo -eq 'SSD' })
+    # Un disco que falla no se puede elegir: desfragmentarlo lo hace trabajar horas y puede terminar de romperlo.
+    $list.Add_ItemCheck({ param($sender, $change) if ($change.NewValue -eq 'Checked' -and $sender.Items[$change.Index].Tag.Consejo -eq 'Dejalo') { $change.NewValue = 'Unchecked' } })
+    $App.DriveChoice = @($drives | Where-Object { $_.Consejo -eq 'Conviene' })
     $list.Add_ItemChecked({ $App.DriveChoice = @($this.CheckedItems | ForEach-Object { $_.Tag }) })
-    $text = 'Es la misma herramienta de Windows: a los SSD nunca los desfragmenta de más. Windows te pide permiso, y mientras trabaja no puedo hacer otra cosa. No muevo ni borro tus archivos.'
-    if (-not (Show-Dialog 'Optimizar discos' $text 'Optimizar los marcados' 'Cancelar' $false $list 810)) { return }
+    $text = "$(if ($App.DriveChoice.Count) { 'Marqué los que conviene optimizar.' } else { 'Tus discos están al día: no hace falta optimizar ninguno.' }) A los SSD les paso TRIM, que tarda poco; a los rígidos los desfragmento, y puede tardar horas. Uso la herramienta de Windows, con su permiso. No borro tus archivos."
+    if (-not (Show-Dialog 'Optimizar discos' $text 'Optimizar los marcados' 'Cancelar' $false $list 1000)) { return }
     $letters = @($App.DriveChoice | ForEach-Object { $_.Letra })
     if (-not $letters.Count) { Set-Status 'No marcaste ninguno.'; return }
-    [void](Start-Work 'Esperando el permiso de Windows…' 'Invoke-DriveOptimize $entrada.Letras $progress' @{ Letras = $letters } {
+    [void](Start-Work 'Esperando el permiso de Windows…' '$before = @(Get-DriveHealth); $done = @(Invoke-DriveOptimize $entrada.Letras $progress); @{ Hechos = $done; Antes = $before; Ahora = @(Get-DriveHealth) }' @{ Letras = $letters } {
         param($r)
-        $ok = @($r | Where-Object { $_.Ok }); $failed = @($r | Where-Object { -not $_.Ok })
+        $answer = @($r)[-1]; $ok = @($answer.Hechos | Where-Object { $_.Ok }); $failed = @($answer.Hechos | Where-Object { -not $_.Ok })
         $text = if ($ok.Count) { "Listo: optimicé $(@($ok | ForEach-Object { $_.Nombre }) -join ', ')." } else { 'No optimicé ningún disco.' }
+        foreach ($one in $ok) {
+            $was = @($answer.Antes | Where-Object { "$($_.Letra):" -eq $one.Nombre })[0]; $is = @($answer.Ahora | Where-Object { "$($_.Letra):" -eq $one.Nombre })[0]
+            if ($was -and $is -and $was.Tipo -ne 'SSD' -and $was.Fragmentado -gt $is.Fragmentado -and $is.Fragmentado -ge 0) { $text += " $($one.Nombre) pasó de $($was.Fragmentado) % a $($is.Fragmentado) % fragmentado." }
+        }
         if ($failed.Count) { $text += ' No pude con ' + (@($failed | ForEach-Object { "$($_.Nombre) ($($_.Motivo))" }) -join ', ') + '.' }
         Set-Status $text $(if ($failed.Count) { 'warn' } else { 'accent' })
     })
@@ -9267,8 +9285,7 @@ if ($captureDir) {
         $App.Shot.Nombre = "dialogo-$tone-a-fondo"
         Show-DeepClean @((& $deep 'programas' 'Cachés de programas' 'Navegador de ejemplo, Música de ejemplo, Tienda de ejemplo, NVIDIA · sombreadores y más. Se vuelven a crear solas.' 2.4GB $true), (& $deep 'temporales' 'Archivos temporales' 'Lo que los programas dejaron y nadie tocó en días.' 860MB $true), (& $deep 'todo|go' 'Go · compilaciones' 'No perdés nada: la próxima compilación tarda más, porque se arma de nuevo.' 11.2GB $true),
             (& $deep 'windows|descargas' $windowsParts.descargas[0] $windowsParts.descargas[1] 1.3GB $true), (& $deep 'windows|controladores' $windowsParts.controladores[0] $windowsParts.controladores[1] 2.9GB $false), (& $deep 'windows|componentes' $windowsParts.componentes[0] $windowsParts.componentes[1] 0 $true),
-            (& $deep 'espacio|anterior' $windowsSpaceParts.anterior[0] $windowsSpaceParts.anterior[1] 0 $false), (& $deep 'papelera' 'Papelera' 'Lo que borraste y todavía se puede recuperar. Después de esto, no.' 640MB $false), (& $deep 'abiertas' 'Está abierto y lo salto' 'Chat de ejemplo. Cerralos antes si querés que los limpie también.' 410MB $false),
-            (& $deep "dejar|$userProfile\.android" '.android' 'Teléfonos virtuales del emulador de Android. Borralos desde Android Studio › Device Manager.' 6.8GB $false))
+            (& $deep 'espacio|anterior' $windowsSpaceParts.anterior[0] $windowsSpaceParts.anterior[1] 0 $false), (& $deep 'papelera' 'Papelera' 'Lo que borraste y todavía se puede recuperar. Después de esto, no.' 640MB $false), (& $deep 'abiertas' 'Está abierto y lo salto' 'Chat de ejemplo. Cerralos antes si querés que los limpie también.' 410MB $false))
         $App.Shot.Nombre = "dialogo-$tone-quees"; Show-PathExplanation "$localAppData\NVIDIA\DXCache"
         $App.Shot.Nombre = "dialogo-$tone-registro"; Show-CleanupLog
         # Los de la 2.7.0.
@@ -9295,7 +9312,9 @@ if ($captureDir) {
         Show-ProcessDialog @((& $sampleProcess 'Navegador de ejemplo' 'Abierto' 'En uso' 'Navegador sin ventana a la vista' 3.4 812MB 'explorer.exe'), (& $sampleProcess 'Bloc de ejemplo' 'Abierto' 'Dormido' 'Sin ventana a la vista' 0 96MB 'notepad.exe'), (& $sampleProcess 'Actualizador de ejemplo' 'Fondo' 'Dormido' 'Busca versiones o informa fallas' 0.1 48MB 'regedit.exe'),
             (& $sampleProcess 'Música de ejemplo' 'Fondo' 'Lo dejo trabajar' '' 0.6 210MB 'HelpPane.exe'), (& $sampleProcess 'Servicios de Windows' 'Windows' 'Lo necesita Windows' '' 0.4 260MB 'System32\svchost.exe')) @{ Cpu = 4.5; Disco = 90000; Libre = 9663676416L; WindowsCpu = 0.4; WindowsBytes = 1181116006L; TuyosCpu = 4.1; TuyosBytes = 3006477107L }
         $App.Shot.Nombre = "dialogo-$tone-discos"
-        Select-DrivesToOptimize @([pscustomobject]@{ Letra = 'C'; Nombre = 'Windows'; Tipo = 'SSD'; Bytes = 500107862016L }, [pscustomobject]@{ Letra = 'D'; Nombre = 'Datos'; Tipo = 'Disco rígido'; Bytes = 1000204886016L })
+        Select-DrivesToOptimize @(foreach ($d in @('C', 'Windows', 'SSD', 500GB, 210GB, 3, 0, 0), @('D', 'Datos', 'Disco rígido', 931GB, 402GB, 52, 14, 0), @('E', 'Copias', 'Disco rígido', 465GB, 120GB, 9, 2, 1)) {
+            $one = [pscustomobject]@{ Letra = $d[0]; Nombre = $d[1]; Tipo = $d[2]; Bytes = [long]$d[3]; Libre = [long]$d[4]; Ultima = (Get-Date).AddDays(-$d[5]); Fragmentado = $d[6]; Salud = $d[7]; Consejo = ''; Texto = '' }
+            $one.Consejo, $one.Texto = Get-DriveAdvice $one; $one })
         # De «Seguridad» y «Analizar mi PC».
         $edition = @{ Version = '25H2'; Producto = 'Windows 11'; Home = $true; Insider = $false }
         $App.Shot.Nombre = "dialogo-$tone-seguridad"

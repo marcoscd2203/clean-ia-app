@@ -285,6 +285,7 @@ Describe 'Discos sin el módulo de Windows' {
     }
     BeforeEach {
         Mock Get-CimAssociatedInstance { throw 'sin permiso' }
+        Mock Get-DiskSpin { -1 }
         Mock Get-StorageItem { @((New-Disk 1 3 11 1 @(5)), (New-Disk 0 4 17 0 @(2)), (New-Disk 2 0 7 2 @(6, 99)), (New-Disk 3 0 11 5 @(0))) } -ParameterFilter { $kind -eq 'PhysicalDisk' }
         Mock Get-StorageItem { @([pscustomobject]@{ DriveLetter = [char]'C'; DiskNumber = 0 }, [pscustomobject]@{ DriveLetter = [char]0; DiskNumber = 0 }, [pscustomobject]@{ DriveLetter = [char]'D'; DiskNumber = 1 }, [pscustomobject]@{ DriveLetter = [char]'E'; DiskNumber = 2 }) } -ParameterFilter { $kind -eq 'Partition' }
         Mock Get-StorageItem { @('C', 'D', 'E' | ForEach-Object { [pscustomobject]@{ DriveLetter = [char]$_; DriveType = 3; FileSystem = 'NTFS'; FileSystemLabel = "Unidad $_"; Size = 90GB } }) } -ParameterFilter { $kind -eq 'Volume' }
@@ -295,6 +296,28 @@ Describe 'Discos sin el módulo de Windows' {
         $disks[1].Notas[0] | Should -BeLike '*va a fallar pronto*'; $disks[2].Notas[0] | Should -BeLike '*error, código 99*'
     }
     It 'las unidades para optimizar no incluyen las USB' { $drives = @(Get-FixedDrives); $drives.Letra | Should -Be 'C', 'D'; $drives.Tipo | Should -Be 'SSD', 'Disco rígido' }
+    It 'le pregunta al disco cuando Windows no sabe el tipo' {
+        Mock Get-DiskSpin { 1 }; Get-DiskKind (New-Disk 3 0 11 0 @(0)) | Should -Be 'Disco rígido'
+        Mock Get-DiskSpin { 0 }; Get-DiskKind (New-Disk 3 0 11 0 @(0)) | Should -Be 'SSD'; Get-DiskKind (New-Disk 3 0 7 0 @(0)) | Should -Be 'Disco USB'
+        [DiskKind]::Spins(999) | Should -Be -1
+    }
+    It 'aconseja qué hacer con cada disco: <Tipo>, <Dias> días, <Frag> %, <Libre> libre, salud <Salud> = <Es>' -ForEach @(
+        @{ Tipo = 'SSD'; Dias = 3; Frag = 0; Libre = 50; Salud = 0; Es = 'Bien' }, @{ Tipo = 'SSD'; Dias = 40; Frag = 0; Libre = 50; Salud = 0; Es = 'Conviene' }, @{ Tipo = 'SSD'; Dias = 3; Frag = 60; Libre = 50; Salud = 0; Es = 'Bien' }
+        @{ Tipo = 'SSD'; Dias = 3; Frag = 0; Libre = 5; Salud = 0; Es = 'Liberar' }, @{ Tipo = 'SSD'; Dias = 40; Frag = 0; Libre = 5; Salud = 0; Es = 'Conviene' }, @{ Tipo = 'SSD'; Dias = -1; Frag = -1; Libre = 50; Salud = 0; Es = 'Conviene' }
+        @{ Tipo = 'Disco rígido'; Dias = 3; Frag = 2; Libre = 50; Salud = 0; Es = 'Bien' }, @{ Tipo = 'Disco rígido'; Dias = 3; Frag = 14; Libre = 50; Salud = 0; Es = 'Conviene' }, @{ Tipo = 'Disco rígido'; Dias = 60; Frag = 14; Libre = 4; Salud = 0; Es = 'Liberar' }
+        @{ Tipo = 'Disco rígido'; Dias = 60; Frag = 14; Libre = 50; Salud = 1; Es = 'Dejalo' }
+    ) {
+        $now = Get-Date
+        $advice = @(Get-DriveAdvice @{ Tipo = $Tipo; Libre = $Libre; Bytes = 100; Salud = $Salud; Fragmentado = $Frag; Ultima = $(if ($Dias -ge 0) { $now.AddDays(-$Dias) }) } $now)
+        $advice[0] | Should -Be $Es; $advice[1] | Should -Not -BeNullOrEmpty
+    }
+    It 'lee la fecha y la fragmentación que anotó Windows' {
+        $raw = [byte[]]@(234, 7, 12, 0, 0, 0, 27, 0, 12, 0, 30, 0, 0, 0, 0, 0)
+        Mock Get-ItemProperty { [pscustomobject]@{ LastRunTime = $raw; MovableFiles = 100; LastRunPercentFragmentation = 14 } }
+        $read = Read-DriveStatistics '\\?\Volume{5103098e-0000-0000-0000-100000000000}\'; $read.Fragmentado | Should -Be 14; $read.Ultima | Should -Be ([DateTime]'2026-12-27T12:30:00')
+        Mock Get-ItemProperty { [pscustomobject]@{ LastRunTime = (New-Object byte[] 16); MovableFiles = 0 } }; Read-DriveStatistics '\\?\Volume{5103098e-0000-0000-0000-100000000000}\' | Should -BeNullOrEmpty
+        Read-DriveStatistics '..\otra' | Should -BeNullOrEmpty
+    }
     It 'el código no vuelve a cargar ese módulo, que no se puede descargar' {
         foreach ($file in 'Motor', 'Aplicaciones', 'Optimizar', 'Asistente', 'Diagnostico', 'Herramientas', 'Cuidado', 'Utiles', 'Limpiador-IA') {
             $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $source "$file.ps1"), [ref]$null, [ref]$null)

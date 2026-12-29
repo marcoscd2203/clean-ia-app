@@ -750,7 +750,7 @@ function Get-WindowsLeftFiles([string]$windows, [string]$part) {
 
 # Controladores que quedaron de versiones anteriores: del mismo fabricante y para lo mismo, todos menos el más nuevo.
 # $entries: Carpeta, Inf (oem12.inf), Marca, Clase, Fecha y Version. Sin eso, los lee de Windows.
-function Get-OldDrivers([string]$windows, $entries = $null) {
+function Get-OldDriverPackages([string]$windows, $entries = $null) {
     if ($null -eq $entries) {
         $base = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('SYSTEM\DriverDatabase\DriverPackages')
         if (-not $base) { return }
@@ -808,7 +808,7 @@ function Clear-WindowsPart([string]$windows, [string]$part, [bool]$real) {
     }
     if ($part -eq 'controladores') {
         if (-not $real) { return $result }
-        foreach ($driver in @(Get-OldDrivers $windows)) {
+        foreach ($driver in @(Get-OldDriverPackages $windows)) {
             # Sin /force: si alguna pieza lo está usando, Windows se niega y queda donde estaba.
             & "$windows\System32\cmd.exe" /d /c "pnputil /delete-driver $($driver.Inf) >nul 2>&1"
             if ($LASTEXITCODE -in 0, 3010) { $result.Bytes += $driver.Bytes; $result.Archivos++ } else { $result.Fallidos++ }
@@ -859,7 +859,7 @@ function Invoke-WindowsCleanup([string[]]$parts, $progress) {
     [void][IO.Directory]::CreateDirectory($work)
     $answer = Join-Path $work 'resultado.json'
     if ([IO.File]::Exists($answer)) { [IO.File]::Delete($answer) }
-    $functions = @(foreach ($name in 'Get-WindowsLeftFiles', 'Get-OldDrivers', 'Clear-WindowsPart') { "function $name {$((Get-Command $name -CommandType Function).Definition)}" }) -join "`n"
+    $functions = @(foreach ($name in 'Get-WindowsLeftFiles', 'Get-OldDriverPackages', 'Clear-WindowsPart') { "function $name {$((Get-Command $name -CommandType Function).Definition)}" }) -join "`n"
     $names = @($parts | Where-Object { $windowsParts.Contains($_) } | ForEach-Object { "'$_'" }) -join ','
     $script = "`$ErrorActionPreference='Stop'`n$functions`n`$r=@(foreach(`$p in $names){try{Clear-WindowsPart $(ConvertTo-Literal $windowsPrefix.TrimEnd('\')) `$p `$true}catch{@{Parte=`$p;Bytes=0;Archivos=0;Fallidos=0;Motivo=`$_.Exception.Message}}})`n[IO.File]::WriteAllText($(ConvertTo-Literal $answer),(ConvertTo-Json @{Lista=`$r} -Depth 4),(New-Object Text.UTF8Encoding(`$false)))"
     # Sin comentarios ni sangrías: la línea de comandos de Windows tiene un máximo.
@@ -999,66 +999,64 @@ function Invoke-WindowsSpace([string[]]$parts, $progress) {
 
 # Todo lo que se puede liberar, junto: las cachés, lo de Windows que pide permiso y lo que guarda por las dudas. $rows sale de Measure-Catalog
 # y $space de Get-WindowsSpaceInfo. Viene marcado solo lo que se vuelve a crear solo; lo que no tiene vuelta lo elige la persona.
-function Get-DeepCleanPlan($rows, $space, [long]$bin = 0, $settings = (Get-Settings)) {
+# Los discos donde se puede limpiar a fondo: los internos, con el de Windows primero.
+function Get-DeepDrives {
+    $systemRoot
+    [IO.DriveInfo]::GetDrives() | Where-Object { $_.IsReady -and $_.DriveType -eq 'Fixed' -and $_.Name -ne $systemRoot } | ForEach-Object { $_.Name }
+}
+
+# Lo que el catálogo tiene en un disco, más su carpeta Temp si la hay. Una entrada con carpetas en dos discos queda solo con las de este.
+function Select-DriveCatalog($catalog, [string]$root, $settings = (Get-Settings)) {
+    foreach ($entry in @($catalog | Where-Object { $_ })) {
+        if ($entry.Admin) { if ($root -eq $systemRoot) { $entry }; continue }
+        $here = @($entry.Rutas | Where-Object { ([string]$_).StartsWith($root, [StringComparison]::OrdinalIgnoreCase) })
+        if (-not $here.Count) { continue }
+        $copy = $entry.PSObject.Copy(); $copy.Rutas = New-Object Collections.Generic.List[string]; foreach ($path in $here) { $copy.Rutas.Add($path) }
+        $copy
+    }
+    $table = [ordered]@{}
+    foreach ($path in "${root}Temp", "${root}tmp") { if ((Test-SafePath $path) -and -not (Test-PersonalPath $path) -and -not (Test-Excluded $settings $path)) { Add-CatalogPath $table 'tmp:raiz' 'Carpeta Temp del disco' 'temporales' $null $path 0 } }
+    if ($table.Contains('tmp:raiz')) { $table['tmp:raiz'].Reposo = 7; $table['tmp:raiz'].Excluir = @($settings.Exclusiones | ForEach-Object { $_.TrimEnd('\') }); $table['tmp:raiz'] }
+}
+
+function Get-DeepCleanPlan($rows, $space, [long]$bin = 0, $settings = (Get-Settings), [string]$root = $systemRoot) {
     $new = { param($id, $name, $text, $bytes, $on, $items, $unknown) [pscustomobject]@{ Id = $id; Nombre = $name; Texto = $text; Bytes = [long]$bytes; Marcado = [bool]$on; Elementos = @($items); SinMedir = [bool]$unknown } }
-    $ours = @($rows | Where-Object { $_ -and ($_.Bytes -gt 0 -or $_.SinMedir) -and (Get-CategoryLevel $settings $_.Categoria) -ne 'Nunca' -and ($_.Entrada.Admin -or @($_.Entrada.Rutas | Where-Object { ([string]$_).StartsWith($systemRoot, [StringComparison]::OrdinalIgnoreCase) }).Count) })
+    $ours = @($rows | Where-Object { $_ -and ($_.Bytes -gt 0 -or $_.SinMedir) -and (Get-CategoryLevel $settings $_.Categoria) -ne 'Nunca' -and ($_.Entrada.Admin -or @($_.Entrada.Rutas | Where-Object { ([string]$_).StartsWith($root, [StringComparison]::OrdinalIgnoreCase) }).Count) })
     $open = @($ours | Where-Object { $_.Abierta }); $free = @($ours | Where-Object { -not $_.Abierta })
     $sum = { param($list) [long](@($list) | Measure-Object Bytes -Sum).Sum }
     $names = { param($list) $some = @($list | Sort-Object Bytes -Descending); $first = @($some | Select-Object -First 4 | ForEach-Object { $_.Nombre } | Select-Object -Unique); "$($first -join ', ')$(if ($some.Count -gt 4) { ' y más' })" }
     $caches = @($free | Where-Object { -not $_.Entrada.Admin -and $_.Categoria -notin 'temporales', 'compilado' })
     if ($caches.Count) { & $new 'programas' 'Cachés de programas' "$(& $names $caches). Se vuelven a crear solas." (& $sum $caches) $true $caches }
-    $temporary = @($free | Where-Object { $_.Categoria -eq 'temporales' })
+    $temporary = @($free | Where-Object { $_.Categoria -eq 'temporales' -and $_.Id -ne 'tmp:raiz' })
     if ($temporary.Count) { & $new 'temporales' 'Archivos temporales' 'Lo que los programas dejaron y nadie tocó en días.' (& $sum $temporary) $true $temporary }
+    foreach ($row in @($free | Where-Object { $_.Id -eq 'tmp:raiz' })) { & $new 'raiz|temp' $row.Nombre "Lo que hay en $(@($row.Entrada.Rutas)[0]) y nadie tocó en una semana. Fijate que no guardes nada tuyo ahí." $row.Bytes $false @($row) }
     foreach ($row in @($free | Where-Object { $_.Categoria -eq 'compilado' } | Sort-Object Bytes -Descending)) { & $new "todo|$($row.Id)" $row.Nombre 'No perdés nada: la próxima compilación tarda más, porque se arma de nuevo.' $row.Bytes $true @($row) }
     foreach ($row in @($free | Where-Object { $_.Entrada.Admin })) { & $new "windows|$($row.Entrada.Admin)" $row.Nombre ([string]@($row.Entrada.Rutas)[0]) $row.Bytes ($row.Entrada.Admin -ne 'controladores') @($row) $row.SinMedir }
-    foreach ($item in @($space | Where-Object { $_ })) { & $new "espacio|$($item.Parte)" $item.Nombre $item.Texto ([long]$item.Bytes) ($item.Parte -eq 'sobras') @($item.Parte) ($null -eq $item.Bytes) }
+    # Solo lo que no cambia cómo funciona Windows. La hibernación, los puntos de restauración y la compresión se eligen aparte, en su tarjeta.
+    foreach ($item in @($space | Where-Object { $_ -and $_.Parte -in 'anterior', 'sobras' })) { & $new "espacio|$($item.Parte)" $item.Nombre $item.Texto ([long]$item.Bytes) ($item.Parte -eq 'sobras') @($item.Parte) ($null -eq $item.Bytes) }
     if ($bin -gt 0) { & $new 'papelera' 'Papelera' 'Lo que borraste y todavía se puede recuperar. Después de esto, no.' $bin $false @() }
     if ($open.Count) { & $new 'abiertas' 'Está abierto y lo salto' "$(& $names $open). Cerralos antes si querés que los limpie también." (& $sum $open) $false @() }
 }
 
 # Qué hacer con cada fila de la limpieza a fondo.
 function Get-DeepAdvice($item, $on) {
-    if ($item.Id -like 'dejar|*') { 'Dejalo' } elseif ($item.Id -eq 'abiertas') { 'Cerralo antes' } elseif ($on) { 'Conviene' } else { 'Elegís vos' }
-}
-
-# Lo grande que queda en el disco de Windows y la limpieza no toca: se muestra para que sepas qué es y por qué se queda.
-function Get-KeptFolders($rows, [long]$least = 500MB, $places = $null, $progress = $null) {
-    $folders = @(if ($places) { $places } else {
-        foreach ($root in $localAppData, $roamingAppData, $env:ProgramData, $userProfile, $systemRoot) { Get-ChildFolders $root }
-    }) | Where-Object { $_ -and $_ -notmatch '(?i)^[A-Z]:\\(Windows|Users|ProgramData|\$Recycle\.Bin|System Volume Information|Recovery|Config\.Msi)$|\\AppData$' -and -not (Test-Junction $_) } | Select-Object -Unique
-    # Lo que ya figura en el plan no se cuenta dos veces.
-    $known = @(foreach ($row in @($rows | Where-Object { $_ -and -not $_.Entrada.Admin })) { $paths = @($row.Entrada.Rutas); foreach ($path in $paths) { [pscustomobject]@{ Ruta = [string]$path; Bytes = [long]($row.Bytes / $paths.Count) } } })
-    $found = @(foreach ($folder in $folders) {
-        if ($progress) { $progress.Texto = "Mirando $(Split-Path $folder -Leaf)…" }
-        $bytes = try { [long][FileTools]::Measure($folder, 0).Bytes } catch { 0L }
-        if ($bytes -lt $least) { continue }
-        foreach ($one in $known) { if (($one.Ruta + '\').StartsWith($folder + '\', [StringComparison]::OrdinalIgnoreCase)) { $bytes -= $one.Bytes } }
-        if ($bytes -lt $least) { continue }
-        $leaf = Split-Path $folder -Leaf; $what = Get-PathExplanation $folder
-        $text = if ($folder -eq "$localAppData\Temp") { 'Temporales recientes o con documentos adentro. Los limpio cuando nadie los use por unos días.' }
-            elseif ($what) { "$($what.Que) $($what.Consejo)" }
-            elseif ((Test-PersonalPath $folder $false) -or (Split-Path $folder) -eq $userProfile -or (Split-Path $folder) -eq $systemRoot) { 'Son archivos tuyos o de un programa. Miralos en Disco antes de borrar algo.' }
-            elseif ($leaf -in 'Microsoft', 'Programs', 'NVIDIA', 'AMD', 'Google') { 'Lo comparten Windows y varios programas instalados.' }
-            else { "Los datos de ${leaf}: ajustes, y tus partidas si es un juego. Si ya no lo usás, desinstalalo desde Aplicaciones." }
-        [pscustomobject]@{ Id = "dejar|$folder"; Nombre = $leaf; Texto = $text; Bytes = $bytes; Marcado = $false; Elementos = @(); SinMedir = $false }
-    })
-    $found | Sort-Object Bytes -Descending | Select-Object -First 15
+    if ($item.Id -eq 'abiertas') { 'Cerralo antes' } elseif ($on) { 'Conviene' } else { 'Elegís vos' }
 }
 
 function Get-DeepCleanTotal($plan) { [long](@($plan | Where-Object { $_.Marcado }) | Measure-Object Bytes -Sum).Sum }
 
-function Invoke-DeepClean($plan, $progress) {
-    $drive = New-Object IO.DriveInfo($systemRoot); $before = $drive.AvailableFreeSpace
-    $rows = @($plan | Where-Object { $_.Id -match '^(programas|temporales|todo\||windows\|)' } | ForEach-Object { $_.Elementos })
+function Invoke-DeepClean($plan, $progress, [string]$root = $systemRoot) {
+    $drive = New-Object IO.DriveInfo($root); $before = $drive.AvailableFreeSpace
+    $rows = @($plan | Where-Object { $_.Id -match '^(programas|temporales|raiz\||todo\||windows\|)' } | ForEach-Object { $_.Elementos })
     $clean = @(if ($rows.Count) { Invoke-CacheClean $rows $progress 'A fondo' })
     $parts = @($plan | Where-Object { $_.Id -like 'espacio|*' } | ForEach-Object { $_.Elementos })
     $space = @(if ($parts.Count) { Invoke-WindowsSpace $parts $progress })
     $bin = 0L
     if (@($plan | Where-Object { $_.Id -eq 'papelera' }).Count) {
         if ($progress) { $progress.Texto = 'Vaciando la Papelera…' }
-        try { $usage = [DriveRecycleBin]::Query($systemRoot); [DriveRecycleBin]::Empty([IntPtr]::Zero, $systemRoot); $bin = [long]$usage.Bytes; Write-CleanupLog 'Papelera (A fondo)' $systemRoot $bin (Get-ItemsText $usage.Items); Add-FreedRecord $bin 'Papelera (A fondo)' } catch { }
+        try { $usage = [DriveRecycleBin]::Query($root); [DriveRecycleBin]::Empty([IntPtr]::Zero, $root); $bin = [long]$usage.Bytes; Write-CleanupLog 'Papelera (A fondo)' $root $bin (Get-ItemsText $usage.Items); Add-FreedRecord $bin 'Papelera (A fondo)' } catch { }
     }
-    [pscustomobject]@{ Limpieza = $clean; Espacio = $space; Papelera = $bin; Antes = $before; Ahora = $drive.AvailableFreeSpace
+    [pscustomobject]@{ Limpieza = $clean; Espacio = $space; Papelera = $bin; Disco = $root.TrimEnd('\'); Antes = $before; Ahora = $drive.AvailableFreeSpace
                        Bytes = [long](@($clean) | Measure-Object Bytes -Sum).Sum + [long](@($space) | Measure-Object Bytes -Sum).Sum + $bin }
 }
 
@@ -1072,7 +1070,7 @@ function Measure-Catalog($catalog, $progress) {
         $bytes = 0L; $files = 0
         # Si una parte no se puede medir, queda con lo que se llegó a sumar y las demás siguen.
         try { if ($entry.Admin -eq 'controladores') {
-            foreach ($driver in @(Get-OldDrivers $windowsPrefix.TrimEnd('\'))) { $bytes += $driver.Bytes; $files++ }
+            foreach ($driver in @(Get-OldDriverPackages $windowsPrefix.TrimEnd('\'))) { $bytes += $driver.Bytes; $files++ }
         } elseif ($entry.Admin) {
             foreach ($file in @(if ($entry.Admin -ne 'componentes') { Get-WindowsLeftFiles $windowsPrefix.TrimEnd('\') $entry.Admin })) { $bytes += $file.Length; $files++ }
         } else {
@@ -2664,13 +2662,22 @@ $healthFile = Join-Path $dataFolder 'salud.json'
 function Get-StorageItem([string]$kind) { Get-CimInstance -Namespace 'root/Microsoft/Windows/Storage' -ClassName "MSFT_$kind" -ErrorAction Stop }
 function Get-DrivePartitions { try { @(Get-StorageItem 'Partition' | Where-Object { [int]$_.DriveLetter }) } catch { } }
 
+# SSD, disco rígido o USB. Lo que Windows no sabe se lo pregunta al disco.
+function Get-DiskKind($disk) {
+    switch ([int]$disk.MediaType) { 4 { return 'SSD' } 3 { return 'Disco rígido' } }
+    if ([int]$disk.BusType -eq 7) { return 'Disco USB' }
+    switch (Get-DiskSpin ([int]$disk.DeviceId)) { 1 { return 'Disco rígido' } 0 { return 'SSD' } }
+    'Disco'
+}
+function Get-DiskSpin([int]$number) { [DiskKind]::Spins($number) }
+
 function Get-DiskHealth {
     $letters = @{}
     foreach ($partition in @(Get-DrivePartitions)) {
         $letters[[int]$partition.DiskNumber] = @($letters[[int]$partition.DiskNumber]) + "$($partition.DriveLetter):" | Where-Object { $_ }
     }
     foreach ($disk in @(Get-StorageItem 'PhysicalDisk' | Sort-Object { [int]$_.DeviceId })) {
-        $kind = switch ([int]$disk.MediaType) { 4 { 'SSD' } 3 { 'Disco rígido' } default { if ([int]$disk.BusType -eq 7) { 'Disco USB' } else { 'Disco' } } }
+        $kind = Get-DiskKind $disk
         $state = if ($null -eq $disk.HealthStatus) { 'Sin datos' } else { switch ([int]$disk.HealthStatus) { 0 { 'Bien' } 1 { 'Atención' } 2 { 'Mal' } default { 'Sin datos' } } }
         $notes = @()
         $names = @{ 3 = 'anda con problemas'; 5 = 'va a fallar pronto'; 6 = 'error'; 7 = 'error que no se puede reparar'; 10 = 'detenido'; 12 = 'no responde'; 13 = 'se cortó la comunicación' }

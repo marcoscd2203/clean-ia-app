@@ -12,6 +12,36 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
 
+// ¿El disco tiene partes que giran? Hay rígidos que no le dicen a Windows de qué tipo son; esto se lo pregunta al disco, sin pedir permiso.
+public static class DiskKind
+{
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFileW(string name, uint access, uint share, IntPtr security, uint mode, uint flags, IntPtr template);
+    [DllImport("kernel32.dll", SetLastError = true)] private static extern bool DeviceIoControl(Microsoft.Win32.SafeHandles.SafeFileHandle file, uint code, int[] input, int inputSize, [Out] byte[] output, int outputSize, out int got, IntPtr overlapped);
+
+    // 1: gira. 0: no gira. -1: no contesta.
+    public static int Spins(int number)
+    {
+        try
+        {
+            using (var disk = CreateFileW(@"\\.\PhysicalDrive" + number, 0, 3, IntPtr.Zero, 3, 0, IntPtr.Zero))
+            {
+                if (disk.IsInvalid) return -1;
+                int seeks = Ask(disk, 7); if (seeks >= 0) return seeks;
+                // Los rígidos viejos no contestan eso, pero sí que no aceptan TRIM. Todo SSD de los últimos quince años lo acepta.
+                return Ask(disk, 8) == 0 ? 1 : -1;
+            }
+        }
+        catch { return -1; }
+    }
+
+    private static int Ask(Microsoft.Win32.SafeHandles.SafeFileHandle disk, int property)
+    {
+        var output = new byte[12]; int got;
+        if (!DeviceIoControl(disk, 0x2D1400, new int[] { property, 0, 0 }, 12, output, output.Length, out got, IntPtr.Zero) || got < 9) return -1;
+        return output[8] != 0 ? 1 : 0;
+    }
+}
+
 // Memoria que no para de crecer. Cada 5 minutos anota cuánta usa cada programa; un programa sano sube y baja,
 // uno con pérdida nunca devuelve lo que tomó: su mínimo de cada hora es siempre más alto que el anterior.
 public static class LeakWatch

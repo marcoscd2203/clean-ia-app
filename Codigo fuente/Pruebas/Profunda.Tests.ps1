@@ -188,10 +188,10 @@ Describe 'Windows' {
     It 'de cada controlador deja el más nuevo, y no mira los que trae Windows' {
         $one = { param($folder, $inf, $date, $brand = 'Marca', $class = 'A') [pscustomobject]@{ Carpeta = $folder; Inf = $inf; Marca = $brand; Clase = $class; Fecha = [long]$date; Version = [uint64]1 } }
         New-OldFile "$fake\System32\DriverStore\FileRepository\nv_dispi.inf_amd64_aaa\x.dll" 300 3MB
-        $old = @(Get-OldDrivers $fake @((& $one 'nv_dispi.inf_amd64_aaa' 'oem1.inf' 10), (& $one 'nv_dispi.inf_amd64_bbb' 'oem2.inf' 30), (& $one 'nv_dispi.inf_amd64_ccc' 'oem3.inf' 20 'Otra marca'),
+        $old = @(Get-OldDriverPackages $fake @((& $one 'nv_dispi.inf_amd64_aaa' 'oem1.inf' 10), (& $one 'nv_dispi.inf_amd64_bbb' 'oem2.inf' 30), (& $one 'nv_dispi.inf_amd64_ccc' 'oem3.inf' 20 'Otra marca'),
             (& $one 'net.inf_amd64_a' 'net.inf' 10), (& $one 'net.inf_amd64_b' 'net.inf' 20), (& $one 'audio.inf_amd64_a' 'oem4.inf' 5), (& $one 'audio.inf_amd64_b' 'oem5.inf' 6 'Marca' 'B')))
         $old.Inf | Should -Be 'oem1.inf'; $old.Bytes | Should -Be 3MB
-        { Get-OldDrivers "$env:SystemRoot" } | Should -Not -Throw
+        { Get-OldDriverPackages "$env:SystemRoot" } | Should -Not -Throw
     }
 
     # La app corre con el límite viejo de 260 letras; PowerShell no. Por eso se prueba en un ejecutable como el de la app.
