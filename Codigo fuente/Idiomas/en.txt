@@ -11364,3 +11364,6 @@ es> Windows los optimizó hace menos de un mes.
 en> Windows optimized them less than a month ago.
 
 igual> Dejalo ; Checked ; Unchecked ; Liberar
+
+es> Optimizado
+en> Optimized

@@ -5467,7 +5467,7 @@ function Show-DriveOptimize {
 }
 
 function Select-DrivesToOptimize($drives) {
-    $list = New-DialogList @(@('Unidad', 160), @('Tipo', 100), @('Libre', 125, $true), @('Última vez', 110), @('Fragmentado', 125, $true), @('Mi consejo', 320)) 0 ([Math]::Ceiling($drives.Count * 1.45)) 960
+    $list = New-DialogList @(@('Unidad', 160), @('Tipo', 100), @('Libre', 125, $true), @('Optimizado', 110), @('Fragmentado', 125, $true), @('Mi consejo', 320)) 0 ([Math]::Ceiling($drives.Count * 1.45)) 960
     $list.CheckBoxes = $true; $list.DetailColumn = 5; $list.SmallImageList.ImageSize = New-Object Drawing.Size(1, (S 42))
     foreach ($drive in $drives) {
         $row = New-Object Windows.Forms.ListViewItem("$($drive.Letra): $($drive.Nombre)".Trim())
