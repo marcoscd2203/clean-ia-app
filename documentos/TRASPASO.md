@@ -1,6 +1,6 @@
 ﻿# Traspaso del proyecto NitroSweep PC Optimizer (antes «Clean IA App» y «Limpiador de IA»)
 
-Estado al **30/12/2026**, con la 2.36.0 publicada. Documento para seguir el trabajo desde otra cuenta u otra sesión de Claude sin perder
+Estado al **30/12/2026**, con la 2.36.1 publicada. Documento para seguir el trabajo desde otra cuenta u otra sesión de Claude sin perder
 nada. Leelo entero antes de tocar algo; después, [`PENDIENTES.md`](PENDIENTES.md) (bugs, pruebas sin hacer y plan)
 y [`README.md`](../README.md) (qué hace la app, para el usuario final).
 
@@ -17,12 +17,12 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 
 | Qué | Dónde |
 |---|---|
-| Código al día | `main` en GitHub, con la 2.36.0 |
+| Código al día | `main` en GitHub, con la 2.36.1 |
 | Copias de trabajo | `D:\Clean App\.claude\worktrees\`: una por sesión. Antes de usar una vieja, compararla con `origin/main` |
 | Carpeta principal | `D:\Clean App`: rama `main`. El 29/12 estaba 139 commits atrás: antes de trabajar ahí, traer lo último de GitHub |
 | GitHub | `https://github.com/marcoscd2203/clean-ia-app` (**público**), rama principal `main` |
 | Nombres viejos del repo | `shana2203/limpiador-ia` y `marcoscd2203/limpiador-ia` (redirigen) |
-| App instalada | `C:\Program Files\Clean IA App` (2.36.0 desde el 30/12 a las 03:04; se actualiza sola desde la bandeja; instalador Inno, para todos los usuarios) |
+| App instalada | `C:\Program Files\Clean IA App` (2.36.1 desde el 30/12 a las 04:50; se actualiza sola desde la bandeja; instalador Inno, para todos los usuarios) |
 | Datos reales del usuario | `%LOCALAPPDATA%\LimpiadorIA` (ajustes, historial, índice de cuarentena, registro, IA) |
 | Cuarentena | Unidad del sistema: `%LOCALAPPDATA%\LimpiadorIA\Cuarentena`. Otras unidades: `X:\LimpiadorIA.Cuarentena` (oculta) |
 | Inno Setup 6 | `%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe` |
@@ -374,7 +374,7 @@ usuarios. No hay forma de frenarlo después.
 
 ### 2.36.1: comparación de FPS a la vista
 
-- **La comparación con y sin modo juego ya existía** (`Measure-GameFps`, 2.18 en adelante): lo nuevo es mostrarla en «Historial por juego» y explicar por qué falta.
+- **La comparación con y sin modo juego ya existía** (`Measure-GameFps`, desde la 2.14): lo nuevo es mostrarla en «Historial por juego» y explicar por qué falta.
 - **Por qué falta** (`Save-FpsMiss`, `Get-FpsNote`): `Motivos` en `fps.json`, por nombre de juego. Se borra al medirlo. Al tercer intento fallido avisa una vez y no insiste. Sin intentos, dice qué lo frena: modo juego apagado, medición apagada o permiso de Windows.
 - **Programas de capturas:** están en `$notGames`, que también usa el guardián. `Get-GameLog` esconde del historial lo que se había anotado por error, sin borrarlo de `partidas.json`.
 - **Traducciones con datos (`$(…)`):** en `en.txt` no pueden llevar comillas “ ”: PowerShell las toma como cierre del texto y la app en inglés no compila.
@@ -776,6 +776,7 @@ Todo está en `Cuidado.ps1` y se ve en Diagnóstico (`Get-CareDiagnosis`), Suger
 | 29/12/2026 | **2.34.0 (PR 69):** guardián de 24 MB en la bandeja en lugar de 203, uso medido de cada programa, cerrar lo que no se usa, aligerar ahora, Optimizar con más lugar para la lista, coolers girando en Rendimiento y hora con segundos en el juego |
 | 29/12/2026 | **2.35.0 (PR 72):** perfil por juego con ventiladores, métricas y monitor, optimizador que decide según la PC y pide ceder el paso, y limpieza automática que se corta y retoma lo pendiente |
 | 30/12/2026 | **2.36.0 (PR 74):** informe de la semana con lo que más cargó la PC, qué hace la app con cada programa y la comparación con la semana anterior |
+| 30/12/2026 | **2.36.1 (PR 76):** la comparación de FPS en el historial por juego, por qué no salió, y los programas de capturas dejan de contar como juegos |
 | 24/12/2026 | **2.25.0:** datos más seguros cuando un archivo está ocupado, ventana que vuelve a su lugar y ajustes que no se pierden durante la limpieza automática |
 | 24/12/2026 | **2.24.0:** «Quitar juego» de la lista de Juegos, con vuelta atrás, más animaciones, más velocidad, ventana que se acomoda al tamaño y arreglos de aspecto |
 | 23/12/2026 | **2.21.0:** más animaciones, registro de errores y arreglos para otras escalas de pantalla |

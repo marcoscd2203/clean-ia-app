@@ -1,6 +1,6 @@
 ﻿# Pendientes de NitroSweep PC Optimizer (antes Clean IA App)
 
-Actualizado el **30/12/2026**. Versión publicada: **2.36.0**. El contexto general está
+Actualizado el **30/12/2026**. Versión publicada: **2.36.1**. El contexto general está
 en [`TRASPASO.md`](TRASPASO.md).
 
 **Pruebas (29/12):** el usuario confirmó que ya probó todas las funciones de las versiones anteriores a la 2.33.0. Esas casillas están marcadas
@@ -13,7 +13,7 @@ en [`TRASPASO.md`](TRASPASO.md).
 
 ## 1. Publicación
 
-La **2.36.1** (30/12) muestra la comparación de FPS en el historial por juego, dice por qué no salió y deja de contar a los programas de capturas como juegos. Está en preparación. Cómo está hecha: TRASPASO, «2.36.1».
+La **2.36.1** (30/12, PR 76) está publicada y firmada, la PC del usuario se actualizó sola a las 04:50 y la página web ya la ofrece. Muestra la comparación de FPS en el historial por juego, dice por qué no salió y deja de contar a los programas de capturas como juegos. Cómo está hecha: TRASPASO, «2.36.1».
 
 - [ ] Ver «FPS antes y después» con un juego de verdad en la PC del usuario: unos seis minutos con el modo juego activado y sin cambiar de ventana. Al 30/12/2026 no había ninguna medición ni intento guardado (`fps.json` no existía).
 
