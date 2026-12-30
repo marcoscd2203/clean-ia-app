@@ -17,7 +17,7 @@ La **2.36.3** (30/12) está terminada y falta publicarla. Pasa a C# la primera p
 
 - [x] Comparar los resultados con el motor anterior en la PC del usuario: iguales, salvo programas abiertos que antes no se veían.
 - [ ] Pasar las pruebas en GitHub, firmar, publicar y actualizar la página web.
-- [ ] Seguir con `Get-AppUsage`, el catálogo, `Get-StartupItems` y armar la ventana, que es lo que más pesa.
+- [ ] Seguir con el catálogo y armar la ventana, que es lo que más pesa.
 
 La **2.36.2** (30/12, PR 78) está publicada y firmada, y la página web ya la ofrece. Baja lo que gasta la propia app, a pedido del usuario. Cómo está hecha y lo medido: TRASPASO, «2.36.2».
 

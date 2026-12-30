@@ -379,10 +379,11 @@ El usuario aprobó el 30/12 pasar el motor de PowerShell a C# por etapas. Esta e
 - **`Engine`, al final de `Ayudantes.cs`:** accesos directos (`Shortcuts`), menú Inicio (`StartEntries`; si no devuelve nada se usa `Get-StartApps`), programas abiertos (`Running`), uso de cada app (`UsesOf`), archivos de modelos (`ModelFiles`), qué modelos nombran los workflows y las imágenes (`ModelsUsed`), programas borrados (`Gone`) y nombres reducidos (`Token`).
 - **`ModelsUsed`** lee de a un archivo y busca todos los nombres de una pasada. Antes juntaba todo el texto en memoria y lo recorría una vez por modelo.
 - **`FindProjects`** lee cada carpeta una sola vez, en lugar de hacer hasta trece consultas.
+- **`tamanos.json`** (`Get-KnownFolderSize`): cuánto ocupa la carpeta de cada programa que no dice su tamaño. Vale una semana, o hasta que cambie la fecha de la carpeta. Medirlas era más de un tercio de `Get-AppUsage`: con los tamaños ya guardados baja de 1,4 a 0,7 s.
 - **Fechas hacia C#:** van como `Ticks` en `long[]`. Un `DateTime` que viene de PowerShell puede llegar envuelto en `PSObject`, y `is DateTime` da falso.
 - **Medido en la PC del usuario:** sugerencias, segunda vuelta, de 1,8 a 0,9 s. Apertura completa en copias aisladas, una corrida de cada una: de 23,9 a 19,1 s de procesador, de los que unos 6 s son armar la ventana.
 - **Resultados comparados con el motor anterior:** catálogo, accesos directos, modelos y sugerencias, iguales. En Aplicaciones cambia que ahora reconoce como abiertos programas que antes Windows no dejaba mirar.
-- **Para la próxima etapa:** medir la función entera, no envolver cada una: el envoltorio inflaba las que se llaman mucho. Lo que sigue pesando es armar la ventana, `Get-AppUsage` (1,2 s), el catálogo (0,65 s) y `Get-StartupItems` (0,2 a 0,5 s). Unos 7 s no son ni la ventana ni el análisis: la explicación probable, sin confirmar, es que PowerShell compila en hilos aparte lo que se repite mucho.
+- **Para la próxima etapa:** medir la función entera, no envolver cada una: el envoltorio inflaba las que se llaman mucho. Lo que sigue pesando es armar la ventana, el catálogo (0,65 s) y las apps de la Store (0,27 s). Armar la ventana está repartido parejo entre las páginas: no hay una sola parte que arreglar. Unos 7 s no son ni la ventana ni el análisis. Medido en el análisis solo, 1,2 de 4,6 s van en hilos aparte; la explicación probable es que PowerShell compila ahí lo que se repite más de 32 veces, un límite fijo que no se puede cambiar.
 
 ### 2.36.2: la app gasta menos
 

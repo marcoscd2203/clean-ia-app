@@ -630,6 +630,21 @@ function Get-StoreApps {
 }
 
 # Completa cada app con su uso y decide si conviene recomendarla.
+# Cuánto ocupa la carpeta de un programa que no dice su tamaño. Medirla es leerla entera, así que el resultado sirve una semana,
+# o hasta que la carpeta cambie. $known es la libreta: carpeta → Bytes, Cambio y Dia.
+function Get-KnownFolderSize([string]$folder, $known, [DateTime]$now = (Get-Date)) {
+    $stamp = [string][IO.Directory]::GetLastWriteTimeUtc($folder).Ticks
+    $old = $known[$folder]
+    if ($old -is [hashtable] -and [string]$old.Cambio -eq $stamp) {
+        $day = [DateTime]::MinValue
+        if ([DateTime]::TryParse([string]$old.Dia, [Globalization.CultureInfo]::InvariantCulture, 'RoundtripKind', [ref]$day) -and [Math]::Abs(($now - $day).TotalDays) -lt 7) { return [long]$old.Bytes }
+    }
+    $bytes = [long][FileTools]::Measure($folder, 0).Bytes
+    $known[$folder] = @{ Bytes = $bytes; Cambio = $stamp; Dia = $now.ToString('o') }
+    $known['*'] = $true
+    return $bytes
+}
+
 function Get-AppUsage($progress) {
     $settings = Get-Settings
     if ($progress) { $progress.Texto = 'Buscando aplicaciones instaladas…' }
@@ -647,6 +662,9 @@ function Get-AppUsage($progress) {
     $startNames = @{}
     try { foreach ($entry in Get-StartEntries) { $startNames[$entry.AppID] = ConvertTo-AppToken (Get-CleanAppName $entry.Name) } } catch { }
 
+    $sizeFile = Join-Path $dataFolder 'tamanos.json'
+    $sizes = Read-Json $sizeFile @{}
+    if ($sizes -isnot [hashtable]) { $sizes = @{} }
     $keys = [string[]]@($usage.Datos | ForEach-Object { [string]$_.Clave })
     foreach ($app in $apps) {
         $token = ConvertTo-AppToken $app.Corto
@@ -660,11 +678,17 @@ function Get-AppUsage($progress) {
         if ($app.SteamId -and $played[$app.SteamId].Fecha) { $app.UltimoUso = $played[$app.SteamId].Fecha }
         if ($prefix) {
             $app.EnUso = [Engine]::AnyInside($running, $prefix)
-            if (-not $app.Bytes -and -not $app.Componente) { try { $app.Bytes = [long][FileTools]::Measure($app.Carpeta, 0).Bytes } catch { } }
+            if (-not $app.Bytes -and -not $app.Componente) { try { $app.Bytes = Get-KnownFolderSize $app.Carpeta $sizes } catch { } }
             $app.Servicio = [Engine]::AnyInside([string[]]$services, $prefix)
         }
         $app.Ignorada = $settings.AppsIgnoradas -contains $app.Id
         Set-AppLevel $app $usage.Desde
+    }
+    if ($sizes['*']) {
+        $sizes.Remove('*')
+        # Las carpetas que ya no están no se guardan.
+        foreach ($folder in @($sizes.Keys)) { if (-not [IO.Directory]::Exists($folder)) { $sizes.Remove($folder) } }
+        try { Write-Json $sizeFile $sizes } catch { }
     }
     return @{ Apps = $apps; Desde = $usage.Desde }
 }
