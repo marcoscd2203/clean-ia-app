@@ -1,4 +1,9 @@
 ﻿# What changed in each version, for the app in English. The Spanish list is in Novedades.txt.
+## 2.36.3
+- I analyze the PC faster and with less processor: I moved the search for suggestions, AI models, projects and deleted programs to a lighter engine.
+- I remember for a week how much space each program takes, instead of measuring it on the disk again in every analysis.
+- Apps now also recognizes programs running as administrator as open.
+- Fixed: if I updated while you were away, I stayed fully loaded in the tray until you came back, waiting to tell you. Now only the guardian remains, and it tells you.
 ## 2.36.2
 - I use much less memory: I now give it back after each task even with the window open. It used to pile up.
 - Fixed: if Gemini reviewed a page, I stayed fully loaded in the tray for up to two hours after you closed the window. Now only the guardian remains after five minutes.

@@ -155,6 +155,7 @@ public static class Guard
     private static Process full; private static EventWaitHandle ready; private static int beats, scans, looking; private static volatile bool leaving;
     private static Regex gameFolders, notGames, awake; private static HashSet<string> decided, asked;
     private static List<string> gameYes, gameNo; private static HashSet<string> known = new HashSet<string>(StringComparer.OrdinalIgnoreCase); private static DateTime knownAt;
+    private static string note = ""; // Un aviso que la completa no llegó a dar porque no había nadie: título, tabulación y texto.
     private static string last = ""; private static int twice; private static System.Threading.Tasks.Task<string> probe;
     private static readonly Dictionary<string, uint> held = new Dictionary<string, uint>(); private static string[] programs;
 
@@ -191,6 +192,7 @@ public static class Guard
         version = One("version"); site = One("sitio"); auto = Flag("solo"); sleep = Flag("dormir"); close = Flag("cerrar"); games = Flag("juegos"); polite = Flag("nomolestar"); spikes = Flag("picos"); installs = Flag("instalaciones");
         next = When("control"); idleFrom = When("ociosa"); if (fresh && next < DateTime.Now.AddMinutes(10)) next = DateTime.Now.AddMinutes(10);
         foreach (string one in Many("visto")) seen.Add(one);
+        if (!fresh) note = One("aviso");
         // Lo que había visto antes de apagarse la PC todavía no lo leyó nadie: se suma a lo de hoy.
         if (fresh) try
         {
@@ -256,6 +258,7 @@ public static class Guard
         if (leaving) return;
         if (full != null) { Handover(); return; }
         beats++; DateTime now = DateTime.Now;
+        if (note.Length > 0 && Presence.IdleSeconds() < 30 && !Busy()) Tell();
         if (games) Look(now);
         if (full != null) return;
         if (beats % 12 == 0) Minute(now);
@@ -265,6 +268,12 @@ public static class Guard
         if (beats % 60 == 30) Update(now);
         if (beats % 360 == 20) Sample(now);
         if (beats % 120 == 90) ThreadPool.QueueUserWorkItem(delegate { UseWatch.Save(UseFile); Frugal.Trim(); });
+    }
+
+    private static void Tell()
+    {
+        string[] part = note.Split(new[] { '\t' }, 2); note = "";
+        if (part.Length == 2) tray.ShowBalloonTip(8000, part[0], part[1], ToolTipIcon.Info);
     }
 
     private static bool Fresh(string mark) { lock (seen) return seen.Add(mark); }
@@ -484,6 +493,7 @@ public static class Guard
             foreach (var one in SlowWatch.Take()) Add("pico", one.When, one.Kind, one.Name, one.Path, one.Value.ToString(), one.Front ? "1" : "0", one.When.Ticks.ToString());
             lock (back)
             {
+                if (note.Length > 0) back.Add("aviso\t" + note);
                 foreach (string one in Sleeper.TakeNotes()) back.Add("nota\t" + one);
                 foreach (string one in Sleeper.TakeClosed()) back.Add("cerrado\t" + one);
                 foreach (string one in LeakWatch.Save()) back.Add("memoria\t" + one);

@@ -9015,9 +9015,10 @@ function Watch-OwnMemory {
 $App.Born = Get-Date
 $form.Add_VisibleChanged({ if ($form.Visible) { Update-GuardSign; $App.WasOpen = $true; $App.HiddenAt = $null } else { $App.HiddenAt = Get-Date } })
 
+# Un aviso que espera a que vuelvas no frena: lo da el guardián. Antes, si me actualizaba de noche, quedaba entera hasta la mañana.
 function Test-RelayBusy {
     [bool]($App.Job -or $App.Quiet.Count -or $App.Opening -or $App.Exiting -or $App.Relay -or $App.QuietWait.Count -or $App.ToolBusy -or $App.Game -or $App.FpsFolder -or $App.GamePanel -or $App.FrameLink -or
-        $App.Update -or ($App.PendingUpdate -and (Get-Settings).ActualizarSolo) -or $App.Probe -or $App.PendingScan -or $App.UpdateNote -or $App.Assist.Job -or @($App.Queue).Count -or
+        $App.Update -or ($App.PendingUpdate -and (Get-Settings).ActualizarSolo) -or $App.Probe -or $App.PendingScan -or ($App.UpdateNote -and -not (Test-UserAway)) -or $App.Assist.Job -or @($App.Queue).Count -or
         [Windows.Forms.Application]::OpenForms.Count -gt 1)
 }
 
@@ -9103,6 +9104,7 @@ function Send-GuardState {
         control = $App.GuardNext.Ticks; ociosa = $(if ($App.GuardIdle) { $App.GuardIdle } else { Get-GuardIdle }).Ticks; visto = @($App.GuardSeen | Select-Object -Last 200)
         decidido = @($App.SleepPlan.Keys); despierto = @(@($App.SleepPlan.Keys | Where-Object { -not $App.SleepPlan[$_] }) + @(try { Get-ModelFamily } catch { }))
         dormido = @([Sleeper]::Pack()); memoria = @([LeakWatch]::Save()); relevo = ConvertTo-Json $carry -Compress
+        aviso = $(if ($App.UpdateNote) { "$($App.UpdateNote.Titulo)`t$($App.UpdateNote.Texto)" })
     }
 }
 
@@ -9134,6 +9136,7 @@ function Resume-FromGuard {
     # Lo que juntó se guarda aparte: son varios archivos y nadie lo está esperando.
     $back = $App.GuardBack; $App.GuardBack = $null
     if ($back) { Start-QuietWork 'guardian' 'Import-GuardBack $entrada' { param($r) } $back }
+    if ($back.aviso -and -not $App.UpdateNote) { $title, $text = @($back.aviso)[-1] -split "`t", 2; if ($text) { Send-UpdateNote @{ Titulo = $title; Texto = $text } } }
     switch ($why) {
         'control' { $App.GuardWork = $true; $UI.AutoTimer.Interval = 3000 }
         'version' { $App.UpdateNext = $null; Invoke-UpdateTick }

@@ -144,8 +144,8 @@ function Get-OldItemsText($count, $days) { if ($count -eq 1) { "1 elemento de m�
 # Descargas puede estar movida a otra unidad: se lee la carpeta conocida de Windows.
 function Get-DownloadsFolder {
     try {
-        $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders'
-        $value = (Get-ItemProperty -LiteralPath $key -ErrorAction Stop).'{374DE290-123F-4565-9164-39C4925E467B}'
+        # Con la API del Registro: el catálogo la pide más de cien veces, y Get-ItemProperty tardaba medio segundo en total.
+        $value = [Microsoft.Win32.Registry]::GetValue('HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders', '{374DE290-123F-4565-9164-39C4925E467B}', $null)
         if ($value) { return [Environment]::ExpandEnvironmentVariables($value) }
     } catch { }
     return (Join-Path $userProfile 'Downloads')
@@ -1776,30 +1776,8 @@ function Get-DevSuggestions($settings, $learning, [int]$minDays = 7) {
 $modelExtensions = '.safetensors','.ckpt','.gguf','.pt','.pth','.bin','.onnx','.sft'
 
 function Get-ModelFiles($roots, $settings) {
-    $files = New-Object Collections.Generic.List[IO.FileInfo]
-    $seen = @{}
-    foreach ($root in $roots) {
-        if (-not $root -or -not [IO.Directory]::Exists($root) -or -not (Test-SafePath $root)) { continue }
-        $pending = New-Object Collections.Generic.Stack[string]
-        $pending.Push($root)
-        while ($pending.Count) {
-            $folder = $pending.Pop()
-            if ($seen[$folder.ToLowerInvariant()] -or (Test-Excluded $settings $folder)) { continue }
-            $seen[$folder.ToLowerInvariant()] = $true
-            try { $children = (New-Object IO.DirectoryInfo($folder)).GetFileSystemInfos() } catch { continue }
-            foreach ($child in $children) {
-                if (($child.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
-                if ($child -is [IO.DirectoryInfo]) {
-                    # La copia de tus carpetas no son duplicados para borrar.
-                    if ($child.Name -eq 'NitroSweep - Copias') { continue }
-                    if (-not (Test-ProjectFolder $child.FullName)) { $pending.Push($child.FullName) }
-                } elseif ($child.Length -ge 100MB -and $modelExtensions -contains $child.Extension.ToLowerInvariant()) {
-                    $files.Add($child)
-                }
-            }
-        }
-    }
-    return ,$files
+    $safe = @($roots | Where-Object { $_ -and [IO.Directory]::Exists($_) -and (Test-SafePath $_) })
+    return ,[Engine]::ModelFiles([string[]]$safe, [string[]]@($settings.Exclusiones | Where-Object { $_ }), [string[]]$modelExtensions)
 }
 
 # Modelos de ComfyUI que no aparecen en ningún workflow guardado ni en las imágenes generadas (que guardan el workflow
@@ -1811,31 +1789,15 @@ function Get-ComfyModelSuggestions($settings, $learning, [int]$minDays, $install
         if (-not [IO.Directory]::Exists($models)) { continue }
         $files = Get-ModelFiles @($models) $settings
         if (-not $files.Count) { continue }
-        # Todo el texto donde puede aparecer el nombre de un modelo.
-        $corpus = New-Object Text.StringBuilder
-        $workflows = 0; $images = 0
-        foreach ($folder in @((Join-Path $install.Ruta 'user'), (Join-Path $install.Ruta 'workflows'))) {
-            if (-not [IO.Directory]::Exists($folder)) { continue }
-            foreach ($json in (New-Object IO.DirectoryInfo($folder)).EnumerateFiles('*.json', 'AllDirectories')) {
-                if ($json.Length -gt 20MB) { continue }
-                try { [void]$corpus.Append([IO.File]::ReadAllText($json.FullName)).Append("`n"); $workflows++ } catch { }
-            }
-        }
-        $output = Join-Path $install.Ruta 'output'
-        if ([IO.Directory]::Exists($output)) {
-            $pngs = @((New-Object IO.DirectoryInfo($output)).EnumerateFiles('*.png', 'AllDirectories') | Sort-Object LastWriteTime -Descending | Select-Object -First $maxImages)
-            foreach ($png in $pngs) {
-                $text = [FileTools]::PngText($png.FullName, 8MB)
-                if ($text) { [void]$corpus.Append($text).Append("`n"); $images++ }
-            }
-        }
+        $use = [Engine]::ModelsUsed([string[]]@($files | ForEach-Object Name), [string[]]@((Join-Path $install.Ruta 'user'), (Join-Path $install.Ruta 'workflows')), (Join-Path $install.Ruta 'output'), $maxImages, 8MB)
+        $workflows = $use.Workflows; $images = $use.Images
         # Sin workflows ni imágenes no hay con qué comparar: mejor no sugerir nada.
         if (-not ($workflows + $images)) { continue }
-        $haystack = $corpus.ToString().ToLowerInvariant()
         $limit = (Get-Date).AddDays(-$minDays)
         $name = Get-AIInstallName $install
-        foreach ($file in $files) {
-            if ($haystack.Contains($file.Name.ToLowerInvariant()) -or $haystack.Contains([IO.Path]::GetFileNameWithoutExtension($file.Name).ToLowerInvariant())) { continue }
+        for ($i = 0; $i -lt $files.Count; $i++) {
+            if ($use.Used[$i]) { continue }
+            $file = $files[$i]
             # La fecha en que llegó a esta PC: la más nueva entre creación y modificación.
             $arrived = if ($file.CreationTime -gt $file.LastWriteTime) { $file.CreationTime } else { $file.LastWriteTime }
             if ($arrived -gt $limit -or (Test-Excluded $settings $file.FullName)) { continue }
