@@ -17,7 +17,7 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 
 | Qué | Dónde |
 |---|---|
-| Código al día | `main` en GitHub, con la 2.36.3; la 2.36.4 está en la rama `claude/motor-csharp-2` |
+| Código al día | `main` en GitHub, con la 2.36.4; lo que sigue está en la rama `claude/motor-csharp-3` |
 | Copias de trabajo | `D:\Clean App\.claude\worktrees\`: una por sesión. Antes de usar una vieja, compararla con `origin/main` |
 | Carpeta principal | `D:\Clean App`: rama `main`. El 29/12 estaba 139 commits atrás: antes de trabajar ahí, traer lo último de GitHub |
 | GitHub | `https://github.com/marcoscd2203/clean-ia-app` (**público**), rama principal `main` |
@@ -371,6 +371,14 @@ usuarios. No hay forma de frenarlo después.
   esa versión quedaba en pausa 3 días. Ahora pregunta con `Get-Process` hasta que no esté, con un tope de 60 segundos. No volver a `Wait-Process`.
 - La espera la hace la versión instalada, no la nueva: el arreglo se nota recién en la actualización que sigue a la 2.10.1.
 - GitHub da 60 consultas por hora sin cuenta a cada conexión. Si se agotan, la app espera 15 minutos y vuelve a probar: pasó con la 2.10.1. Al probar, usar `gh` (con cuenta) y no `Invoke-RestMethod` a su API.
+
+### Después de la 2.36.4 (sin publicar)
+
+- **`Get-Tweaks $pc $only`:** con una lista revisa solo esos ajustes. Una lista vacía o `@($null)` no devuelve ninguno; `$null` a secas significa todos, así que `Invoke-Tweaks` pasa `@($ids)`.
+- **`Get-GamePreparation`** ya no llama a `Get-SystemFacts`: usaba dos datos de ahí. De 0,95 a 0,19 s en la PC del usuario.
+- **`Fill-AppList`** no arma nada con otra página a la vista: deja `$App.AppsStale` y `Switch-Page` la llena al entrar. Al sacar capturas se arma siempre.
+- **Medido y dejado como está:** medir todas las cachés tarda 0,4 s; armar el catálogo, 0,7 s, en buena parte por `Test-SafePath` y `Test-PersonalPath`, que son las barreras de seguridad y no se tocan.
+  Los restos de programas ya comparten la lista de aplicaciones con el análisis: pedirla más tarde no ahorra nada.
 
 ### 2.36.4: optimizador, limpiador y colores de la ventana
 
