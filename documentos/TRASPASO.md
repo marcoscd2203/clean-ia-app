@@ -1,6 +1,6 @@
 ﻿# Traspaso del proyecto NitroSweep PC Optimizer (antes «Clean IA App» y «Limpiador de IA»)
 
-Estado al **29/12/2026**, con la 2.35.0 publicada. Documento para seguir el trabajo desde otra cuenta u otra sesión de Claude sin perder
+Estado al **30/12/2026**, con la 2.36.0 publicada. Documento para seguir el trabajo desde otra cuenta u otra sesión de Claude sin perder
 nada. Leelo entero antes de tocar algo; después, [`PENDIENTES.md`](PENDIENTES.md) (bugs, pruebas sin hacer y plan)
 y [`README.md`](../README.md) (qué hace la app, para el usuario final).
 
@@ -17,12 +17,12 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 
 | Qué | Dónde |
 |---|---|
-| Código al día | `main` en GitHub, con la 2.35.0 |
+| Código al día | `main` en GitHub, con la 2.36.0 |
 | Copias de trabajo | `D:\Clean App\.claude\worktrees\`: una por sesión. Antes de usar una vieja, compararla con `origin/main` |
 | Carpeta principal | `D:\Clean App`: rama `main`. El 29/12 estaba 139 commits atrás: antes de trabajar ahí, traer lo último de GitHub |
 | GitHub | `https://github.com/marcoscd2203/clean-ia-app` (**público**), rama principal `main` |
 | Nombres viejos del repo | `shana2203/limpiador-ia` y `marcoscd2203/limpiador-ia` (redirigen) |
-| App instalada | `C:\Program Files\Clean IA App` (2.35.0 desde el 29/12 a las 23:27; se actualiza sola desde la bandeja; instalador Inno, para todos los usuarios) |
+| App instalada | `C:\Program Files\Clean IA App` (2.36.0 desde el 30/12 a las 03:04; se actualiza sola desde la bandeja; instalador Inno, para todos los usuarios) |
 | Datos reales del usuario | `%LOCALAPPDATA%\LimpiadorIA` (ajustes, historial, índice de cuarentena, registro, IA) |
 | Cuarentena | Unidad del sistema: `%LOCALAPPDATA%\LimpiadorIA\Cuarentena`. Otras unidades: `X:\LimpiadorIA.Cuarentena` (oculta) |
 | Inno Setup 6 | `%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe` |
@@ -394,7 +394,7 @@ usuarios. No hay forma de frenarlo después.
 - **Limpieza que retoma** (`Pendientes` en `limpiador.json`, `Invoke-PendingCleanup`): lo de más de 100 MB que quedó abierto o cortado. Prueba cada tres horas como mínimo, con la PC libre; el guardián se entera por `Get-GuardIdle`.
 - **App más liviana:** el lector de FPS se cierra al terminar la partida, porque no dejaba irse a la completa. En una PC justa la completa le deja el lugar al guardián a los 90 segundos en vez de 5 minutos, y las animaciones van a la mitad de cuadros.
 - **Medido el 29/12:** el guardián instalado usó 3,6 s de procesador en 99 minutos y 13 MB en memoria (33 MB privados). Abrir la completa cuesta unos 22 s de procesador repartidos en 12 s: 6 la ventana, 5 el primer análisis, 2,4 las cachés y el resto PowerShell. Arrancar en la bandeja, 4,5 s. Las animaciones no son lo que pesa.
-- **Pruebas en partes:** la clave de prueba de `Optimizar.Tests.ps1` lleva el número de proceso, así varias partes corren a la vez.
+- **Pruebas en partes:** la clave de prueba de `Optimizar.Tests.ps1` lleva el número de proceso, así varias partes corren a la vez. Dos copias de la misma parte no: «Modo juego, con procesos de verdad» cuenta también los procesos de la otra y falla.
 
 ### 2.34.0: guardián liviano, uso medido y cierre de lo que no se usa
 
@@ -767,6 +767,7 @@ Todo está en `Cuidado.ps1` y se ve en Diagnóstico (`Get-CareDiagnosis`), Suger
 | 29/12/2026 | **2.33.1 (PR 65):** la versión nueva se ofrece también con «Actualizarme sola» apagado, y si sale otra mientras una espera, vale la última |
 | 29/12/2026 | **2.34.0 (PR 69):** guardián de 24 MB en la bandeja en lugar de 203, uso medido de cada programa, cerrar lo que no se usa, aligerar ahora, Optimizar con más lugar para la lista, coolers girando en Rendimiento y hora con segundos en el juego |
 | 29/12/2026 | **2.35.0 (PR 72):** perfil por juego con ventiladores, métricas y monitor, optimizador que decide según la PC y pide ceder el paso, y limpieza automática que se corta y retoma lo pendiente |
+| 30/12/2026 | **2.36.0 (PR 74):** informe de la semana con lo que más cargó la PC, qué hace la app con cada programa y la comparación con la semana anterior |
 | 24/12/2026 | **2.25.0:** datos más seguros cuando un archivo está ocupado, ventana que vuelve a su lugar y ajustes que no se pierden durante la limpieza automática |
 | 24/12/2026 | **2.24.0:** «Quitar juego» de la lista de Juegos, con vuelta atrás, más animaciones, más velocidad, ventana que se acomoda al tamaño y arreglos de aspecto |
 | 23/12/2026 | **2.21.0:** más animaciones, registro de errores y arreglos para otras escalas de pantalla |
