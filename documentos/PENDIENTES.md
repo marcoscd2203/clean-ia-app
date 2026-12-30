@@ -24,7 +24,8 @@ La **2.36.4** (30/12, PR 80) está publicada y firmada. Acelera el optimizador, 
 
 - [x] Comparar plan, puntaje, tareas, programas de arranque y colores con la versión anterior: iguales.
 - [x] Pasar las pruebas en GitHub, firmar y publicar.
-- [ ] Ver la 2.36.4 en la página web: el cambio está subido, pero a las 18:01 del 30/12 seguía en cola por un incidente de GitHub y la página mostraba la 2.36.2. La publicación de la 2.36.3 se canceló en esa misma cola.
+- [x] Ver la 2.36.4 en la página web: comprobada en vivo a las 20:29 del 30/12. Un incidente de GitHub la tuvo más de tres horas en cola.
+- [x] Ver que la PC del usuario se actualice sola: a las 17:17, con el guardián solo y 35 MB.
 - [x] Comprobar lo de Brave: su `chrome.7z` no es un resto, lo usa para actualizarse. Ya no se limpia solo; se ofrece aparte y sin marcar.
 - [ ] Limpiar de verdad los sombreadores de `LocalLow\NVIDIA` (175 MB medidos).
 - [ ] Si el usuario borra el paquete de Brave (549 MB), ver que la próxima actualización entre bien: su código no muestra el reintento, que lo decide el servidor.
