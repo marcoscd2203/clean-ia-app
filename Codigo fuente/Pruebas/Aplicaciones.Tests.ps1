@@ -556,3 +556,18 @@ Describe 'Registro de uso' {
         foreach ($entry in $data.Apps.Values) { $entry.Dias | Should -Be 1 }
     }
 }
+
+Describe 'Tamaño de los programas' {
+    It 'recuerda una semana lo que ocupa un programa, o hasta que su carpeta cambie' {
+        $folder = Join-Path $TestDrive 'tamano-programa'; [void][IO.Directory]::CreateDirectory($folder); [IO.File]::WriteAllBytes("$folder\a.bin", (New-Object byte[] 1000))
+        $known = @{}; $now = [DateTime]'2026-12-30T10:00:00'
+        Get-KnownFolderSize $folder $known $now | Should -Be 1000
+        $known['*'] | Should -Be $true; $known.Remove('*')
+        $known[$folder].Bytes = 7
+        Get-KnownFolderSize $folder $known $now.AddDays(6) | Should -Be 7
+        $known.ContainsKey('*') | Should -BeFalse
+        Get-KnownFolderSize $folder $known $now.AddDays(8) | Should -Be 1000
+        $known[$folder].Bytes = 7; [IO.Directory]::SetLastWriteTimeUtc($folder, [DateTime]'2020-01-01')
+        Get-KnownFolderSize $folder $known $now.AddDays(8) | Should -Be 1000
+    }
+}

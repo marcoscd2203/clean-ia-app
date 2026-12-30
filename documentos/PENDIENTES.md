@@ -16,10 +16,11 @@ en [`TRASPASO.md`](TRASPASO.md).
 La **2.36.3** (30/12) está terminada y falta publicarla. Pasa a C# la primera parte del motor. Cómo está hecha y lo medido: TRASPASO, «2.36.3».
 
 - [x] Comparar los resultados con el motor anterior en la PC del usuario: iguales, salvo programas abiertos que antes no se veían.
+- [ ] Ver en la PC del usuario que, después de actualizarse sola, a los cuatro minutos quede solo el guardián, y que el aviso de la versión aparezca al volver a usar la PC.
 - [ ] Pasar las pruebas en GitHub, firmar, publicar y actualizar la página web.
 - [ ] Seguir con el catálogo y armar la ventana, que es lo que más pesa.
 
-La **2.36.2** (30/12, PR 78) está publicada y firmada, y la página web ya la ofrece. Baja lo que gasta la propia app, a pedido del usuario. Cómo está hecha y lo medido: TRASPASO, «2.36.2».
+La **2.36.2** (30/12, PR 78) está publicada y firmada, la PC del usuario se actualizó sola a las 06:57 y la página web ya la ofrece. Baja lo que gasta la propia app, a pedido del usuario. Cómo está hecha y lo medido: TRASPASO, «2.36.2».
 
 - [x] Medir la versión anterior y la nueva con copias aisladas: pico de 419 a 297 MB y procesador de 47 a 33 s en el mismo recorrido.
 - [x] Reproducir el relevo trabado por la revisión de Gemini y comprobar el arreglo.

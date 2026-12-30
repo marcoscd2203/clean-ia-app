@@ -431,6 +431,11 @@ Describe 'Consumo de recursos' {
         $review = $window.Substring($window.IndexOf('function Complete-GeminiReview'), 1800)
         $review | Should -Not -Match 'Assist\.Tuya'
     }
+    It 'un aviso que espera a que vuelvas no frena al guardián: se lo lleva él' {
+        $window | Should -Match '\$App\.UpdateNote -and -not \(Test-UserAway\)'
+        $window | Should -Match 'aviso = \$\(if \(\$App\.UpdateNote\)'
+        $window | Should -Match '\$back\.aviso -and -not \$App\.UpdateNote'
+    }
     It 'devuelve la memoria también con la ventana abierta' {
         $trim = $window.Substring($window.IndexOf('function Request-Trim'), 120)
         $trim | Should -Not -Match 'form\.Visible'
@@ -501,17 +506,5 @@ Describe 'Motor en C#' {
         $found.Count | Should -Be 1; $found[0].Name | Should -Be 'Bloc'; $found[0].Target | Should -Be "$env:SystemRoot\System32\cmd.exe"
         { [Engine]::StartEntries() } | Should -Not -Throw
         @([Engine]::Running()).Count | Should -BeGreaterThan 0
-    }
-    It 'recuerda una semana lo que ocupa un programa, o hasta que su carpeta cambie' {
-        $folder = Join-Path $place 'programa'; New-Sized "$folder\a.bin" 1000
-        $known = @{}; $now = [DateTime]'2026-12-30T10:00:00'
-        Get-KnownFolderSize $folder $known $now | Should -Be 1000
-        $known['*'] | Should -Be $true; $known.Remove('*')
-        $known[$folder].Bytes = 7
-        Get-KnownFolderSize $folder $known $now.AddDays(6) | Should -Be 7
-        $known.ContainsKey('*') | Should -BeFalse
-        Get-KnownFolderSize $folder $known $now.AddDays(8) | Should -Be 1000
-        $known[$folder].Bytes = 7; [IO.Directory]::SetLastWriteTimeUtc($folder, [DateTime]'2020-01-01')
-        Get-KnownFolderSize $folder $known $now.AddDays(8) | Should -Be 1000
     }
 }

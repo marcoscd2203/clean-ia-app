@@ -375,8 +375,8 @@ Describe 'Guardián de la bandeja' {
         function New-Rule([string]$text) { New-Object Text.RegularExpressions.Regex($text, 'IgnoreCase') }
     }
     It 'lee lo que le deja la app completa' {
-        Save-GuardState '9.9.9' @{ control = 5; visto = @('a', "b`nc") }
-        $data = [GuardFile]::Read($guardFile); $data['version'][0] | Should -Be '9.9.9'; $data['control'][0] | Should -Be '5'; @($data['visto']) | Should -Be @('a', 'b c')
+        Save-GuardState '9.9.9' @{ control = 5; visto = @('a', "b`nc"); aviso = "Listo`tMe actualicé." }
+        $data = [GuardFile]::Read($guardFile); $data['aviso'][0] | Should -Be "Listo`tMe actualicé."; $data['version'][0] | Should -Be '9.9.9'; $data['control'][0] | Should -Be '5'; @($data['visto']) | Should -Be @('a', 'b c')
         # Lo que el guardián compila tiene que ser una expresión válida, y conocer las impresoras.
         foreach ($key in 'cuidar', 'ayudantes', 'avisan', 'carpetasjuego', 'nojuego') { { New-Rule $data[$key][0] } | Should -Not -Throw }
         (New-Rule $data['cuidar'][0]).IsMatch('epsonscan') | Should -BeTrue

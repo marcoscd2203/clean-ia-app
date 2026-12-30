@@ -22,7 +22,7 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 | Carpeta principal | `D:\Clean App`: rama `main`. El 29/12 estaba 139 commits atrás: antes de trabajar ahí, traer lo último de GitHub |
 | GitHub | `https://github.com/marcoscd2203/clean-ia-app` (**público**), rama principal `main` |
 | Nombres viejos del repo | `shana2203/limpiador-ia` y `marcoscd2203/limpiador-ia` (redirigen) |
-| App instalada | `C:\Program Files\Clean IA App` (2.36.1 desde el 30/12 a las 04:50; se actualiza sola desde la bandeja; instalador Inno, para todos los usuarios) |
+| App instalada | `C:\Program Files\Clean IA App` (2.36.2 desde el 30/12 a las 06:57; se actualiza sola desde la bandeja; instalador Inno, para todos los usuarios) |
 | Datos reales del usuario | `%LOCALAPPDATA%\LimpiadorIA` (ajustes, historial, índice de cuarentena, registro, IA) |
 | Cuarentena | Unidad del sistema: `%LOCALAPPDATA%\LimpiadorIA\Cuarentena`. Otras unidades: `X:\LimpiadorIA.Cuarentena` (oculta) |
 | Inno Setup 6 | `%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe` |
@@ -380,6 +380,8 @@ El usuario aprobó el 30/12 pasar el motor de PowerShell a C# por etapas. Esta e
 - **`ModelsUsed`** lee de a un archivo y busca todos los nombres de una pasada. Antes juntaba todo el texto en memoria y lo recorría una vez por modelo.
 - **`FindProjects`** lee cada carpeta una sola vez, en lugar de hacer hasta trece consultas.
 - **`tamanos.json`** (`Get-KnownFolderSize`): cuánto ocupa la carpeta de cada programa que no dice su tamaño. Vale una semana, o hasta que cambie la fecha de la carpeta. Medirlas era más de un tercio de `Get-AppUsage`: con los tamaños ya guardados baja de 1,4 a 0,7 s.
+- **Relevo trabado por un aviso** (`Test-RelayBusy`): después de actualizarse sola, el aviso «Me actualicé…» espera a que haya alguien usando la PC, y mientras tanto la app no le dejaba el lugar al guardián. Visto en la PC del usuario con la 2.36.2: 205 MB, con la PC sin usar hacía una hora. Ahora el aviso viaja en `guardia.txt` con la clave `aviso` y lo da el guardián (`Guard.Tell`); si la completa vuelve antes, se lo devuelve en `guardia-vuelta.txt`. Reproducido en copias aisladas: la anterior sigue entera (221 MB), la nueva queda en 24 MB. Falta ver el globo en pantalla.
+- **Al probar el relevo en una copia,** poner `UltimaVersionVista` en sus ajustes: el diálogo de novedades también lo frena.
 - **Fechas hacia C#:** van como `Ticks` en `long[]`. Un `DateTime` que viene de PowerShell puede llegar envuelto en `PSObject`, y `is DateTime` da falso.
 - **Medido en la PC del usuario:** sugerencias, segunda vuelta, de 1,8 a 0,9 s. Apertura completa en copias aisladas: de 23,9 s de procesador (una corrida) a entre 19,1 y 20,4 s (tres corridas), de los que unos 6 s son armar la ventana.
 - **Resultados comparados con el motor anterior:** catálogo, accesos directos, modelos y sugerencias, iguales. En Aplicaciones cambia que ahora reconoce como abiertos programas que antes Windows no dejaba mirar.
@@ -799,7 +801,7 @@ Todo está en `Cuidado.ps1` y se ve en Diagnóstico (`Get-CareDiagnosis`), Suger
 | 29/12/2026 | **2.34.0 (PR 69):** guardián de 24 MB en la bandeja en lugar de 203, uso medido de cada programa, cerrar lo que no se usa, aligerar ahora, Optimizar con más lugar para la lista, coolers girando en Rendimiento y hora con segundos en el juego |
 | 29/12/2026 | **2.35.0 (PR 72):** perfil por juego con ventiladores, métricas y monitor, optimizador que decide según la PC y pide ceder el paso, y limpieza automática que se corta y retoma lo pendiente |
 | 30/12/2026 | **2.36.0 (PR 74):** informe de la semana con lo que más cargó la PC, qué hace la app con cada programa y la comparación con la semana anterior |
-| 30/12/2026 | **2.36.3:** primera parte del motor en C#: sugerencias, modelos, proyectos y programas borrados |
+| 30/12/2026 | **2.36.3:** primera parte del motor en C#: sugerencias, modelos, proyectos y programas borrados. El guardián ya no espera a que se vea el aviso de actualización |
 | 30/12/2026 | **2.36.2 (PR 78):** la app gasta menos memoria y procesador, y el guardián ya no queda esperando por una revisión de Gemini |
 | 30/12/2026 | **2.36.1 (PR 76):** la comparación de FPS en el historial por juego, por qué no salió, y los programas de capturas dejan de contar como juegos |
 | 24/12/2026 | **2.25.0:** datos más seguros cuando un archivo está ocupado, ventana que vuelve a su lugar y ajustes que no se pierden durante la limpieza automática |

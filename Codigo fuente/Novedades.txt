@@ -3,6 +3,7 @@
 - Analizo la PC en menos tiempo y con menos procesador: pasé a un motor más liviano la búsqueda de sugerencias, modelos de IA, proyectos y programas borrados.
 - Recuerdo por una semana cuánto ocupa cada programa, en lugar de volver a medirlo en el disco en cada análisis.
 - Aplicaciones ahora reconoce como abiertos también los programas que corren como administrador.
+- Arreglado: si me actualizaba cuando no estabas, quedaba entera en la bandeja hasta que volvieras, esperando para avisarte. Ahora queda solo el guardián y el aviso te lo da él.
 ## 2.36.2
 - Gasto mucha menos memoria: ahora la devuelvo al terminar cada tarea también con la ventana abierta. Antes se iba acumulando.
 - Arreglado: si Gemini revisaba una página, al cerrar la ventana me quedaba entera en la bandeja hasta dos horas. Ahora a los cinco minutos queda solo el guardián.
