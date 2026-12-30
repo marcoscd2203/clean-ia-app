@@ -572,8 +572,9 @@ Describe 'Restos de actualizaciones y lecturas rápidas' {
     It 'el motor solo, sin los ayudantes en C#, también lee los datos y no los toma por dañados' {
         $file = Join-Path $TestDrive 'suelto.json'; [IO.File]::WriteAllText($file, '{"Ok":true,"Lista":[[1],[]]}')
         $run = Join-Path $TestDrive 'suelto.ps1'
-        [IO.File]::WriteAllText($run, ". '$(Join-Path $source 'Motor.ps1')'`n`$r = Read-Json '$file' @{ Ok = `$false }; \"`$([bool]('PcLook' -as [type]))|`$(`$r.Ok)|`$(`$r.Lista.Count)\"", (New-Object Text.UTF8Encoding($true)))
-        @(& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $run)[-1] | Should -Be 'False|True|2'
+        $code = ". '$(Join-Path $source 'Motor.ps1')'`n" + '$r = Read-Json $args[0] @{ Ok = $false }; "$([bool](''PcLook'' -as [type]))|$($r.Ok)|$($r.Lista.Count)"'
+        [IO.File]::WriteAllText($run, $code, (New-Object Text.UTF8Encoding($true)))
+        @(& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $run $file)[-1] | Should -Be 'False|True|2'
         Test-Path -LiteralPath "$file.dañado" | Should -BeFalse
     }
     It 'el uso del procesador sale de dos lecturas, sin contar a la app' {
