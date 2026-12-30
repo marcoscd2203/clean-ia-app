@@ -1,4 +1,7 @@
 ﻿# Novedades de cada versión. La app las muestra después de actualizarse y salen en el Release de GitHub.
+## 2.36.3
+- Analizo la PC en menos tiempo y con menos procesador: pasé a un motor más liviano la búsqueda de sugerencias, modelos de IA, proyectos y programas borrados.
+- Aplicaciones ahora reconoce como abiertos también los programas que corren como administrador.
 ## 2.36.2
 - Gasto mucha menos memoria: ahora la devuelvo al terminar cada tarea también con la ventana abierta. Antes se iba acumulando.
 - Arreglado: si Gemini revisaba una página, al cerrar la ventana me quedaba entera en la bandeja hasta dos horas. Ahora a los cinco minutos queda solo el guardián.

@@ -1,6 +1,6 @@
 ﻿# Traspaso del proyecto NitroSweep PC Optimizer (antes «Clean IA App» y «Limpiador de IA»)
 
-Estado al **30/12/2026**, con la 2.36.1 publicada. Documento para seguir el trabajo desde otra cuenta u otra sesión de Claude sin perder
+Estado al **30/12/2026**, con la 2.36.2 publicada. Documento para seguir el trabajo desde otra cuenta u otra sesión de Claude sin perder
 nada. Leelo entero antes de tocar algo; después, [`PENDIENTES.md`](PENDIENTES.md) (bugs, pruebas sin hacer y plan)
 y [`README.md`](../README.md) (qué hace la app, para el usuario final).
 
@@ -17,7 +17,7 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 
 | Qué | Dónde |
 |---|---|
-| Código al día | `main` en GitHub, con la 2.36.1 |
+| Código al día | `main` en GitHub, con la 2.36.2; la 2.36.3 está en la rama `claude/motor-csharp-1` |
 | Copias de trabajo | `D:\Clean App\.claude\worktrees\`: una por sesión. Antes de usar una vieja, compararla con `origin/main` |
 | Carpeta principal | `D:\Clean App`: rama `main`. El 29/12 estaba 139 commits atrás: antes de trabajar ahí, traer lo último de GitHub |
 | GitHub | `https://github.com/marcoscd2203/clean-ia-app` (**público**), rama principal `main` |
@@ -371,6 +371,18 @@ usuarios. No hay forma de frenarlo después.
   esa versión quedaba en pausa 3 días. Ahora pregunta con `Get-Process` hasta que no esté, con un tope de 60 segundos. No volver a `Wait-Process`.
 - La espera la hace la versión instalada, no la nueva: el arreglo se nota recién en la actualización que sigue a la 2.10.1.
 - GitHub da 60 consultas por hora sin cuenta a cada conexión. Si se agotan, la app espera 15 minutos y vuelve a probar: pasó con la 2.10.1. Al probar, usar `gh` (con cuenta) y no `Invoke-RestMethod` a su API.
+
+### 2.36.3: primera parte del motor en C#
+
+El usuario aprobó el 30/12 pasar el motor de PowerShell a C# por etapas. Esta es la primera, y solo toca partes que **leen**: qué se puede borrar lo siguen decidiendo `Test-SafePath`, `Test-PersonalPath` y `Test-Excluded`, en PowerShell y con las mismas reglas.
+
+- **`Engine`, al final de `Ayudantes.cs`:** accesos directos (`Shortcuts`), menú Inicio (`StartEntries`; si no devuelve nada se usa `Get-StartApps`), programas abiertos (`Running`), uso de cada app (`UsesOf`), archivos de modelos (`ModelFiles`), qué modelos nombran los workflows y las imágenes (`ModelsUsed`), programas borrados (`Gone`) y nombres reducidos (`Token`).
+- **`ModelsUsed`** lee de a un archivo y busca todos los nombres de una pasada. Antes juntaba todo el texto en memoria y lo recorría una vez por modelo.
+- **`FindProjects`** lee cada carpeta una sola vez, en lugar de hacer hasta trece consultas.
+- **Fechas hacia C#:** van como `Ticks` en `long[]`. Un `DateTime` que viene de PowerShell puede llegar envuelto en `PSObject`, y `is DateTime` da falso.
+- **Medido en la PC del usuario:** sugerencias, segunda vuelta, de 1,8 a 0,9 s. Apertura completa en copias aisladas, una corrida de cada una: de 23,9 a 19,1 s de procesador, de los que unos 6 s son armar la ventana.
+- **Resultados comparados con el motor anterior:** catálogo, accesos directos, modelos y sugerencias, iguales. En Aplicaciones cambia que ahora reconoce como abiertos programas que antes Windows no dejaba mirar.
+- **Para la próxima etapa:** medir la función entera, no envolver cada una: el envoltorio inflaba las que se llaman mucho. Lo que sigue pesando es armar la ventana, `Get-AppUsage` (1,2 s), el catálogo (0,65 s) y `Get-StartupItems` (0,2 a 0,5 s). Unos 7 s no son ni la ventana ni el análisis: la explicación probable, sin confirmar, es que PowerShell compila en hilos aparte lo que se repite mucho.
 
 ### 2.36.2: la app gasta menos
 
@@ -786,7 +798,8 @@ Todo está en `Cuidado.ps1` y se ve en Diagnóstico (`Get-CareDiagnosis`), Suger
 | 29/12/2026 | **2.34.0 (PR 69):** guardián de 24 MB en la bandeja en lugar de 203, uso medido de cada programa, cerrar lo que no se usa, aligerar ahora, Optimizar con más lugar para la lista, coolers girando en Rendimiento y hora con segundos en el juego |
 | 29/12/2026 | **2.35.0 (PR 72):** perfil por juego con ventiladores, métricas y monitor, optimizador que decide según la PC y pide ceder el paso, y limpieza automática que se corta y retoma lo pendiente |
 | 30/12/2026 | **2.36.0 (PR 74):** informe de la semana con lo que más cargó la PC, qué hace la app con cada programa y la comparación con la semana anterior |
-| 30/12/2026 | **2.36.2:** la app gasta menos memoria y procesador, y el guardián ya no queda esperando por una revisión de Gemini |
+| 30/12/2026 | **2.36.3:** primera parte del motor en C#: sugerencias, modelos, proyectos y programas borrados |
+| 30/12/2026 | **2.36.2 (PR 78):** la app gasta menos memoria y procesador, y el guardián ya no queda esperando por una revisión de Gemini |
 | 30/12/2026 | **2.36.1 (PR 76):** la comparación de FPS en el historial por juego, por qué no salió, y los programas de capturas dejan de contar como juegos |
 | 24/12/2026 | **2.25.0:** datos más seguros cuando un archivo está ocupado, ventana que vuelve a su lugar y ajustes que no se pierden durante la limpieza automática |
 | 24/12/2026 | **2.24.0:** «Quitar juego» de la lista de Juegos, con vuelta atrás, más animaciones, más velocidad, ventana que se acomoda al tamaño y arreglos de aspecto |
@@ -833,7 +846,7 @@ Todo está en `Cuidado.ps1` y se ve en Diagnóstico (`Get-CareDiagnosis`), Suger
 2. **Capturas del README:** muestran la 2.8.2. Las de la página web ya están al día. Se hacen con una copia del código fuera del repo: otra carpeta de datos en
    `Motor.ps1` y, en el bloque de `--captura`, `CacheRows` y los ajustes de `Tune` y `Tweaks` con ejemplos, y `Suggestions`, `Apps`, `Startup` y `Limits` vacíos. Con
    `--escala 1.25` salen de 1457 × 903. Inicio, Aplicaciones, Arranque y Disco todavía no tienen datos de ejemplo.
-3. **Motor más liviano (propuesto el 30/12, falta que el usuario decida):** pasar de PowerShell a C# por etapas: análisis y limpieza, optimizador y juegos, y la ventana.
+3. **Motor más liviano (aprobado el 30/12; la primera parte va en la 2.36.3):** pasar de PowerShell a C# por etapas: análisis y limpieza, optimizador y juegos, y la ventana.
    La app no usa Python. El ahorro grande de memoria llega recién cuando no haga falta cargar PowerShell.
 3. **Respaldar la clave de los Releases** fuera de la PC (lo hace el usuario).
 4. **Probar en otros equipos:** placas AMD o Intel, portátiles y Windows 10.

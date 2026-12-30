@@ -1018,18 +1018,25 @@ public static class FileTools
     {
         return FindFolders(root, maxDepth, skipNames, 80000, folder =>
         {
-            string path = folder.FullName;
-            if (File.Exists(Path.Combine(path, "package.json"))) return "node";
-            if (File.Exists(Path.Combine(path, "Cargo.toml"))) return "rust";
-            if (File.Exists(Path.Combine(path, "pom.xml"))) return "maven";
-            if (File.Exists(Path.Combine(path, "build.gradle")) || File.Exists(Path.Combine(path, "build.gradle.kts")) ||
-                File.Exists(Path.Combine(path, "settings.gradle")) || File.Exists(Path.Combine(path, "settings.gradle.kts"))) return "gradle";
-            if (folder.GetFiles("*.sln").Length > 0 || folder.GetFiles("*.csproj").Length > 0 ||
-                folder.GetFiles("*.fsproj").Length > 0 || folder.GetFiles("*.vbproj").Length > 0) return "dotnet";
-            if (File.Exists(Path.Combine(path, "pyproject.toml")) || File.Exists(Path.Combine(path, "setup.py"))) return "python";
-            return null;
+            // Una sola lectura de la carpeta: preguntar por cada archivo eran quince consultas al disco.
+            int best = projectFiles.Length; string kind = null;
+            foreach (var file in folder.EnumerateFiles())
+                for (int i = 0; i < best; i++)
+                {
+                    string mark = projectFiles[i][0];
+                    if (mark[0] == '*' ? !file.Extension.Equals(mark.Substring(1), StringComparison.OrdinalIgnoreCase) : !file.Name.Equals(mark, StringComparison.OrdinalIgnoreCase)) continue;
+                    best = i; kind = projectFiles[i][1]; break;
+                }
+            return kind;
         });
     }
+
+    // Qué archivo delata cada tipo de proyecto, del que más pesa al que menos.
+    private static readonly string[][] projectFiles = {
+        new[] { "package.json", "node" }, new[] { "Cargo.toml", "rust" }, new[] { "pom.xml", "maven" },
+        new[] { "build.gradle", "gradle" }, new[] { "build.gradle.kts", "gradle" }, new[] { "settings.gradle", "gradle" }, new[] { "settings.gradle.kts", "gradle" },
+        new[] { "*.sln", "dotnet" }, new[] { "*.csproj", "dotnet" }, new[] { "*.fsproj", "dotnet" }, new[] { "*.vbproj", "dotnet" },
+        new[] { "pyproject.toml", "python" }, new[] { "setup.py", "python" } };
 
     // El texto que un PNG guarda en sus fragmentos tEXt e iTXt (ComfyUI deja ahí el workflow y el prompt).
     // Lee solo hasta la imagen: los fragmentos de texto van antes. Si no es un PNG, devuelve "".
@@ -6925,5 +6932,359 @@ public static class WicPhoto
         catch (Exception) { }  // Sin datos de la cámara.
         finally { Marshal.FreeCoTaskMem(value); if (query != null) Marshal.ReleaseComObject(query); }
         return "";
+    }
+}
+
+// ---------------------------------------------------------------- Motor en C#: las partes del análisis que en PowerShell más tardaban
+
+// Solo leen y devuelven datos. Qué se puede tocar lo siguen decidiendo las reglas de Motor.ps1 (Test-SafePath, Test-PersonalPath).
+public static class Engine
+{
+    // --- Accesos directos
+
+    [ComImport, Guid("00021401-0000-0000-C000-000000000046")] private class ShellLink { }
+
+    [ComImport, Guid("000214F9-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IShellLink
+    {
+        [PreserveSig] int GetPath([Out, MarshalAs(UnmanagedType.LPWStr)] System.Text.StringBuilder file, int size, IntPtr data, uint flags);
+    }
+
+    [ComImport, Guid("0000010b-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IPersistFile
+    {
+        void GetClassID(out Guid id);
+        [PreserveSig] int IsDirty();
+        [PreserveSig] int Load([MarshalAs(UnmanagedType.LPWStr)] string file, uint mode);
+    }
+
+    public sealed class Shortcut { public string Path, Name, Target; }
+
+    // Los accesos directos de una carpeta y de las que tiene adentro. Los que no se pueden leer no están.
+    public static List<Shortcut> Shortcuts(string root)
+    {
+        var found = new List<Shortcut>();
+        var pending = new Stack<string>();
+        pending.Push(root);
+        while (pending.Count > 0)
+        {
+            string folder = pending.Pop();
+            string[] files, children;
+            try { files = Directory.GetFiles(folder, "*.lnk"); children = Directory.GetDirectories(folder); }
+            catch (Exception) { continue; }
+            foreach (string file in files)
+            {
+                string target = TargetOf(file);
+                if (target != null) found.Add(new Shortcut { Path = file, Name = System.IO.Path.GetFileNameWithoutExtension(file), Target = target });
+            }
+            for (int i = children.Length - 1; i >= 0; i--)
+            {
+                try { if ((File.GetAttributes(children[i]) & FileAttributes.ReparsePoint) == 0) pending.Push(children[i]); } catch (Exception) { }
+            }
+        }
+        return found;
+    }
+
+    public static string TargetOf(string file)
+    {
+        object link = null;
+        try
+        {
+            link = new ShellLink();
+            if (((IPersistFile)link).Load(file, 0) != 0) return null;
+            var text = new System.Text.StringBuilder(1024);
+            return ((IShellLink)link).GetPath(text, text.Capacity, IntPtr.Zero, 0) == 0 ? text.ToString() : "";
+        }
+        catch (Exception) { return null; }
+        finally { if (link != null) Marshal.ReleaseComObject(link); }
+    }
+
+    // --- Aplicaciones del menú Inicio: lo mismo que Get-StartApps
+
+    [ComImport, Guid("43826d1e-e718-42ee-bc55-a1e261c37bfe"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IShellItem
+    {
+        [PreserveSig] int BindToHandler(IntPtr context, [MarshalAs(UnmanagedType.LPStruct)] Guid handler, [MarshalAs(UnmanagedType.LPStruct)] Guid id, [MarshalAs(UnmanagedType.Interface)] out IEnumShellItems items);
+        [PreserveSig] int GetParent(out IShellItem parent);
+        [PreserveSig] int GetDisplayName(uint kind, out IntPtr name);
+    }
+
+    [ComImport, Guid("70629033-e363-4a28-a567-0db78006e6d7"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IEnumShellItems { [PreserveSig] int Next(uint count, out IShellItem item, out uint fetched); }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    private static extern int SHCreateItemFromParsingName(string path, IntPtr context, [MarshalAs(UnmanagedType.LPStruct)] Guid id, [MarshalAs(UnmanagedType.Interface)] out IShellItem item);
+
+    public sealed class StartEntry { public string Name, AppID; }
+
+    private static string NameOf(IShellItem item, uint kind)
+    {
+        IntPtr text;
+        if (item.GetDisplayName(kind, out text) != 0 || text == IntPtr.Zero) return "";
+        try { return Marshal.PtrToStringUni(text); } finally { Marshal.FreeCoTaskMem(text); }
+    }
+
+    // Vacío si Windows no la dio: ahí se usa Get-StartApps.
+    public static StartEntry[] StartEntries()
+    {
+        var found = new List<StartEntry>();
+        IShellItem folder = null; IEnumShellItems items = null;
+        try
+        {
+            if (SHCreateItemFromParsingName("shell:AppsFolder", IntPtr.Zero, typeof(IShellItem).GUID, out folder) != 0) return found.ToArray();
+            if (folder.BindToHandler(IntPtr.Zero, new Guid("94f60519-2850-4924-aa5a-d15e84868039"), typeof(IEnumShellItems).GUID, out items) != 0) return found.ToArray();
+            IShellItem item; uint fetched;
+            while (items.Next(1, out item, out fetched) == 0 && fetched == 1)
+            {
+                try
+                {
+                    string id = NameOf(item, 0x80018001);
+                    if (id.Length > 0) found.Add(new StartEntry { Name = NameOf(item, 0), AppID = id });
+                }
+                finally { Marshal.ReleaseComObject(item); }
+            }
+        }
+        catch (Exception) { found.Clear(); }
+        finally { if (items != null) Marshal.ReleaseComObject(items); if (folder != null) Marshal.ReleaseComObject(folder); }
+        // Por nombre, como las da Windows: de una familia con varias, vale la primera.
+        found.Sort((a, b) => { int by = string.Compare(a.Name, b.Name, StringComparison.CurrentCultureIgnoreCase); return by != 0 ? by : string.CompareOrdinal(a.AppID, b.AppID); });
+        return found.ToArray();
+    }
+
+    // --- Uso de cada aplicación
+
+    // Los programas abiertos, cada uno una vez.
+    public static string[] Running()
+    {
+        var found = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var process in System.Diagnostics.Process.GetProcesses())
+            using (process) { string path = GameBooster.PathOf(process.Id); if (path.Length > 0) found.Add(path); }
+        var list = new string[found.Count]; found.CopyTo(list); return list;
+    }
+
+    public static bool AnyInside(string[] paths, string prefix)
+    {
+        foreach (string path in paths) if (path != null && path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return true;
+        return false;
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex notUse = new System.Text.RegularExpressions.Regex(
+        @"(unins\w*|uninstall\w*|desinstalar|setup|update\w*|maintenancetool)\.exe$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    private static readonly System.Text.RegularExpressions.Regex storeKey = new System.Text.RegularExpressions.Regex(
+        @"_[a-z0-9]{13}!", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    // Qué registros de uso son de esta aplicación. «starts» dice, por identificador del menú Inicio, el nombre reducido de cada una.
+    public static int[] UsesOf(string[] keys, string prefix, string[] family, string[] programs, string package, string token, Hashtable starts)
+    {
+        var found = new List<int>();
+        for (int i = 0; i < keys.Length; i++)
+        {
+            string key = keys[i];
+            bool mine = false;
+            if (key.Length > 3 && key[1] == ':')
+            {
+                if (family != null && family.Length == 2)
+                    mine = key.IndexOf(family[0], StringComparison.OrdinalIgnoreCase) > 0 && key.IndexOf(family[1], StringComparison.OrdinalIgnoreCase) > 0;
+                else if (!string.IsNullOrEmpty(prefix) && key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) mine = !notUse.IsMatch(key);
+                else if (programs != null) foreach (string program in programs) if (string.Equals(program, key, StringComparison.OrdinalIgnoreCase)) { mine = true; break; }
+            }
+            else if (!string.IsNullOrEmpty(package)) mine = key.StartsWith(package + "!", StringComparison.OrdinalIgnoreCase);
+            else if (token.Length >= 3) mine = string.Equals(starts[key] as string, token, StringComparison.OrdinalIgnoreCase) && !storeKey.IsMatch(key);
+            if (mine) found.Add(i);
+        }
+        return found.ToArray();
+    }
+
+    // --- Modelos de IA
+
+    private static readonly HashSet<string> closed = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
+        "node_modules", ".git", ".venv", "venv", "env", "site-packages", "AppData", "$RECYCLE.BIN", "System Volume Information", "LimpiadorIA.Cuarentena", "NitroSweep - Copias" };
+
+    private static bool Excluded(string path, string[] excluded)
+    {
+        foreach (string one in excluded)
+        {
+            string prefix = one.TrimEnd('\\');
+            if (path.Equals(prefix, StringComparison.OrdinalIgnoreCase) || path.StartsWith(prefix + "\\", StringComparison.OrdinalIgnoreCase)) return true;
+        }
+        return false;
+    }
+
+    // Los archivos de modelos de 100 MB o más. No entra en enlaces, proyectos ni carpetas excluidas.
+    public static List<FileInfo> ModelFiles(string[] roots, string[] excluded, string[] extensions)
+    {
+        var files = new List<FileInfo>();
+        var kinds = new HashSet<string>(extensions, StringComparer.OrdinalIgnoreCase);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        excluded = excluded ?? new string[0];
+        foreach (string root in roots)
+        {
+            var pending = new Stack<string>();
+            pending.Push(root);
+            while (pending.Count > 0)
+            {
+                string folder = pending.Pop();
+                if (seen.Contains(folder) || Excluded(folder, excluded)) continue;
+                seen.Add(folder);
+                FileSystemInfo[] children;
+                try { children = new DirectoryInfo(folder).GetFileSystemInfos(); } catch (Exception) { continue; }
+                foreach (var child in children)
+                {
+                    if ((child.Attributes & FileAttributes.ReparsePoint) != 0) continue;
+                    var file = child as FileInfo;
+                    if (file == null) { if (!closed.Contains(child.Name) && !Directory.Exists(child.FullName + "\\.git")) pending.Push(child.FullName); }
+                    else if (file.Length >= 100L * 1024 * 1024 && kinds.Contains(file.Extension)) files.Add(file);
+                }
+            }
+        }
+        return files;
+    }
+
+    public sealed class ModelUse { public int Workflows, Images; public bool[] Used; }
+
+    // Qué modelos nombran los workflows y las imágenes. Lee de a un archivo y lo suelta: juntar todo el texto ocupaba cientos de MB.
+    public static ModelUse ModelsUsed(string[] names, string[] folders, string output, int maxImages, int maxBytes)
+    {
+        var result = new ModelUse { Used = new bool[names.Length] };
+        // El nombre sin extensión alcanza: si aparece el completo, también aparece este.
+        var stems = new string[names.Length];
+        for (int i = 0; i < names.Length; i++) stems[i] = Path.GetFileNameWithoutExtension(names[i]);
+        var finder = new Finder(stems, result.Used);
+        foreach (string folder in folders)
+        {
+            if (!Directory.Exists(folder)) continue;
+            foreach (var json in new DirectoryInfo(folder).EnumerateFiles("*.json", SearchOption.AllDirectories))
+            {
+                if (json.Length > 20L * 1024 * 1024) continue;
+                string text;
+                try { text = File.ReadAllText(json.FullName); } catch (Exception) { continue; }
+                result.Workflows++;
+                finder.Look(text);
+            }
+        }
+        if (Directory.Exists(output))
+        {
+            var images = new List<KeyValuePair<DateTime, string>>();
+            foreach (var png in new DirectoryInfo(output).EnumerateFiles("*.png", SearchOption.AllDirectories)) images.Add(new KeyValuePair<DateTime, string>(png.LastWriteTimeUtc, png.FullName));
+            images.Sort((a, b) => b.Key.CompareTo(a.Key));
+            for (int i = 0; i < images.Count && i < maxImages; i++)
+            {
+                string text = FileTools.PngText(images[i].Value, maxBytes);
+                if (text.Length == 0) continue;
+                result.Images++;
+                finder.Look(text);
+            }
+        }
+        return result;
+    }
+
+    // Busca todos los nombres de una pasada (Aho-Corasick): de a uno, con cien modelos se leía cien veces cada workflow.
+    private sealed class Finder
+    {
+        private readonly List<Dictionary<char, int>> next = new List<Dictionary<char, int>>();
+        private readonly List<int> back = new List<int>();
+        private readonly List<List<int>> ends = new List<List<int>>();
+        private readonly int[] first = new int[char.MaxValue + 1];
+        private readonly char[] lower = new char[char.MaxValue + 1];
+        private readonly bool[] used;
+
+        private int Add() { next.Add(new Dictionary<char, int>()); back.Add(0); ends.Add(null); return next.Count - 1; }
+
+        public Finder(string[] words, bool[] used)
+        {
+            this.used = used;
+            for (int c = 0; c <= char.MaxValue; c++) lower[c] = char.ToLowerInvariant((char)c);
+            Add();
+            for (int i = 0; i < words.Length; i++)
+            {
+                int at = 0;
+                foreach (char raw in words[i]) { char c = lower[raw]; int to; if (!next[at].TryGetValue(c, out to)) { to = Add(); next[at][c] = to; } at = to; }
+                if (ends[at] == null) ends[at] = new List<int>();
+                ends[at].Add(i);
+            }
+            var line = new Queue<int>();
+            foreach (var step in next[0]) { first[step.Key] = step.Value; line.Enqueue(step.Value); }
+            while (line.Count > 0)
+            {
+                int at = line.Dequeue();
+                foreach (var step in next[at])
+                {
+                    back[step.Value] = Step(back[at], step.Key);
+                    line.Enqueue(step.Value);
+                }
+            }
+        }
+
+        private int Step(int at, char c)
+        {
+            int to;
+            while (at != 0) { if (next[at].TryGetValue(c, out to)) return to; at = back[at]; }
+            return first[c];
+        }
+
+        public void Look(string text)
+        {
+            Mark(0);
+            int at = 0;
+            foreach (char raw in text)
+            {
+                char c = lower[raw];
+                at = at == 0 ? first[c] : Step(at, c);
+                for (int end = at; end != 0; end = back[end]) if (ends[end] != null) Mark(end);
+            }
+        }
+
+        private void Mark(int at) { if (ends[at] != null) foreach (int i in ends[at]) used[i] = true; }
+    }
+
+    // --- Programas que ya no están
+
+    private static readonly System.Text.RegularExpressions.Regex passing = new System.Text.RegularExpressions.Regex(
+        @"\\(WindowsApps|Temp|Package Cache|Downloads|Descargas)\\|(unins\w*|setup[^\\]*|install[^\\]*|update[^\\]*)\.exe$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    private static readonly System.Text.RegularExpressions.Regex onlyNumbers = new System.Text.RegularExpressions.Regex(@"^[\d\.]+$");
+
+    // De los programas que Windows recuerda, los que no existen más: nombre reducido y qué registro lo prueba. dates[i] es 0 si no se sabe.
+    public static Dictionary<string, int> Gone(string[] paths, long[] dates, string windows, string[] generic)
+    {
+        var gone = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var alive = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var skip = new HashSet<string>(generic, StringComparer.OrdinalIgnoreCase);
+        var drives = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        for (int i = 0; i < paths.Length; i++)
+        {
+            string path = paths[i];
+            if (!path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) || path.StartsWith(windows, StringComparison.OrdinalIgnoreCase) || passing.IsMatch(path)) continue;
+            string folder, name, root;
+            try { folder = Path.GetDirectoryName(path); name = Path.GetFileNameWithoutExtension(path); root = Path.GetPathRoot(path); } catch (ArgumentException) { continue; } catch (PathTooLongException) { continue; }
+            // Con la unidad desenchufada no sé si el programa sigue ahí.
+            bool plugged;
+            if (!drives.TryGetValue(root, out plugged)) { plugged = Directory.Exists(root); drives[root] = plugged; }
+            if (!plugged) continue;
+            string parent = Path.GetFileName(folder);
+            bool there = File.Exists(path) || Directory.Exists(folder);
+            foreach (string token in new[] { Token(name), onlyNumbers.IsMatch(parent) ? "" : Token(parent) })
+            {
+                if (token.Length < 4 || skip.Contains(token)) continue;
+                // Si el programa existe en algún lado (se mudó o se actualizó), no es un resto.
+                if (there) { alive.Add(token); continue; }
+                int old;
+                if (!gone.TryGetValue(token, out old) || dates[i] > dates[old]) gone[token] = i;
+            }
+        }
+        foreach (string token in alive) gone.Remove(token);
+        return gone;
+    }
+
+    // El nombre reducido a letras y números: lo mismo que ConvertTo-AppToken.
+    public static string Token(string text)
+    {
+        if (string.IsNullOrEmpty(text)) return "";
+        var clean = new System.Text.StringBuilder(text.Length);
+        foreach (char raw in text.Normalize(System.Text.NormalizationForm.FormD))
+        {
+            char c = char.ToLowerInvariant(raw);
+            if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) clean.Append(c);
+        }
+        return clean.ToString();
     }
 }

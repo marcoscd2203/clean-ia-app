@@ -1,6 +1,6 @@
 ﻿# Pendientes de NitroSweep PC Optimizer (antes Clean IA App)
 
-Actualizado el **30/12/2026**. Versión publicada: **2.36.1**. El contexto general está
+Actualizado el **30/12/2026**. Versión publicada: **2.36.2**. El contexto general está
 en [`TRASPASO.md`](TRASPASO.md).
 
 **Pruebas (29/12):** el usuario confirmó que ya probó todas las funciones de las versiones anteriores a la 2.33.0. Esas casillas están marcadas
@@ -13,12 +13,18 @@ en [`TRASPASO.md`](TRASPASO.md).
 
 ## 1. Publicación
 
-La **2.36.2** (30/12) está terminada y falta publicarla. Baja lo que gasta la propia app, a pedido del usuario. Cómo está hecha y lo medido: TRASPASO, «2.36.2».
+La **2.36.3** (30/12) está terminada y falta publicarla. Pasa a C# la primera parte del motor. Cómo está hecha y lo medido: TRASPASO, «2.36.3».
+
+- [x] Comparar los resultados con el motor anterior en la PC del usuario: iguales, salvo programas abiertos que antes no se veían.
+- [ ] Pasar las pruebas en GitHub, firmar, publicar y actualizar la página web.
+- [ ] Seguir con `Get-AppUsage`, el catálogo, `Get-StartupItems` y armar la ventana, que es lo que más pesa.
+
+La **2.36.2** (30/12, PR 78) está publicada y firmada, y la página web ya la ofrece. Baja lo que gasta la propia app, a pedido del usuario. Cómo está hecha y lo medido: TRASPASO, «2.36.2».
 
 - [x] Medir la versión anterior y la nueva con copias aisladas: pico de 419 a 297 MB y procesador de 47 a 33 s en el mismo recorrido.
 - [x] Reproducir el relevo trabado por la revisión de Gemini y comprobar el arreglo.
 - [ ] Ver en la PC del usuario que el guardián quede solo a los cinco minutos de cerrar la ventana, después de entrar a Optimizar.
-- [ ] Decisión del usuario: pasar el motor de PowerShell a C# por etapas.
+- [x] Decisión del usuario: pasar el motor de PowerShell a C# por etapas. Aprobado el 30/12.
 
 La **2.36.1** (30/12, PR 76) está publicada y firmada, la PC del usuario se actualizó sola a las 04:50 y la página web ya la ofrece. Muestra la comparación de FPS en el historial por juego, dice por qué no salió y deja de contar a los programas de capturas como juegos. Cómo está hecha: TRASPASO, «2.36.1».
 

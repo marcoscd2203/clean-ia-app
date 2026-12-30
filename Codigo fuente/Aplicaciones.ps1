@@ -386,8 +386,7 @@ function Get-SteamPlayed {
 # ---------------------------------------------------------------- Aplicaciones instaladas
 
 function ConvertTo-AppToken([string]$text) {
-    if (-not $text) { return '' }
-    return (($text.Normalize('FormD') -replace '\p{Mn}', '').ToLowerInvariant() -replace '[^a-z0-9]', '')
+    return [Engine]::Token($text)
 }
 
 # «VLC media player 3.0.24 (64-bit)» -> «VLC media player».
@@ -426,17 +425,12 @@ function Resolve-AppFolder($values, $shortcuts, [string]$token) {
 
 function Get-StartShortcuts {
     $map = @{}
-    $shell = New-Object -ComObject WScript.Shell
     foreach ($root in @([Environment]::GetFolderPath('CommonPrograms'), [Environment]::GetFolderPath('Programs'))) {
         if (-not [IO.Directory]::Exists($root)) { continue }
-        foreach ($file in @(Get-ChildItem -LiteralPath $root -Filter *.lnk -Recurse -File -ErrorAction SilentlyContinue)) {
-            try {
-                $target = $shell.CreateShortcut($file.FullName).TargetPath
-                if ($target -match '(?i)\.exe$' -and $target -notmatch '(?i)(unins|uninstall|desinstal)') { $map[(ConvertTo-AppToken (Get-CleanAppName $file.BaseName))] = $target }
-            } catch { }
+        foreach ($link in [Engine]::Shortcuts($root)) {
+            if ($link.Target -match '(?i)\.exe$' -and $link.Target -notmatch '(?i)(unins|uninstall|desinstal)') { $map[(ConvertTo-AppToken (Get-CleanAppName $link.Name))] = $link.Target }
         }
     }
-    [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($shell)
     return $map
 }
 
@@ -603,7 +597,9 @@ function Get-InstalledApps($progress) {
 # Windows tarda casi medio segundo en contestar la lista del menú Inicio, y un mismo análisis la pide tres veces.
 function Get-StartEntries {
     if ($script:startEntries -and ((Get-Date) - $script:startEntriesAt).TotalSeconds -lt 30) { return $script:startEntries }
-    $script:startEntries = @(Get-StartApps); $script:startEntriesAt = Get-Date
+    $entries = [Engine]::StartEntries()
+    if (-not $entries.Count) { $entries = @(Get-StartApps) }
+    $script:startEntries = $entries; $script:startEntriesAt = Get-Date
     return $script:startEntries
 }
 
@@ -641,7 +637,7 @@ function Get-AppUsage($progress) {
     if ($progress) { $progress.Texto = 'Mirando cuánto usás cada una…' }
     $usage = Get-UsageRecords
     $played = Get-SteamPlayed
-    $running = @(foreach ($process in [Diagnostics.Process]::GetProcesses()) { try { $process.MainModule.FileName } catch { } finally { $process.Dispose() } }) | Select-Object -Unique
+    $running = [Engine]::Running()
     $services = @()
     $root = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('SYSTEM\CurrentControlSet\Services')
     if ($root) {
@@ -651,28 +647,21 @@ function Get-AppUsage($progress) {
     $startNames = @{}
     try { foreach ($entry in Get-StartEntries) { $startNames[$entry.AppID] = ConvertTo-AppToken (Get-CleanAppName $entry.Name) } } catch { }
 
+    $keys = [string[]]@($usage.Datos | ForEach-Object { [string]$_.Clave })
     foreach ($app in $apps) {
         $token = ConvertTo-AppToken $app.Corto
         $prefix = if ($app.Carpeta) { "$($app.Carpeta)\" } else { $null }
         $family = if ($app.Paquete -match '^(.+)_([a-z0-9]{13})$') { @("\WindowsApps\$($Matches[1])_", "__$($Matches[2])\") } else { $null }
-        foreach ($record in $usage.Datos) {
-            $key = $record.Clave
-            $mine = $false
-            if ($key.Length -gt 3 -and $key[1] -eq ':') {
-                if ($family) { $mine = $key.IndexOf($family[0], [StringComparison]::OrdinalIgnoreCase) -gt 0 -and $key.IndexOf($family[1], [StringComparison]::OrdinalIgnoreCase) -gt 0 }
-                elseif ($prefix -and $key.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) { $mine = $key -notmatch '(?i)(unins\w*|uninstall\w*|desinstalar|setup|update\w*|maintenancetool)\.exe$' }
-                elseif ($app.Programas -contains $key) { $mine = $true }
-            } elseif ($app.Paquete) { $mine = $key.StartsWith("$($app.Paquete)!", [StringComparison]::OrdinalIgnoreCase) }
-            elseif ($token.Length -ge 3) { $mine = $startNames[$key] -eq $token -and $key -notmatch '_[a-z0-9]{13}!' }
-            if (-not $mine) { continue }
+        foreach ($i in [Engine]::UsesOf($keys, $prefix, [string[]]$family, [string[]]@($app.Programas), $app.Paquete, $token, $startNames)) {
+            $record = $usage.Datos[$i]
             $app.Veces += $record.Veces
             if ($record.Fecha -and (-not $app.UltimoUso -or $record.Fecha -gt $app.UltimoUso)) { $app.UltimoUso = $record.Fecha }
         }
         if ($app.SteamId -and $played[$app.SteamId].Fecha) { $app.UltimoUso = $played[$app.SteamId].Fecha }
         if ($prefix) {
-            $app.EnUso = [bool]@($running | Where-Object { $_ -and $_.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase) }).Count
+            $app.EnUso = [Engine]::AnyInside($running, $prefix)
             if (-not $app.Bytes -and -not $app.Componente) { try { $app.Bytes = [long][FileTools]::Measure($app.Carpeta, 0).Bytes } catch { } }
-            $app.Servicio = [bool]@($services | Where-Object { $_.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase) }).Count
+            $app.Servicio = [Engine]::AnyInside([string[]]$services, $prefix)
         }
         $app.Ignorada = $settings.AppsIgnoradas -contains $app.Id
         Set-AppLevel $app $usage.Desde
@@ -1370,24 +1359,9 @@ function Get-GonePrograms {
         foreach ($name in $key.GetValueNames()) { if ($name -match '^[A-Za-z]:\\') { $records += @{ Ruta = ($name -replace $entry[1], ''); Fecha = $null } } }
         $key.Dispose()
     }
-    $gone = @{}; $alive = @{}
-    foreach ($record in $records) {
-        $path = $record.Ruta
-        if ($path -notmatch '(?i)\.exe$' -or $path.StartsWith($windowsPrefix, [StringComparison]::OrdinalIgnoreCase)) { continue }
-        if ($path -match '(?i)\\(WindowsApps|Temp|Package Cache|Downloads|Descargas)\\' -or $path -match '(?i)(unins\w*|setup[^\\]*|install[^\\]*|update[^\\]*)\.exe$') { continue }
-        # Con la unidad desenchufada no sé si el programa sigue ahí.
-        if (-not [IO.Directory]::Exists([IO.Path]::GetPathRoot($path))) { continue }
-        $tokens = @(ConvertTo-AppToken ([IO.Path]::GetFileNameWithoutExtension($path)))
-        $folder = [IO.Path]::GetDirectoryName($path)
-        if ((Split-Path $folder -Leaf) -notmatch '^[\d\.]+$') { $tokens += ConvertTo-AppToken (Split-Path $folder -Leaf) }
-        foreach ($token in $tokens) {
-            if ($token.Length -lt 4 -or $token -in $genericTokens) { continue }
-            # Si el programa existe en algún lado (se mudó o se actualizó), no es un resto.
-            if ([IO.File]::Exists($path) -or [IO.Directory]::Exists($folder)) { $alive[$token] = $true; continue }
-            if (-not $gone[$token] -or ($record.Fecha -and (-not $gone[$token].Fecha -or $record.Fecha -gt $gone[$token].Fecha))) { $gone[$token] = $record }
-        }
-    }
-    foreach ($token in @($alive.Keys)) { $gone.Remove($token) }
+    $gone = @{}
+    $found = [Engine]::Gone([string[]]@($records | ForEach-Object { $_.Ruta }), [long[]]@($records | ForEach-Object { if ($_.Fecha) { ([DateTime]$_.Fecha).Ticks } else { 0 } }), $windowsPrefix, [string[]]$genericTokens)
+    foreach ($token in $found.Keys) { $gone[$token] = $records[$found[$token]] }
     return $gone
 }
 

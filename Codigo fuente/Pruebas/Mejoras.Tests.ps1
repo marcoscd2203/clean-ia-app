@@ -443,3 +443,63 @@ Describe 'Consumo de recursos' {
         @($result) | Should -Be @($true, $true)
     }
 }
+
+Describe 'Motor en C#' {
+    BeforeAll {
+        function New-Sized([string]$path, [long]$bytes) {
+            [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($path))
+            $file = [IO.File]::Create($path); try { $file.SetLength($bytes) } finally { $file.Dispose() }
+        }
+        $script:place = Join-Path $TestDrive 'motor'
+    }
+    It 'reduce los nombres a letras y números, sin acentos' {
+        [Engine]::Token('Cañón Pro – Edición 2.0') | Should -Be 'canonproedicion20'
+        [Engine]::Token('7-Zip') | Should -Be '7zip'
+        [Engine]::Token($null) | Should -Be ''
+    }
+    It 'encuentra todos los modelos que nombra un workflow, también si un nombre está adentro de otro' {
+        $flows = Join-Path $place 'user\default'; [void][IO.Directory]::CreateDirectory($flows)
+        [IO.File]::WriteAllText("$flows\uno.json", '{"a":"SDXL\\Anime-Estilo-V2.safetensors","b":"ojo"}')
+        [IO.File]::WriteAllText("$flows\dos.json", '{"c":"xxanimanime-estilo"}')
+        $names = 'anime-estilo-v2.safetensors', 'estilo.pt', 'estilo-v3.safetensors', 'ojos.pt', 'nime-e.ckpt'
+        $use = [Engine]::ModelsUsed([string[]]$names, [string[]]@((Join-Path $place 'user'), 'C:\no\existe'), (Join-Path $place 'sin-imagenes'), 10, 1MB)
+        $use.Workflows | Should -Be 2; $use.Images | Should -Be 0
+        $use.Used | Should -Be @($true, $true, $false, $false, $true)
+    }
+    It 'busca modelos sin entrar en lo excluido ni en proyectos, y solo los de 100 MB o más' {
+        $models = Join-Path $place 'models'
+        New-Sized "$models\loras\si.safetensors" 120MB; New-Sized "$models\loras\chico.safetensors" 1MB; New-Sized "$models\loras\otro.zip" 120MB
+        New-Sized "$models\venv\no.pt" 120MB; New-Sized "$models\guardados\no.ckpt" 120MB; New-Sized "$models\repo\no.bin" 120MB
+        [void][IO.Directory]::CreateDirectory("$models\repo\.git")
+        $found = Get-ModelFiles @($models, $models, 'C:\no\existe') @{ Exclusiones = @("$models\Guardados\") }
+        @($found | ForEach-Object Name) | Should -Be @('si.safetensors')
+    }
+    It 'reconoce el uso de cada aplicación' {
+        $keys = [string[]]@('C:\App\app.exe', 'C:\App\unins000.exe', 'C:\Otra\otra.exe', 'Familia_abcdefghijklm!App', 'Juego.Id')
+        $starts = @{ 'Juego.Id' = 'juego'; 'Familia_abcdefghijklm!App' = 'juego' }
+        [Engine]::UsesOf($keys, 'c:\app\', $null, @(), $null, 'app', $starts) | Should -Be @(0)
+        [Engine]::UsesOf($keys, $null, $null, @('c:\otra\OTRA.exe'), $null, 'zzz', $starts) | Should -Be @(2)
+        [Engine]::UsesOf($keys, $null, $null, @(), 'Familia_abcdefghijklm', 'juego', $starts) | Should -Be @(3)
+        [Engine]::UsesOf($keys, $null, $null, @(), $null, 'juego', $starts) | Should -Be @(4)
+    }
+    It 'un programa cuenta como borrado solo si no queda en ningún lado' {
+        $gone = [Engine]::Gone([string[]]@('C:\NoExiste1\Perdido\perdido.exe', 'C:\NoExiste1\Perdido\perdido.exe', 'C:\NoExiste1\x\explorer.exe', 'C:\Windows\nada.exe', 'C:\NoExiste1\Cosa\setup.exe'), [long[]]@(0, 5, 0, 0, 0), 'C:\Windows\', [string[]]@('explorer'))
+        @($gone.Keys) | Should -Be @('perdido'); $gone['perdido'] | Should -Be 1
+        $alive = [Engine]::Gone([string[]]@('C:\NoExiste1\y\explorer.exe', "$env:SystemRoot\explorer.exe"), [long[]]@(0, 0), 'Z:\', [string[]]@())
+        $alive.ContainsKey('explorer') | Should -BeFalse
+    }
+    It 'reconoce el tipo de proyecto por el archivo que más pesa' {
+        $code = Join-Path $place 'codigo'
+        New-Sized "$code\web\setup.py" 1; New-Sized "$code\web\package.json" 1; New-Sized "$code\net\Cosa.CSPROJ" 1; New-Sized "$code\nada\leeme.txt" 1
+        @([FileTools]::FindProjects($code, 3, [string[]]@()) | Sort-Object) | Should -Be @("dotnet|$code\net", "node|$code\web")
+    }
+    It 'lee los accesos directos y las aplicaciones del menú Inicio' {
+        $folder = Join-Path $place 'inicio\sub'; [void][IO.Directory]::CreateDirectory($folder)
+        $shell = New-Object -ComObject WScript.Shell; $link = $shell.CreateShortcut("$folder\Bloc.lnk"); $link.TargetPath = "$env:SystemRoot\System32\cmd.exe"; $link.Save()
+        [IO.File]::WriteAllText("$folder\roto.lnk", 'no es un acceso')
+        $found = @([Engine]::Shortcuts((Join-Path $place 'inicio')) | Where-Object { $_.Target })
+        $found.Count | Should -Be 1; $found[0].Name | Should -Be 'Bloc'; $found[0].Target | Should -Be "$env:SystemRoot\System32\cmd.exe"
+        { [Engine]::StartEntries() } | Should -Not -Throw
+        @([Engine]::Running()).Count | Should -BeGreaterThan 0
+    }
+}
