@@ -372,6 +372,15 @@ usuarios. No hay forma de frenarlo después.
 - La espera la hace la versión instalada, no la nueva: el arreglo se nota recién en la actualización que sigue a la 2.10.1.
 - GitHub da 60 consultas por hora sin cuenta a cada conexión. Si se agotan, la app espera 15 minutos y vuelve a probar: pasó con la 2.10.1. Al probar, usar `gh` (con cuenta) y no `Invoke-RestMethod` a su API.
 
+### 2.36.0: informe de la semana
+
+- **De dónde sale:** de `Semana` en `carga.json`, 21 días resumidos (`Get-WeekDay`), con la misma mirada de cada dos minutos: carga de fondo, memoria ocupada, dormidos, memoria recuperada y cuánto usó cada programa. `Dias` sigue igual, con siete días, porque de ahí salen los límites. La primera vez se arma con lo que ya había en `Dias`, sin memoria ni dormidos.
+- **El guardián** agrega la memoria ocupada y los dormidos al final del renglón `carga`; un renglón viejo, sin esos datos, se lee igual (`Import-GuardLoad`).
+- **Qué cuenta como carga de fondo:** los programas que no están adelante y usan al menos 2 % del procesador o 2 MB/s de disco. «Procesador» es el promedio de toda la semana, no de los ratos en que trabajó.
+- **Comparar** (`Get-WeekReport`): solo si las dos semanas tienen tres días y cien miradas. El texto aclara que también influye para qué se usó la PC: no se promete que la diferencia sea del optimizador.
+- **Qué hago** (`Get-LoadAction`): lo que la app hace con cada programa según sus reglas de hoy, no un registro de lo que hizo.
+- **Aviso semanal** (`ResumenSemanal`, apagado de fábrica): empieza por lo que más cargó y al tocarlo abre el informe, que también ofrece activarlo.
+
 ### 2.35.0: perfil por juego, optimizador que decide según la PC y limpieza que se corta y retoma
 
 - **Perfil del juego** (`Get-GameProfile`, `Save-GameProfile`, `Show-GameProfile`): suma `Fuerte`, `Pantalla`, `Vent` (`pNN`) y `Metricas` (`fps`, `todas`, `no`). La ventana esconde lo que esa PC no puede hacer (`$can`).

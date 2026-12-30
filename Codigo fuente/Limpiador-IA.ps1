@@ -1779,7 +1779,7 @@ function New-MenuButton([string]$text, [string]$glyph, [object[]]$entries) {
 }
 $UI.TweakTools = New-MenuButton 'Herramientas' $G.Settings @(
     @('Aligerar la PC ahora', { Start-Lighten }), @('Preparar para jugar', { Start-Lighten $true }),
-    @('Qué trabaja de fondo', { Show-ProcessReport }), @('Qué usa la memoria', { Show-MemoryUse }), @('Optimizar discos', { Show-DriveOptimize }), @('Prueba de velocidad…', { Open-Tool 'velocidad' }), @('Límite por programa…', { Open-Tool 'limites' }), @('Revisar los ajustes de nuevo', { Start-TweakScan }), @('Volver a activar lo que quité…', { Show-OffPrograms }), @('Apps que vienen con Windows…', { Show-BundledApps }))
+    @('Informe de la semana', { Show-WeekReport }), @('Qué trabaja de fondo', { Show-ProcessReport }), @('Qué usa la memoria', { Show-MemoryUse }), @('Optimizar discos', { Show-DriveOptimize }), @('Prueba de velocidad…', { Open-Tool 'velocidad' }), @('Límite por programa…', { Open-Tool 'limites' }), @('Revisar los ajustes de nuevo', { Start-TweakScan }), @('Volver a activar lo que quité…', { Show-OffPrograms }), @('Apps que vienen con Windows…', { Show-BundledApps }))
 $UI.TweakOff = New-Button 'Quitar procesos' $G.Power
 $UI.TweakOff.Add_Click({ Show-RemovePrograms })
 $UI.TweakSecurity = New-MenuButton 'Seguridad' $G.Shield @(
@@ -3767,6 +3767,9 @@ function Get-WeeklySummaryText {
     $week = (Get-Date).AddDays(-7)
     $freed = [long](($history.Liberado | Where-Object { [DateTime]::Parse($_.Fecha) -ge $week } | ForEach-Object { [long]$_.Bytes } | Measure-Object -Sum).Sum)
     $parts = @()
+    # Primero lo que más cargó: el globo corta los textos largos.
+    $heavy = try { @((Get-WeekReport $(if ($App.LoadDiary) { $App.LoadDiary } else { Get-LoadDiary })).Programas)[0] } catch { }
+    if ($heavy) { $parts += "Lo que más cargó de fondo: $($heavy.Nombre)." }
     $parts += if ($freed -gt 0) { "Liberé $(Format-Size $freed)." } else { 'Esta semana no hizo falta liberar espacio.' }
     $forecast = $null; try { $forecast = Get-Forecast } catch { }
     if ($forecast -and $forecast.DiasHastaLleno) { $parts += "A este ritmo $($systemRoot.TrimEnd('')) se llena en $($forecast.DiasHastaLleno) días." }
@@ -3781,7 +3784,7 @@ function Send-WeeklySummary($settings) {
     $last = $settings.UltimoResumenSemanal
     if ($last -and ((Get-Date) - [DateTime]::Parse($last)).TotalDays -lt 7) { return }
     Update-Setting 'UltimoResumenSemanal' (Get-Date).ToString('o')
-    Show-Balloon 'Tu semana' (Get-WeeklySummaryText) 'Historial'
+    Show-Balloon 'Tu semana' (Get-WeeklySummaryText) 'semana'
 }
 
 function Send-FullDiskWarning($settings) {
@@ -5116,13 +5119,14 @@ $UI.GuardTimer.Add_Tick({ $this.Stop(); if (-not $App.Game -and -not $App.Exitin
 function Invoke-LoadGuard {
     $settings = Get-Settings; $all = [ProcessBoard]::Last; $today = (Get-Date).Date
     if (-not $App.Guard -or $App.Guard.Dia -ne $today) { $App.Guard = @{ Dia = $today; Veces = 0; Liberada = 0L } }
-    $App.Guard.Veces++; $App.Guard.Liberada += [Sleeper]::TakeReleased()
+    $freed = [Sleeper]::TakeReleased(); $App.Guard.Veces++; $App.Guard.Liberada += $freed
     $closed = @([Sleeper]::TakeClosed()); if ($closed.Count) { Start-QuietWork 'cerrados' 'Register-ClosedPrograms $entrada' { param($r) if (-not $form.Visible) { Send-ClosedNotice $r } } $closed }
     if (-not $App.UseSaved -or ((Get-Date) - $App.UseSaved).TotalMinutes -ge 30) { $App.UseSaved = Get-Date; [UseWatch]::Save($useFile) }
     if ($settings.OptimizarSolo) {
         if (-not $App.LoadDiary) { $App.LoadDiary = Get-LoadDiary; $App.LoadSaved = Get-Date }
         $idle = $false; try { $idle = [Presence]::IdleSeconds() -ge 300 } catch { }
-        Add-LoadSample $App.LoadDiary $all $idle ([IO.Path]::GetFileNameWithoutExtension([GameBooster]::Foreground().Path))
+        Add-LoadSample $App.LoadDiary $all $idle ([IO.Path]::GetFileNameWithoutExtension([GameBooster]::Foreground().Path)) (Get-Date) ([GameBooster]::Memory()) ([Sleeper]::Count)
+        Add-WeekReleased $App.LoadDiary $freed
         if (((Get-Date) - $App.LoadSaved).TotalMinutes -ge 30) { Save-LoadDiary }
     }
     if ($settings.OptimizarSolo) { Start-ModelRelease $all }
@@ -5145,6 +5149,7 @@ function Start-ModelRelease($all) {
         param($r)
         $answer = @($r | Where-Object { $_ })[-1]; if (-not $answer -or $answer.Liberada -lt 200MB) { return }
         if ($App.Guard) { $App.Guard.Liberada += [long]$answer.Liberada }
+        if ($App.LoadDiary) { Add-WeekReleased $App.LoadDiary $answer.Liberada }
         Set-Status "Un programa de IA tenía un modelo cargado sin usar. Le pedí que lo soltara y quedaron $(Format-Size $answer.Liberada) más de memoria." 'accent'
     } @{ Lista = $idle }
 }
@@ -6924,6 +6929,7 @@ $toolCatalog = @(
     @{ Id = 'velocidad'; Grupo = 'Rendimiento'; Nombre = 'Prueba de velocidad'; Boton = 'Abrir la prueba'; Claves = 'benchmark medir rapidez procesador memoria disco'; Que = 'Mide el procesador, la memoria y el disco en menos de un minuto, y compara con antes de los cambios que hiciste.'; Hacer = { Show-SpeedReport (Get-SpeedReport) } }
     @{ Id = 'trabajo'; Grupo = 'Rendimiento'; Nombre = 'Modo trabajo'; Boton = 'Elegir programas'; Claves = 'concentracion estudiar editar video render silencio avisos'; Que = 'Como el modo juego, para editar, estudiar o generar imágenes: tus programas van primero, los demás esperan y los avisos se callan. No cierra nada.'; Hacer = { Show-WorkMode } }
     @{ Id = 'limites'; Grupo = 'Rendimiento'; Nombre = 'Límite por programa'; Boton = 'Elegir programas'; Claves = 'prioridad baja consume cpu frenar'; Que = 'El programa que elijas trabaja siempre con prioridad baja y no le saca lugar a los demás. Vale mientras NitroSweep esté abierto o en la bandeja.'; Hacer = { Show-ProgramLimits } }
+    @{ Id = 'semana'; Grupo = 'Rendimiento'; Nombre = 'Informe de la semana'; Boton = 'Ver el informe'; Claves = 'resumen semanal carga pesado procesador memoria alivio'; Que = 'Qué programas cargaron más la PC, cuánto alivió el optimizador y cómo viene contra la semana anterior. Todo medido, cada dos minutos.'; Hacer = { Show-WeekReport } }
     @{ Id = 'permisos'; Grupo = 'Seguridad'; Nombre = 'Cámara, micrófono y ubicación'; Boton = 'Ver quién los usa'; Claves = 'permisos privacidad espiar acceso'; Que = 'Qué programas usaron tu cámara, tu micrófono o tu ubicación, y cuándo. Les podés quitar el acceso y devolvérselo.'; Hacer = { Start-PermissionUse } }
     @{ Id = 'controladores'; Grupo = 'Seguridad'; Nombre = 'Controladores con problemas'; Boton = 'Revisar ahora'; Claves = 'drivers viejos dispositivos actualizar'; Que = 'Qué piezas fallan y cuáles tienen un controlador de hace años, con el enlace a la página oficial. No instalo nada.'; Hacer = { Start-DriverCheck } }
     @{ Id = 'borrado'; Grupo = 'Seguridad'; Nombre = 'Borrado seguro'; Boton = 'Elegir qué borrar'; Claves = 'triturar destruir archivos definitivo wipe shred'; Que = 'Escribe encima de los archivos antes de borrarlos, para que sea mucho más difícil recuperarlos. En un SSD no se puede asegurar.'; Hacer = { Start-SecureErase } }
@@ -6933,7 +6939,7 @@ $toolCatalog = @(
 )
 
 function Get-ToolStates {
-    if ($captureDir) { return @{ historial = '2 juegos, 14,5 h'; partidas = '4 juegos, la última copia es de hoy'; velocidad = 'La última es de ayer'; trabajo = 'Apagado'; limites = '1 programa limitado'; tareas = 'Limpiar, el 28/12 a las 22:30' } }
+    if ($captureDir) { return @{ historial = '2 juegos, 14,5 h'; partidas = '4 juegos, la última copia es de hoy'; velocidad = 'La última es de ayer'; trabajo = 'Apagado'; limites = '1 programa limitado'; semana = '7 días medidos'; tareas = 'Limpiar, el 28/12 a las 22:30' } }
     $states = @{}; $settings = Get-Settings
     $log = @((Read-Json $gameLogFile @{}).Values | Where-Object { $_ }); $minutes = [int]($log | ForEach-Object { [int]$_.Minutos } | Measure-Object -Sum).Sum
     $states.historial = if ($log.Count) { "$($log.Count) $(if ($log.Count -eq 1) { 'juego' } else { 'juegos' }), $('{0:0.#}' -f ($minutes / 60)) h" } else { 'Se arma solo cuando jugás con el modo juego' }
@@ -6942,6 +6948,8 @@ function Get-ToolStates {
     $tests = @(Get-SpeedTests); $states.velocidad = if ($tests.Count) { "La última es de $(Format-Age ([DateTime]::Parse($tests[-1].Fecha)))" } else { 'Todavía sin medir' }
     $states.trabajo = if ($App.Work) { "Activo: $($App.Work.Frenados) programas frenados" } else { 'Apagado' }
     $limits = @($settings.Limitados).Count; $states.limites = if ($limits -eq 1) { '1 programa limitado' } elseif ($limits) { "$limits programas limitados" } else { 'Ninguno' }
+    $measured = @((Get-WeekDays $(if ($App.LoadDiary) { $App.LoadDiary } else { Get-LoadDiary })).Keys | Where-Object { $_ -gt (Get-Date).AddDays(-7).ToString('yyyy-MM-dd') }).Count
+    $states.semana = if ($measured -eq 1) { '1 día medido' } elseif ($measured) { "$measured días medidos" } else { 'Se arma con «Optimizar solo» activado' }
     $next = @($settings.Tareas | ForEach-Object { $when = Get-TaskNext $_; if ($when) { @{ Que = $_.Que; Cuando = $when } } } | Sort-Object { $_.Cuando })[0]
     $states.tareas = if ($next) { "$([Idioma]::T($taskNames[[string]$next.Que])), el $($next.Cuando.ToString('d/M')) a las $($next.Cuando.ToString('HH:mm'))" } else { 'Ninguna' }
     $tidy = @(Get-TidyHistory)[0]; if ($tidy) { $states.ordenar = "La última vez fue $(Format-Age ([DateTime]::Parse($tidy.Fecha)))" }
@@ -7007,6 +7015,24 @@ function Add-Row($list, [string]$text, [object[]]$cells, $tag, [string]$tip = ''
     foreach ($cell in $cells) { if ($cell -is [array]) { [void](Add-Cell $row ([string]$cell[0]) $cell[1]) } else { [void](Add-Cell $row ([string]$cell)) } }
     $row.Tag = $tag; $row.ToolTipText = $tip; [void]$list.Items.Add($row)
     return $row
+}
+
+# ---- Informe de la semana
+
+function Show-WeekReport($week = $null) {
+    if (-not $week) { $week = Get-WeekReport $(if ($App.LoadDiary) { $App.LoadDiary } else { Get-LoadDiary }) (Get-Settings) (Get-Date) @(try { Get-ModelFamily } catch { }) }
+    $text = Format-WeekReport $week; $rows = @($week.Programas)
+    if (-not $rows.Count) { [void](Show-Dialog 'Informe de la semana' $text 'Entendido'); return }
+    $list = New-DialogList @(@('Lo que más cargó de fondo', 270), @('Procesador', 100, $true), @('Trabajando', 100, $true), @('Días', 60, $true), @('Qué hago', 230)) 0 $rows.Count 800
+    foreach ($one in $rows) {
+        $row = Add-Row $list $one.Nombre @(@("$($one.Peso.ToString('0.#')) %", $one.Peso), @("$($one.Presente) %", $one.Presente), @([string]$one.Dias, $one.Dias), [Idioma]::T($one.Hago))
+        $row.ToolTipText = $one.Proceso
+    }
+    # Si todavía no recibe el resumen, se lo ofrece acá.
+    $weekly = [bool](Get-Settings).ResumenSemanal
+    if (Show-Dialog 'Informe de la semana' $text $(if ($weekly) { 'Poner un límite…' } else { 'Avisarme cada semana' }) 'Cerrar' $false $list 850) {
+        if ($weekly) { Open-Tool 'limites' } else { Update-Setting 'ResumenSemanal' $true; Update-Setting 'UltimoResumenSemanal' (Get-Date).ToString('o'); Sync-SettingsPage; Set-Status 'Listo: te aviso una vez por semana.' 'accent' }
+    }
 }
 
 # ---- Historial por juego
@@ -8569,7 +8595,7 @@ foreach ($menu in $App.Menus) { [Flourish]::Unfold($menu) }
 $UI.Tray.Add_MouseClick({ if ($_.Button -eq 'Left') { Show-Main } })
 $UI.Tray.Add_BalloonTipClicked({
     Show-Main
-    if ($App.BalloonPage) { Show-Page $App.BalloonPage }
+    if ($App.BalloonPage -eq 'semana') { Open-Tool 'semana' } elseif ($App.BalloonPage) { Show-Page $App.BalloonPage }
 })
 
 # Juegos, presentaciones o algo en pantalla completa: no interrumpo.
@@ -9077,7 +9103,7 @@ function Restore-Relay {
     } catch { }
     if (-not $App.Guard) { $App.Guard = @{ Dia = (Get-Date).Date; Veces = 0; Liberada = 0L } }
     $App.Guard.Liberada += [long]@($back.liberada)[-1]
-    if ($back.renglones) { $App.Guard.Veces += @($back.renglones | Where-Object { $part = $_ -split "`t"; $part[0] -eq 'carga' -and ([DateTime][long]$part[1]).Date -eq (Get-Date).Date }).Count; $App.LoadDiary = Get-LoadDiary; $App.LoadSaved = Get-Date; Import-GuardLoad $App.LoadDiary $back }
+    if ($back.renglones) { $App.Guard.Veces += @($back.renglones | Where-Object { $part = $_ -split "`t"; $part[0] -eq 'carga' -and ([DateTime][long]$part[1]).Date -eq (Get-Date).Date }).Count; $App.LoadDiary = Get-LoadDiary; $App.LoadSaved = Get-Date; Import-GuardLoad $App.LoadDiary $back; Add-WeekReleased $App.LoadDiary ([long]@($back.liberada)[-1]) }
     if (@($back.cerrado).Count) { $App.ClosedNow = @(Register-ClosedPrograms $back.cerrado) }
     try { $App.GuardLast = "$(([DateTime][long]$back.desde[0]).ToString('HH:mm')) – $(([DateTime][long]$back.fecha[0]).ToString('HH:mm'))" } catch { }
     $App.GuardBack = $back
@@ -9661,6 +9687,8 @@ if ($captureDir) {
         $App.Shot.Nombre = "dialogo-$tone-historial"
         $sampleGame = { param($name, $minutes, $fps, $state, $text) [pscustomobject]@{ Nombre = $name; Minutos = $minutes; Partidas = 14; Fps = $fps; Bajo = $fps - 25; Grados = 71; Tendencia = [pscustomobject]@{ Veredicto = $state }; Texto = $text } }
         Show-GameHistory @((& $sampleGame 'Juego de ejemplo' 760 72 'Peor' 'de 90 bajó a 72 FPS'), (& $sampleGame 'Otro juego de ejemplo' 95 140 'Igual' 'anda como siempre'))
+        $App.Shot.Nombre = "dialogo-$tone-semana"
+        Show-WeekReport ([pscustomobject]@{ Dias = 7; Veces = 2840; Fondo = 8.4; Ocupada = 52; Liberada = 14GB; Duermen = 31; Cerrados = 2; Compara = $true; FondoAntes = 11.7; OcupadaAntes = 61; Programas = @(@('Navegador de ejemplo', 3.1, 64, 7, 'Lo duermo si no lo usás'), @('Emulador de ejemplo', 2.2, 18, 4, 'Te cede el paso'), @('Antivirus de ejemplo', 1.4, 35, 7, 'Es del sistema: no lo toco'), @('Actualizador de ejemplo', 0.6, 9, 6, 'Tiene un límite') | ForEach-Object { [pscustomobject]@{ Proceso = 'ejemplo'; Nombre = $_[0]; Peso = $_[1]; Presente = $_[2]; Dias = $_[3]; Hago = $_[4] } }) })
         $App.Shot.Nombre = "dialogo-$tone-partidas"
         $samplePlaces = @(@('Juego de ejemplo', 'C:\Users\Ejemplo\Saved Games\Juego de ejemplo', 48MB), @('Otro juego de ejemplo', 'C:\Users\Ejemplo\Documentos\My Games\Otro', 3GB) | ForEach-Object { [pscustomobject]@{ Nombre = $_[0]; Ruta = $_[1]; Bytes = [long]$_[2] } })
         Show-SaveDialog @{ Lugares = @(); No = @(); Solo = $true } $samplePlaces @([pscustomobject]@{ Unidad = 'E:\'; Nombre = 'Disco externo'; Serie = 'X'; Libre = 420GB })

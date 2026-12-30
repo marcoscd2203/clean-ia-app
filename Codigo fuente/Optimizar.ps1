@@ -1380,10 +1380,30 @@ function Get-BackgroundHogs {
 # Cada dos minutos se anota qué programas de fondo estaban trabajando, con la PC en reposo o en uso. Una vez es una tarea suelta; casi siempre, varios
 # días seguidos, es una carga: ahí conviene un límite que quede, no frenarlo un rato.
 $loadFile = Join-Path $dataFolder 'carga.json'
-function Get-LoadDiary { $diary = Read-Json $loadFile @{}; if ($diary.Dias -isnot [hashtable]) { $diary.Dias = @{} }; $diary }
+function Get-LoadDiary { $diary = Read-Json $loadFile @{}; if ($diary.Dias -isnot [hashtable]) { $diary.Dias = @{} }; [void](Get-WeekDays $diary); $diary }
+
+# El resumen de cada día, para el informe semanal: tres semanas, así se puede comparar una con la anterior. La primera vez sale de lo que ya había.
+function Get-WeekDays([hashtable]$diary) {
+    if ($diary.Semana -isnot [hashtable]) {
+        $diary.Semana = @{}
+        foreach ($key in @($diary.Dias.Keys)) {
+            $day = $diary.Dias[$key]; $new = $diary.Semana[$key] = New-WeekDay; $new.Veces = [int]$day.Reposo + [int]$day.Uso
+            foreach ($name in @($day.Programas.Keys)) { $one = $day.Programas[$name]; $new.Cpu += [double]$one.Cpu; $new.Programas[$name] = @{ Titulo = [string]$one.Titulo; Ruta = [string]$one.Ruta; Mio = [bool]$one.Mio; Veces = [int]$one.Reposo + [int]$one.Uso; Cpu = [double]$one.Cpu } }
+        }
+    }
+    $diary.Semana
+}
+function New-WeekDay { @{ Veces = 0; Cpu = 0.0; Memoria = 0; ConMemoria = 0; Duermen = 0; Liberada = 0L; Programas = @{} } }
+function Get-WeekDay([hashtable]$diary, [DateTime]$now) {
+    $days = Get-WeekDays $diary; $key = $now.ToString('yyyy-MM-dd')
+    if ($days[$key] -isnot [hashtable]) { $days[$key] = New-WeekDay; $oldest = $now.AddDays(-21).ToString('yyyy-MM-dd'); foreach ($day in @($days.Keys)) { if ($day -le $oldest) { $days.Remove($day) } } }
+    $days[$key]
+}
+function Add-WeekReleased([hashtable]$diary, [long]$bytes, [DateTime]$now = (Get-Date)) { if ($bytes -gt 0) { $day = Get-WeekDay $diary $now; $day.Liberada = [long]$day.Liberada + $bytes } }
 
 # $front: el proceso que está adelante, que trabaja porque lo estás usando.
-function Add-LoadSample([hashtable]$diary, $programs, [bool]$idle, [string]$front, [DateTime]$now = (Get-Date)) {
+function Add-LoadSample([hashtable]$diary, $programs, [bool]$idle, [string]$front, [DateTime]$now = (Get-Date), [int]$memory = -1, [int]$asleep = 0) {
+    $week = Get-WeekDay $diary $now; $week.Veces++; $week.Duermen += $asleep; if ($memory -ge 0) { $week.Memoria += $memory; $week.ConMemoria++ }
     $key = $now.ToString('yyyy-MM-dd'); $when = if ($idle) { 'Reposo' } else { 'Uso' }
     if ($diary.Dias[$key] -isnot [hashtable]) {
         $diary.Dias[$key] = @{ Reposo = 0; Uso = 0; Programas = @{} }
@@ -1395,7 +1415,61 @@ function Add-LoadSample([hashtable]$diary, $programs, [bool]$idle, [string]$fron
         $entry = $today.Programas[$program.Name]
         if ($entry -isnot [hashtable]) { $entry = $today.Programas[$program.Name] = @{ Titulo = $program.Title; Ruta = $program.File; Mio = $program.Mine; Reposo = 0; Uso = 0; Cpu = 0.0; Disco = 0.0 } }
         $entry[$when] = 1 + [int]$entry[$when]; $entry.Cpu = [Math]::Round([double]$entry.Cpu + $program.Cpu, 1); $entry.Disco = [Math]::Round([double]$entry.Disco + $program.Disk)
+        $row = $week.Programas[$program.Name]; if ($row -isnot [hashtable]) { $row = $week.Programas[$program.Name] = @{ Titulo = $program.Title; Ruta = $program.File; Mio = $program.Mine; Veces = 0; Cpu = 0.0 } }
+        $row.Veces++; $row.Cpu = [Math]::Round([double]$row.Cpu + $program.Cpu, 1); $week.Cpu = [Math]::Round([double]$week.Cpu + $program.Cpu, 1)
     }
+}
+
+# Lo que hace la app con ese programa, para decirlo en el informe.
+function Get-LoadAction($program, $settings, $family = @()) {
+    if ($program.Ruta -and $program.Ruta -in @($settings.Limitados | ForEach-Object { $_.Ruta })) { return 'Tiene un límite' }
+    if (-not $program.Mio -or -not $program.Ruta -or $program.Ruta.StartsWith($windowsPrefix, [StringComparison]::OrdinalIgnoreCase)) { return 'Es del sistema: no lo toco' }
+    if ($program.Proceso -in $family -or $program.Proceso -match "(?i)$yieldNever") { return 'Lo dejo trabajar' }
+    if ($settings.DormirFondo -and $program.Proceso -notmatch "(?i)$sleepKeep") { return 'Lo duermo si no lo usás' }
+    if ($settings.OptimizarSolo -and $settings.DormirFondo) { return 'Te cede el paso' }
+    'Lo dejo trabajar'
+}
+
+# La semana y la anterior, todo medido. Solo se comparan si las dos tienen al menos tres días y cien miradas: con menos, la diferencia es casualidad.
+function Get-WeekReport([hashtable]$diary, $settings = (Get-Settings), [DateTime]$now = (Get-Date), $family = @()) {
+    $days = Get-WeekDays $diary; $start = $now.AddDays(-7).ToString('yyyy-MM-dd'); $before = $now.AddDays(-14).ToString('yyyy-MM-dd'); $today = $now.ToString('yyyy-MM-dd')
+    $sum = {
+        param($keys)
+        $all = @{ Dias = 0; Veces = 0; Cpu = 0.0; Memoria = 0; ConMemoria = 0; Duermen = 0; Liberada = 0L }
+        foreach ($key in $keys) { $all.Dias++; foreach ($name in 'Veces', 'Cpu', 'Memoria', 'ConMemoria', 'Duermen', 'Liberada') { $all[$name] += $days[$key][$name] } }
+        $all.Fondo = [Math]::Round($all.Cpu / [Math]::Max(1, $all.Veces), 1); $all.Ocupada = if ($all.ConMemoria) { [int]($all.Memoria / $all.ConMemoria) } else { -1 }; $all
+    }
+    $mine = @($days.Keys | Where-Object { $_ -gt $start -and $_ -le $today }); $this = & $sum $mine; $last = & $sum @($days.Keys | Where-Object { $_ -gt $before -and $_ -le $start })
+    $programs = @{}
+    foreach ($key in $mine) {
+        foreach ($name in @($days[$key].Programas.Keys)) {
+            $one = $days[$key].Programas[$name]; if (-not $programs[$name]) { $programs[$name] = @{ Titulo = ''; Ruta = ''; Mio = $true; Veces = 0; Cpu = 0.0; Dias = 0 } }
+            $all = $programs[$name]; $all.Dias++; $all.Veces += [int]$one.Veces; $all.Cpu += [double]$one.Cpu; if ($one.Titulo) { $all.Titulo = [string]$one.Titulo }; if ($one.Ruta) { $all.Ruta = [string]$one.Ruta }; $all.Mio = [bool]$one.Mio
+        }
+    }
+    $list = @(foreach ($name in $programs.Keys) {
+        $one = $programs[$name]; $row = [pscustomobject]@{ Proceso = $name; Nombre = $(if ($one.Titulo) { $one.Titulo } else { $name }); Ruta = $one.Ruta; Mio = $one.Mio; Dias = $one.Dias; Peso = [Math]::Round($one.Cpu / [Math]::Max(1, $this.Veces), 1); Presente = [int](100 * $one.Veces / [Math]::Max(1, $this.Veces)); Hago = '' }
+        $row.Hago = Get-LoadAction $row $settings $family; $row
+    })
+    $closed = 0; $saved = (Get-OptimizerState).Cerrados
+    if ($saved -is [hashtable]) { foreach ($one in $saved.Values) { if (@($one.Dias | Where-Object { $_ -gt $start }).Count) { $closed++ } } }
+    [pscustomobject]@{ Dias = $this.Dias; Veces = $this.Veces; Fondo = $this.Fondo; Ocupada = $this.Ocupada; Liberada = [long]$this.Liberada; Duermen = [int][Math]::Round($this.Duermen / [Math]::Max(1, $this.ConMemoria)); Cerrados = $closed
+                       Compara = $this.Dias -ge 3 -and $last.Dias -ge 3 -and $this.Veces -ge 100 -and $last.Veces -ge 100; FondoAntes = $last.Fondo; OcupadaAntes = $last.Ocupada
+                       Programas = @($list | Where-Object { $_.Peso -ge 0.1 } | Sort-Object Peso -Descending | Select-Object -First 10) }
+}
+
+# Los números de la semana en palabras. Lo que cambió puede deberse a lo que hizo la persona, y se dice.
+function Format-WeekReport($week) {
+    if ($week.Veces -lt 15) { return 'Todavía no medí lo suficiente. Con «Optimizar solo» activado miro la carga cada dos minutos: en un rato ya hay algo para ver.' }
+    $us = [Globalization.CultureInfo]::CurrentCulture
+    $parts = @("Miré la carga $($week.Veces) veces en $($week.Dias) $(if ($week.Dias -eq 1) { 'día' } else { 'días' }). Los programas de fondo usaron en promedio el $($week.Fondo.ToString('0.#', $us)) % del procesador$(if ($week.Ocupada -ge 0) { ", con la memoria al $($week.Ocupada) %" }).")
+    if ($week.Compara) {
+        $parts += "La semana anterior fue $($week.FondoAntes.ToString('0.#', $us)) %$(if ($week.Ocupada -ge 0 -and $week.OcupadaAntes -ge 0) { " y la memoria estuvo al $($week.OcupadaAntes) %" }). También influye para qué usaste la PC."
+    }
+    if ($week.Duermen) { $parts += "En promedio $(if ($week.Duermen -eq 1) { 'dormía 1 proceso' } else { "dormían $($week.Duermen) procesos" })." }
+    if ($week.Liberada -ge 50MB) { $parts += "Recuperé $(Format-Size $week.Liberada) de memoria de lo que no estabas usando, sumando todas las veces." }
+    if ($week.Cerrados) { $parts += "Cerré $(if ($week.Cerrados -eq 1) { '1 programa que no usabas' } else { "$($week.Cerrados) programas que no usabas" })." }
+    $parts -join ' '
 }
 
 # Los que estaban trabajando en un tercio de las veces que se miró, en tres días distintos o más.

@@ -13,6 +13,11 @@ en [`TRASPASO.md`](TRASPASO.md).
 
 ## 1. Publicación
 
+La **2.36.0** suma el informe de la semana, a pedido del usuario. Está en preparación. Cómo está hecha: TRASPASO, «2.36.0».
+
+- [ ] Ver el informe con datos de verdad en la PC del usuario. La comparación con la semana anterior aparece cuando las dos tengan tres días medidos.
+- [ ] Que llegue el aviso semanal y que al tocarlo se abra el informe.
+
 La **2.35.0** (29/12, PR 72) está publicada y firmada, la PC del usuario se actualizó sola a las 23:27 y la página web ya la ofrece. Completa el perfil por juego, hace que el optimizador decida según la PC y mejora la limpieza automática, a pedido del usuario. Cómo está hecha: TRASPASO, «2.35.0».
 
 - [ ] Armar un perfil para un juego de verdad y ver ventiladores, métricas y Hz al abrirlo y al salir. Cambiar los Hz se probó solo con datos armados.
@@ -27,7 +32,7 @@ La **2.34.0** (29/12, PR 69) está publicada y firmada, la PC del usuario se act
 - [ ] Que el usuario active «Cerrar lo que no uso» y ver qué cierra: necesita siete días de uso medido, así que empieza cerca del 1/1/2027.
 - [ ] Abrir un juego de verdad con el guardián en la bandeja y ver que el modo juego se active.
 - [ ] Reiniciar la PC y ver que arranque el guardián solo, con el tiempo de arranque anotado en Diagnóstico.
-- [ ] Ideas para después: informe semanal de qué pesó más y comparar FPS con y sin modo juego.
+- [ ] Idea para después: comparar FPS con y sin modo juego.
 
 La **2.33.1** (29/12, PR 65) está publicada y firmada, y la PC del usuario se actualizó sola a las 07:43. La página web ya la ofrece. A pedido del usuario, ofrece la versión nueva también a quien apagó «Actualizarme sola». Cómo está hecha: TRASPASO, «2.33.1».
 
