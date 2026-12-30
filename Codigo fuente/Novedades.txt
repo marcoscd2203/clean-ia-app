@@ -1,4 +1,14 @@
 ﻿# Novedades de cada versión. La app las muestra después de actualizarse y salen en el Release de GitHub.
+## 2.35.0
+- Perfil por juego completo: además de qué programas cerrar o no tocar, elegís para cada uno los ventiladores, las métricas en pantalla, el monitor a su frecuencia más alta y frenar todo lo demás al máximo. Se aplica solo al abrirlo, y al salir vuelve todo a como estaba.
+- El optimizador automático decide según tu PC: actúa antes cuando la prendés y se abre todo junto, y también si tiene poca memoria o pocos núcleos.
+- A los programas que trabajan fuerte sin ventana, como un emulador o una conversión de video, les pide que te cedan el paso. No los cierra ni los frena: usan lo que sobra. Los juegos, el sonido, los chats, las impresoras y los programas de IA quedan afuera.
+- En una PC con pocos recursos y cargada, apaga sola las transparencias y las sombras de Windows. Lo podés deshacer, y no insiste.
+- Con 8 GB de memoria o menos, Optimizar ofrece agrupar los servicios de Windows para que ocupen menos.
+- La limpieza automática ya no te molesta: si volvés a la PC o abrís un juego, se corta. Empieza por lo que más pesa, así lo grande queda hecho primero.
+- Lo que no pudo limpiar porque el programa estaba abierto ya no espera una semana: lo retoma cuando lo cerrás y dejás la PC libre.
+- En las PC justas, la app dibuja menos animaciones por segundo y le deja antes su lugar en la memoria al guardián.
+- Arreglado: con el contador de FPS usado en una partida, la app completa podía quedarse en memoria en lugar de dejar al guardián.
 ## 2.34.0
 - La app pesa ocho veces menos en la bandeja: al cerrarla queda un guardián de unos 25 MB en lugar de los 200 de antes. Vigila lo mismo y abre la app completa solo cuando hay algo para hacer.
 - Abajo a la derecha ves si el guardián trabaja, en verde, o no, en rojo. Al tocarlo te cuenta qué hace, y si está apagado lo encendés ahí.

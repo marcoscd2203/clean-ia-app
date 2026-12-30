@@ -258,6 +258,7 @@ function Read-Settings {
         RefriLiquida = $false
         VentTodos = ''
         VentUno = ''
+        VentPrestado = $false
         PanelJuego = $false
         PanelEsquina = 'arriba-derecha'
         PanelDatos = @('fps', 'gpu-uso', 'gpu-temp', 'gpu-vent', 'cpu-uso', 'cpu-temp', 'ram-uso')
@@ -1192,13 +1193,14 @@ function Use-CleanupLock([scriptblock]$work) {
 
 # ---------------------------------------------------------------- Limpieza de cachés
 
+# $go: se pregunta antes de cada una; si dice que no, las que faltan quedan para después.
 # $closeApps: lo abierto se cierra, se limpia y se vuelve a abrir. Sin eso (siempre en la limpieza automática), se omite.
-function Invoke-CacheClean($rows, $progress, [string]$origin = 'Manual', [bool]$closeApps = $false) {
+function Invoke-CacheClean($rows, $progress, [string]$origin = 'Manual', [bool]$closeApps = $false, [scriptblock]$go = $null) {
     $running = Get-RunningNames
     $results = New-Object Collections.Generic.List[object]
     $admin = @{}
     Use-CleanupLock {
-        $index = 0
+        $index = 0; $stopped = $false
         foreach ($row in $rows) {
             $index++
             $entry = $row.Entrada
@@ -1206,6 +1208,8 @@ function Invoke-CacheClean($rows, $progress, [string]$origin = 'Manual', [bool]$
             $closed = $null; $reason = 'abierta'
             $result = [pscustomobject]@{ Nombre = $entry.Nombre; Bytes = 0L; Archivos = 0; Fallidos = 0; Omitida = $false; Error = $null; Motivo = $null; Cerrada = $false; SinAbrir = $false }
             $results.Add($result)
+            if ($go -and -not $stopped) { $stopped = -not (& $go) }
+            if ($stopped) { $result.Omitida = $true; $result.Motivo = 'después'; continue }
             # Lo de Windows va al final, con un solo pedido de permiso.
             if ($entry.Admin) { $admin[$entry.Admin] = $result; continue }
             try {
@@ -2755,6 +2759,40 @@ function Select-BusyCaches($rows, $memory, [bool]$low = $false, [DateTime]$now =
     }
 }
 
+# Seguir limpiando sola, o dejar el resto para después: con un juego o algo a pantalla completa se corta siempre; si volviste a la compu, también,
+# salvo que falte lugar. Si ya la estabas usando cuando empezó, sigue de fondo.
+function Test-KeepCleaning([bool]$away, [bool]$low, [bool]$busy, [int]$idle) { -not $busy -and ($low -or -not $away -or $idle -ge 20) }
+function Get-CleaningRule([bool]$low) {
+    $away = $false; try { $away = [Presence]::IdleSeconds() -ge 180 } catch { }
+    [scriptblock]::Create("try { Test-KeepCleaning `$$away `$$low ([Presence]::IsBusy()) ([Presence]::IdleSeconds()) } catch { `$true }")
+}
+
+# Lo que quedó sin limpiar porque su programa estaba abierto, o porque volviste: se retoma apenas se puede, sin esperar a la semana que viene.
+function Select-PendingCaches($rows, $results) {
+    $rows = @($rows); $results = @($results)
+    for ($i = 0; $i -lt $rows.Count -and $i -lt $results.Count; $i++) { if ($results[$i].Omitida -and [long]$rows[$i].Bytes -ge 100MB) { [string]$rows[$i].Id } }
+}
+function Test-PendingDue($memory, [int]$idle, [DateTime]$now = (Get-Date)) {
+    @($memory.Pendientes | Where-Object { $_ }).Count -gt 0 -and $idle -ge 180 -and ($now - [DateTime]::Parse($memory.PendientesFecha)).TotalHours -ge 3
+}
+function Invoke-PendingCleanup($progress) {
+    $settings = Get-Settings; $memory = Get-CleanerMemory; $waiting = @($memory.Pendientes | Where-Object { $_ }); $low = Test-LowSpace $settings
+    $summary = [pscustomobject]@{ Caches = 0L; Papelera = 0L; Cuarentena = 0L; Vencidos = 0; Omitidas = @(); Movidos = 0; Dejadas = @(); Pendientes = 0 }
+    if (-not $waiting.Count) { return $summary }
+    # Las que siguen abiertas ni se miden. Si mientras tanto cambiaste el nivel de su grupo, salen de la lista.
+    $running = Get-RunningNames
+    $mine = @(Get-CacheCatalog $settings $false | Where-Object { -not $_.Admin -and [string]$_.Id -in $waiting -and (Get-CategoryLevel $settings $_.Categoria) -eq 'Automatico' })
+    $open = @($mine | Where-Object { Test-Running $_.Proceso $running }); $free = @($mine | Where-Object { -not (Test-Running $_.Proceso $running) }); $left = @($open | ForEach-Object { [string]$_.Id })
+    if ($free.Count) {
+        $rows = @(Measure-Catalog $free $progress | Where-Object { $_.Bytes -gt 0 } | Sort-Object Bytes -Descending)
+        $results = @(if ($rows.Count) { Invoke-CacheClean $rows $progress 'Automática' $false (Get-CleaningRule $low) })
+        $summary.Caches = [long](($results | Measure-Object Bytes -Sum).Sum); $left += @(Select-PendingCaches $rows $results)
+    }
+    $memory = Get-CleanerMemory; $memory.Pendientes = $left; $memory.PendientesFecha = (Get-Date).ToString('o'); Save-CleanerMemory $memory
+    $summary.Pendientes = $left.Count
+    return $summary
+}
+
 # Cuánta basura hay para limpiar sola. Se mide una vez por día, de fondo.
 function Test-JunkDue($memory, [DateTime]$now = (Get-Date)) { -not $memory.Basura -or ($now - [DateTime]::Parse($memory.Basura.Fecha)).TotalHours -ge 20 }
 function Save-JunkSize {
@@ -2793,7 +2831,7 @@ function Test-CleanupDue($settings, [int]$idleSeconds = -1) {
 # que las apps vuelven a generar.
 function Invoke-AutoCleanup($progress, [string]$origin = 'Automática') {
     $settings = Get-Settings
-    $summary = [pscustomobject]@{ Caches = 0L; Papelera = 0L; Cuarentena = 0L; Vencidos = 0; Omitidas = @(); Movidos = 0; Dejadas = @() }
+    $summary = [pscustomobject]@{ Caches = 0L; Papelera = 0L; Cuarentena = 0L; Vencidos = 0; Omitidas = @(); Movidos = 0; Dejadas = @(); Pendientes = 0 }
 
     # Sola, la app no acorta los plazos aunque falte lugar: eso queda para cuando limpiás vos y lo ves.
     $yours = $origin -eq 'Manual'; $low = Test-LowSpace $settings
@@ -2805,10 +2843,18 @@ function Invoke-AutoCleanup($progress, [string]$origin = 'Automática') {
                 $memory = Get-CleanerMemory; $busy = @(Select-BusyCaches $rows $memory $low); $memory.Basura = $null; Save-CleanerMemory $memory
                 $summary.Dejadas = @($rows | Where-Object { [string]$_.Id -in $busy } | ForEach-Object { $_.Nombre }); $rows = @($rows | Where-Object { [string]$_.Id -notin $busy })
             } catch { }
+            # Primero lo que más pesa: si se corta, lo grande ya está hecho.
+            $rows = @($rows | Sort-Object Bytes -Descending)
         }
-        $results = Invoke-CacheClean $rows $progress $origin
+        $results = @(Invoke-CacheClean $rows $progress $origin $false $(if ($origin -eq 'Automática') { Get-CleaningRule $low }))
         $summary.Caches = [long](($results | Measure-Object Bytes -Sum).Sum)
-        $summary.Omitidas = @($results | Where-Object Omitida | ForEach-Object Nombre)
+        if (-not $yours) {
+            try {
+                $memory = Get-CleanerMemory; $memory.Pendientes = @(Select-PendingCaches $rows $results); $memory.PendientesFecha = (Get-Date).ToString('o'); Save-CleanerMemory $memory
+                $summary.Pendientes = $memory.Pendientes.Count
+            } catch { }
+        }
+        $summary.Omitidas = @($results | Where-Object { $_.Omitida -and $_.Motivo -ne 'después' } | ForEach-Object Nombre)
     }
 
     if ([int]$settings.DiasPapelera -gt 0) {
@@ -2858,7 +2904,7 @@ function Get-AutoCleanupPreview($progress) {
     $rows = @(Measure-Catalog $catalog $progress | Where-Object { $_.Bytes -gt 0 }); $busy = @(Select-BusyCaches $rows (Get-CleanerMemory) (Test-LowSpace $settings))
     foreach ($row in $rows) {
         if ([string]$row.Id -in $busy) { & $add 'Cachés' $row.Nombre 0 "la dejaría: se vuelve a llenar enseguida ($(Format-Size $row.Bytes))" }
-        elseif ($row.Abierta) { & $add 'Cachés' $row.Nombre 0 "la omitiría: está abierta ($(Format-Size $row.Bytes))" }
+        elseif ($row.Abierta) { & $add 'Cachés' $row.Nombre 0 "está abierta: la limpiaría cuando la cierres ($(Format-Size $row.Bytes))" }
         else { & $add 'Cachés' $row.Nombre $row.Bytes (Get-FilesText $row.Archivos) }
     }
     if ([int]$settings.DiasPapelera -gt 0) {
@@ -3258,8 +3304,9 @@ function ConvertFrom-FanChoice([string]$text) {
 
 # Qué velocidad le toca a un ventilador: -1, automática; $null, no tocarlo.
 function Get-FanWish($knob, $settings, [bool]$playing) {
-    $pick = if ($settings.VentUno) { (ConvertFrom-FanChoice $settings.VentUno)[$knob.Key] } elseif ($knob.Connected) { $settings.VentTodos }
-    if (-not $pick) { return $null }
+    # La velocidad del perfil del juego manda mientras se juega. Al salir, el que nunca tuvo una elegida vuelve a la automática.
+    $pick = if ($playing -and $settings.VentJuego -and $knob.Connected) { $settings.VentJuego } elseif ($settings.VentUno) { (ConvertFrom-FanChoice $settings.VentUno)[$knob.Key] } elseif ($knob.Connected) { $settings.VentTodos }
+    if (-not $pick) { return $(if ($settings.VentPrestado -and $knob.Connected) { -1 }) }
     if ($pick -eq 'juego') { $pick = if ($playing) { 'p80' } else { 'auto' } }
     if ($pick -notmatch '^p(\d{1,3})$') { return -1 }
     # Con refrigeración líquida, en el conector del procesador está la bomba: nunca va lenta.

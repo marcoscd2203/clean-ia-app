@@ -907,6 +907,7 @@ function Format-AutoSummary($summary) {
     $text = if ($total -gt 0) { "Liberé $(Format-Size $total): $($parts -join ', ')." } else { 'No había nada para limpiar.' }
     $skipped = @($summary.Omitidas).Count
     if ($skipped) { $text += " Omití $skipped $(if ($skipped -eq 1) { 'app abierta' } else { 'apps abiertas' })." }
+    if ($summary.Pendientes) { $text += ' Lo que quedó lo limpio solo cuando cierres esos programas o dejes la PC libre.' }
     $left = @($summary.Dejadas).Count
     if ($left -eq 1) { $text += ' Dejé una caché que se llena enseguida: vaciarla solo hace más lento al programa.' }
     elseif ($left) { $text += " Dejé $left cachés que se llenan enseguida: vaciarlas solo hace más lentos a los programas." }
@@ -5077,6 +5078,7 @@ function Update-TuneCard {
     }
     if ($settings.OptimizarSolo -and $App.Guard -and $App.Guard.Veces) { $why = "Hoy revisé la carga $($App.Guard.Veces) $(if ($App.Guard.Veces -eq 1) { 'vez' } else { 'veces' })$(if ($App.Guard.Liberada -ge 50MB) { " y liberé $(Format-Size $App.Guard.Liberada) de memoria" }). $why" }
     if ($settings.DormirFondo -and [Sleeper]::Count) { $asleep = @([Sleeper]::Names).Count; $why = "$(if ($asleep -eq 1) { '1 programa duerme' } else { "$asleep programas duermen" }). $why" }
+    $yields = @([Sleeper]::Yielding).Count; if ($settings.OptimizarSolo -and $yields) { $why = "$(if ($yields -eq 1) { '1 trabaja fuerte y te cede el paso' } else { "$yields trabajan fuerte y te ceden el paso" }). $why" }
     $UI.TuneWhy.Text = $why
     $UI.Tips.SetToolTip($UI.TuneWhy, $why)
     $UI.Tips.SetToolTip($UI.ChkTune, 'Una vez por día, cuando no usás la compu, analizo y aplico lo que no quita funciones.')
@@ -5128,7 +5130,7 @@ function Invoke-LoadGuard {
     try { Update-SleepPlan } catch { }
     $asleep = @([Sleeper]::Names); $background = [double](@($all | Where-Object { $_.Kind -eq 'Fondo' -and $_.Name -notin $asleep }) | Measure-Object Cpu -Sum).Sum
     $plan = Get-SweepPlan ([bool]$settings.OptimizarSolo) ([ProcessBoard]::HeavyFront($all)) ([GameBooster]::Memory()) $background
-    [Sleeper]::NoClose([string[]]@(Get-NeverClose))
+    [Sleeper]::NoClose([string[]]@(Get-NeverClose)); [Sleeper]::Courtesy($(if ($settings.OptimizarSolo) { $yieldNever } else { '' }))
     [void][Sleeper]::SweepAsync($plan.Minutos, $plan.Apretar, [bool]$settings.CerrarSinUso)
 }
 
@@ -6484,8 +6486,11 @@ function Show-FanSpeed {
 # Compara lo elegido con lo que hace el servicio y manda solo lo que cambió. Se le da tiempo a responder antes de insistir.
 function Sync-FanSpeed {
     if ($captureDir -or ($App.FanSent -and ((Get-Date) - $App.FanSent).TotalSeconds -lt 5)) { return }
-    $settings = Get-Settings; if (-not $settings.VentTodos -or [BoardFans]::Version -lt 2) { return }
-    $orders = [int[]]@(Get-FanOrders ([BoardFans]::Knobs) $settings ([bool]$App.Game -and -not $App.Exiting))
+    $settings = Get-FanSettings; if (-not ($settings.VentTodos -or $settings.VentJuego -or $settings.VentPrestado) -or [BoardFans]::Version -lt 2) { return }
+    $playing = [bool]$App.Game -and -not $App.Exiting; $orders = [int[]]@(Get-FanOrders ([BoardFans]::Knobs) $settings $playing)
+    # Queda anotado antes de cambiar: si la app se corta en plena partida, al abrirse de nuevo los devuelve.
+    if ($playing -and $settings.VentJuego -and -not $settings.VentPrestado) { Update-Setting 'VentPrestado' $true }
+    elseif (-not $playing -and $settings.VentPrestado -and -not $orders.Count -and @([BoardFans]::Knobs).Count) { Update-Setting 'VentPrestado' $false }
     if ($orders.Count) { $App.FanSent = Get-Date; [void][BoardFans]::Send($orders) }
 }
 
@@ -6493,12 +6498,14 @@ function Sync-FanSpeed {
 $UI.FanTimer = New-Object Windows.Forms.Timer
 $UI.FanTimer.Interval = 5000
 $UI.FanTimer.Add_Tick({ Invoke-FanTick })
-function Test-FanGame { $settings = Get-Settings; return [bool]("$(if ($settings.VentUno) { $settings.VentUno } else { $settings.VentTodos })" -match 'juego') }
+function Get-FanSettings { $settings = Get-Settings; $settings.VentJuego = if ($App.Game) { (Get-GameProfile $App.Game.Ruta).Vent } else { '' }; $settings }
+function Test-FanGame { $settings = Get-Settings; return [bool]($settings.VentPrestado -or @($settings.PerfilesJuego.Values | Where-Object { $_.Vent }).Count -or "$(if ($settings.VentUno) { $settings.VentUno } else { $settings.VentTodos })" -match 'juego') }
 function Set-FanTimer { $App.FanPlaying = $null; if (-not $captureDir -and (Test-FanGame)) { $UI.FanTimer.Start() } else { $UI.FanTimer.Stop() } }
 function Invoke-FanTick {
     $playing = [bool]$App.Game; if ($App.FanPlaying -eq $playing -and $null -ne $App.FanPlaying) { return }
     $heat = 0.0; if (-not [BoardFans]::Wake() -or $null -eq [BoardFans]::Read([BoardFans]::Map, [ref]$heat) -or [BoardFans]::Version -lt 2) { return }
-    if (@(Get-FanOrders ([BoardFans]::Knobs) (Get-Settings) $playing).Count) { Sync-FanSpeed } else { $App.FanPlaying = $playing }
+    $settings = Get-FanSettings
+    if (@(Get-FanOrders ([BoardFans]::Knobs) $settings $playing).Count -or $settings.VentPrestado -ne [bool]($playing -and $settings.VentJuego)) { Sync-FanSpeed } else { $App.FanPlaying = $playing }
 }
 
 # Cómo anda la refrigeración del procesador, en palabras.
@@ -6878,7 +6885,8 @@ function Format-GameEffect($game) {
     if ($game.IA) { $text += " $(Format-ModelWarning $game.IA)" }
     foreach ($hog in @($game.Video | Where-Object { $_ } | Select-Object -First 1)) { $text += " $($hog.Nombre) ocupa $(Format-Size $hog.Bytes) de la memoria de la placa: si lo cerrás, el juego anda mejor." }
     if ($game.Plan -or $game.Modo) { $text += ' Windows va a Alto rendimiento.' }
-    if ($game.Exigente) { $text += ' Este juego venía lento, así que aprieto al máximo.' }
+    if ($game.Hz) { $text += " El monitor va a $($game.Hz) Hz." }
+    if ($game.Fuerte) { $text += ' Aprieto al máximo, como elegiste para este juego.' } elseif ($game.Exigente) { $text += ' Este juego venía lento, así que aprieto al máximo.' }
     return "$text Al salir vuelve todo a como estaba."
 }
 
@@ -7719,6 +7727,9 @@ function Show-RestoreDialog($items) {
 
 # ---- Perfil de un juego
 
+$profileFans = [ordered]@{ '' = 'Como siempre'; p45 = 'Lentos · 45 %'; p60 = 'Intermedios · 60 %'; p80 = 'Rápidos · 80 %'; p100 = 'Al máximo · 100 %' }
+$profileShow = [ordered]@{ '' = 'Como siempre'; fps = 'Solo los FPS'; todas = 'Todas'; no = 'No mostrarlas' }
+
 function Show-GameProfile {
     $game = @($UI.GameList.SelectedItems | ForEach-Object { $_.Tag })[0]
     if (-not $game) { Set-Status 'Tocá primero un juego de la lista.' 'warn'; return }
@@ -7726,49 +7737,62 @@ function Show-GameProfile {
     $names = @(@($own.Cerrar) + @($own.Dejar) | Where-Object { $_ })
     $programs = @(@(Get-GameCloseChoices) + @($names | ForEach-Object { [pscustomobject]@{ Proceso = $_; Nombre = $_; Bytes = 0L } }) | Where-Object { $_ } | Group-Object Proceso | ForEach-Object { $_.Group[0] } |
         Sort-Object @{ Expression = { $_.Proceso -in $names }; Descending = $true }, @{ Expression = 'Bytes'; Descending = $true } | Select-Object -First 8)
-    Show-GameProfileDialog $game $own $programs $(if (Test-TwoCards) { Get-GpuChoice $game.Ruta })
+    # Lo que esta PC no puede hacer no se ofrece, salvo que ya esté elegido.
+    $can = @{ Vent = $own.Vent -or [BoardFans]::Version -ge 2; Pantalla = $own.Pantalla -or @(try { [ScreenRates]::All() | Where-Object { $_.Max -gt $_.Now + 1 } } catch { }).Count }
+    Show-GameProfileDialog $game $own $programs $(if (Test-TwoCards) { Get-GpuChoice $game.Ruta }) $can
 }
 
-function Show-GameProfileDialog($game, $own, $programs, $gpu = $null) {
+# A la izquierda, cómo se juega; a la derecha, qué pasa con cada programa.
+function Show-GameProfileDialog($game, $own, $programs, $gpu = $null, $can = @{ Vent = $true; Pantalla = $true }) {
     $programs = @($programs | Where-Object { $_ })
-    $panel = New-Box 'None' 0 ''
-    $panel.Dock = 'None'; $panel.Size = New-Object Drawing.Size((S 560), (S (40 * $programs.Count + 40)))
-    $App.ProfileChoice = @{ Plan = [bool]$own.Plan; Programas = @{} }
-    for ($i = 0; $i -lt $programs.Count; $i++) {
-        $program = $programs[$i]
-        $name = New-Label $program.Nombre $Fonts.Body '' $false
-        $name.AutoEllipsis = $true; $name.Location = New-Object Drawing.Point(0, (S (40 * $i + 6))); $name.Size = New-Object Drawing.Size((S 340), (S 24))
-        $combo = New-Combo 200
-        $combo.Location = New-Object Drawing.Point((S 360), (S (40 * $i))); $combo.Name = $program.Proceso; $combo.AccessibleName = $program.Nombre
-        foreach ($option in 'Como siempre', 'Cerrarlo', 'No tocarlo') { [void]$combo.Items.Add($option) }
-        $combo.SelectedIndex = if ($program.Proceso -in $own.Cerrar) { 1 } elseif ($program.Proceso -in $own.Dejar) { 2 } else { 0 }
-        $App.ProfileChoice.Programas[$program.Proceso] = $combo.SelectedIndex
-        $combo.Add_SelectedIndexChanged({ $App.ProfileChoice.Programas[$this.Name] = $this.SelectedIndex })
-        $panel.Controls.AddRange(@($name, $combo))
+    $panel = New-Box 'None' 0 ''; $panel.Dock = 'None'
+    $App.ProfileChoice = @{ Plan = [bool]$own.Plan; Fuerte = [bool]$own.Fuerte; Pantalla = [bool]$own.Pantalla; Vent = [string]$own.Vent; Metricas = [string]$own.Metricas; Placa = -1; Programas = @{} }
+    $row = {
+        param($text, $x, $y, $wide, $options, $chosen, $key)
+        $name = New-Label $text $Fonts.Body '' $false
+        $name.AutoEllipsis = $true; $name.Location = New-Object Drawing.Point((S $x), (S ($y + 6))); $name.Size = New-Object Drawing.Size((S $wide), (S 24))
+        $combo = New-Combo 184
+        $combo.Location = New-Object Drawing.Point((S ($x + $wide + 8)), (S $y)); $combo.Name = $key; $combo.AccessibleName = $text
+        foreach ($option in $options) { [void]$combo.Items.Add($option) }
+        $combo.SelectedIndex = [Math]::Max(0, $chosen); $panel.Controls.AddRange(@($name, $combo)); $combo
     }
-    $App.ProfileChoice.Placa = -1
+    $y = 0
+    $combo = & $row 'Métricas en pantalla' 0 $y 176 @($profileShow.Values) @($profileShow.Keys).IndexOf([string]$own.Metricas) 'Metricas'
+    $combo.Add_SelectedIndexChanged({ $App.ProfileChoice.Metricas = @($profileShow.Keys)[$this.SelectedIndex] }); $y += 40
+    if ($can.Vent) {
+        $combo = & $row 'Ventiladores' 0 $y 176 @($profileFans.Values) @($profileFans.Keys).IndexOf([string]$own.Vent) 'Vent'
+        $combo.Add_SelectedIndexChanged({ $App.ProfileChoice.Vent = @($profileFans.Keys)[$this.SelectedIndex] }); $y += 40
+    }
     if ($null -ne $gpu) {
-        $panel.Height = $panel.Height + (S 44); $App.ProfileChoice.Placa = $gpu
-        $label = New-Label 'Placa de video para este juego' $Fonts.Body '' $false
-        $label.Location = New-Object Drawing.Point(0, (S (40 * $programs.Count + 50))); $label.Size = New-Object Drawing.Size((S 340), (S 24))
-        $combo = New-Combo 200
-        $combo.Location = New-Object Drawing.Point((S 360), (S (40 * $programs.Count + 44))); $combo.AccessibleName = $label.Text
-        foreach ($option in 'La que elija Windows', 'La que gasta menos', 'La más potente') { [void]$combo.Items.Add($option) }
-        $combo.SelectedIndex = $gpu
-        $combo.Add_SelectedIndexChanged({ $App.ProfileChoice.Placa = $this.SelectedIndex })
-        $panel.Controls.AddRange(@($label, $combo))
+        $App.ProfileChoice.Placa = $gpu
+        $combo = & $row 'Placa de video' 0 $y 176 @('La que elija Windows', 'La que gasta menos', 'La más potente') $gpu 'Placa'
+        $combo.Add_SelectedIndexChanged({ $App.ProfileChoice.Placa = $this.SelectedIndex }); $y += 40
     }
-    $check = New-Check 'Poner Windows en Alto rendimiento mientras juego' 0 (40 * $programs.Count + 8)
-    $check.Checked = [bool]$own.Plan
-    $check.Add_CheckedChanged({ $App.ProfileChoice.Plan = $this.Checked })
-    $panel.Controls.Add($check)
-    $text = "Qué hago con cada programa cuando abrís este juego. «Como siempre» lo frena hasta que termines. «No tocarlo» sirve, por ejemplo, para el que usás para grabar o hablar.$(if (-not $programs.Count) { ' Para elegir programas, abrilos y volvé a entrar.' })"
-    if (-not (Show-Dialog $game.Nombre $text 'Guardar' 'Cancelar' $false $panel 610)) { return }
-    $chosen = $App.ProfileChoice.Programas
+    $y += 6
+    foreach ($entry in @('Plan', 'Windows en Alto rendimiento', $true), @('Fuerte', 'Frenar todo lo demás al máximo', $true), @('Pantalla', 'Monitor a su frecuencia más alta', [bool]$can.Pantalla)) {
+        if (-not $entry[2]) { continue }
+        $check = New-Check $entry[1] 0 $y; $check.Name = $entry[0]; $check.Checked = [bool]$App.ProfileChoice[$entry[0]]
+        $check.Add_CheckedChanged({ $App.ProfileChoice[$this.Name] = $this.Checked })
+        $panel.Controls.Add($check); $y += 34
+    }
+    $high = $y; $y = 0
+    foreach ($program in $programs) {
+        $combo = & $row $program.Nombre 408 $y 212 @('Frenarlo', 'Cerrarlo', 'No tocarlo') $(if ($program.Proceso -in $own.Cerrar) { 1 } elseif ($program.Proceso -in $own.Dejar) { 2 } else { 0 }) $program.Proceso
+        $App.ProfileChoice.Programas[$program.Proceso] = $combo.SelectedIndex
+        $combo.Add_SelectedIndexChanged({ $App.ProfileChoice.Programas[$this.Name] = $this.SelectedIndex }); $y += 40
+    }
+    $panel.Size = New-Object Drawing.Size((S $(if ($programs.Count) { 812 } else { 372 })), (S ([Math]::Max($high, $y))))
+    $text = "Se aplica solo cuando abrís este juego, y al salir vuelve todo a como estaba.$(if ($programs.Count) { ' «No tocarlo» sirve, por ejemplo, para el que usás para grabar o hablar.' } else { ' Para elegir qué hacer con cada programa, abrilos y volvé a entrar.' })"
+    if (-not (Get-Settings).ModoJuego -and -not $captureDir) { $text += ' Necesita el modo juego activado.' }
+    if (-not (Show-Dialog $game.Nombre $text 'Guardar' 'Cancelar' $false $panel $(if ($programs.Count) { 862 } else { 520 }))) { return }
+    $choice = $App.ProfileChoice; $chosen = $choice.Programas
     $close = @($chosen.Keys | Where-Object { $chosen[$_] -eq 1 } | Sort-Object); $leave = @($chosen.Keys | Where-Object { $chosen[$_] -eq 2 } | Sort-Object)
-    Save-GameProfile $game.Ruta $close $leave $App.ProfileChoice.Plan
-    if ($App.ProfileChoice.Placa -ge 0) { Set-GpuChoice $game.Ruta $App.ProfileChoice.Placa }
-    Set-Status $(if ($close.Count -or $leave.Count -or -not $App.ProfileChoice.Plan) { "Listo: guardé el perfil de $($game.Nombre)." } else { "Listo: $($game.Nombre) usa lo mismo que los demás juegos." }) 'accent'
+    Save-GameProfile $game.Ruta $close $leave $choice.Plan $choice
+    if ($choice.Placa -ge 0) { Set-GpuChoice $game.Ruta $choice.Placa }
+    Set-FanTimer; $denied = $choice.Metricas -in 'fps', 'todas' -and (Test-ElevationPrompt) -and -not (Start-FrameLink)
+    if ($App.Game) { Close-GamePanel; Sync-GamePanel }
+    if ($denied) { Set-Status 'Guardé el perfil, pero sin el permiso de Windows las métricas van sin los FPS.' 'warn'; return }
+    Set-Status $(if ((Get-GameProfile $game.Ruta).Propio) { "Listo: guardé el perfil de $($game.Nombre)." } else { "Listo: $($game.Nombre) usa lo mismo que los demás juegos." }) 'accent'
 }
 
 # ---- Dispositivos con problemas
@@ -8220,6 +8244,7 @@ $panelSizes = 0.85, 1.0, 1.3, 1.6
 $panelColors = @([Drawing.Color]::FromArgb(177, 156, 255), [Drawing.Color]::FromArgb(64, 224, 200), [Drawing.Color]::FromArgb(120, 230, 90), [Drawing.Color]::FromArgb(255, 160, 60), [Drawing.Color]::FromArgb(255, 105, 160), [Drawing.Color]::White)
 $panelBacks = 0.82, 0.5, 0.0
 $panelFps = 'fps', 'fps-bajo', 'cuadro'
+$panelAll = 'fps', 'fps-bajo', 'cuadro', 'gpu-uso', 'gpu-temp', 'gpu-vent', 'gpu-mhz', 'gpu-mem', 'gpu-watts', 'cpu-uso', 'cpu-temp', 'cpu-mhz', 'ram-uso', 'ram-gb', 'hora'
 # Un ejemplo para la vista previa y las capturas.
 function New-PanelSample {
     $data = New-Object 'Collections.Generic.Dictionary[string,double]'
@@ -8370,10 +8395,20 @@ function Stop-FrameLink { if ($App.FrameLink) { Close-GamePanel; $App.FrameLink.
 
 function Close-GamePanel { if ($App.GamePanel) { $App.GamePanel.Close(); $App.GamePanel.Dispose(); $App.GamePanel = $null }; $App.GamePanelId = -1 }
 
+# Lo elegido para todos, o lo del perfil del juego que está abierto. La tecla manda sobre el perfil hasta que termina la partida.
+function Get-PanelSettings {
+    $settings = Get-Settings; if (-not $App.Game) { return $settings }
+    $own = (Get-GameProfile $App.Game.Ruta).Metricas
+    if ($own) { $settings.PanelJuego = $own -ne 'no' }
+    if ($own -eq 'fps') { $settings.PanelDatos = @('fps', 'fps-bajo') } elseif ($own -eq 'todas') { $settings.PanelDatos = $panelAll }
+    if ($App.PanelForce -and $App.PanelForce.Id -eq $App.Game.Id) { $settings.PanelJuego = $App.PanelForce.On }
+    return $settings
+}
+
 # En una partida siguen al juego. Con la tecla también se pueden ver sobre cualquier programa.
 function Sync-GamePanel {
     if ($captureDir) { return }
-    $settings = Get-Settings
+    $settings = Get-PanelSettings
     $id = if ($App.Game -and $settings.PanelJuego) { [int]$App.Game.Id } elseif ($App.PanelFree) { 0 } else { -1 }
     if ($id -eq [int]$App.GamePanelId) { return }
     Close-GamePanel
@@ -8384,6 +8419,7 @@ function Sync-GamePanel {
 }
 
 function Switch-PanelOn {
+    if ($App.Game -and (Get-GameProfile $App.Game.Ruta).Metricas) { $App.PanelForce = @{ Id = $App.Game.Id; On = -not (Get-PanelSettings).PanelJuego }; Sync-GamePanel; Update-PanelCard; return }
     $on = -not (Get-Settings).PanelJuego
     Update-Setting 'PanelJuego' $on
     if ($on -and -not (Get-Settings).ModoJuego) { Enable-GameMode }
@@ -8403,7 +8439,7 @@ function Move-Panel {
     $settings = Get-Settings; $settings.PanelEsquina = @{ 'arriba-izquierda' = 'arriba-derecha'; 'arriba-derecha' = 'abajo-derecha'; 'abajo-derecha' = 'abajo-izquierda'; 'abajo-izquierda' = 'arriba-izquierda' }[[string]$settings.PanelEsquina]
     if (-not $settings.PanelEsquina) { $settings.PanelEsquina = 'arriba-derecha' }
     Save-Settings $settings
-    if ($App.GamePanel) { $App.GamePanel.Apply((New-PanelLook $settings)) }
+    if ($App.GamePanel) { $App.GamePanel.Apply((New-PanelLook (Get-PanelSettings))) }
 }
 
 # Las teclas andan también adentro del juego. Devuelve las que ya usa otro programa.
@@ -8425,7 +8461,7 @@ function Set-PanelKeys([bool]$on) {
 
 # La tarjeta de la página Juegos.
 function Update-PanelCard {
-    $settings = Get-Settings; $on = [bool]$settings.PanelJuego
+    $settings = Get-PanelSettings; $on = [bool]$settings.PanelJuego
     $App.Filling = $true; $UI.PanelOn.Checked = $on; $App.Filling = $false
     $waiting = $on -and (Test-PanelFps $settings) -and -not (Test-FrameLink)
     $UI.PanelFps.Visible = [bool]$waiting; Set-Compact $panelFlow ($panelCard.Width - (S 300))
@@ -8608,6 +8644,16 @@ function Invoke-AutonomyTick {
             if ($total -ge 50MB) { Show-Balloon 'Limpieza automática' $text 'Inicio' }
             $App.AfterRefreshStatus = $text
             Start-Refresh $true
+        })
+        return
+    }
+    # Lo que la última vez estaba abierto, ahora que quizá lo cerraste.
+    if ($settings.AutoLimpieza -and (Test-PendingDue (Get-CleanerMemory) $idle)) {
+        [void](Start-Work 'Limpiando lo que había quedado…' 'Invoke-PendingCleanup $progress' $null {
+            param($r)
+            $summary = $r | Select-Object -Last 1; if (-not $summary.Caches) { return }
+            $text = Format-AutoSummary $summary; if ([long]$summary.Caches -ge 200MB) { Show-Balloon 'Limpieza automática' $text 'Inicio' }
+            $App.AfterRefreshStatus = $text; Start-Refresh $true
         })
         return
     }
@@ -8932,11 +8978,14 @@ function Test-RelayBusy {
 }
 
 function Start-Relay {
+    # Contar los FPS es para la partida. Si Windows no pide permiso para volver a hacerlo, no hay por qué quedarse por eso.
+    if ($App.FrameLink -and -not $App.Game -and -not $App.PanelFree -and -not $form.Visible -and -not (Test-ElevationPrompt)) { Stop-FrameLink }
     if ($form.Visible -or -not $launcherPath -or -not ($modeTray -or (Get-Settings).Bandeja) -or (Test-RelayBusy)) { return }
     $since = if ($App.HiddenAt) { $App.HiddenAt } else { $App.Born }
     $due = Test-RelayDue @{
         Visible = $form.Visible; Ocupada = [bool]$App.Work; Oculta = ((Get-Date) - $since).TotalMinutes; Pendiente = [bool]$App.GuardWork
         SeAbrio = [bool]$App.WasOpen; Primera = -not $modeRelay; Charla = $App.Assist.Charla.Count -gt 0
+        Justa = [Sleeper]::Weak -or [GameBooster]::Memory() -ge 80
     }
     if (-not $due -or (Test-DoNotDisturb)) { return }
     if ($App.RelayFailed -and ((Get-Date) - $App.RelayFailed).TotalHours -lt 6) { return }

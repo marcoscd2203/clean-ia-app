@@ -17,7 +17,7 @@ BeforeAll {
     $gameFile = Join-Path $dataFolder 'juego.json'; $gameLogFile = Join-Path $dataFolder 'partidas.json'; $settingsFile = Join-Path $dataFolder 'ajustes.json'; $loadFile = Join-Path $dataFolder 'carga.json'; $gameServices = @(); $gameShells = '^$'
     $learningFile = Join-Path $dataFolder 'aprendizaje.json'; $aiFolder = Join-Path $dataFolder 'ia'; $aiModelFile = Join-Path $aiFolder 'modelo.json'
     # Todo lo «HKCU» de los ajustes cae debajo de esta clave.
-    $sandbox = 'Software\CleanIAPrueba'
+    $sandbox = "Software\CleanIAPrueba$PID"
     $tweakOwner = "$([Security.Principal.WindowsIdentity]::GetCurrent().User.Value)\$sandbox"
     $desktop = @{ Compilacion = 26200; Portatil = $false; Hibernacion = $true; SistemaEn = 'SSD'; HaySsd = $true
         Planes = @{ '381b4222-f694-41f0-9685-ff5bb260df2e' = 'Equilibrado'; '8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c' = 'Alto rendimiento'; 'a1841308-3541-4fab-bc81-f71556f20b4a' = 'Economizador' } }
@@ -32,7 +32,7 @@ BeforeAll {
     $cv = 'Software\Microsoft\Windows\CurrentVersion'
 }
 
-AfterAll { [Microsoft.Win32.Registry]::CurrentUser.DeleteSubKeyTree('Software\CleanIAPrueba', $false) }
+AfterAll { [Microsoft.Win32.Registry]::CurrentUser.DeleteSubKeyTree("Software\CleanIAPrueba$PID", $false) }
 
 Describe 'Ajustes de Windows' {
     BeforeEach {
@@ -532,6 +532,24 @@ Describe 'Dormir lo que no se usa' {
         [Sleeper]::Sweep(5, 0) | Should -Be 0
         [IO.File]::Exists($note) | Should -BeFalse
     }
+    It 'al que trabaja fuerte sin ventana le pide que ceda el turno, sin frenarlo' {
+        $busy = "$root\cede"; [void][IO.Directory]::CreateDirectory($busy); [IO.File]::Copy("$PSHOME\powershell.exe", "$busy\cede.exe", $true)
+        $work = Start-Process "$busy\cede.exe" '-NoProfile -Command "while($true){}"' -PassThru -WindowStyle Hidden
+        try {
+            $work.PriorityClass = 'Normal'; Start-Sleep -Seconds 3
+            [Sleeper]::Configure('.', '^$', $windowsPrefix, $note); [Sleeper]::Courtesy('^(?!cede$)')
+            [void][Sleeper]::Sweep(5, 0); $work.Refresh(); $work.PriorityClass | Should -Be 'BelowNormal'
+            @([Sleeper]::Yielding) | Should -Be @('cede'); [Sleeper]::Count | Should -Be 0; [Sleeper]::CloseUnused(0, 0) | Should -Be 0; $work.HasExited | Should -BeFalse
+            # Queda anotado, y al pasar adelante vuelve a lo suyo.
+            [IO.File]::ReadAllText($note) | Should -Match "^$($work.Id)\|"
+            [Sleeper]::Wake('cede'); $work.Refresh(); $work.PriorityClass | Should -Be 'Normal'; @([Sleeper]::TakeNotes()) -like '*|cede|*' | Should -HaveCount 0
+            # Apagado, a nadie se le pide nada.
+            [Sleeper]::Courtesy(''); [void][Sleeper]::Sweep(5, 0); $work.Refresh(); $work.PriorityClass | Should -Be 'Normal'
+            [Sleeper]::Courtesy('cede'); [void][Sleeper]::Sweep(5, 0); $work.Refresh(); $work.PriorityClass | Should -Be 'Normal'
+        } finally { [Sleeper]::Courtesy(''); [Sleeper]::WakeAll(); $work.Kill(); $work.WaitForExit() }
+    }
+    It 'nunca le pide que ceda a <_>' -ForEach 'python', 'ollama', 'discord', 'obs64', 'spotify', 'hpscan' { $_ | Should -Match "(?i)$yieldNever" }
+    It 'a <_> sí se lo puede pedir' -ForEach 'qemu-system-x86_64-headless', 'ffmpeg', 'handbrake', 'cl', 'node' { $_ | Should -Not -Match "(?i)$yieldNever" }
     It 'mide el procesador, y no duerme lo que está trabajando fuerte' {
         # Un programa desconocido que ocupa un núcleo entero.
         [IO.File]::Copy("$env:SystemRoot\System32\cmd.exe", "$root\padre\ocupado.exe", $true)
@@ -925,6 +943,10 @@ Describe 'Optimizador automático' {
         }
         foreach ($id in 'apps-fondo', 'telemetria', 'buscador', 'impresion', 'xbox', 'indice', 'animaciones', 'memoria-virtual', 'tope-procesador') { $autoTweaks | Should -Not -Contain $id }
     }
+    It 'los adornos los saca solo si la PC tiene pocos recursos y además está cargada' {
+        Test-AutoTweak 'transparencias' $true 1 | Should -BeTrue; Test-AutoTweak 'transparencias' $true 0 | Should -BeFalse; Test-AutoTweak 'transparencias' $false 2 | Should -BeFalse
+        Test-AutoTweak 'publicidad' $false 0 | Should -BeTrue; Test-AutoTweak 'impresion' $true 2 | Should -BeFalse; Test-AutoTweak 'animaciones' $true 2 | Should -BeFalse
+    }
     It 'lo deshecho no vuelve, y no insiste con lo que ya aplicó' {
         Add-TweakRejection @('publicidad')
         @((Invoke-AutoOptimize).Hechos).Count | Should -Be 0
@@ -1016,9 +1038,12 @@ Describe 'Qué carga la PC' {
         $load = Get-PcLoad $report; $load.Libre | Should -BeGreaterThan 0; $load.WindowsBytes | Should -BeGreaterThan 50MB
     }
     It 'aprieta más con un programa pesado, con poca memoria o con mucho trabajo de fondo' {
-        (Get-SweepPlan $true '' 40 2).Minutos | Should -Be 5
-        (Get-SweepPlan $true 'Editor' 40 2).Minutos | Should -Be 1; (Get-SweepPlan $true 'Editor' 40 2).Apretar | Should -Be 50
-        (Get-SweepPlan $true '' 75 2).Motivo | Should -Be 'memoria'; (Get-SweepPlan $true '' 40 22).Motivo | Should -Be 'procesador'
+        (Get-SweepPlan $true '' 40 2 $false 60).Minutos | Should -Be 5
+        (Get-SweepPlan $true 'Editor' 40 2 $false 60).Minutos | Should -Be 1; (Get-SweepPlan $true 'Editor' 40 2 $false 60).Apretar | Should -Be 50
+        (Get-SweepPlan $true '' 75 2 $false 60).Motivo | Should -Be 'memoria'; (Get-SweepPlan $true '' 40 22 $false 60).Motivo | Should -Be 'procesador'
+        # Recién prendida, y en una PC con pocos recursos, actúa antes.
+        (Get-SweepPlan $true '' 40 2 $false 3).Motivo | Should -Be 'arranque'; (Get-SweepPlan $true '' 62 2 $true 60).Motivo | Should -Be 'memoria'; (Get-SweepPlan $true '' 62 2 $false 60).Motivo | Should -Be ''
+        (Get-SweepPlan $true '' 40 2 $true 60).Minutos | Should -Be 3; (Get-SweepPlan $false '' 40 2 $true 3).Minutos | Should -Be 5
         # Sin «Optimizar solo» no cambia nada de lo que ya hacía.
         (Get-SweepPlan $false 'Editor' 95 50).Minutos | Should -Be 5
     }

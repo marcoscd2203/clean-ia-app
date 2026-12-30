@@ -223,6 +223,27 @@ Describe 'Perfil de un juego' {
         (Get-GameProfile 'D:\Steam\steamapps\common\Otro\x.exe').Propio | Should -BeFalse
         Save-GameProfile $path @() @() $true; (Get-GameProfile $path).Propio | Should -BeFalse
     }
+    It 'guarda ventiladores, métricas, pantalla y fuerza, y descarta lo que no entiende' {
+        $path = 'D:\J\Ejemplo\juego.exe'
+        Save-GameProfile $path @() @() $true @{ Fuerte = $true; Pantalla = $true; Vent = 'p80'; Metricas = 'fps' }
+        $own = Get-GameProfile $path; $own.Propio | Should -BeTrue; $own.Fuerte | Should -BeTrue; $own.Pantalla | Should -BeTrue; $own.Vent | Should -Be 'p80'; $own.Metricas | Should -Be 'fps'; $own.Plan | Should -BeTrue
+        Save-GameProfile $path @() @() $true @{ Vent = 'rapido'; Metricas = 'otra' }
+        $own = Get-GameProfile $path; $own.Vent | Should -Be ''; $own.Metricas | Should -Be ''; $own.Fuerte | Should -BeFalse
+        Save-GameProfile $path @() @() $true @{ Fuerte = $false; Pantalla = $false; Vent = ''; Metricas = '' }; (Get-GameProfile $path).Propio | Should -BeFalse
+    }
+    It 'un perfil guardado por una versión anterior sigue valiendo' {
+        $settings = Get-Settings; $settings.PerfilesJuego[(Get-GameFolder 'C:\J\juego.exe').ToLowerInvariant()] = @{ Cerrar = @('navegador'); Dejar = @(); Plan = $false }; Save-Settings $settings
+        $own = Get-GameProfile 'C:\J\juego.exe'; $own.Cerrar | Should -Be 'navegador'; $own.Plan | Should -BeFalse; $own.Fuerte | Should -BeFalse; $own.Vent | Should -Be ''; $own.Metricas | Should -Be ''
+    }
+    It 'con el perfil a fondo aprieta desde el principio y lo cuenta' {
+        Mock Test-CanQuiet { $false }; Mock Get-TweakValue { @{ Dato = 'x' } }; Mock Measure-Background { 0 }; Mock Switch-GameServices { }; Mock Clear-GameMemory { 0 }; Mock Clear-VideoMemory { @{ Quedan = @(); Liberada = 0 } }
+        Save-GameProfile 'C:\J\juego.exe' @() @() $true @{ Fuerte = $true }
+        $r = Start-GameMode 999999 'C:\J\juego.exe'; $r.Exigente | Should -BeTrue; $r.Fuerte | Should -BeTrue; $r.Propio | Should -BeTrue; [void](Stop-GameMode)
+    }
+    It 'el monitor se devuelve solo si sigue como lo dejó la app' {
+        [ScreenRates]::Now('\\.\NOEXISTE') | Should -Be 0; [ScreenRates]::Raise('\\.\NOEXISTE') | Should -Be 0; [ScreenRates]::Put('\\.\NOEXISTE', 60) | Should -BeFalse
+        Get-GameScreen 999999 | Should -BeNullOrEmpty
+    }
     It 'a lo que pediste no tocar no lo frena' {
         $path = [GameBooster]::PathOf($PID); $name = [Diagnostics.Process]::GetCurrentProcess().ProcessName
         $other = Start-Process (Join-Path $env:SystemRoot 'System32\ping.exe') '-n 60 127.0.0.1' -WindowStyle Hidden -PassThru

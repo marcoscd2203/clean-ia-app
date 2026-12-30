@@ -205,7 +205,7 @@ public static class Guard
         Build(icon); UseWatch.Load(UseFile);
         Sleeper.Configure(One("cuidar"), One("ayudantes"), One("windows"), Path.Combine(Folder, "dormidos.txt")); Sleeper.Watch(true);
         if (fresh) Sleeper.Repair(); else Sleeper.Unpack(Many("dormido").ToArray());
-        Sleeper.NoClose(Many("nocerrar").ToArray()); Sleeper.Avoid(new List<string>(asked).ToArray());
+        Sleeper.Courtesy(auto ? One("ceder") : ""); Sleeper.NoClose(Many("nocerrar").ToArray()); Sleeper.Avoid(new List<string>(asked).ToArray());
         LeakWatch.Load(Many("memoria").ToArray());
         if (spikes) LeakWatch.Start();
         if (installs) { InstallWatch.Start(Many("raiz").ToArray(), Many("saltar").ToArray()); if (!fresh) InstallWatch.Continue(); }

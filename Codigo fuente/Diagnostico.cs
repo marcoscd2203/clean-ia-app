@@ -40,7 +40,7 @@ public static class StartupState
     }
 }
 
-// Cada monitor: a cuántos Hz está y el máximo que admite con la resolución que usa. Solo lee.
+// Cada monitor: a cuántos Hz está y el máximo que admite con la resolución que usa.
 public static class ScreenRates
 {
     public sealed class Rate { public int Now, Max; }
@@ -72,6 +72,26 @@ public static class ScreenRates
             list.Add(new Rate { Now = now.Hertz, Max = most });
         }
         return list.ToArray();
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int ChangeDisplaySettingsExW(string device, ref Mode mode, IntPtr window, int flags, IntPtr extra);
+    public static int Now(string device) { var now = new Mode(); now.Size = (short)Marshal.SizeOf(typeof(Mode)); return EnumDisplaySettingsW(device, -1, ref now) ? now.Hertz : 0; }
+
+    // Sube un monitor a lo más que admite sin cambiar la resolución, los colores ni nada más. Devuelve los Hz que quedaron, o 0 si no hizo falta.
+    public static int Raise(string device)
+    {
+        var now = new Mode(); now.Size = (short)Marshal.SizeOf(typeof(Mode)); if (!EnumDisplaySettingsW(device, -1, ref now)) return 0;
+        int most = now.Hertz; var mode = new Mode(); mode.Size = now.Size;
+        for (int j = 0; EnumDisplaySettingsW(device, j, ref mode); j++) if (mode.Width == now.Width && mode.Height == now.Height && mode.Bits == now.Bits && (mode.Flags & 2) == (now.Flags & 2)) most = Math.Max(most, mode.Hertz);
+        return most > now.Hertz + 1 && Put(device, most) ? most : 0;
+    }
+
+    // No se guarda en Windows: si la app se corta, al reiniciar o cerrar sesión vuelve solo. Antes de cambiar se prueba que el monitor lo acepte.
+    public static bool Put(string device, int hertz)
+    {
+        var mode = new Mode(); mode.Size = (short)Marshal.SizeOf(typeof(Mode)); if (!EnumDisplaySettingsW(device, -1, ref mode)) return false;
+        mode.Hertz = hertz; mode.Fields = 0x400000;
+        return ChangeDisplaySettingsExW(device, ref mode, IntPtr.Zero, 2, IntPtr.Zero) == 0 && ChangeDisplaySettingsExW(device, ref mode, IntPtr.Zero, 0, IntPtr.Zero) == 0;
     }
 }
 
