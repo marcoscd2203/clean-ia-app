@@ -1219,3 +1219,13 @@ Describe 'Lo que se cerró por falta de uso' {
     }
     It 'impresoras y nube no se tocan: <_>' -ForEach @('HPScan', 'E_YATIYKE', 'EPSON Status Monitor', 'CNMNSST2', 'BrStMonW', 'PrintDisp', 'OneDrive', 'GoogleDriveFS', 'Dropbox', 'iCloudServices', 'MEGAsync', 'pCloud') { $_ -match "(?i)$sleepKeep" | Should -BeTrue }
 }
+
+Describe 'Tareas programadas' {
+    It 'una tarea que no existe no tiene estado, y las de Windows no aparecen entre las propias' {
+        Get-TaskState '\No existe\' 'nada' | Should -BeNullOrEmpty
+        @(Get-OwnTasks | Where-Object { $_.TaskPath -like '\Microsoft\*' }).Count | Should -Be 0
+    }
+    It 'da el mismo estado que Windows' {
+        foreach ($task in @(Get-ScheduledTask | Select-Object -First 15)) { (Get-TaskState $task.TaskPath $task.TaskName) -eq 1 | Should -Be ([string]$task.State -eq 'Disabled') }
+    }
+}

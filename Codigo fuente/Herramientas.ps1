@@ -130,7 +130,7 @@ function Find-Processors([string]$text) {
 }
 
 function Get-Hardware {
-    $cpu = @(try { Get-CimInstance Win32_Processor -ErrorAction Stop } catch { })[0]
+    $cpu = @(try { Get-CimInstance Win32_Processor -Property Name -ErrorAction Stop } catch { })[0]
     $cards = @(try { Get-CimInstance Win32_VideoController -ErrorAction Stop | Where-Object { $_.PNPDeviceID -match '(?i)VEN_(10DE|1002|8086)' } } catch { })
     $best = @($cards | ForEach-Object { [pscustomobject]@{ Nombre = [string]$_.Name; Puntos = [int](@(Find-Cards $_.Name | Sort-Object Puntos -Descending)[0].Puntos) } } | Sort-Object Puntos -Descending)[0]
     $sticks = @(try { Get-CimInstance Win32_PhysicalMemory -ErrorAction Stop } catch { })

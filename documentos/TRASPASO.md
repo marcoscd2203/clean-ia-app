@@ -17,7 +17,7 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 
 | Qué | Dónde |
 |---|---|
-| Código al día | `main` en GitHub, con la 2.36.2; la 2.36.3 está en la rama `claude/motor-csharp-1` |
+| Código al día | `main` en GitHub, con la 2.36.3; la 2.36.4 está en la rama `claude/motor-csharp-2` |
 | Copias de trabajo | `D:\Clean App\.claude\worktrees\`: una por sesión. Antes de usar una vieja, compararla con `origin/main` |
 | Carpeta principal | `D:\Clean App`: rama `main`. El 29/12 estaba 139 commits atrás: antes de trabajar ahí, traer lo último de GitHub |
 | GitHub | `https://github.com/marcoscd2203/clean-ia-app` (**público**), rama principal `main` |
@@ -372,6 +372,25 @@ usuarios. No hay forma de frenarlo después.
 - La espera la hace la versión instalada, no la nueva: el arreglo se nota recién en la actualización que sigue a la 2.10.1.
 - GitHub da 60 consultas por hora sin cuenta a cada conexión. Si se agotan, la app espera 15 minutos y vuelve a probar: pasó con la 2.10.1. Al probar, usar `gh` (con cuenta) y no `Invoke-RestMethod` a su API.
 
+### 2.36.4: optimizador, limpiador y colores de la ventana
+
+- **`PcLook`** (`Ayudantes.cs`): lecturas rápidas. El uso del procesador sale de dos lecturas de `GetSystemTimes`, sin contar a la app: `LoadPercentage` de
+  `Win32_Processor` hace esperar un segundo por consulta, también si se pide la clase entera. Las líneas PCI Express van por `cfgmgr32` (antes, `Get-PnpDeviceProperty`, 300 ms).
+- **Tareas programadas** (`Get-TaskState`, `Get-OwnTasks` en `Optimizar.ps1`): con `Schedule.Service`. `Get-ScheduledTask` tarda 350 ms por llamada y queda de respaldo.
+- **Medido en la PC del usuario, segunda vuelta:** `Get-SystemAnalysis` de 3,1 a 1,1 s; `Get-Hardware` de 1,1 a 0,04 s; `Get-Launchers` de 0,9 a 0,55 s. Mismo plan y puntaje; 208 tareas
+  y 64 programas de arranque iguales.
+- **`PcLook.Table`**: lo que usa `ConvertTo-Hashtable` para cada archivo de datos. 28 casos comparados, iguales: de 499 a 17 ms. `Get-Spikes` de 242 a 32 ms y `Get-Diagnosis` de 849 a 386.
+- **`Painter`** (`Ayudantes.cs`): colores del tema y márgenes. Comparados 766 controles en los dos temas: ninguno distinto. El hilo de la ventana gasta 0,5 s menos al abrir (dos corridas).
+- **Descartado:** agregar los controles con el acomodo frenado (`Add-Stack`). Ganaba 0,2 s y los carteles ocultos arrancaban con otra forma.
+- **Limpiador:** `apps:instaladores` (paquete de versiones **anteriores** del navegador y el de Chrome; el `setup.exe` de al lado desinstala y no se toca), `apps:actualizaciones`
+  (`*-updater\pending`, 14 días) y `LocalLow\NVIDIA\DXCache`. Una ruta del catálogo ahora puede ser un solo archivo (`FileTools.DeleteFiles`).
+- **El paquete de Brave y Vivaldi no es un resto:** el código de Brave (`chromium_src/chrome/installer/setup/unpack_archive.cc`, brave-core PR 31937) le aplica la próxima actualización al
+  `chrome.7z` instalado; si falta, ese intento falla con `DIFF_PATCH_SOURCE_MISSING` y hace falta el instalador entero. Chrome abandonó eso y borra el archivo él mismo. Por eso el de la versión
+  instalada va en la categoría `paquetes`: `SoloPreguntar`, sin marcar y con el costo escrito. No se probó borrarlo en una PC real.
+- **El motor sin los ayudantes:** `Mudar-Instalacion.ps1` carga `Motor.ps1` solo. `ConvertTo-Hashtable` usa `PcLook` si existe y, si no, la versión en PowerShell. Sin ese respaldo `Read-Json`
+  tomaba el error por un archivo dañado y devolvía los valores por defecto. Toda función básica que pase a C# necesita lo mismo.
+- **Avisos del compilador:** las pruebas compilan con `Add-Type`, que los toma como errores. `Compilar.ps1` no: un campo sin asignar pasa acá y falla en GitHub.
+
 ### 2.36.3: primera parte del motor en C#
 
 El usuario aprobó el 30/12 pasar el motor de PowerShell a C# por etapas. Esta es la primera, y solo toca partes que **leen**: qué se puede borrar lo siguen decidiendo `Test-SafePath`, `Test-PersonalPath` y `Test-Excluded`, en PowerShell y con las mismas reglas.
@@ -380,7 +399,7 @@ El usuario aprobó el 30/12 pasar el motor de PowerShell a C# por etapas. Esta e
 - **`ModelsUsed`** lee de a un archivo y busca todos los nombres de una pasada. Antes juntaba todo el texto en memoria y lo recorría una vez por modelo.
 - **`FindProjects`** lee cada carpeta una sola vez, en lugar de hacer hasta trece consultas.
 - **`tamanos.json`** (`Get-KnownFolderSize`): cuánto ocupa la carpeta de cada programa que no dice su tamaño. Vale una semana, o hasta que cambie la fecha de la carpeta. Medirlas era más de un tercio de `Get-AppUsage`: con los tamaños ya guardados baja de 1,4 a 0,7 s.
-- **Relevo trabado por un aviso** (`Test-RelayBusy`): después de actualizarse sola, el aviso «Me actualicé…» espera a que haya alguien usando la PC, y mientras tanto la app no le dejaba el lugar al guardián. Visto en la PC del usuario con la 2.36.2: 205 MB, con la PC sin usar hacía una hora. Ahora el aviso viaja en `guardia.txt` con la clave `aviso` y lo da el guardián (`Guard.Tell`); si la completa vuelve antes, se lo devuelve en `guardia-vuelta.txt`. Reproducido en copias aisladas: la anterior sigue entera (221 MB), la nueva queda en 24 MB. Falta ver el globo en pantalla.
+- **Relevo trabado por un aviso** (`Test-RelayBusy`): después de actualizarse sola, el aviso «Me actualicé…» espera a que haya alguien usando la PC, y mientras tanto la app no le dejaba el lugar al guardián. Visto en la PC del usuario con la 2.36.2: 205 MB, con la PC sin usar hacía una hora. Ahora el aviso viaja en `guardia.txt` con la clave `aviso` y lo da el guardián (`Guard.Tell`); si la completa vuelve antes, se lo devuelve en `guardia-vuelta.txt`. Reproducido en copias aisladas: la anterior sigue entera (221 MB), la nueva queda en 24 MB. En la PC del usuario, la 2.36.3 se instaló sola el 30/12 a las 16:30 y quedó solo el guardián, con 33 MB. Falta ver el globo en pantalla.
 - **Al probar el relevo en una copia,** poner `UltimaVersionVista` en sus ajustes: el diálogo de novedades también lo frena.
 - **Fechas hacia C#:** van como `Ticks` en `long[]`. Un `DateTime` que viene de PowerShell puede llegar envuelto en `PSObject`, y `is DateTime` da falso.
 - **Medido en la PC del usuario:** sugerencias, segunda vuelta, de 1,8 a 0,9 s. Apertura completa en copias aisladas: de 23,9 s de procesador (una corrida) a entre 19,1 y 20,4 s (tres corridas), de los que unos 6 s son armar la ventana.
@@ -801,6 +820,7 @@ Todo está en `Cuidado.ps1` y se ve en Diagnóstico (`Get-CareDiagnosis`), Suger
 | 29/12/2026 | **2.34.0 (PR 69):** guardián de 24 MB en la bandeja en lugar de 203, uso medido de cada programa, cerrar lo que no se usa, aligerar ahora, Optimizar con más lugar para la lista, coolers girando en Rendimiento y hora con segundos en el juego |
 | 29/12/2026 | **2.35.0 (PR 72):** perfil por juego con ventiladores, métricas y monitor, optimizador que decide según la PC y pide ceder el paso, y limpieza automática que se corta y retoma lo pendiente |
 | 30/12/2026 | **2.36.0 (PR 74):** informe de la semana con lo que más cargó la PC, qué hace la app con cada programa y la comparación con la semana anterior |
+| 30/12/2026 | **2.36.4:** «Analizar mi PC» en un tercio del tiempo, colores de la ventana en C# y tres limpiezas nuevas |
 | 30/12/2026 | **2.36.3:** primera parte del motor en C#: sugerencias, modelos, proyectos y programas borrados. El guardián ya no espera a que se vea el aviso de actualización |
 | 30/12/2026 | **2.36.2 (PR 78):** la app gasta menos memoria y procesador, y el guardián ya no queda esperando por una revisión de Gemini |
 | 30/12/2026 | **2.36.1 (PR 76):** la comparación de FPS en el historial por juego, por qué no salió, y los programas de capturas dejan de contar como juegos |
@@ -849,7 +869,7 @@ Todo está en `Cuidado.ps1` y se ve en Diagnóstico (`Get-CareDiagnosis`), Suger
 2. **Capturas del README:** muestran la 2.8.2. Las de la página web ya están al día. Se hacen con una copia del código fuera del repo: otra carpeta de datos en
    `Motor.ps1` y, en el bloque de `--captura`, `CacheRows` y los ajustes de `Tune` y `Tweaks` con ejemplos, y `Suggestions`, `Apps`, `Startup` y `Limits` vacíos. Con
    `--escala 1.25` salen de 1457 × 903. Inicio, Aplicaciones, Arranque y Disco todavía no tienen datos de ejemplo.
-3. **Motor más liviano (aprobado el 30/12; la primera parte va en la 2.36.3):** pasar de PowerShell a C# por etapas: análisis y limpieza, optimizador y juegos, y la ventana.
+3. **Motor más liviano (aprobado el 30/12; las primeras partes van en la 2.36.3 y la 2.36.4):** pasar de PowerShell a C# por etapas: análisis y limpieza, optimizador y juegos, y la ventana.
    La app no usa Python. El ahorro grande de memoria llega recién cuando no haga falta cargar PowerShell.
 3. **Respaldar la clave de los Releases** fuera de la PC (lo hace el usuario).
 4. **Probar en otros equipos:** placas AMD o Intel, portátiles y Windows 10.

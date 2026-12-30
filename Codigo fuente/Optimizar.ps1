@@ -160,6 +160,35 @@ function Set-TweakValue($item, [string]$owner) {
 }
 
 # Cómo está ahora: Existe, Clase y Dato (siempre texto, para comparar igual lo leído y lo guardado).
+# Estado de una tarea programada (1: deshabilitada), o nada si no existe. Get-ScheduledTask tarda 350 ms por cada una; esto, 5.
+function Get-TaskState([string]$path, [string]$name) {
+    try { $service = New-Object -ComObject Schedule.Service; $service.Connect() } catch {
+        $task = Get-ScheduledTask -TaskPath $path -TaskName $name -ErrorAction SilentlyContinue
+        if ($task) { return [int]$task.State }
+        return
+    }
+    try { [int]$service.GetFolder($(if ($path -eq '\') { '\' } else { $path.TrimEnd('\') })).GetTask($name).State } catch { }
+}
+
+# Las tareas programadas que no son de Windows, con lo que abre cada una. Una carpeta por vez, sin entrar en la de Microsoft.
+function Get-OwnTasks {
+    try { $service = New-Object -ComObject Schedule.Service; $service.Connect(); $first = $service.GetFolder('\') } catch {
+        foreach ($task in @(Get-ScheduledTask -ErrorAction Stop | Where-Object { $_.TaskPath -notlike '\Microsoft\*' })) { [pscustomobject]@{ TaskPath = [string]$task.TaskPath; TaskName = [string]$task.TaskName; State = [int]$task.State; Execute = [string]@($task.Actions)[0].Execute } }
+        return
+    }
+    $pending = New-Object Collections.Generic.Stack[object]; $pending.Push($first)
+    while ($pending.Count) {
+        $folder = $pending.Pop(); $path = ([string]$folder.Path).TrimEnd('\') + '\'
+        if ($path -like '\Microsoft\*') { continue }
+        try { foreach ($child in $folder.GetFolders(0)) { $pending.Push($child) } } catch { }
+        try { $tasks = @($folder.GetTasks(1)) } catch { continue }
+        foreach ($task in $tasks) {
+            $run = ''; try { $action = $task.Definition.Actions.Item(1); if ([int]$action.Type -eq 0) { $run = [string]$action.Path } } catch { }
+            [pscustomobject]@{ TaskPath = $path; TaskName = [string]$task.Name; State = [int]$task.State; Execute = $run }
+        }
+    }
+}
+
 function Get-TweakValue($item) {
     $now = @{ Existe = $false; Clase = [string]$item.Clase; Dato = '' }
     switch ([string]$item.Tipo) {
@@ -188,8 +217,8 @@ function Get-TweakValue($item) {
             if ($null -ne $level -and [int]$level -le 4) { $now = @{ Existe = $true; Clase = ''; Dato = @('disabled', 'highlyrestricted', 'restricted', 'normal', 'experimental')[[int]$level] } }
         }
         'Tarea' {
-            $task = Get-ScheduledTask -TaskPath $item.Ruta -TaskName $item.Valor -ErrorAction SilentlyContinue
-            if ($task) { $now = @{ Existe = $true; Clase = ''; Dato = $(if ([string]$task.State -eq 'Disabled') { '0' } else { '1' }) } }
+            $state = Get-TaskState $item.Ruta $item.Valor
+            if ($null -ne $state) { $now = @{ Existe = $true; Clase = ''; Dato = $(if ($state -eq 1) { '0' } else { '1' }) } }
         }
         'Animaciones' { $now = @{ Existe = $true; Clase = ''; Dato = [WindowsEffects]::GetAnimations() } }
     }
@@ -927,7 +956,7 @@ function Get-CardFacts {
     $card.Ventana = [long](@(Get-CimInstance Win32_DeviceMemoryAddress -ErrorAction SilentlyContinue | Where-Object { $_.StartingAddress -in $starts } | ForEach-Object { [long]($_.EndingAddress - $_.StartingAddress + 1) }) | Measure-Object -Maximum).Maximum
     # NVIDIA lo dice derecho. En las demás se deduce: apagado, siempre hay una zona de 256 MB; encendido, esa zona no está o es más grande.
     if ($card.Nombre -match 'NVIDIA') { $own = [Sensors]::CardWindow(); if ($own) { $card.Ventana = $own } }
-    foreach ($one in @(Get-PnpDeviceProperty -InstanceId $card.Id -KeyName 'DEVPKEY_PciDevice_CurrentLinkWidth', 'DEVPKEY_PciDevice_MaxLinkWidth' -ErrorAction SilentlyContinue)) { $card[$(if ($one.KeyName -like '*Current*') { 'Lineas' } else { 'LineasMax' })] = [int]$one.Data }
+    $lanes = [PcLook]::Lanes($card.Id); if ($lanes[0]) { $card.Lineas = $lanes[0] }; if ($lanes[1]) { $card.LineasMax = $lanes[1] }
     return $card
 }
 
@@ -1020,17 +1049,19 @@ function Get-BarNotice($limits, $last, [DateTime]$now = (Get-Date)) {
 
 # Solo lectura. $startup es la lista de Arranque, si ya está hecha.
 function Get-SystemFacts($startup = $null) {
+    # El uso del procesador se mide mientras se lee lo demás: preguntárselo a Windows (LoadPercentage) era esperar un segundo entero.
+    $clock = [PcLook]::Times()
     $pc = Get-PcProfile; $edition = Get-WindowsEdition
     $os = Get-CimInstance Win32_OperatingSystem
-    $cpus = @(Get-CimInstance Win32_Processor)
     $drive = New-Object IO.DriveInfo($systemRoot)
     if ($null -eq $startup) { $startup = @(Get-StartupItems @()) }
     $store = $null
     try { $store = @(Get-AppxPackage -Name 'Microsoft.GamingApp' -ErrorAction Stop) } catch { }
+    $limits = @(try { Get-HiddenLimits } catch { })
     @{
         Pc = $pc; Windows = "$($edition.Producto) $($edition.Version)"; Insider = $edition.Insider
         Ram = [long]$os.TotalVisibleMemorySize * 1KB; RamLibre = [long]$os.FreePhysicalMemory * 1KB
-        Nucleos = [int](($cpus | Measure-Object NumberOfLogicalProcessors -Sum).Sum); Procesador = [int](($cpus | Measure-Object LoadPercentage -Average).Average)
+        Nucleos = [PcLook]::Cores(); Procesador = [PcLook]::Percent($clock, 500)
         Disco = $pc.SistemaEn; DiscoLibre = [int](100 * $drive.AvailableFreeSpace / [Math]::Max(1L, $drive.TotalSize))
         Encendida = [int]((Get-Date) - $os.LastBootUpTime).TotalDays
         Arranque = @($startup | Where-Object { $_ -and $_.Encendido }).Count
@@ -1039,7 +1070,7 @@ function Get-SystemFacts($startup = $null) {
         Usos = @((Get-Settings).Usos)
         EdgePrincipal = [string](Get-ItemProperty -LiteralPath 'HKCU:\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice' -ErrorAction SilentlyContinue).ProgId -like 'MSEdge*'
         Outlook = [bool](Get-Item -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\OUTLOOK.EXE' -ErrorAction SilentlyContinue)
-        Limites = @(try { Get-HiddenLimits } catch { })
+        Limites = $limits
     }
 }
 
@@ -2024,12 +2055,12 @@ function Get-Launchers($apps) {
         }
     } catch { }
     try {
-        foreach ($task in @(Get-ScheduledTask -ErrorAction Stop | Where-Object { $_.TaskPath -notlike '\Microsoft\*' })) {
-            $file = [Environment]::ExpandEnvironmentVariables([string]@($task.Actions)[0].Execute).Trim(' "')
+        foreach ($task in @(Get-OwnTasks)) {
+            $file = [Environment]::ExpandEnvironmentVariables($task.Execute).Trim(' "')
             # Las que corren algo de Windows (un script, por ejemplo) las armó alguien a propósito.
             if ($file -notmatch '^[A-Za-z]:\\' -or $file.StartsWith($windowsPrefix, [StringComparison]::OrdinalIgnoreCase)) { continue }
             [pscustomobject]@{ Tipo = 'Tarea'; Ruta = [string]$task.TaskPath; Valor = [string]$task.TaskName; Nombre = [string]$task.TaskName; Programa = $file; Admin = $true; Windows = $false; Sobra = $false
-                Encendido = [string]$task.State -ne 'Disabled'; Andando = [string]$task.State -eq 'Running'; Antes = '' }
+                Encendido = $task.State -ne 1; Andando = $task.State -eq 4; Antes = '' }
         }
     } catch { }
     foreach ($item in @(Get-StartupItems $apps)) {

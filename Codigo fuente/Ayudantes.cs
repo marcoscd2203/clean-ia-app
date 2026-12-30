@@ -678,10 +678,37 @@ public static class FileTools
         return DeleteFiles(root, minAgeDays, new string[0]);
     }
 
-    // excluded: carpetas (rutas completas) que no se tocan.
+    private static void DeleteOne(FileInfo file, DeleteResult result)
+    {
+        try
+        {
+            long length = file.Length;
+            if ((file.Attributes & FileAttributes.ReadOnly) != 0)
+                file.Attributes &= ~FileAttributes.ReadOnly;
+            // Sin compartir lectura ni escritura: si otro proceso lo tiene abierto, falla y se omite.
+            using (new FileStream(file.FullName, FileMode.Open, FileAccess.Read, FileShare.Delete))
+                File.Delete(file.FullName);
+            result.Bytes += length;
+            result.Files++;
+        }
+        catch (Exception error)
+        {
+            if (!(error is IOException) && !(error is UnauthorizedAccessException)) throw;
+            result.Failed++;
+            if (result.FirstError == null) result.FirstError = file.FullName + " — " + error.Message;
+        }
+    }
+
+    // root: una carpeta o un solo archivo. excluded: carpetas (rutas completas) que no se tocan.
     public static DeleteResult DeleteFiles(string root, int minAgeDays, string[] excluded)
     {
         var result = new DeleteResult();
+        if (File.Exists(root))
+        {
+            var only = new FileInfo(root);
+            if (!IsLink(only) && (only.Attributes & FileAttributes.System) == 0 && (minAgeDays <= 0 || only.LastWriteTimeUtc <= DateTime.UtcNow.AddDays(-minAgeDays))) DeleteOne(only, result);
+            return result;
+        }
         var skip = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (string path in excluded ?? new string[0])
             skip.Add(path.TrimEnd('\\'));
@@ -705,23 +732,7 @@ public static class FileTools
                 var file = (FileInfo)child;
                 if ((file.Attributes & FileAttributes.System) != 0) continue;
                 if (minAgeDays > 0 && file.LastWriteTimeUtc > limit) continue;
-                try
-                {
-                    long length = file.Length;
-                    if ((file.Attributes & FileAttributes.ReadOnly) != 0)
-                        file.Attributes &= ~FileAttributes.ReadOnly;
-                    // Sin compartir lectura ni escritura: si otro proceso lo tiene abierto, falla y se omite.
-                    using (new FileStream(file.FullName, FileMode.Open, FileAccess.Read, FileShare.Delete))
-                        File.Delete(file.FullName);
-                    result.Bytes += length;
-                    result.Files++;
-                }
-                catch (Exception error)
-                {
-                    if (!(error is IOException) && !(error is UnauthorizedAccessException)) throw;
-                    result.Failed++;
-                    if (result.FirstError == null) result.FirstError = file.FullName + " — " + error.Message;
-                }
+                DeleteOne(file, result);
             }
         }
         // Quita subcarpetas vacías, nunca la raíz de la caché.
@@ -7286,5 +7297,246 @@ public static class Engine
             if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) clean.Append(c);
         }
         return clean.ToString();
+    }
+}
+
+// ---------------------------------------------------------------- Colores del tema
+
+// Pinta un control y todo lo que tiene adentro con los colores del tema. En PowerShell eran 750 llamadas en cada apertura.
+public static class Painter
+{
+    private sealed class Look
+    {
+        public Color Background, Sidebar, Surface, Border, Ink, Muted, Accent, OnAccent, Hover, Selected, Track, Warn, Danger;
+        public bool Dark; public IDictionary Hues; public string Part;
+    }
+
+    private static object Bare(object value) { var wrapped = value as System.Management.Automation.PSObject; return wrapped == null ? value : wrapped.BaseObject; }
+
+    private static bool Is(string role, string name) { return string.Equals(role, name, StringComparison.OrdinalIgnoreCase); }
+
+    public static Padding Pad(double scale, double left, double top, double right, double bottom)
+    {
+        return new Padding((int)Math.Round(left * scale), (int)Math.Round(top * scale), (int)Math.Round(right * scale), (int)Math.Round(bottom * scale));
+    }
+
+    public static void Paint(Control root, IDictionary colors, bool dark, IDictionary hues, string part)
+    {
+        if (root == null) return;
+        Func<string, Color> c = name => (Color)Bare(colors[name]);
+        var p = new Look { Dark = dark, Hues = hues, Part = part, Background = c("Background"), Sidebar = c("Sidebar"), Surface = c("Surface"), Border = c("Border"),
+            Ink = c("Ink"), Muted = c("Muted"), Accent = c("Accent"), OnAccent = c("OnAccent"), Hover = c("Hover"), Selected = c("Selected"),
+            Track = c("Track"), Warn = c("Warn"), Danger = c("Danger") };
+        Paint(root, p);
+    }
+
+    private static Color Hue(Look p, string name, Color now)
+    {
+        object hue = p.Hues == null || name == null ? null : Bare(p.Hues[name]);
+        return hue is Color ? (Color)hue : now;
+    }
+
+    private static void Paint(Control control, Look p)
+    {
+        if (control is SlimScroll || control is Dissolve) return;
+        string role = Bare(control.Tag) as string ?? "";
+        Color behind = control.Parent == null ? p.Background : control.Parent.BackColor;
+        var panel = control as Panel;
+        CardPanel card; NavButton nav; ModernButton button; ModernList list; ScoreRing ring; UsageBar bar; TreeMap map; PerfTile tile; PerfScene scene;
+        PerfFans fans; PerfChart chart; PerfRows rows; PerfHealth health; FanGuide guide; FixBoard board; HistoryChart history; CleanupProgressBar progress;
+        LinkLabel link; ModernCheck check; ModernCombo combo; ModernNumber number;
+        if ((card = control as CardPanel) != null)
+        {
+            card.BackColor = Is(role, "field") ? p.Background : p.Surface;
+            card.BorderColor = Is(role, "accent") ? p.Accent : p.Border;
+            card.HoverBorder = Is(role, "tocable") ? p.Accent : Color.Empty;
+        }
+        else if ((nav = control as NavButton) != null)
+        {
+            nav.BackColor = p.Sidebar; nav.ForeColor = p.Ink; nav.AccentColor = p.Accent; nav.OnAccentColor = p.OnAccent;
+            nav.HoverColor = p.Hover; nav.SelectedColor = p.Selected; nav.MutedColor = p.Muted;
+        }
+        else if ((button = control as ModernButton) != null)
+        {
+            // Sobre el cartel de Juegos, que es oscuro en los dos temas.
+            bool game = Is(role, "game");
+            button.BackColor = behind; button.ForeColor = game ? Color.White : p.Ink; button.AccentColor = game ? GameHero.Violet : p.Accent;
+            button.OnAccentColor = game ? Color.White : p.OnAccent; button.SurfaceColor = game ? Color.FromArgb(0x24, 0x1A, 0x3D) : p.Surface;
+            button.HoverColor = game ? Color.FromArgb(0x35, 0x28, 0x58) : p.Hover; button.BorderColor = game ? GameHero.Violet : p.Border; button.MutedColor = p.Muted;
+        }
+        else if (control is GameHero) control.BackColor = GameHero.Night;
+        else if ((list = control as ModernList) != null)
+        {
+            list.BackColor = p.Surface; list.ForeColor = p.Ink; list.HeaderBack = p.Surface; list.HeaderFore = p.Muted; list.LineColor = p.Border;
+            list.MutedColor = p.Muted; list.HoverColor = p.Hover; list.SelectedColor = p.Selected; list.AccentColor = p.Accent;
+            WindowAppearance.SetControlTheme(list.Handle, p.Dark);
+        }
+        else if ((ring = control as ScoreRing) != null)
+        {
+            ring.BackColor = behind; ring.TrackColor = p.Track; ring.InkColor = p.Ink; ring.ForeColor = Is(role, "warn") ? p.Warn : p.Accent;
+        }
+        else if ((bar = control as UsageBar) != null)
+        {
+            bar.BackColor = behind; bar.TrackColor = p.Track; bar.ForeColor = Is(role, "warn") ? p.Warn : p.Accent;
+        }
+        else if ((map = control as TreeMap) != null)
+        {
+            map.BackColor = p.Surface; map.ForeColor = p.Ink; map.AccentColor = p.Accent; map.MutedColor = p.Muted; map.Invalidate();
+        }
+        else if ((tile = control as PerfTile) != null)
+        {
+            tile.BackColor = p.Surface; tile.ForeColor = p.Ink; tile.MutedColor = p.Muted; tile.Hue = Hue(p, tile.Name, tile.Hue); tile.BorderColor = p.Border; tile.Invalidate();
+        }
+        else if ((scene = control as PerfScene) != null)
+        {
+            scene.BackColor = behind; scene.ForeColor = p.Ink; scene.MutedColor = p.Muted; scene.Hue = Hue(p, p.Part, scene.Hue); scene.TrackColor = p.Track; scene.WarnColor = p.Warn; scene.Invalidate();
+        }
+        else if ((fans = control as PerfFans) != null)
+        {
+            fans.BackColor = behind; fans.ForeColor = p.Ink; fans.MutedColor = p.Muted; fans.Hue = Hue(p, "vent", fans.Hue); fans.TrackColor = p.Track; fans.WarnColor = p.Warn; fans.Invalidate();
+        }
+        else if ((chart = control as PerfChart) != null)
+        {
+            chart.BackColor = behind; chart.ForeColor = p.Ink; chart.MutedColor = p.Muted; chart.Hue = Hue(p, p.Part, chart.Hue); chart.TrackColor = p.Track; chart.LineColor = p.Border; chart.Invalidate();
+        }
+        else if ((rows = control as PerfRows) != null)
+        {
+            rows.BackColor = behind; rows.ForeColor = p.Ink; rows.MutedColor = p.Muted; rows.Hue = Hue(p, p.Part, rows.Hue); rows.TrackColor = p.Track; rows.Invalidate();
+        }
+        else if ((health = control as PerfHealth) != null)
+        {
+            health.BackColor = behind; health.ForeColor = p.Ink; health.MutedColor = p.Muted; health.GoodColor = p.Accent; health.WarnColor = p.Warn; health.BadColor = p.Danger; health.Invalidate();
+        }
+        else if ((guide = control as FanGuide) != null)
+        {
+            guide.BackColor = behind; guide.ForeColor = p.Ink; guide.MutedColor = p.Muted; guide.GoodColor = p.Accent; guide.WarnColor = p.Warn; guide.BadColor = p.Danger; guide.PowerColor = p.Warn; guide.Invalidate();
+        }
+        else if ((board = control as FixBoard) != null)
+        {
+            board.BackColor = behind; board.ForeColor = p.Ink; board.MutedColor = p.Muted; board.GoodColor = p.Accent; board.WarnColor = p.Warn; board.LineColor = p.Border; board.Invalidate();
+        }
+        else if ((history = control as HistoryChart) != null)
+        {
+            history.BackColor = behind; history.ForeColor = p.Ink; history.AccentColor = p.Accent; history.MutedColor = p.Muted; history.LineColor = p.Border;
+        }
+        else if ((progress = control as CleanupProgressBar) != null)
+        {
+            progress.BackColor = behind; progress.TrackColor = p.Track; progress.ForeColor = p.Accent;
+        }
+        else if ((link = control as LinkLabel) != null)
+        {
+            link.BackColor = Color.Transparent; link.LinkColor = p.Accent; link.ActiveLinkColor = p.Accent; link.VisitedLinkColor = p.Accent;
+        }
+        else if (control is Label)
+        {
+            control.BackColor = Color.Transparent;
+            control.ForeColor = Is(role, "muted") ? p.Muted : Is(role, "accent") ? p.Accent : Is(role, "warn") ? p.Warn : Is(role, "danger") ? p.Danger : p.Ink;
+        }
+        else if ((check = control as ModernCheck) != null)
+        {
+            check.BackColor = behind; check.ForeColor = p.Ink; check.AccentColor = p.Accent; check.BorderColor = p.Border; check.MutedColor = p.Muted; check.Invalidate();
+        }
+        else if ((combo = control as ModernCombo) != null)
+        {
+            combo.BackColor = p.Background; combo.ForeColor = p.Ink; combo.AccentColor = p.Accent; combo.BorderColor = p.Border; combo.HoverColor = p.Hover; combo.MutedColor = p.Muted; combo.Invalidate();
+        }
+        else if ((number = control as ModernNumber) != null)
+        {
+            number.BackColor = p.Background; number.ForeColor = p.Ink; number.AccentColor = p.Accent; number.BorderColor = p.Border; number.HoverColor = p.Hover; number.MutedColor = p.Muted; number.Invalidate();
+            return; // Su caja de texto toma los colores sola.
+        }
+        else if (control is RichTextBox)
+        {
+            control.BackColor = p.Surface; control.ForeColor = p.Ink; WindowAppearance.SetControlTheme(control.Handle, p.Dark);
+        }
+        else if (control is CheckBox) { control.BackColor = behind; control.ForeColor = p.Ink; }
+        else if (control is ComboBox || control is NumericUpDown || control is TextBox || control is ListBox)
+        {
+            control.BackColor = p.Background; control.ForeColor = p.Ink;
+            if (control is ComboBox) WindowAppearance.SetTheme(control.Handle, p.Dark ? "DarkMode_CFD" : "CFD");
+            else WindowAppearance.SetControlTheme(control.Handle, p.Dark);
+        }
+        else if (control is PictureBox) control.BackColor = Color.Transparent;
+        else if (panel != null)
+        {
+            panel.BackColor = Is(role, "sidebar") ? p.Sidebar : Is(role, "page") ? p.Background : behind;
+            if (panel.AutoScroll) WindowAppearance.SetTheme(panel.Handle, p.Dark ? "DarkMode_Explorer" : "Explorer");
+        }
+        if (control is ModernList || control is RichTextBox || (panel != null && panel.AutoScroll)) SlimScroll.Attach(control, p.Muted);
+        // Copia de la lista: la barra de un hijo se agrega mientras se recorre.
+        var children = new Control[control.Controls.Count]; control.Controls.CopyTo(children, 0);
+        foreach (Control child in children) Paint(child, p);
+    }
+}
+
+// ---------------------------------------------------------------- Lecturas rápidas del equipo
+
+public static class PcLook
+{
+    [StructLayout(LayoutKind.Sequential)] private struct PropertyKey { public Guid Set; public uint Id; }
+    [DllImport("kernel32.dll")] private static extern bool GetSystemTimes(out long idle, out long kernel, out long user);
+    [DllImport("kernel32.dll")] private static extern uint GetActiveProcessorCount(ushort group);
+    [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)] private static extern int CM_Locate_DevNodeW(out uint node, string id, uint flags);
+    [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)] private static extern int CM_Get_DevNode_PropertyW(uint node, ref PropertyKey key, out uint type, byte[] data, ref uint size, uint flags);
+
+    // Lo que devuelve ConvertFrom-Json, en tablas y listas comunes. Pasa con cada archivo de datos que se lee.
+    public static object Table(object value)
+    {
+        var wrapped = value as System.Management.Automation.PSObject;
+        if (wrapped != null)
+        {
+            if (wrapped.BaseObject is System.Management.Automation.PSCustomObject)
+            {
+                var table = new Hashtable(StringComparer.CurrentCultureIgnoreCase);
+                foreach (var property in wrapped.Properties) table[property.Name] = Table(property.Value);
+                return table;
+            }
+            value = wrapped.BaseObject;
+        }
+        if (value is string || value is IDictionary) return value;
+        var many = value as IEnumerable;
+        if (many == null) return value;
+        var list = new List<object>();
+        foreach (object item in many) list.Add(Table(item));
+        return list.ToArray();
+    }
+
+    public static int Cores() { int all = (int)GetActiveProcessorCount(0xFFFF); return all > 0 ? all : Environment.ProcessorCount; }
+
+    // Hora, tiempo libre, tiempo total y lo que gastó esta app: con dos lecturas sale el uso del procesador.
+    public static long[] Times()
+    {
+        long idle, kernel, user;
+        if (!GetSystemTimes(out idle, out kernel, out user)) return new long[4];
+        using (var own = System.Diagnostics.Process.GetCurrentProcess()) return new[] { DateTime.UtcNow.Ticks, idle, kernel + user, own.TotalProcessorTime.Ticks };
+    }
+
+    // Uso del procesador desde esa lectura, de 0 a 100, sin contar a esta app. Si pasó muy poco tiempo, espera lo que falta.
+    public static int Percent(long[] since, int milliseconds)
+    {
+        int left = milliseconds - (int)Math.Min(int.MaxValue, Math.Max(0, (DateTime.UtcNow.Ticks - since[0]) / TimeSpan.TicksPerMillisecond));
+        if (left > 0) Thread.Sleep(Math.Min(left, milliseconds));
+        return Use(since, Times());
+    }
+
+    public static int Use(long[] before, long[] after)
+    {
+        long total = after[2] - before[2]; if (total <= 0) return 0;
+        long busy = total - (after[1] - before[1]) - (after[3] - before[3]);
+        return (int)Math.Round(100.0 * Math.Max(0, Math.Min(total, busy)) / total);
+    }
+
+    // Líneas PCI Express de una placa: las que usa ahora y las que admite. Cero: no se pudo leer.
+    public static int[] Lanes(string id)
+    {
+        var found = new int[2]; uint node;
+        if (string.IsNullOrEmpty(id) || CM_Locate_DevNodeW(out node, id, 0) != 0) return found;
+        for (int i = 0; i < 2; i++)
+        {
+            var key = new PropertyKey { Set = new Guid("3ab22e31-8264-4b4e-9af5-a8d2d8e33e62"), Id = i == 0 ? 10u : 12u };
+            var data = new byte[8]; uint size = 8, type;
+            if (CM_Get_DevNode_PropertyW(node, ref key, out type, data, ref size, 0) == 0 && size >= 4) found[i] = BitConverter.ToInt32(data, 0);
+        }
+        return found;
     }
 }

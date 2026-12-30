@@ -508,3 +508,90 @@ Describe 'Motor en C#' {
         @([Engine]::Running()).Count | Should -BeGreaterThan 0
     }
 }
+
+Describe 'Colores del tema en C#' {
+    BeforeAll {
+        $names = 'Background', 'Sidebar', 'Surface', 'Border', 'Ink', 'Muted', 'Accent', 'OnAccent', 'Hover', 'Selected', 'Track', 'Warn', 'Danger'
+        $colors = @{}; $n = 1; foreach ($name in $names) { $colors[$name] = [Drawing.Color]::FromArgb(255, $n, $n, $n); $n++ }
+        $hues = @{ cpu = [Drawing.Color]::Red; vent = [Drawing.Color]::Green }
+    }
+    It 'pinta cada control según lo que es y todo lo que tiene adentro' {
+        $page = New-Object Windows.Forms.Panel; $page.Tag = 'page'
+        $card = New-Object CardPanel; $card.Tag = 'accent'; $inner = New-Object Windows.Forms.Panel; $inner.Tag = ''
+        $label = New-Object TextLabel; $label.Tag = 'warn'; $button = New-Object ModernButton; $tile = New-Object PerfTile; $tile.Name = 'cpu'
+        $inner.Controls.AddRange(@($label, $button, $tile)); $card.Controls.Add($inner); $page.Controls.Add($card)
+        try {
+            [Painter]::Paint($page, $colors, $false, $hues, 'cpu')
+            $page.BackColor | Should -Be $colors.Background; $card.BackColor | Should -Be $colors.Surface; $card.BorderColor | Should -Be $colors.Accent
+            $inner.BackColor | Should -Be $colors.Surface; $label.ForeColor | Should -Be $colors.Warn; $button.BackColor | Should -Be $colors.Surface
+            $button.AccentColor | Should -Be $colors.Accent; $tile.Hue | Should -Be ([Drawing.Color]::Red)
+            $label.Tag = 'danger'; [Painter]::Paint($label, $colors, $false, $hues, 'cpu'); $label.ForeColor | Should -Be $colors.Danger
+        } finally { $page.Dispose() }
+    }
+    It 'los márgenes siguen la escala y redondean como siempre' {
+        foreach ($scale in 1, 1.25, 1.5) { foreach ($n in 0..30) { [Painter]::Pad($scale, $n, 0, 0, 0).Left | Should -Be ([int][Math]::Round($n * $scale)) } }
+    }
+}
+
+Describe 'Restos de actualizaciones y lecturas rápidas' {
+    BeforeAll {
+        $place = Join-Path $TestDrive 'restos'
+        foreach ($file in 'BraveSoftware\Brave-Browser\Application\1.2\Installer\chrome.7z', 'BraveSoftware\Brave-Browser\Application\1.2\Installer\setup.exe', 'BraveSoftware\Brave-Browser\Application\1.3\Installer\chrome.7z', 'algo-updater\pending\nueva.exe', 'algo-updater\installer.exe') {
+            [void][IO.Directory]::CreateDirectory((Split-Path "$place\$file")); [IO.File]::WriteAllBytes("$place\$file", (New-Object byte[] 1000))
+            if ($file -notlike '*1.3*') { [IO.File]::SetLastWriteTime("$place\$file", (Get-Date).AddDays(-30)) }
+        }
+    }
+    It 'limpia solo el paquete de versiones anteriores y deja el que sirve para desinstalar' {
+        $localAppData = $place
+        $rows = @(Get-CacheCatalog (Get-Settings) $false | Where-Object { $_.Id -eq 'apps:instaladores' }); $rows.Count | Should -Be 1
+        @($rows[0].Rutas) | Should -Be @("$place\BraveSoftware\Brave-Browser\Application\1.2\Installer\chrome.7z")
+        [long]@(Measure-Catalog $rows $null)[0].Bytes | Should -Be 1000
+        foreach ($path in $rows[0].Rutas) { [void][FileTools]::DeleteFiles($path, $rows[0].EdadDias, [string[]]@()) }
+        $base = "$place\BraveSoftware\Brave-Browser\Application"
+        [IO.File]::Exists("$base\1.2\Installer\chrome.7z") | Should -Be $false
+        [IO.File]::Exists("$base\1.2\Installer\setup.exe") | Should -Be $true
+        [IO.File]::Exists("$base\1.3\Installer\chrome.7z") | Should -Be $true
+    }
+    It 'el paquete que Brave usa para actualizarse se pregunta siempre y viene sin marcar' {
+        $localAppData = $place; $settings = Get-Settings; $settings.Niveles = @{ paquetes = 'Automatico' }
+        $rows = @(Get-CacheCatalog $settings $false | Where-Object { $_.Categoria -eq 'paquetes' })
+        @($rows | ForEach-Object Id) | Should -Be @('paquete:brave')
+        @($rows[0].Rutas) | Should -Be @("$place\BraveSoftware\Brave-Browser\Application\1.3\Installer\chrome.7z")
+        Get-CategoryLevel $settings 'paquetes' | Should -Be 'Sugerido'
+        $row = [pscustomobject]@{ Id = 'paquete:brave'; Nombre = 'Brave'; Categoria = 'paquetes'; Bytes = [long]5; Archivos = 1; Abierta = $false; SinMedir = $false; Entrada = $rows[0] }
+        $plan = @(Get-DeepCleanPlan @($row) @() 0 $settings ([IO.Path]::GetPathRoot($place)))
+        @($plan | ForEach-Object Id) | Should -Be @('todo|paquete:brave'); $plan[0].Marcado | Should -BeFalse
+    }
+    It 'de un actualizador, solo lo que quedó sin instalar' {
+        $localAppData = $place
+        $rows = @(Get-CacheCatalog (Get-Settings) $false | Where-Object { $_.Id -eq 'apps:actualizaciones' }); @($rows[0].Rutas) | Should -Be @("$place\algo-updater\pending")
+        $rows[0].EdadDias | Should -Be 14
+    }
+    It 'un archivo en uso o que es un enlace no se borra' {
+        $file = "$place\uso.7z"; [IO.File]::WriteAllBytes($file, (New-Object byte[] 10)); $open = [IO.File]::Open($file, 'Open', 'Read', 'Read')
+        try { [FileTools]::DeleteFiles($file, 0, [string[]]@()).Failed | Should -Be 1 } finally { $open.Dispose() }
+        [IO.File]::Exists($file) | Should -Be $true
+    }
+    It 'los datos guardados se leen en tablas y listas comunes, también vacías o una adentro de otra' {
+        $read = ConvertTo-Hashtable (ConvertFrom-Json '{"Vacia":[],"Una":[1],"Listas":[[1,2],[],[null]],"Nada":null,"Tabla":{"Adentro":[{"z":1.5}]},"Texto":"hola"}')
+        $read -is [hashtable] | Should -Be $true; $read.vacia -is [array] | Should -Be $true; $read.Vacia.Count | Should -Be 0
+        $read.Una -is [array] | Should -Be $true; $read.Listas.Count | Should -Be 3; $read.Listas[0].Count | Should -Be 2; $read.Listas[1].Count | Should -Be 0; $read.Listas[2].Count | Should -Be 1
+        $read.ContainsKey('Nada') | Should -Be $true; $read.TABLA.adentro[0] -is [hashtable] | Should -Be $true; $read.Tabla.Adentro[0].z | Should -Be 1.5; $read.Texto | Should -Be 'hola'
+        $list = ConvertTo-Hashtable (ConvertFrom-Json '[{"a":1}]'); @($list)[0].a | Should -Be 1; $null -eq (ConvertTo-Hashtable $null) | Should -Be $true
+    }
+    It 'el motor solo, sin los ayudantes en C#, también lee los datos y no los toma por dañados' {
+        $file = Join-Path $TestDrive 'suelto.json'; [IO.File]::WriteAllText($file, '{"Ok":true,"Lista":[[1],[]]}')
+        $run = Join-Path $TestDrive 'suelto.ps1'
+        $code = ". '$(Join-Path $source 'Motor.ps1')'`n" + '$r = Read-Json $args[0] @{ Ok = $false }; "$([bool](''PcLook'' -as [type]))|$($r.Ok)|$($r.Lista.Count)"'
+        [IO.File]::WriteAllText($run, $code, (New-Object Text.UTF8Encoding($true)))
+        @(& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $run $file)[-1] | Should -Be 'False|True|2'
+        Test-Path -LiteralPath "$file.dañado" | Should -BeFalse
+    }
+    It 'el uso del procesador sale de dos lecturas, sin contar a la app' {
+        [PcLook]::Use([long[]](0, 0, 0, 0), [long[]](0, 50, 100, 10)) | Should -Be 40
+        [PcLook]::Use([long[]](0, 0, 0, 0), [long[]](0, 100, 100, 30)) | Should -Be 0
+        [PcLook]::Use([long[]](0, 5, 5, 5), [long[]](0, 5, 5, 5)) | Should -Be 0
+        [PcLook]::Cores() | Should -Be ([Environment]::ProcessorCount)
+        @([PcLook]::Lanes('NO\EXISTE')) | Should -Be @(0, 0)
+    }
+}

@@ -3242,6 +3242,12 @@ en> Opening $($state.Nombre) again…
 es> Fotos de Windows
 en> Windows Photos
 
+es> Navegadores · instalador ya usado
+en> Browsers · installer already used
+
+es> Actualizaciones sin instalar
+en> Updates never installed
+
 es> Registros viejos de programas
 en> Old program logs
 
@@ -11723,3 +11729,12 @@ en> I'll compare it on my own next time you play it. It takes about six minutes 
 es> No pude medir $($missed.Nombre)
 en> I couldn't measure $($missed.Nombre)
 igual> Intentos ; Motivos ; ejemplo
+
+es> Paquetes para actualizar
+en> Update packages
+
+es> $($browser[0]) · paquete para actualizar
+en> $($browser[0]) · update package
+
+es> El navegador sigue andando igual. La próxima actualización baja entera, en lugar de solo lo que cambió, y después lo vuelve a guardar.
+en> The browser keeps working the same. The next update downloads in full instead of only what changed, and then it saves the package again.

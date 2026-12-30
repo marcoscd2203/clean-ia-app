@@ -1,4 +1,10 @@
 ﻿# Novedades de cada versión. La app las muestra después de actualizarse y salen en el Release de GitHub.
+## 2.36.4
+- «Analizar mi PC» tarda la tercera parte: dejé de esperar a que Windows contestara cosas que puedo leer directo. También abre antes la sección que dice qué PC tenés.
+- Diagnóstico responde más rápido: leo mis archivos de datos con el motor más liviano.
+- Me abro con menos procesador: los colores de la ventana los pinta ahora el motor más liviano.
+- Limpio más: los paquetes de instalación de versiones anteriores del navegador, otra carpeta de sombreadores de NVIDIA y las actualizaciones que un programa bajó y nunca instaló.
+- Te ofrezco borrar el paquete que Brave y Vivaldi guardan para actualizarse (el de Brave pasa los 500 MB). Nunca lo borro solo: sin él, la próxima actualización baja entera.
 ## 2.36.3
 - Analizo la PC en menos tiempo y con menos procesador: pasé a un motor más liviano la búsqueda de sugerencias, modelos de IA, proyectos y programas borrados.
 - Recuerdo por una semana cuánto ocupa cada programa, en lugar de volver a medirlo en el disco en cada análisis.
