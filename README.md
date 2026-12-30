@@ -149,6 +149,8 @@ Detecta cualquier juego (Steam, Epic, Xbox, GOG o suelto) y, mientras está abie
 
 Si ComfyUI u Ollama dejaron un modelo en la memoria de la placa y no están trabajando, les pide que lo suelten. A tu programa de imágenes con IA no lo cierra: si quedó abierto, te avisa sobre el juego que así no va a andar de manera óptima.
 
+**Perfil por juego:** para cada uno elegís qué programas cerrar o no tocar, los ventiladores, las métricas en pantalla, el monitor a su frecuencia más alta y frenar todo lo demás al máximo. Se aplica solo al abrirlo y vuelve atrás al salir.
+
 Antes de jugar podés ver el **ping por región** y si **tu PC corre un juego**, comparado con lo que pide en Steam. 
 
 **Métricas en pantalla:** mientras jugás, la app puede mostrar la hora con segundos, los FPS, el uso, la temperatura, el ventilador, la velocidad y el consumo de la placa, y el uso del procesador y de la RAM. En Juegos › Configurar elegís cuáles se ven, en qué esquina, el tamaño, el color y el fondo.
