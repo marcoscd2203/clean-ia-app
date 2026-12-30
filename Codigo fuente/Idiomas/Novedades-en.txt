@@ -1,6 +1,7 @@
 ﻿# What changed in each version, for the app in English. The Spanish list is in Novedades.txt.
 ## 2.36.4
 - "Analyze my PC" takes a third of the time: I stopped waiting for Windows to answer things I can read directly. The section that tells you which PC you have also opens sooner.
+- Diagnostics responds faster: I read my data files with the lighter engine.
 - I use less processor when opening: the lighter engine now paints the window colors.
 - I clean more: the setup package that Brave, Chrome and Vivaldi keep after updating (Brave's is over 500 MB), another NVIDIA shader folder, and updates a program downloaded and never installed.
 ## 2.36.3

@@ -23,7 +23,8 @@ La **2.36.4** (30/12) está terminada y falta publicarla. Acelera el optimizador
 La **2.36.3** (30/12, PR 79) está publicada y firmada, y la página web ya la ofrece. Pasa a C# la primera parte del motor. Cómo está hecha y lo medido: TRASPASO, «2.36.3».
 
 - [x] Comparar los resultados con el motor anterior en la PC del usuario: iguales, salvo programas abiertos que antes no se veían.
-- [ ] Ver en la PC del usuario que, después de actualizarse sola, a los cuatro minutos quede solo el guardián, y que el aviso de la versión aparezca al volver a usar la PC.
+- [x] Ver en la PC del usuario que, después de actualizarse sola, quede solo el guardián: visto el 30/12 a las 16:31, con 33 MB.
+- [ ] Ver que el aviso de la versión aparezca al volver a usar la PC.
 - [x] Publicarla, firmarla y actualizar la página web.
 
 La **2.36.2** (30/12, PR 78) está publicada y firmada, la PC del usuario se actualizó sola a las 06:57 y la página web ya la ofrece. Baja lo que gasta la propia app, a pedido del usuario. Cómo está hecha y lo medido: TRASPASO, «2.36.2».
