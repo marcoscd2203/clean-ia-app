@@ -569,6 +569,13 @@ Describe 'Restos de actualizaciones y lecturas rápidas' {
         $read.ContainsKey('Nada') | Should -Be $true; $read.TABLA.adentro[0] -is [hashtable] | Should -Be $true; $read.Tabla.Adentro[0].z | Should -Be 1.5; $read.Texto | Should -Be 'hola'
         $list = ConvertTo-Hashtable (ConvertFrom-Json '[{"a":1}]'); @($list)[0].a | Should -Be 1; $null -eq (ConvertTo-Hashtable $null) | Should -Be $true
     }
+    It 'el motor solo, sin los ayudantes en C#, también lee los datos y no los toma por dañados' {
+        $file = Join-Path $TestDrive 'suelto.json'; [IO.File]::WriteAllText($file, '{"Ok":true,"Lista":[[1],[]]}')
+        $run = Join-Path $TestDrive 'suelto.ps1'
+        [IO.File]::WriteAllText($run, ". '$(Join-Path $source 'Motor.ps1')'`n`$r = Read-Json '$file' @{ Ok = `$false }; \"`$([bool]('PcLook' -as [type]))|`$(`$r.Ok)|`$(`$r.Lista.Count)\"", (New-Object Text.UTF8Encoding($true)))
+        @(& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $run)[-1] | Should -Be 'False|True|2'
+        Test-Path -LiteralPath "$file.dañado" | Should -BeFalse
+    }
     It 'el uso del procesador sale de dos lecturas, sin contar a la app' {
         [PcLook]::Use([long[]](0, 0, 0, 0), [long[]](0, 50, 100, 10)) | Should -Be 40
         [PcLook]::Use([long[]](0, 0, 0, 0), [long[]](0, 100, 100, 30)) | Should -Be 0

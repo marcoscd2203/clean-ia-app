@@ -55,9 +55,22 @@ $LevelNames = [ordered]@{ Automatico = 'Automático'; Sugerido = 'Sugerido'; Nun
 # ---------------------------------------------------------------- JSON
 
 function ConvertTo-Hashtable($value) {
-    $table = [PcLook]::Table($value)
-    if ($table -is [array]) { return ,$table }
-    return $table
+    if ('PcLook' -as [type]) {
+        $table = [PcLook]::Table($value)
+        if ($table -is [array]) { return ,$table }
+        return $table
+    }
+    # Sin los ayudantes en C# (un script suelto que carga solo el motor): más lento, igual resultado. Si fallara, el archivo pasaría por dañado.
+    if ($null -eq $value) { return $null }
+    if ($value -is [Management.Automation.PSCustomObject]) {
+        $table = @{}
+        foreach ($property in $value.PSObject.Properties) { $table[$property.Name] = ConvertTo-Hashtable $property.Value }
+        return $table
+    }
+    if ($value -is [Collections.IEnumerable] -and $value -isnot [string]) {
+        return ,@(foreach ($item in $value) { ConvertTo-Hashtable $item })
+    }
+    return $value
 }
 
 # Un turno por archivo, entre todos los hilos y copias de la app: al reemplazarlo, Windows deja un instante sin archivo.
