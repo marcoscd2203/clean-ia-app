@@ -1092,6 +1092,12 @@ function Measure-Catalog($catalog, $progress) {
     }
 }
 
+# Pone lo recién medido en el lugar de lo anterior. Lo que no se volvió a medir queda igual.
+function Merge-CacheRows($rows, $fresh) {
+    $new = @{}; foreach ($row in @($fresh | Where-Object { $_ })) { $new[[string]$row.Id] = $row }
+    foreach ($row in @($rows | Where-Object { $_ })) { if ($new.ContainsKey([string]$row.Id)) { $new[[string]$row.Id] } else { $row } }
+}
+
 # ---------------------------------------------------------------- Registro
 
 function Write-CleanupLog($action, $source, [long]$bytes, $detail) {

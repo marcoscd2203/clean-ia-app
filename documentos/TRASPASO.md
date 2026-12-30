@@ -372,6 +372,16 @@ usuarios. No hay forma de frenarlo después.
 - La espera la hace la versión instalada, no la nueva: el arreglo se nota recién en la actualización que sigue a la 2.10.1.
 - GitHub da 60 consultas por hora sin cuenta a cada conexión. Si se agotan, la app espera 15 minutos y vuelve a probar: pasó con la 2.10.1. Al probar, usar `gh` (con cuenta) y no `Invoke-RestMethod` a su API.
 
+### 2.36.2: la app gasta menos
+
+- **Por qué:** el 30/12 NitroSweep era lo que más procesador había gastado en la PC del usuario (98 s en 33 minutos, con dos limpiezas manuales en el medio) y llegó a 563 MB.
+- **Memoria con la ventana abierta** (`Request-Trim`, `[Frugal]::Collect`): antes salía sin hacer nada si la ventana estaba a la vista. Ahora junta la memoria al terminar cada tarea, cuando hay 2 s sin tocar nada. `Trim` hace lo mismo y además vacía lo que está en uso: solo escondida.
+- **Sin `ClearScriptBlockCache`:** medido con 12 tareas vacías, vaciar la caché de PowerShell costaba 3,8 s de procesador contra 1,6 y dejaba más memoria ocupada (173 MB contra 147). No volver a ponerlo.
+- **Relevo trabado** (`$App.Assist.Tuya`): las revisiones automáticas de Gemini se anotan en `Charla`, y con una charla el guardián espera 2 horas. Ahora cuenta solo si la persona escribió. Reproducido con copias aisladas: la 2.36.1 se quedaba entera, la nueva pasa a 24 MB.
+- **Después de limpiar cachés elegidas** (`Start-CacheRefresh`, `Merge-CacheRows`): se miden de nuevo solo esas. La limpieza completa y la de a fondo siguen analizando todo, porque también tocan sugerencias.
+- **Medido, mismo recorrido con las dos versiones a la vez** (seis páginas y dos limpiezas simuladas, sin borrar nada): pico de 419 a 297 MB, ventana abierta en calma de 355 a 251 MB y procesador de 47 a 33 s.
+- **Lo que falta:** abrir la completa sigue costando unos 25 s de procesador. Es casi todo PowerShell: para bajarlo de verdad hay que pasar partes a C#.
+
 ### 2.36.1: comparación de FPS a la vista
 
 - **La comparación con y sin modo juego ya existía** (`Measure-GameFps`, desde la 2.14): lo nuevo es mostrarla en «Historial por juego» y explicar por qué falta.
@@ -776,6 +786,7 @@ Todo está en `Cuidado.ps1` y se ve en Diagnóstico (`Get-CareDiagnosis`), Suger
 | 29/12/2026 | **2.34.0 (PR 69):** guardián de 24 MB en la bandeja en lugar de 203, uso medido de cada programa, cerrar lo que no se usa, aligerar ahora, Optimizar con más lugar para la lista, coolers girando en Rendimiento y hora con segundos en el juego |
 | 29/12/2026 | **2.35.0 (PR 72):** perfil por juego con ventiladores, métricas y monitor, optimizador que decide según la PC y pide ceder el paso, y limpieza automática que se corta y retoma lo pendiente |
 | 30/12/2026 | **2.36.0 (PR 74):** informe de la semana con lo que más cargó la PC, qué hace la app con cada programa y la comparación con la semana anterior |
+| 30/12/2026 | **2.36.2:** la app gasta menos memoria y procesador, y el guardián ya no queda esperando por una revisión de Gemini |
 | 30/12/2026 | **2.36.1 (PR 76):** la comparación de FPS en el historial por juego, por qué no salió, y los programas de capturas dejan de contar como juegos |
 | 24/12/2026 | **2.25.0:** datos más seguros cuando un archivo está ocupado, ventana que vuelve a su lugar y ajustes que no se pierden durante la limpieza automática |
 | 24/12/2026 | **2.24.0:** «Quitar juego» de la lista de Juegos, con vuelta atrás, más animaciones, más velocidad, ventana que se acomoda al tamaño y arreglos de aspecto |
@@ -822,6 +833,8 @@ Todo está en `Cuidado.ps1` y se ve en Diagnóstico (`Get-CareDiagnosis`), Suger
 2. **Capturas del README:** muestran la 2.8.2. Las de la página web ya están al día. Se hacen con una copia del código fuera del repo: otra carpeta de datos en
    `Motor.ps1` y, en el bloque de `--captura`, `CacheRows` y los ajustes de `Tune` y `Tweaks` con ejemplos, y `Suggestions`, `Apps`, `Startup` y `Limits` vacíos. Con
    `--escala 1.25` salen de 1457 × 903. Inicio, Aplicaciones, Arranque y Disco todavía no tienen datos de ejemplo.
+3. **Motor más liviano (propuesto el 30/12, falta que el usuario decida):** pasar de PowerShell a C# por etapas: análisis y limpieza, optimizador y juegos, y la ventana.
+   La app no usa Python. El ahorro grande de memoria llega recién cuando no haga falta cargar PowerShell.
 3. **Respaldar la clave de los Releases** fuera de la PC (lo hace el usuario).
 4. **Probar en otros equipos:** placas AMD o Intel, portátiles y Windows 10.
 5. **Lo que quedó de la sección 5 de PENDIENTES:** modo administrador más seguro, prueba de capturas en GitHub, otras escalas de pantalla y separar `Limpiador-IA.ps1` (ya tiene unas 9.500 líneas). El detalle de lo descartado y por qué

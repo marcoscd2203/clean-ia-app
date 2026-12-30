@@ -4650,14 +4650,20 @@ public static class Frugal
     private const int ThreadModeBackgroundBegin = 0x00010000;
     private const int ThreadModeBackgroundEnd = 0x00020000;
 
-    // Junta la basura y le devuelve a Windows las páginas que no se usan. Vuelven solas si hacen falta.
-    public static long Trim()
+    // Junta la basura, sin sacar de la memoria lo que la ventana está usando.
+    public static void Collect()
     {
         GC.Collect();
         GC.WaitForPendingFinalizers();
         // Sin esto, lo grande que ya no se usa deja huecos que Windows no recupera.
         System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
         GC.Collect();
+    }
+
+    // Además le devuelve a Windows las páginas que no se usan. Vuelven solas si hacen falta.
+    public static long Trim()
+    {
+        Collect();
         SetProcessWorkingSetSize(GetCurrentProcess(), new IntPtr(-1), new IntPtr(-1));
         return System.Diagnostics.Process.GetCurrentProcess().WorkingSet64;
     }

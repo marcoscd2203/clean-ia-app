@@ -1,4 +1,8 @@
 ﻿# What changed in each version, for the app in English. The Spanish list is in Novedades.txt.
+## 2.36.2
+- I use much less memory: I now give it back after each task even with the window open. It used to pile up.
+- Fixed: if Gemini reviewed a page, I stayed fully loaded in the tray for up to two hours after you closed the window. Now only the guardian remains after five minutes.
+- After cleaning caches I measure only those again, instead of analyzing the whole PC.
 ## 2.36.1
 - The history per game shows the FPS comparison without and with game mode for each one.
 - If the comparison didn't work out, I now tell you why: in the history and in Diagnostics. If it fails three times I let you know and stop trying.

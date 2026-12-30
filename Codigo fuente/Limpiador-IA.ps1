@@ -815,15 +815,9 @@ function Complete-Work {
     Request-Trim
 }
 
-# En la bandeja le devuelvo la memoria a Windows. Espero unos segundos para no cortar avisos ni animaciones.
-# PowerShell guarda cada script que corrió, ya interpretado: con el motor adentro son varios MB por tarea.
-function Clear-ScriptCache {
-    $method = [scriptblock].GetMethod('ClearScriptBlockCache', [Reflection.BindingFlags]'NonPublic, Static')
-    if ($method) { [void]$method.Invoke($null, @()) }
-}
-
+# Cada tarea carga el motor aparte: al terminar se devuelve esa memoria, también con la ventana abierta. Espero unos segundos para no cortar
+# avisos ni animaciones. Lo que PowerShell ya interpretó se guarda a propósito: vaciarlo hacía leer el motor de nuevo en cada tarea y no ahorraba.
 function Request-Trim {
-    if ($form.Visible) { return }
     $UI.TrimTimer.Stop()
     $UI.TrimTimer.Start()
 }
@@ -2202,7 +2196,7 @@ $askSide.Width = $UI.AskSend.Width + (S 10)
 $askSide.Controls.Add($UI.AskSend)
 $UI.AskSend.Location = New-Object Drawing.Point((S 10), (S 12))
 Add-Stack $askBar @($askSide, $askField)
-$App.Assist = @{ Estado = $null; Charla = New-Object Collections.Generic.List[object]; Job = $null; Tipo = ''; Desde = 0 }
+$App.Assist = @{ Estado = $null; Charla = New-Object Collections.Generic.List[object]; Job = $null; Tipo = ''; Desde = 0; Tuya = $false }
 Add-Stack $page @($header.Panel, $UI.AskSetup, $UI.AskSetupGap, (New-Box 'Bottom' 12), $askBar, $askOffers, $askCard)
 Set-PageScroll $page 60
 
@@ -2802,8 +2796,12 @@ Add-Stack $form @($sidebar, $main)
 $UI.TrimTimer = New-Object Windows.Forms.Timer
 $UI.TrimTimer.Interval = 10 * 1000
 $UI.TrimTimer.Add_Tick({
+    # Con algo en marcha no: al terminar se vuelve a pedir.
+    if ($App.Job -or $App.Quiet.Count) { $UI.TrimTimer.Stop(); return }
+    # Con la ventana a la vista espera una pausa: juntar la memoria la frena un instante.
+    if ($form.Visible -and [Presence]::IdleSeconds() -lt 2) { return }
     $UI.TrimTimer.Stop()
-    if (-not $form.Visible -and -not $App.Job -and -not $App.Quiet.Count) { try { Clear-ScriptCache } catch { }; try { [void][Frugal]::Trim() } catch { } }
+    try { if ($form.Visible) { [Frugal]::Collect() } else { [void][Frugal]::Trim() } } catch { }
 })
 $UI.OpenTimer = New-Object Windows.Forms.Timer
 $UI.OpenTimer.Add_Tick({ Complete-Opening })
@@ -3188,6 +3186,17 @@ function Start-Refresh([bool]$notify = $false) {
     } $early)
 }
 
+# Después de limpiar cachés cambió solo eso: se miden de nuevo esas y nada más. Buscar otra vez programas y sugerencias costaba el triple.
+function Start-CacheRefresh([object[]]$rows) {
+    if (-not $App.Loaded -or -not @($rows).Count) { Start-Refresh; return }
+    [void](Start-Work 'Midiendo cómo quedaron las cachés…' '@(Measure-Catalog @($entrada) $progress)' @($rows | ForEach-Object { $_.Entrada }) {
+        param($result)
+        $App.CacheRows = @(Merge-CacheRows $App.CacheRows $result)
+        Fill-CacheList; Update-Home
+        if ($App.AfterRefreshStatus) { Set-Status $App.AfterRefreshStatus 'accent'; $App.AfterRefreshStatus = $null }
+    })
+}
+
 # Una lista dentro de un diálogo, para resultados y registros.
 function New-DialogList([object[]]$columns, [int]$fill, [int]$rows, [double]$width, [int]$icons = 0) {
     $list = New-List $columns $fill $false $(if ($icons) { 'AppList' } else { 'ModernList' })
@@ -3288,6 +3297,7 @@ function Invoke-CleanSelected {
         if (@($system | Where-Object { $_.Entrada.Admin -eq 'componentes' }).Count) { $text += ' No apagues la compu hasta que termine.' }
         if (-not (Show-Dialog 'Limpiar Windows' $text 'Limpiar' 'Cancelar' $false $null 520)) { return }
     }
+    $App.CleanedRows = $rows
     # Solo se cierra lo que se acaba de aceptar: si otra se abrió mientras tanto, se omite.
     [void](Start-Work 'Limpiando cachés…' '$yes = @($entrada.Cerrar); @(Invoke-CacheClean @($entrada.Filas | Where-Object { $_.Nombre -notin $yes }) $progress ''Manual'') + @(if ($yes.Count) { Invoke-CacheClean @($entrada.Filas | Where-Object { $_.Nombre -in $yes }) $progress ''Manual'' $true })' @{ Filas = $rows; Cerrar = $open } {
         param($results)
@@ -3304,7 +3314,7 @@ function Invoke-CleanSelected {
         if ($failed) { $text += " $failed archivos estaban en uso y quedaron." }
         if ($failed -or @($results | Where-Object Omitida).Count) { $text += ' Tocá «Detalle» para ver cada uno.' }
         $App.AfterRefreshStatus = $text
-        Start-Refresh
+        Start-CacheRefresh $App.CleanedRows
     })
 }
 
@@ -5755,7 +5765,7 @@ function Send-Question([string]$question) {
     $question = $question.Trim()
     if (-not $question) { [void]$UI.AskText.Focus(); return }
     if ($App.Assist.Job -or $App.Assist.Estado -ne 'Listo') { return }
-    $history = @($App.Assist.Charla.ToArray())
+    $history = @($App.Assist.Charla.ToArray()); $App.Assist.Tuya = $true
     $App.Assist.Charla.Add([pscustomobject]@{ Quien = 'vos'; Texto = $question; Accion = ''; Fallo = $false })
     $App.Assist.Visto = ''
     $UI.AskText.Text = ''
@@ -5781,7 +5791,7 @@ function Send-Question([string]$question) {
     })
 }
 
-function Reset-Chat { $App.Assist.Charla.Clear(); Show-Chat; Update-AssistantControls }
+function Reset-Chat { $App.Assist.Charla.Clear(); $App.Assist.Tuya = $false; Show-Chat; Update-AssistantControls }
 
 function Add-ChatText([string]$text, $font, $color) {
     $UI.Chat.SelectionStart = $UI.Chat.TextLength; $UI.Chat.SelectionLength = 0
@@ -9018,7 +9028,7 @@ function Start-Relay {
     $since = if ($App.HiddenAt) { $App.HiddenAt } else { $App.Born }
     $due = Test-RelayDue @{
         Visible = $form.Visible; Ocupada = [bool]$App.Work; Oculta = ((Get-Date) - $since).TotalMinutes; Pendiente = [bool]$App.GuardWork
-        SeAbrio = [bool]$App.WasOpen; Primera = -not $modeRelay; Charla = $App.Assist.Charla.Count -gt 0
+        SeAbrio = [bool]$App.WasOpen; Primera = -not $modeRelay; Charla = [bool]$App.Assist.Tuya
         Justa = [Sleeper]::Weak -or [GameBooster]::Memory() -ge 80
     }
     if (-not $due -or (Test-DoNotDisturb)) { return }

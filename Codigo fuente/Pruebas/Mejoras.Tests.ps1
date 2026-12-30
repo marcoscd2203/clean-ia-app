@@ -418,10 +418,27 @@ Describe 'Discos virtuales' {
 }
 
 Describe 'Consumo de recursos' {
+    BeforeAll { $script:window = [IO.File]::ReadAllText((Join-Path (Split-Path -Parent $PSScriptRoot) 'Limpiador-IA.ps1')) }
+    It 'después de limpiar cambia solo lo que se volvió a medir' {
+        $rows = @([pscustomobject]@{ Id = 'a'; Bytes = 10 }, [pscustomobject]@{ Id = 'b'; Bytes = 20 }, [pscustomobject]@{ Id = 'c'; Bytes = 30 })
+        $now = @(Merge-CacheRows $rows @([pscustomobject]@{ Id = 'b'; Bytes = 0 }))
+        $now.Id | Should -Be @('a', 'b', 'c'); $now.Bytes | Should -Be @(10, 0, 30)
+        @(Merge-CacheRows $rows @()).Bytes | Should -Be @(10, 20, 30)
+        @(Merge-CacheRows @() @()).Count | Should -Be 0
+    }
+    It 'una revisión automática de Gemini no cuenta como una charla: no frena al guardián' {
+        $window | Should -Match 'Charla = \[bool\]\$App\.Assist\.Tuya'
+        $review = $window.Substring($window.IndexOf('function Complete-GeminiReview'), 1800)
+        $review | Should -Not -Match 'Assist\.Tuya'
+    }
+    It 'devuelve la memoria también con la ventana abierta' {
+        $trim = $window.Substring($window.IndexOf('function Request-Trim'), 120)
+        $trim | Should -Not -Match 'form\.Visible'
+        $window | Should -Not -Match 'ClearScriptBlockCache'
+    }
     It 'devuelve memoria a Windows y baja la prioridad de un hilo de fondo' {
         [Frugal]::Trim() | Should -BeGreaterThan 0
-        # Es interno de PowerShell: si un día no está, la app sigue, pero hay que enterarse.
-        [scriptblock].GetMethod('ClearScriptBlockCache', [Reflection.BindingFlags]'NonPublic, Static') | Should -Not -BeNullOrEmpty
+        { [Frugal]::Collect() } | Should -Not -Throw
         $result = [powershell]::Create().AddScript('[Frugal]::BeginBackground(); [Frugal]::EndBackground()').Invoke()
         @($result) | Should -Be @($true, $true)
     }
