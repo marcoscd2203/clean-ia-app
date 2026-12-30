@@ -41,7 +41,7 @@ function Get-GameTrendText($trend) {
 }
 
 function Get-GameHistory {
-    $log = Read-Json $gameLogFile @{}
+    $log = Get-GameLog; $compared = Read-Json $fpsFile @{}; $settings = Get-Settings; $asks = Test-ElevationPrompt
     @(foreach ($folder in $log.Keys) {
         $entry = $log[$folder]
         if (-not $entry -or -not $entry.Nombre) { continue }
@@ -50,7 +50,7 @@ function Get-GameHistory {
         [pscustomobject]@{
             Nombre = [string]$entry.Nombre; Carpeta = $folder; Minutos = [int]$entry.Minutos; Partidas = $sessions.Count; Ultima = [DateTime]::Parse($entry.Ultima)
             Fps = $(if ($fps.Count) { [int]($fps | ForEach-Object { [int]$_.Fps } | Measure-Object -Average).Average }); Bajo = $(if ($fps.Count) { [int]($fps | ForEach-Object { [int]$_.Bajo } | Measure-Object -Minimum).Minimum })
-            Grados = $(if ($heat.Count) { [int]($heat | ForEach-Object { [int]$_.Grados } | Measure-Object -Average).Average }); Tendencia = $trend; Texto = Get-GameTrendText $trend
+            Grados = $(if ($heat.Count) { [int]($heat | ForEach-Object { [int]$_.Grados } | Measure-Object -Average).Average }); Tendencia = $trend; Texto = Get-GameTrendText $trend; Modo = Get-FpsNote ([string]$entry.Nombre) $compared $settings $asks
         }
     }) | Sort-Object Ultima -Descending
 }

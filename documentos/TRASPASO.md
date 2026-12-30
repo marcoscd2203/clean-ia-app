@@ -372,6 +372,14 @@ usuarios. No hay forma de frenarlo después.
 - La espera la hace la versión instalada, no la nueva: el arreglo se nota recién en la actualización que sigue a la 2.10.1.
 - GitHub da 60 consultas por hora sin cuenta a cada conexión. Si se agotan, la app espera 15 minutos y vuelve a probar: pasó con la 2.10.1. Al probar, usar `gh` (con cuenta) y no `Invoke-RestMethod` a su API.
 
+### 2.36.1: comparación de FPS a la vista
+
+- **La comparación con y sin modo juego ya existía** (`Measure-GameFps`, 2.18 en adelante): lo nuevo es mostrarla en «Historial por juego» y explicar por qué falta.
+- **Por qué falta** (`Save-FpsMiss`, `Get-FpsNote`): `Motivos` en `fps.json`, por nombre de juego. Se borra al medirlo. Al tercer intento fallido avisa una vez y no insiste. Sin intentos, dice qué lo frena: modo juego apagado, medición apagada o permiso de Windows.
+- **Programas de capturas:** están en `$notGames`, que también usa el guardián. `Get-GameLog` esconde del historial lo que se había anotado por error, sin borrarlo de `partidas.json`.
+- **Traducciones con datos (`$(…)`):** en `en.txt` no pueden llevar comillas “ ”: PowerShell las toma como cierre del texto y la app en inglés no compila.
+- **Pruebas:** no correr a la vez las partes 3 y 4 de 5 de `Optimizar.Tests.ps1`: una mide prioridades y la otra las cambia.
+
 ### 2.36.0: informe de la semana
 
 - **De dónde sale:** de `Semana` en `carga.json`, 21 días resumidos (`Get-WeekDay`), con la misma mirada de cada dos minutos: carga de fondo, memoria ocupada, dormidos, memoria recuperada y cuánto usó cada programa. `Dias` sigue igual, con siete días, porque de ahí salen los límites. La primera vez se arma con lo que ya había en `Dias`, sin memoria ni dormidos.

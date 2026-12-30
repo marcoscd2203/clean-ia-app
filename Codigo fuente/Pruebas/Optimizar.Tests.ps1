@@ -717,6 +717,8 @@ Describe 'Modo juego' {
     It 'lo que decís vos manda' {
         $path = 'D:\SteamLibrary\steamapps\common\Un Juego\bin\juego.exe'
         Test-IsGame $path $true @{ JuegosSi = @(); JuegosNo = @('D:\SteamLibrary\steamapps\common\Un Juego') } @() | Should -BeFalse
+        # Los de capturas ocupan toda la pantalla y no son juegos.
+        foreach ($name in 'Lightshot', 'ShareX', 'Greenshot', 'SnippingTool') { Test-IsGame "C:\Ejemplo\$name.exe" $true @{ JuegosSi = @(); JuegosNo = @() } @("C:\Ejemplo\$name.exe") | Should -BeFalse }
         Test-IsGame 'E:\raro\chrome.exe' $false @{ JuegosSi = @('E:\raro\chrome.exe'); JuegosNo = @() } @() | Should -BeTrue
     }
     It 'el que quitaste de la lista no vuelve ni activa el modo juego, y se recupera como estaba' {

@@ -1,4 +1,8 @@
 ﻿# Novedades de cada versión. La app las muestra después de actualizarse y salen en el Release de GitHub.
+## 2.36.1
+- El historial por juego muestra la comparación de FPS sin y con modo juego de cada uno.
+- Si la comparación no salió, ahora te digo por qué: en el historial y en Diagnóstico. Si falla tres veces te aviso y no insisto.
+- Arreglado: Lightshot y otros programas de capturas contaban como juegos y activaban el modo juego. Ya no, y tampoco salen en el historial.
 ## 2.36.0
 - Nuevo informe de la semana, en Herramientas y en el menú de Optimizar: qué programas cargaron más la PC, cuánto usaron del procesador, qué hago con cada uno y cuánta memoria recuperé de lo que no usabas.
 - Compara la semana con la anterior cuando ya hay suficiente medido de las dos. Los números salen de mirar la carga cada dos minutos.

@@ -1,4 +1,8 @@
 ﻿# What changed in each version, for the app in English. The Spanish list is in Novedades.txt.
+## 2.36.1
+- The history per game shows the FPS comparison without and with game mode for each one.
+- If the comparison didn't work out, I now tell you why: in the history and in Diagnostics. If it fails three times I let you know and stop trying.
+- Fixed: Lightshot and other screenshot programs counted as games and turned on game mode. Not anymore, and they no longer show up in the history.
 ## 2.36.0
 - New weekly report, in Tools and in the Optimize menu: which programs loaded the PC the most, how much of the processor they used, what I do with each one and how much memory I recovered from what you weren't using.
 - It compares the week with the one before once there is enough measured from both. The numbers come from checking the load every two minutes.
