@@ -20,15 +20,16 @@ En la rama `claude/motor-csharp-3`, para la próxima versión. Cómo está hecho
 - [ ] Seguir con armar la ventana: `Add-Stack`, `Set-Banner`, `New-Button` y `Update-Home`.
 - [ ] Sumarle novedades, versión y pruebas de GitHub, y publicarla.
 
-La **2.36.4** (30/12, PR 80) está publicada y firmada, y la página web ya la ofrece. Acelera el optimizador, suma tres limpiezas y pinta la ventana en C#, a pedido del usuario. Cómo está hecha y lo medido: TRASPASO, «2.36.4».
+La **2.36.4** (30/12, PR 80) está publicada y firmada. Acelera el optimizador, suma tres limpiezas y pinta la ventana en C#, a pedido del usuario. Cómo está hecha y lo medido: TRASPASO, «2.36.4».
 
 - [x] Comparar plan, puntaje, tareas, programas de arranque y colores con la versión anterior: iguales.
-- [x] Pasar las pruebas en GitHub, firmar, publicar y actualizar la página web.
+- [x] Pasar las pruebas en GitHub, firmar y publicar.
+- [ ] Ver la 2.36.4 en la página web: el cambio está subido, pero a las 18:01 del 30/12 seguía en cola por un incidente de GitHub y la página mostraba la 2.36.2. La publicación de la 2.36.3 se canceló en esa misma cola.
 - [x] Comprobar lo de Brave: su `chrome.7z` no es un resto, lo usa para actualizarse. Ya no se limpia solo; se ofrece aparte y sin marcar.
 - [ ] Limpiar de verdad los sombreadores de `LocalLow\NVIDIA` (175 MB medidos).
 - [ ] Si el usuario borra el paquete de Brave (549 MB), ver que la próxima actualización entre bien: su código no muestra el reintento, que lo decide el servidor.
 
-La **2.36.3** (30/12, PR 79) está publicada y firmada, y la página web ya la ofrece. Pasa a C# la primera parte del motor. Cómo está hecha y lo medido: TRASPASO, «2.36.3».
+La **2.36.3** (30/12, PR 79) está publicada y firmada; la página web no llegó a ofrecerla. Pasa a C# la primera parte del motor. Cómo está hecha y lo medido: TRASPASO, «2.36.3».
 
 - [x] Comparar los resultados con el motor anterior en la PC del usuario: iguales, salvo programas abiertos que antes no se veían.
 - [x] Ver en la PC del usuario que, después de actualizarse sola, quede solo el guardián: visto el 30/12 a las 16:31, con 33 MB.
