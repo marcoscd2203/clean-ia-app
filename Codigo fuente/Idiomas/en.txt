@@ -3242,6 +3242,12 @@ en> Opening $($state.Nombre) again…
 es> Fotos de Windows
 en> Windows Photos
 
+es> Navegadores · instalador ya usado
+en> Browsers · installer already used
+
+es> Actualizaciones sin instalar
+en> Updates never installed
+
 es> Registros viejos de programas
 en> Old program logs
 

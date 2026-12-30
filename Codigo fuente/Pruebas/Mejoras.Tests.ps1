@@ -532,3 +532,41 @@ Describe 'Colores del tema en C#' {
         foreach ($scale in 1, 1.25, 1.5) { foreach ($n in 0..30) { [Painter]::Pad($scale, $n, 0, 0, 0).Left | Should -Be ([int][Math]::Round($n * $scale)) } }
     }
 }
+
+Describe 'Restos de actualizaciones y lecturas rápidas' {
+    BeforeAll {
+        $place = Join-Path $TestDrive 'restos'
+        foreach ($file in 'BraveSoftware\Brave-Browser\Application\1.2\Installer\chrome.7z', 'BraveSoftware\Brave-Browser\Application\1.2\Installer\setup.exe', 'BraveSoftware\Brave-Browser\Application\1.3\Installer\chrome.7z', 'algo-updater\pending\nueva.exe', 'algo-updater\installer.exe') {
+            [void][IO.Directory]::CreateDirectory((Split-Path "$place\$file")); [IO.File]::WriteAllBytes("$place\$file", (New-Object byte[] 1000))
+            if ($file -notlike '*1.3*') { [IO.File]::SetLastWriteTime("$place\$file", (Get-Date).AddDays(-30)) }
+        }
+    }
+    It 'borra el paquete ya instalado del navegador y deja el que sirve para desinstalar' {
+        $localAppData = $place
+        $rows = @(Get-CacheCatalog (Get-Settings) $false | Where-Object { $_.Id -eq 'apps:instaladores' }); $rows.Count | Should -Be 1
+        @($rows[0].Rutas).Count | Should -Be 2
+        [long]@(Measure-Catalog $rows $null)[0].Bytes | Should -Be 1000
+        foreach ($path in $rows[0].Rutas) { [void][FileTools]::DeleteFiles($path, $rows[0].EdadDias, [string[]]@()) }
+        $base = "$place\BraveSoftware\Brave-Browser\Application"
+        [IO.File]::Exists("$base\1.2\Installer\chrome.7z") | Should -Be $false
+        [IO.File]::Exists("$base\1.2\Installer\setup.exe") | Should -Be $true
+        [IO.File]::Exists("$base\1.3\Installer\chrome.7z") | Should -Be $true
+    }
+    It 'de un actualizador, solo lo que quedó sin instalar' {
+        $localAppData = $place
+        $rows = @(Get-CacheCatalog (Get-Settings) $false | Where-Object { $_.Id -eq 'apps:actualizaciones' }); @($rows[0].Rutas) | Should -Be @("$place\algo-updater\pending")
+        $rows[0].EdadDias | Should -Be 14
+    }
+    It 'un archivo en uso o que es un enlace no se borra' {
+        $file = "$place\uso.7z"; [IO.File]::WriteAllBytes($file, (New-Object byte[] 10)); $open = [IO.File]::Open($file, 'Open', 'Read', 'Read')
+        try { [FileTools]::DeleteFiles($file, 0, [string[]]@()).Failed | Should -Be 1 } finally { $open.Dispose() }
+        [IO.File]::Exists($file) | Should -Be $true
+    }
+    It 'el uso del procesador sale de dos lecturas, sin contar a la app' {
+        [PcLook]::Use([long[]](0, 0, 0, 0), [long[]](0, 50, 100, 10)) | Should -Be 40
+        [PcLook]::Use([long[]](0, 0, 0, 0), [long[]](0, 100, 100, 30)) | Should -Be 0
+        [PcLook]::Use([long[]](0, 5, 5, 5), [long[]](0, 5, 5, 5)) | Should -Be 0
+        [PcLook]::Cores() | Should -Be ([Environment]::ProcessorCount)
+        @([PcLook]::Lanes('NO\EXISTE')) | Should -Be @(0, 0)
+    }
+}

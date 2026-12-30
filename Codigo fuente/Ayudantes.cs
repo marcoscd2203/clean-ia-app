@@ -678,10 +678,37 @@ public static class FileTools
         return DeleteFiles(root, minAgeDays, new string[0]);
     }
 
-    // excluded: carpetas (rutas completas) que no se tocan.
+    private static void DeleteOne(FileInfo file, DeleteResult result)
+    {
+        try
+        {
+            long length = file.Length;
+            if ((file.Attributes & FileAttributes.ReadOnly) != 0)
+                file.Attributes &= ~FileAttributes.ReadOnly;
+            // Sin compartir lectura ni escritura: si otro proceso lo tiene abierto, falla y se omite.
+            using (new FileStream(file.FullName, FileMode.Open, FileAccess.Read, FileShare.Delete))
+                File.Delete(file.FullName);
+            result.Bytes += length;
+            result.Files++;
+        }
+        catch (Exception error)
+        {
+            if (!(error is IOException) && !(error is UnauthorizedAccessException)) throw;
+            result.Failed++;
+            if (result.FirstError == null) result.FirstError = file.FullName + " — " + error.Message;
+        }
+    }
+
+    // root: una carpeta o un solo archivo. excluded: carpetas (rutas completas) que no se tocan.
     public static DeleteResult DeleteFiles(string root, int minAgeDays, string[] excluded)
     {
         var result = new DeleteResult();
+        if (File.Exists(root))
+        {
+            var only = new FileInfo(root);
+            if (!IsLink(only) && (only.Attributes & FileAttributes.System) == 0 && (minAgeDays <= 0 || only.LastWriteTimeUtc <= DateTime.UtcNow.AddDays(-minAgeDays))) DeleteOne(only, result);
+            return result;
+        }
         var skip = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (string path in excluded ?? new string[0])
             skip.Add(path.TrimEnd('\\'));
@@ -705,23 +732,7 @@ public static class FileTools
                 var file = (FileInfo)child;
                 if ((file.Attributes & FileAttributes.System) != 0) continue;
                 if (minAgeDays > 0 && file.LastWriteTimeUtc > limit) continue;
-                try
-                {
-                    long length = file.Length;
-                    if ((file.Attributes & FileAttributes.ReadOnly) != 0)
-                        file.Attributes &= ~FileAttributes.ReadOnly;
-                    // Sin compartir lectura ni escritura: si otro proceso lo tiene abierto, falla y se omite.
-                    using (new FileStream(file.FullName, FileMode.Open, FileAccess.Read, FileShare.Delete))
-                        File.Delete(file.FullName);
-                    result.Bytes += length;
-                    result.Files++;
-                }
-                catch (Exception error)
-                {
-                    if (!(error is IOException) && !(error is UnauthorizedAccessException)) throw;
-                    result.Failed++;
-                    if (result.FirstError == null) result.FirstError = file.FullName + " — " + error.Message;
-                }
+                DeleteOne(file, result);
             }
         }
         // Quita subcarpetas vacías, nunca la raíz de la caché.
@@ -7455,5 +7466,55 @@ public static class Painter
         // Copia de la lista: la barra de un hijo se agrega mientras se recorre.
         var children = new Control[control.Controls.Count]; control.Controls.CopyTo(children, 0);
         foreach (Control child in children) Paint(child, p);
+    }
+}
+
+// ---------------------------------------------------------------- Lecturas rápidas del equipo
+
+public static class PcLook
+{
+    [StructLayout(LayoutKind.Sequential)] private struct PropertyKey { public Guid Set; public uint Id; }
+    [DllImport("kernel32.dll")] private static extern bool GetSystemTimes(out long idle, out long kernel, out long user);
+    [DllImport("kernel32.dll")] private static extern uint GetActiveProcessorCount(ushort group);
+    [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)] private static extern int CM_Locate_DevNodeW(out uint node, string id, uint flags);
+    [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)] private static extern int CM_Get_DevNode_PropertyW(uint node, ref PropertyKey key, out uint type, byte[] data, ref uint size, uint flags);
+
+    public static int Cores() { int all = (int)GetActiveProcessorCount(0xFFFF); return all > 0 ? all : Environment.ProcessorCount; }
+
+    // Hora, tiempo libre, tiempo total y lo que gastó esta app: con dos lecturas sale el uso del procesador.
+    public static long[] Times()
+    {
+        long idle, kernel, user;
+        if (!GetSystemTimes(out idle, out kernel, out user)) return new long[4];
+        using (var own = System.Diagnostics.Process.GetCurrentProcess()) return new[] { DateTime.UtcNow.Ticks, idle, kernel + user, own.TotalProcessorTime.Ticks };
+    }
+
+    // Uso del procesador desde esa lectura, de 0 a 100, sin contar a esta app. Si pasó muy poco tiempo, espera lo que falta.
+    public static int Percent(long[] since, int milliseconds)
+    {
+        int left = milliseconds - (int)Math.Min(int.MaxValue, Math.Max(0, (DateTime.UtcNow.Ticks - since[0]) / TimeSpan.TicksPerMillisecond));
+        if (left > 0) Thread.Sleep(Math.Min(left, milliseconds));
+        return Use(since, Times());
+    }
+
+    public static int Use(long[] before, long[] after)
+    {
+        long total = after[2] - before[2]; if (total <= 0) return 0;
+        long busy = total - (after[1] - before[1]) - (after[3] - before[3]);
+        return (int)Math.Round(100.0 * Math.Max(0, Math.Min(total, busy)) / total);
+    }
+
+    // Líneas PCI Express de una placa: las que usa ahora y las que admite. Cero: no se pudo leer.
+    public static int[] Lanes(string id)
+    {
+        var found = new int[2]; uint node;
+        if (string.IsNullOrEmpty(id) || CM_Locate_DevNodeW(out node, id, 0) != 0) return found;
+        for (int i = 0; i < 2; i++)
+        {
+            var key = new PropertyKey { Set = new Guid("3ab22e31-8264-4b4e-9af5-a8d2d8e33e62"), Id = i == 0 ? 10u : 12u };
+            var data = new byte[8]; uint size = 8, type;
+            if (CM_Get_DevNode_PropertyW(node, ref key, out type, data, ref size, 0) == 0 && size >= 4) found[i] = BitConverter.ToInt32(data, 0);
+        }
+        return found;
     }
 }

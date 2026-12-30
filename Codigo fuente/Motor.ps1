@@ -512,7 +512,7 @@ function Add-CatalogPath($table, $id, $name, $category, $process, $path, $age) {
         }
     }
     $entry = $table[$id]
-    if ([IO.Directory]::Exists($path) -and -not $entry.Rutas.Contains($path)) { $entry.Rutas.Add($path) }
+    if (([IO.Directory]::Exists($path) -or [IO.File]::Exists($path)) -and -not $entry.Rutas.Contains($path)) { $entry.Rutas.Add($path) }
 }
 
 # Carpetas que nunca se recorren al buscar instalaciones o entornos.
@@ -595,6 +595,12 @@ function Get-CacheCatalog($settings, $low = $null) {
             Add-CatalogPath $table "app:$($browser.ToLowerInvariant())" $browser 'navegadores' $browsers[$browser][1] (Join-Path $base $name) 0
         }
     }
+    # El paquete con el que el navegador se instaló o se actualizó: queda guardado entero. El setup.exe de al lado sirve para desinstalar y no se toca.
+    foreach ($browser in 'Google\Chrome', 'BraveSoftware\Brave-Browser', 'Vivaldi') {
+        foreach ($version in Get-ChildFolders "$localAppData\$browser\Application") {
+            foreach ($name in 'chrome.7z', 'vivaldi.7z') { Add-CatalogPath $table 'apps:instaladores' 'Navegadores · instalador ya usado' 'navegadores' '^setup$' "$version\Installer\$name" 3 }
+        }
+    }
     foreach ($profile in Get-ChildFolders "$localAppData\Mozilla\Firefox\Profiles") {
         Add-CatalogPath $table 'app:firefox' 'Firefox' 'navegadores' '^firefox$' (Join-Path $profile 'cache2') 0
         Add-CatalogPath $table 'app:firefox' 'Firefox' 'navegadores' '^firefox$' (Join-Path $profile 'startupCache') 0
@@ -646,6 +652,8 @@ function Get-CacheCatalog($settings, $low = $null) {
         $logs += "$steam\logs", "$steam\dumps"
         Add-CatalogPath $table 'app:steam' 'Steam' 'apps' '^steam' "$steam\appcache\httpcache" 0
     }
+    # Versiones nuevas que un programa bajó y nunca instaló. Si todavía la necesita, la vuelve a bajar.
+    foreach ($folder in Get-ChildFolders $localAppData) { if ($folder -like '*-updater') { Add-CatalogPath $table 'apps:actualizaciones' 'Actualizaciones sin instalar' 'apps' $null "$folder\pending" 14 } }
     foreach ($path in $logs) { Add-CatalogPath $table 'apps:registros' 'Registros viejos de programas' 'apps' $null $path 14 }
 
     # Instaladores que NVIDIA App ya usó: controlador y app. Si hacen falta, los vuelve a bajar.
@@ -657,7 +665,7 @@ function Get-CacheCatalog($settings, $low = $null) {
     # Sombreadores y Windows: solo lo que no se usó en una semana.
     $localLow = Join-Path (Split-Path $localAppData) 'LocalLow'
     Add-CatalogPath $table 'sys:d3d' 'Windows · DirectX' 'sistema' $null (Join-Path $localAppData 'D3DSCache') 7
-    foreach ($path in "$localAppData\NVIDIA\DXCache","$localAppData\NVIDIA\GLCache","$localLow\NVIDIA\PerDriverVersion\DXCache") {
+    foreach ($path in "$localAppData\NVIDIA\DXCache","$localAppData\NVIDIA\GLCache","$localLow\NVIDIA\PerDriverVersion\DXCache","$localLow\NVIDIA\DXCache") {
         Add-CatalogPath $table 'sys:nvidia' 'NVIDIA · sombreadores' 'sistema' $null $path 7
     }
     foreach ($path in "$localAppData\AMD\DxCache","$localAppData\AMD\DxcCache","$localAppData\AMD\VkCache","$localAppData\AMD\GLCache") {
