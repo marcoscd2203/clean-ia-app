@@ -382,8 +382,13 @@ usuarios. No hay forma de frenarlo después.
 - **`PcLook.Table`**: lo que usa `ConvertTo-Hashtable` para cada archivo de datos. 28 casos comparados, iguales: de 499 a 17 ms. `Get-Spikes` de 242 a 32 ms y `Get-Diagnosis` de 849 a 386.
 - **`Painter`** (`Ayudantes.cs`): colores del tema y márgenes. Comparados 766 controles en los dos temas: ninguno distinto. El hilo de la ventana gasta 0,5 s menos al abrir (dos corridas).
 - **Descartado:** agregar los controles con el acomodo frenado (`Add-Stack`). Ganaba 0,2 s y los carteles ocultos arrancaban con otra forma.
-- **Limpiador:** `apps:instaladores` (`chrome.7z` y `vivaldi.7z` de más de 3 días; el `setup.exe` de al lado desinstala y no se toca), `apps:actualizaciones` (`*-updater\pending`, 14 días) y
-  `LocalLow\NVIDIA\DXCache`. Una ruta del catálogo ahora puede ser un solo archivo (`FileTools.DeleteFiles`). En la PC del usuario suman 724 MB; solo se midió, no se borró.
+- **Limpiador:** `apps:instaladores` (paquete de versiones **anteriores** del navegador y el de Chrome; el `setup.exe` de al lado desinstala y no se toca), `apps:actualizaciones`
+  (`*-updater\pending`, 14 días) y `LocalLow\NVIDIA\DXCache`. Una ruta del catálogo ahora puede ser un solo archivo (`FileTools.DeleteFiles`).
+- **El paquete de Brave y Vivaldi no es un resto:** el código de Brave (`chromium_src/chrome/installer/setup/unpack_archive.cc`, brave-core PR 31937) le aplica la próxima actualización al
+  `chrome.7z` instalado; si falta, ese intento falla con `DIFF_PATCH_SOURCE_MISSING` y hace falta el instalador entero. Chrome abandonó eso y borra el archivo él mismo. Por eso el de la versión
+  instalada va en la categoría `paquetes`: `SoloPreguntar`, sin marcar y con el costo escrito. No se probó borrarlo en una PC real.
+- **El motor sin los ayudantes:** `Mudar-Instalacion.ps1` carga `Motor.ps1` solo. `ConvertTo-Hashtable` usa `PcLook` si existe y, si no, la versión en PowerShell. Sin ese respaldo `Read-Json`
+  tomaba el error por un archivo dañado y devolvía los valores por defecto. Toda función básica que pase a C# necesita lo mismo.
 - **Avisos del compilador:** las pruebas compilan con `Add-Type`, que los toma como errores. `Compilar.ps1` no: un campo sin asignar pasa acá y falla en GitHub.
 
 ### 2.36.3: primera parte del motor en C#

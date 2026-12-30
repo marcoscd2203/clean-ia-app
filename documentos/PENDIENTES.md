@@ -17,7 +17,9 @@ La **2.36.4** (30/12) está terminada y falta publicarla. Acelera el optimizador
 
 - [x] Comparar plan, puntaje, tareas, programas de arranque y colores con la versión anterior: iguales.
 - [ ] Pasar las pruebas en GitHub, firmar, publicar y actualizar la página web.
-- [ ] Limpiar de verdad el instalador de Brave y los sombreadores (724 MB medidos) y ver que Brave se actualice bien la próxima vez.
+- [x] Comprobar lo de Brave: su `chrome.7z` no es un resto, lo usa para actualizarse. Ya no se limpia solo; se ofrece aparte y sin marcar.
+- [ ] Limpiar de verdad los sombreadores de `LocalLow\NVIDIA` (175 MB medidos).
+- [ ] Si el usuario borra el paquete de Brave (549 MB), ver que la próxima actualización entre bien: su código no muestra el reintento, que lo decide el servidor.
 - [ ] Seguir con armar la ventana y con el modo juego.
 
 La **2.36.3** (30/12, PR 79) está publicada y firmada, y la página web ya la ofrece. Pasa a C# la primera parte del motor. Cómo está hecha y lo medido: TRASPASO, «2.36.3».

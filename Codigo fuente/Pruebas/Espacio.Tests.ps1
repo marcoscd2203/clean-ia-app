@@ -102,6 +102,7 @@ Describe 'Limpieza a fondo' {
         (Invoke-DeepClean @($plan | Where-Object Marcado) $null).Bytes | Should -Be 5MB
         Should -Invoke Invoke-WindowsSpace -Times 0 -Exactly; Should -Invoke Invoke-CacheClean -Times 1 -Exactly -ParameterFilter { @($rows).Count -eq 2 }
         (Invoke-DeepClean @($plan | Where-Object Id -like 'espacio*') $null).Bytes | Should -Be 7MB
+        $package = @(Get-DeepCleanPlan @((New-Row 'paquetes' 5MB)) @() 0 $settings); (Invoke-DeepClean $package $null).Bytes | Should -Be 5MB -Because 'si la persona lo marca, se borra'
         Should -Invoke Invoke-WindowsSpace -Times 1 -Exactly -ParameterFilter { $parts -eq 'anterior' }
     }
 }

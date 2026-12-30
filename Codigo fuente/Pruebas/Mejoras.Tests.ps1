@@ -541,16 +541,26 @@ Describe 'Restos de actualizaciones y lecturas rápidas' {
             if ($file -notlike '*1.3*') { [IO.File]::SetLastWriteTime("$place\$file", (Get-Date).AddDays(-30)) }
         }
     }
-    It 'borra el paquete ya instalado del navegador y deja el que sirve para desinstalar' {
+    It 'limpia solo el paquete de versiones anteriores y deja el que sirve para desinstalar' {
         $localAppData = $place
         $rows = @(Get-CacheCatalog (Get-Settings) $false | Where-Object { $_.Id -eq 'apps:instaladores' }); $rows.Count | Should -Be 1
-        @($rows[0].Rutas).Count | Should -Be 2
+        @($rows[0].Rutas) | Should -Be @("$place\BraveSoftware\Brave-Browser\Application\1.2\Installer\chrome.7z")
         [long]@(Measure-Catalog $rows $null)[0].Bytes | Should -Be 1000
         foreach ($path in $rows[0].Rutas) { [void][FileTools]::DeleteFiles($path, $rows[0].EdadDias, [string[]]@()) }
         $base = "$place\BraveSoftware\Brave-Browser\Application"
         [IO.File]::Exists("$base\1.2\Installer\chrome.7z") | Should -Be $false
         [IO.File]::Exists("$base\1.2\Installer\setup.exe") | Should -Be $true
         [IO.File]::Exists("$base\1.3\Installer\chrome.7z") | Should -Be $true
+    }
+    It 'el paquete que Brave usa para actualizarse se pregunta siempre y viene sin marcar' {
+        $localAppData = $place; $settings = Get-Settings; $settings.Niveles = @{ paquetes = 'Automatico' }
+        $rows = @(Get-CacheCatalog $settings $false | Where-Object { $_.Categoria -eq 'paquetes' })
+        @($rows | ForEach-Object Id) | Should -Be @('paquete:brave')
+        @($rows[0].Rutas) | Should -Be @("$place\BraveSoftware\Brave-Browser\Application\1.3\Installer\chrome.7z")
+        Get-CategoryLevel $settings 'paquetes' | Should -Be 'Sugerido'
+        $row = [pscustomobject]@{ Id = 'paquete:brave'; Nombre = 'Brave'; Categoria = 'paquetes'; Bytes = [long]5; Archivos = 1; Abierta = $false; SinMedir = $false; Entrada = $rows[0] }
+        $plan = @(Get-DeepCleanPlan @($row) @() 0 $settings ([IO.Path]::GetPathRoot($place)))
+        @($plan | ForEach-Object Id) | Should -Be @('todo|paquete:brave'); $plan[0].Marcado | Should -BeFalse
     }
     It 'de un actualizador, solo lo que quedó sin instalar' {
         $localAppData = $place

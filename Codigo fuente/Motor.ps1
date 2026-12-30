@@ -30,6 +30,8 @@ $Categories = [ordered]@{
     'desarrollo'   = @{ Nombre = 'Herramientas de desarrollo'; Tipo = 'cache';     Nivel = 'Automatico' }
     # Enteras, aunque se hayan usado hoy: no se pierde nada, pero la próxima vez el programa tarda más.
     'compilado'    = @{ Nombre = 'Compilaciones guardadas';    Tipo = 'cache';     Nivel = 'Sugerido'; SoloPreguntar = $true }
+    # El programa sigue andando sin esto, pero lo usa: la próxima actualización baja entera.
+    'paquetes'     = @{ Nombre = 'Paquetes para actualizar';   Tipo = 'cache';     Nivel = 'Sugerido'; SoloPreguntar = $true }
     'temporales'   = @{ Nombre = 'Archivos temporales';        Tipo = 'cache';     Nivel = 'Automatico' }
     # SoloPreguntar: nunca pasa a Automático, ni siquiera importando ajustes.
     'windows'      = @{ Nombre = 'Windows (pide permiso)';     Tipo = 'cache';     Nivel = 'Sugerido'; SoloPreguntar = $true }
@@ -601,10 +603,15 @@ function Get-CacheCatalog($settings, $low = $null) {
             Add-CatalogPath $table "app:$($browser.ToLowerInvariant())" $browser 'navegadores' $browsers[$browser][1] (Join-Path $base $name) 0
         }
     }
-    # El paquete con el que el navegador se instaló o se actualizó: queda guardado entero. El setup.exe de al lado sirve para desinstalar y no se toca.
-    foreach ($browser in 'Google\Chrome', 'BraveSoftware\Brave-Browser', 'Vivaldi') {
-        foreach ($version in Get-ChildFolders "$localAppData\$browser\Application") {
-            foreach ($name in 'chrome.7z', 'vivaldi.7z') { Add-CatalogPath $table 'apps:instaladores' 'Navegadores · instalador ya usado' 'navegadores' '^setup$' "$version\Installer\$name" 3 }
+    # El paquete con el que se instaló el navegador. Chrome ya no lo usa y él mismo lo borra. Brave y Vivaldi le aplican la próxima actualización:
+    # sin él bajan el instalador entero. Por eso el de la versión instalada se ofrece aparte y solo el de versiones anteriores se limpia solo.
+    # El setup.exe de al lado sirve para desinstalar y no se toca.
+    foreach ($browser in @(@('Chrome', 'Google\Chrome', 'chrome.7z'), @('Brave', 'BraveSoftware\Brave-Browser', 'chrome.7z'), @('Vivaldi', 'Vivaldi', 'vivaldi.7z'))) {
+        $versions = @(Get-ChildFolders "$localAppData\$($browser[1])\Application" | Where-Object { (Split-Path $_ -Leaf) -match '^\d+(\.\d+){1,3}$' } | Sort-Object { [Version](Split-Path $_ -Leaf) } -Descending)
+        for ($i = 0; $i -lt $versions.Count; $i++) {
+            $package = "$($versions[$i])\Installer\$($browser[2])"
+            if ($i -or $browser[0] -eq 'Chrome') { Add-CatalogPath $table 'apps:instaladores' 'Navegadores · instalador ya usado' 'navegadores' '^setup$' $package 3 }
+            else { Add-CatalogPath $table "paquete:$($browser[0].ToLowerInvariant())" "$($browser[0]) · paquete para actualizar" 'paquetes' '^setup$' $package 3 }
         }
     }
     foreach ($profile in Get-ChildFolders "$localAppData\Mozilla\Firefox\Profiles") {
@@ -1044,12 +1051,13 @@ function Get-DeepCleanPlan($rows, $space, [long]$bin = 0, $settings = (Get-Setti
     $open = @($ours | Where-Object { $_.Abierta }); $free = @($ours | Where-Object { -not $_.Abierta })
     $sum = { param($list) [long](@($list) | Measure-Object Bytes -Sum).Sum }
     $names = { param($list) $some = @($list | Sort-Object Bytes -Descending); $first = @($some | Select-Object -First 4 | ForEach-Object { $_.Nombre } | Select-Object -Unique); "$($first -join ', ')$(if ($some.Count -gt 4) { ' y más' })" }
-    $caches = @($free | Where-Object { -not $_.Entrada.Admin -and $_.Categoria -notin 'temporales', 'compilado' })
+    $caches = @($free | Where-Object { -not $_.Entrada.Admin -and $_.Categoria -notin 'temporales', 'compilado', 'paquetes' })
     if ($caches.Count) { & $new 'programas' 'Cachés de programas' "$(& $names $caches). Se vuelven a crear solas." (& $sum $caches) $true $caches }
     $temporary = @($free | Where-Object { $_.Categoria -eq 'temporales' -and $_.Id -ne 'tmp:raiz' })
     if ($temporary.Count) { & $new 'temporales' 'Archivos temporales' 'Lo que los programas dejaron y nadie tocó en días.' (& $sum $temporary) $true $temporary }
     foreach ($row in @($free | Where-Object { $_.Id -eq 'tmp:raiz' })) { & $new 'raiz|temp' $row.Nombre "Lo que hay en $(@($row.Entrada.Rutas)[0]) y nadie tocó en una semana. Fijate que no guardes nada tuyo ahí." $row.Bytes $false @($row) }
     foreach ($row in @($free | Where-Object { $_.Categoria -eq 'compilado' } | Sort-Object Bytes -Descending)) { & $new "todo|$($row.Id)" $row.Nombre 'No perdés nada: la próxima compilación tarda más, porque se arma de nuevo.' $row.Bytes $true @($row) }
+    foreach ($row in @($free | Where-Object { $_.Categoria -eq 'paquetes' })) { & $new "todo|$($row.Id)" $row.Nombre 'El navegador sigue andando igual. La próxima actualización baja entera, en lugar de solo lo que cambió, y después lo vuelve a guardar.' $row.Bytes $false @($row) }
     foreach ($row in @($free | Where-Object { $_.Entrada.Admin })) { & $new "windows|$($row.Entrada.Admin)" $row.Nombre ([string]@($row.Entrada.Rutas)[0]) $row.Bytes ($row.Entrada.Admin -ne 'controladores') @($row) $row.SinMedir }
     # Solo lo que no cambia cómo funciona Windows. La hibernación, los puntos de restauración y la compresión se eligen aparte, en su tarjeta.
     foreach ($item in @($space | Where-Object { $_ -and $_.Parte -in 'anterior', 'sobras' })) { & $new "espacio|$($item.Parte)" $item.Nombre $item.Texto ([long]$item.Bytes) ($item.Parte -eq 'sobras') @($item.Parte) ($null -eq $item.Bytes) }
