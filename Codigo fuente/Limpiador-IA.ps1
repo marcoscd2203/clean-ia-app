@@ -9280,7 +9280,7 @@ if ($captureDir) {
                         Set-AssistantState 'Listo'
                     }
                 }
-                $App.Game = if ($theme -and $name -eq 'Juegos') { [pscustomobject]@{ Nombre = 'Juego de ejemplo'; Frenados = 23; Plan = $true; Antes = 14.2; Despues = 3.1; Cerrados = 0; Nucleos = 4; Liberada = 1.2GB } } else { $null }
+                $App.Game = if ($theme -and $name -eq 'Juegos') { [pscustomobject]@{ Nombre = 'Juego de ejemplo'; Ruta = 'C:\Juegos\steamapps\common\Juego de ejemplo\juego.exe'; Frenados = 23; Plan = $true; Antes = 14.2; Despues = 3.1; Cerrados = 0; Nucleos = 4; Liberada = 1.2GB } } else { $null }
                 Show-Page $name
                 if ($name -eq 'Optimizar') { Show-GeminiCard 'Optimizar' 'Gemini revisó el análisis' 'Lo que más la frena son los 12 programas que se abren solos y la grabación de juegos de fondo. Te armé el plan: primero el arranque y después los ajustes de Windows.' @(1) }
                 if ($name -eq 'Arranque') { $App.StartupAdvice = @($App.Startup | Where-Object { $_.Encendido -and -not $_.Cuidado } | Select-Object -First 1 | ForEach-Object { $_.Id }); Fill-StartupList; Show-GeminiCard 'Arranque' 'Gemini revisó tu arranque' 'Conviene desactivar Programa de ejemplo: usa 9 segundos de procesador al prender y casi no lo abrís. También Tienda de ejemplo, que podés abrir cuando la necesites. Dejá activados el sonido y la seguridad de Windows, y Nube de ejemplo, que usás todos los días para guardar tus archivos.' @(1) }

@@ -383,6 +383,10 @@ usuarios. No hay forma de frenarlo después.
 - **`Fill-AppList`** no arma nada con otra página a la vista: deja `$App.AppsStale` y `Switch-Page` la llena al entrar. Al sacar capturas se arma siempre.
 - **Medido y dejado como está:** medir todas las cachés tarda 0,4 s; armar el catálogo, 0,7 s, en buena parte por `Test-SafePath` y `Test-PersonalPath`, que son las barreras de seguridad y no se tocan.
   Los restos de programas ya comparten la lista de aplicaciones con el análisis: pedirla más tarde no ahorra nada.
+- **Requisitos del MSI:** `AppSearch` lee del registro de 64 bits Windows 10, .NET 4.6 y PowerShell 5.1, y `LaunchCondition` frena si falta algo; `Installed OR …` deja desinstalar siempre. La tabla
+  `Signature` tiene que existir aunque esté vacía: sin ella `AppSearch` falla y el MSI rechazaría a todas las PC. Lo cuida `Pruebas\Instalador.Tests.ps1`, que arma un MSI y evalúa sus condiciones sin instalar.
+- **`--captura` se cortaba en Juegos con tema oscuro** (también en la 2.36.4): el juego de ejemplo no tenía `Ruta`. `Get-GameProfile` sin ruta devuelve ahora el perfil común. `Get-GameFolder` no se tocó:
+  si devolviera una carpeta vacía, `StartsWith` daría por parte del juego a cualquier programa.
 
 ### 2.36.4: optimizador, limpiador y colores de la ventana
 
@@ -808,7 +812,7 @@ Todo está en `Cuidado.ps1` y se ve en Diagnóstico (`Get-CareDiagnosis`), Suger
 - **Novedades:** van en `Novedades.txt` y en `Idiomas\Novedades-en.txt`, con la misma cantidad de renglones. El Release lleva las dos partes y cada app lee la suya.
 - **Asistente:** con la app en inglés se agrega a la pregunta que conteste en inglés. El Worker no cambió.
 - `--captura <carpeta> --idioma en` saca las capturas en inglés, y `problemas.txt` anota lo que quedó en español.
-- **Instalador:** Inno Setup tiene los dos idiomas y toma el de Windows. El MSI sigue en español.
+- **Instalador:** Inno Setup tiene los dos idiomas y toma el de Windows. El MSI sigue en español y desde la 2.36.5 comprueba los requisitos.
 - Ojo: en `Limpiador-IA.ps1` ninguna variable puede llamarse `$app`, porque tapa a `$App`. Y una lista de listas necesita coma entre renglones: sin coma, PowerShell la aplana.
 
 ## 6. Historia

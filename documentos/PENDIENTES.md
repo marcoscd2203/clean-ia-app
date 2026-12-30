@@ -18,6 +18,8 @@ La **2.36.5** (PR 81, rama `claude/motor-csharp-3`) está terminada y falta publ
 - [x] Preparar la PC para jugar revisa solo sus nueve ajustes: de 0,95 a 0,19 s, con los mismos resultados.
 - [x] La lista de Aplicaciones se arma al entrar a su página.
 - [x] Piezas de la ventana en C# (`Maker`), comparadas control por control con la versión anterior: iguales.
+- [x] El MSI comprueba Windows, .NET y PowerShell antes de instalar; probado sin instalar, con una PC al día y con cada cosa faltante.
+- [x] Las capturas ya no se cortan en Juegos con tema oscuro.
 - [ ] Pasar las pruebas en GitHub, firmar, publicar y ver la página web en vivo.
 - [ ] Seguir con la ventana: `Update-Home`, los encabezados de página y las tarjetas de Ajustes.
 
@@ -158,7 +160,7 @@ La **2.16.0** (21/12, PR 34) está publicada y firmada. Suma la app y el instala
 - [x] Arreglado en esa revisión: si la copia que cuenta los FPS no arrancaba, la tarjeta de Juegos lo daba por bueno para siempre; con la configuración abierta durante una partida, los FPS quedaban en 0; y un error en los renglones nuevos de Diagnóstico tiraba abajo toda la revisión.
 - [x] **2.17.0, por ver en la PC del usuario:** que se actualice sola, que el cartel de carga se cierre, los íconos de Aplicaciones y cuánta memoria usa después de una hora en la bandeja (la 2.16.0 usaba 218 MB privados y 122 MB en uso). _Probado por el usuario (29/12)._
 - [x] **2.17.0, sin probar de verdad:** crear un punto de restauración (pide permiso), copiar a un disco externo real, un programa instalado con la vigilancia encendida, elegir placa en una PC con dos, y que el instalador baje .NET o instale los códecs en una PC que no los tenga. _Probado por el usuario (29/12)._ Queda ver, en otros equipos, la elección de placa con dos y el instalador en una PC sin .NET ni códecs.
-- [ ] El MSI no comprueba los requisitos; el instalador `.exe`, sí.
+- [x] El MSI comprueba los requisitos, como el instalador `.exe`: 2.36.5.
 - [x] Bajar más la memoria en la bandeja: 2.17.1, con el relevo (de 255 a 123 MB). Destruir la ventana, que era la idea, no devolvía nada.
 - [x] Revisión de errores de la 2.17 (23/12): copia de carpetas con el disco desconectado, videos sin leer, vigilancia durante el relevo, cartel de versión nueva cortado y globitos en español en la app en inglés. Va en la 2.17.2.
 - [x] Probar la copia de carpetas con un disco externo real, desconectándolo antes de abrir el diálogo. _Probado por el usuario (29/12)._

@@ -231,6 +231,7 @@ Describe 'Perfil de un juego' {
         Save-GameProfile $path @('navegador') @('grabador') $false
         $own = Get-GameProfile 'D:\Steam\steamapps\common\Ejemplo\'; $own.Cerrar | Should -Be 'navegador'; $own.Dejar | Should -Be 'grabador'; $own.Plan | Should -BeFalse
         (Get-GameProfile 'D:\Steam\steamapps\common\Otro\x.exe').Propio | Should -BeFalse
+        (Get-GameProfile '').Propio | Should -BeFalse; (Get-GameProfile '').Plan | Should -BeTrue
         Save-GameProfile $path @() @() $true; (Get-GameProfile $path).Propio | Should -BeFalse
     }
     It 'guarda ventiladores, métricas, pantalla y fuerza, y descarta lo que no entiende' {

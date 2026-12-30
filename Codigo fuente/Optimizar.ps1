@@ -1634,7 +1634,8 @@ function Measure-Background([int[]]$ids, [int]$milliseconds = 2000) {
 
 # Lo que la persona eligió para un juego en particular. Se suma a «Cerrar al jugar», que vale para todos.
 function Get-GameProfile([string]$path) {
-    $saved = (Get-Settings).PerfilesJuego[(Get-GameFolder $path).ToLowerInvariant()]
+    # Sin ruta (una partida guardada a medias), lo mismo que los demás juegos.
+    $saved = if ($path) { (Get-Settings).PerfilesJuego[(Get-GameFolder $path).ToLowerInvariant()] }
     @{ Cerrar = @($saved.Cerrar | Where-Object { $_ }); Dejar = @($saved.Dejar | Where-Object { $_ }); Plan = -not $saved -or $false -ne $saved.Plan; Propio = [bool]$saved
        Fuerte = [bool]$saved.Fuerte; Pantalla = [bool]$saved.Pantalla; Vent = $(if ($saved.Vent -match '^p\d{2,3}$') { [string]$saved.Vent } else { '' }); Metricas = $(if ($saved.Metricas -in 'fps', 'todas', 'no') { [string]$saved.Metricas } else { '' }) }
 }
