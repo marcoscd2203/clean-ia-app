@@ -320,7 +320,7 @@ public static class Guard
         var all = ProcessBoard.Last; string front = Path.GetFileNameWithoutExtension(GameBooster.Foreground().Path);
         if (auto && Count("carga") < 400)
         {
-            Add("carga", now, Presence.IdleSeconds() >= 300 ? "1" : "0", front);
+            Add("carga", now, Presence.IdleSeconds() >= 300 ? "1" : "0", front, GameBooster.Memory().ToString(), Sleeper.Count.ToString());
             lock (back) foreach (var one in all) if (one.Cpu >= 2 || one.Disk >= 2097152) back.Add(string.Join("\t", new[] { "cargap", one.Name, one.Title, one.File, one.Mine ? "1" : "0", one.Cpu.ToString("0.0", CultureInfo.InvariantCulture), one.Disk.ToString("0", CultureInfo.InvariantCulture) }));
         }
         if (!sleep) return;

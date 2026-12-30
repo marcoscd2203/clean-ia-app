@@ -1,4 +1,8 @@
 ﻿# What changed in each version, for the app in English. The Spanish list is in Novedades.txt.
+## 2.36.0
+- New weekly report, in Tools and in the Optimize menu: which programs loaded the PC the most, how much of the processor they used, what I do with each one and how much memory I recovered from what you weren't using.
+- It compares the week with the one before once there is enough measured from both. The numbers come from checking the load every two minutes.
+- The weekly notification now starts with the biggest background load, and clicking it opens the report. You can turn it on from the report itself.
 ## 2.35.0
 - Full profile per game: besides which programs to close or leave alone, for each game you choose the fans, the on-screen metrics, the monitor at its highest refresh rate and holding everything else back as much as possible. It applies on its own when you open the game, and everything goes back to how it was when you quit.
 - The automatic optimizer decides based on your PC: it acts sooner when you turn it on and everything opens at once, and also if it has little memory or few cores.

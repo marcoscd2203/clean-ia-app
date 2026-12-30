@@ -1,4 +1,8 @@
 ﻿# Novedades de cada versión. La app las muestra después de actualizarse y salen en el Release de GitHub.
+## 2.36.0
+- Nuevo informe de la semana, en Herramientas y en el menú de Optimizar: qué programas cargaron más la PC, cuánto usaron del procesador, qué hago con cada uno y cuánta memoria recuperé de lo que no usabas.
+- Compara la semana con la anterior cuando ya hay suficiente medido de las dos. Los números salen de mirar la carga cada dos minutos.
+- El aviso semanal ahora empieza por lo que más cargó de fondo, y al tocarlo se abre el informe. Lo podés activar desde el mismo informe.
 ## 2.35.0
 - Perfil por juego completo: además de qué programas cerrar o no tocar, elegís para cada uno los ventiladores, las métricas en pantalla, el monitor a su frecuencia más alta y frenar todo lo demás al máximo. Se aplica solo al abrirlo, y al salir vuelve todo a como estaba.
 - El optimizador automático decide según tu PC: actúa antes cuando la prendés y se abre todo junto, y también si tiene poca memoria o pocos núcleos.

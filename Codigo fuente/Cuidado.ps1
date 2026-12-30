@@ -666,8 +666,8 @@ function Import-GuardLoad([hashtable]$diary, $back) {
     $us = [Globalization.CultureInfo]::InvariantCulture; $rows = @{}; $order = New-Object Collections.Generic.List[object]; $now = $null
     foreach ($line in @($back.renglones)) {
         $p = $line -split "`t"
-        if ($p[0] -eq 'carga') { $now = @{ Fecha = [DateTime][long]$p[1]; Reposo = $p[2] -eq '1'; Adelante = $p[3]; Programas = New-Object Collections.Generic.List[object] }; $order.Add($now) }
+        if ($p[0] -eq 'carga') { $now = @{ Fecha = [DateTime][long]$p[1]; Reposo = $p[2] -eq '1'; Adelante = $p[3]; Memoria = $(if ($p.Count -gt 5) { [int]$p[4] } else { -1 }); Duermen = [int]$p[5]; Programas = New-Object Collections.Generic.List[object] }; $order.Add($now) }
         elseif ($now) { $now.Programas.Add([pscustomobject]@{ Name = $p[1]; Title = $p[2]; File = $p[3]; Mine = $p[4] -eq '1'; Cpu = [double]::Parse($p[5], $us); Disk = [double]::Parse($p[6], $us) }) }
     }
-    foreach ($one in $order) { Add-LoadSample $diary $one.Programas $one.Reposo $one.Adelante $one.Fecha }
+    foreach ($one in $order) { Add-LoadSample $diary $one.Programas $one.Reposo $one.Adelante $one.Fecha $one.Memoria $one.Duermen }
 }

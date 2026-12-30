@@ -411,6 +411,9 @@ Describe 'Guardián de la bandeja' {
         $diary = @{ Dias = @{} }; $us = (Get-Date).Ticks
         Import-GuardLoad $diary @{ renglones = @("carga`t$us`t0`tuno", "cargap`tdos`tDos`tC:\Ejemplo\dos.exe`t1`t12.5`t0") }
         ConvertTo-Json $diary -Depth 8 | Should -Match 'dos'
+        # Con los renglones de la versión anterior no hay memoria ni dormidos; con los nuevos, sí.
+        $day = @($diary.Semana.Values)[0]; $day.ConMemoria | Should -Be 0
+        Import-GuardLoad $diary @{ renglones = @("carga`t$us`t0`tuno`t55`t3") }; $day.ConMemoria | Should -Be 1; $day.Memoria | Should -Be 55; $day.Duermen | Should -Be 3; $day.Veces | Should -Be 2
     }
     It 'la primera vez aprovecha lo que ya se sabía, pero mide unos días antes de decidir' {
         [UseWatch]::Reset(); Write-Json $usageFile @{ Desde = (Get-Date).AddDays(-60).ToString('o'); Apps = @{ 'C:\Ejemplo\uno.exe' = @{ Dias = 5; Muestras = 9; Ultimo = (Get-Date).AddDays(-1).ToString('s') } } }

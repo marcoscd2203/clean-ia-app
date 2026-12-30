@@ -11586,3 +11586,103 @@ en> I can't see the speed of its fans yet: click “Show the motherboard ones”
 es> No puedo ver las vueltas del ventilador: tu placa madre no las informa. La temperatura es buena.
 en> I can't see the fan speed: your motherboard doesn't report it. The temperature is fine.
 igual> Metricas ; Vent ; Fuerte ; Pantalla ; después
+
+es> Informe de la semana
+en> Weekly report
+
+es> Lo que más cargó de fondo: $($heavy.Nombre).
+en> Biggest background load: $($heavy.Nombre).
+
+es> Ver el informe
+en> View the report
+
+es> resumen semanal carga pesado procesador memoria alivio
+en> weekly summary load heavy processor memory relief
+
+es> Qué programas cargaron más la PC, cuánto alivió el optimizador y cómo viene contra la semana anterior. Todo medido, cada dos minutos.
+en> Which programs loaded the PC the most, how much the optimizer eased it and how it compares with the week before. All measured, every two minutes.
+
+es> 7 días medidos
+en> 7 days measured
+
+es> 1 día medido
+en> 1 day measured
+
+es> $measured días medidos
+en> $measured days measured
+
+es> Se arma con «Optimizar solo» activado
+en> Builds up with “Optimize on its own” turned on
+
+es> Lo que más cargó de fondo
+en> Biggest background load
+
+es> Días
+en> Days
+
+es> Qué hago
+en> What I do
+
+es> Poner un límite…
+en> Set a limit…
+
+es> Avisarme cada semana
+en> Notify me every week
+
+es> Listo: te aviso una vez por semana.
+en> Done: I'll notify you once a week.
+
+es> Lo duermo si no lo usás
+en> I put it to sleep when unused
+
+es> Emulador de ejemplo
+en> Sample emulator
+
+es> Te cede el paso
+en> It lets you go first
+
+es> Antivirus de ejemplo
+en> Sample antivirus
+
+es> Es del sistema: no lo toco
+en> Part of the system: I leave it alone
+
+es> Tiene un límite
+en> It has a limit
+
+es> Todavía no medí lo suficiente. Con «Optimizar solo» activado miro la carga cada dos minutos: en un rato ya hay algo para ver.
+en> I haven't measured enough yet. With “Optimize on its own” turned on I check the load every two minutes: there will be something to see in a while.
+
+es> , con la memoria al $($week.Ocupada) %
+en> , with memory at $($week.Ocupada) %
+
+es> Miré la carga $($week.Veces) veces en $($week.Dias) {0}. Los programas de fondo usaron en promedio el $($week.Fondo.ToString('0.#', $us)) % del procesador{1}.
+en> I checked the load $($week.Veces) times over $($week.Dias) {0}. Background programs used $($week.Fondo.ToString('0.#', $us)) % of the processor on average{1}.
+
+es>  y la memoria estuvo al $($week.OcupadaAntes) %
+en>  and memory was at $($week.OcupadaAntes) %
+
+es> La semana anterior fue $($week.FondoAntes.ToString('0.#', $us)) %{0}. También influye para qué usaste la PC.
+en> The week before it was $($week.FondoAntes.ToString('0.#', $us)) %{0}. What you used the PC for also makes a difference.
+
+es> dormía 1 proceso
+en> 1 process was asleep
+
+es> dormían $($week.Duermen) procesos
+en> $($week.Duermen) processes were asleep
+
+es> En promedio {0}.
+en> On average {0}.
+
+es> Recuperé $(Format-Size $week.Liberada) de memoria de lo que no estabas usando, sumando todas las veces.
+en> I recovered $(Format-Size $week.Liberada) of memory from what you weren't using, adding up every time.
+
+es> 1 programa que no usabas
+en> 1 program you weren't using
+
+es> $($week.Cerrados) programas que no usabas
+en> $($week.Cerrados) programs you weren't using
+
+es> Cerré {0}.
+en> I closed {0}.
+igual> Duermen ; Liberada

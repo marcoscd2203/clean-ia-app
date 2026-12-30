@@ -1010,6 +1010,28 @@ Describe 'Qué carga la PC' {
             $diary
         }
     }
+    It 'el informe de la semana suma lo medido y lo compara con la anterior solo si alcanza' {
+        $diary = @{ Dias = @{} }; $now = [DateTime]'2026-11-20T12:00:00'; $settings = @{ Limitados = @(@{ Ruta = 'C:\Ejemplo\limitado.exe' }); DormirFondo = $true; OptimizarSolo = $true }
+        foreach ($day in 0..13) { $heavy = if ($day -ge 7) { 20 } else { 10 }; foreach ($i in 1..40) { Add-LoadSample $diary @((New-Live 'pesa' $heavy), (New-Live 'limitado' 5), (New-Live 'adelante' 50), (New-Live 'sistema' 3 'Fondo' 0 $false)) $false 'adelante' $now.AddDays(-$day) 60 4 } }
+        Add-WeekReleased $diary 300MB $now; Add-WeekReleased $diary 200MB $now.AddDays(-1); Add-WeekReleased $diary 900MB $now.AddDays(-9)
+        $week = Get-WeekReport $diary $settings $now
+        $week.Dias | Should -Be 7; $week.Veces | Should -Be 280; $week.Fondo | Should -Be 18; $week.FondoAntes | Should -Be 28; $week.Compara | Should -BeTrue; $week.Ocupada | Should -Be 60; $week.Duermen | Should -Be 4; $week.Liberada | Should -Be 500MB
+        @($week.Programas.Proceso) | Should -Be @('pesa', 'limitado', 'sistema'); $week.Programas[0].Peso | Should -Be 10; $week.Programas[0].Presente | Should -Be 100
+        @($week.Programas.Hago) | Should -Be @('Lo duermo si no lo usás', 'Tiene un límite', 'Es del sistema: no lo toco')
+        Format-WeekReport $week | Should -Match 'semana anterior'
+        $few = @{ Dias = @{} }; foreach ($i in 1..20) { Add-LoadSample $few @((New-Live 'pesa' 10)) $false '' $now }
+        (Get-WeekReport $few $settings $now).Compara | Should -BeFalse; Format-WeekReport (Get-WeekReport $few $settings $now) | Should -Not -Match 'semana anterior'
+        Format-WeekReport (Get-WeekReport @{ Dias = @{} } $settings $now) | Should -Match 'Todavía no medí'
+    }
+    It 'el informe arranca con lo que ya estaba medido, guarda tres semanas y no cambia los límites' {
+        $diary = New-Diary 4 @((New-Live 'pesa' 10)); $diary.Remove('Semana'); (Get-WeekDays $diary).Count | Should -Be 4; $diary.Semana['2026-11-03'].Veces | Should -Be 20; $diary.Semana['2026-11-03'].Programas.pesa.Cpu | Should -Be 200
+        $long = New-Diary 28 @((New-Live 'pesa' 10)); $long.Semana.Count | Should -Be 21; $long.Dias.Count | Should -Be 7
+    }
+    It 'del programa de IA y del emulador dice la verdad' {
+        $settings = @{ Limitados = @(); DormirFondo = $true; OptimizarSolo = $true }; $one = { param($name) [pscustomobject]@{ Proceso = $name; Ruta = "D:\Ejemplo\$name.exe"; Mio = $true } }
+        Get-LoadAction (& $one 'python') $settings | Should -Be 'Lo dejo trabajar'; Get-LoadAction (& $one 'qemu-system-x86_64') $settings | Should -Be 'Te cede el paso'
+        Get-LoadAction (& $one 'propio') $settings @('propio') | Should -Be 'Lo dejo trabajar'; Get-LoadAction (& $one 'qemu-system-x86_64') @{ Limitados = @() } | Should -Be 'Lo dejo trabajar'
+    }
     It 'lee todos los procesos de una vez, también los que no se dejan abrir' {
         $all = [ProgramUse]::All(); $mine = $all[$PID]
         $mine.Name | Should -Be ([Diagnostics.Process]::GetCurrentProcess().ProcessName)

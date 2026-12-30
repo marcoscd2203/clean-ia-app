@@ -132,6 +132,7 @@ También arma una **imagen para compartir** con lo que ganó tu PC, y quita las 
 - **Borrado seguro:** escribe encima antes de borrar. En un SSD no se puede asegurar, y la app lo dice.
 - **Ordenar Descargas y Escritorio:** por tipo o por mes, viendo todo antes y con deshacer.
 - **Programar tareas** (limpiar, revisar, copiar, suspender o apagar) e **informe mensual** para guardar o imprimir.
+- **Informe de la semana:** qué programas cargaron más la PC, qué hace la app con cada uno, cuánta memoria se recuperó y la comparación con la semana anterior.
 
 ### 💬 Asistente (opcional)
 
