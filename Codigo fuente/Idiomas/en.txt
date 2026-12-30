@@ -11686,3 +11686,37 @@ en> $($week.Cerrados) programs you weren't using
 es> Cerré {0}.
 en> I closed {0}.
 igual> Duermen ; Liberada
+
+es> Sin → con modo juego
+en> Game mode off → on
+
+es> Sin medir
+en> Not measured
+
+es> Sin comparar todavía: $($unmeasured.Nombre).
+en> Not compared yet: $($unmeasured.Nombre).
+
+es> $($App.FpsName): $text Probé tres veces: podés medirlo desde Diagnóstico.
+en> $($App.FpsName): $text I tried three times: you can measure it from Diagnostics.
+
+es> $($miss.Motivo) Probé tres veces y no insisto: medilo desde Diagnóstico, «FPS antes y después».
+en> $($miss.Motivo) I tried three times and won't insist: measure it from Diagnostics, under FPS before and after.
+
+es> $($miss.Motivo) La próxima vez que lo juegues lo mido otra vez.
+en> $($miss.Motivo) Next time you play it I'll measure it again.
+
+es> Se compara solo con el modo juego activado.
+en> It compares on its own when game mode is on.
+
+es> Apagaste «Medir y mejorar los juegos solo».
+en> You turned off “Measure and improve games automatically”.
+
+es> Windows pide permiso para contar las imágenes: medilo desde Diagnóstico, «FPS antes y después».
+en> Windows asks for permission to count the frames: measure it from Diagnostics, “FPS before and after”.
+
+es> Lo comparo solo la próxima vez que lo juegues. Hacen falta unos seis minutos sin cambiar de ventana.
+en> I'll compare it on my own next time you play it. It takes about six minutes without switching windows.
+
+es> No pude medir $($missed.Nombre)
+en> I couldn't measure $($missed.Nombre)
+igual> Intentos ; Motivos ; ejemplo

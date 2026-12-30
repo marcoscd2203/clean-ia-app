@@ -6667,7 +6667,7 @@ function Invoke-GameTick {
     if ($App.FpsTried -ne $front.Id) {
         $App.FpsTried = $front.Id
         # La medición pone y saca el modo juego ella misma. Al terminar, la próxima vuelta lo deja puesto entero.
-        if (-not $App.Work -and (Test-FpsDue $front.Path)) { Add-FpsTry $front.Path; Start-FpsWork $true; return }
+        if (-not $App.Work -and (Test-FpsDue $front.Path)) { Add-FpsTry $front.Path; $App.FpsName = Get-GameName $front.Path; Start-FpsWork $true; return }
     }
     Start-GameBoost $front.Id $front.Path
 }
@@ -6941,7 +6941,7 @@ $toolCatalog = @(
 function Get-ToolStates {
     if ($captureDir) { return @{ historial = '2 juegos, 14,5 h'; partidas = '4 juegos, la última copia es de hoy'; velocidad = 'La última es de ayer'; trabajo = 'Apagado'; limites = '1 programa limitado'; semana = '7 días medidos'; tareas = 'Limpiar, el 28/12 a las 22:30' } }
     $states = @{}; $settings = Get-Settings
-    $log = @((Read-Json $gameLogFile @{}).Values | Where-Object { $_ }); $minutes = [int]($log | ForEach-Object { [int]$_.Minutos } | Measure-Object -Sum).Sum
+    $log = @((Get-GameLog).Values | Where-Object { $_ }); $minutes = [int]($log | ForEach-Object { [int]$_.Minutos } | Measure-Object -Sum).Sum
     $states.historial = if ($log.Count) { "$($log.Count) $(if ($log.Count -eq 1) { 'juego' } else { 'juegos' }), $('{0:0.#}' -f ($minutes / 60)) h" } else { 'Se arma solo cuando jugás con el modo juego' }
     $plan = Get-SavePlan
     $states.partidas = if (-not (Test-SavePlan $plan)) { 'Sin configurar' } elseif ($plan.Error) { "No pude copiar $($plan.Error)" } elseif ($plan.Ultima) { "$($plan.Lugares.Count) juegos, la última copia es de $(Format-Age ([DateTime]::Parse($plan.Ultima)))" } else { 'Todavía no hiciste ninguna' }
@@ -7040,15 +7040,19 @@ function Show-WeekReport($week = $null) {
 function Show-GameHistory($games) {
     $games = @($games | Where-Object { $_ })
     if (-not $games.Count) { [void](Show-Dialog 'Historial por juego' 'Todavía no hay partidas anotadas. Activá el modo juego en la página Juegos: desde la próxima partida anoto cuánto jugás, los FPS y la temperatura.' 'Entendido'); return }
-    $list = New-DialogList @(@('Juego', 230), @('Jugado', 80, $true), @('Partidas', 75, $true), @('FPS', 130, $true), @('Placa de video', 110, $true), @('Cómo anda', 255)) 0 ([Math]::Min(10, $games.Count)) 910
+    $list = New-DialogList @(@('Juego', 190), @('Jugado', 75, $true), @('Partidas', 75, $true), @('FPS', 130, $true), @('Placa de video', 110, $true), @('Sin → con modo juego', 165, $true), @('Cómo anda', 225)) 0 ([Math]::Min(10, $games.Count)) 1000
     foreach ($game in $games) {
         $fps = if ($game.Fps) { "$($game.Fps) (mínimo $($game.Bajo))" } else { '—' }
-        $row = Add-Row $list $game.Nombre @(@($(if ($game.Minutos -ge 60) { '{0:0.#} h' -f ($game.Minutos / 60) } else { "$($game.Minutos) min" }), $game.Minutos), @([string]$game.Partidas, $game.Partidas), @($fps, [int]$game.Fps), @($(if ($game.Grados) { "$($game.Grados) °C" } else { '—' }), [int]$game.Grados), $game.Texto) $game "$($game.Nombre): $($game.Texto)"
+        $row = Add-Row $list $game.Nombre @(@($(if ($game.Minutos -ge 60) { '{0:0.#} h' -f ($game.Minutos / 60) } else { "$($game.Minutos) min" }), $game.Minutos), @([string]$game.Partidas, $game.Partidas), @($fps, [int]$game.Fps), @($(if ($game.Grados) { "$($game.Grados) °C" } else { '—' }), [int]$game.Grados), @($(if ($game.Modo.Medido) { "$($game.Modo.Sin) → $($game.Modo.Con) FPS" } else { [Idioma]::T('Sin medir') }), [int]$game.Modo.Gana), $game.Texto) $game $game.Modo.Texto
         $row.UseItemStyleForSubItems = $false; $row.ForeColor = $App.P.Ink; foreach ($cell in $row.SubItems) { $cell.ForeColor = $App.P.Ink }
-        $row.SubItems[5].ForeColor = switch ($game.Tendencia.Veredicto) { 'Peor' { $App.P.Warn } 'Mejor' { $App.P.Accent } default { $App.P.Muted } }
+        $row.SubItems[6].ForeColor = switch ($game.Tendencia.Veredicto) { 'Peor' { $App.P.Warn } 'Mejor' { $App.P.Accent } default { $App.P.Muted } }
+        $row.SubItems[5].ForeColor = if (-not $game.Modo.Medido) { $App.P.Muted } elseif ($game.Modo.Gana -ge 3) { $App.P.Accent } elseif ($game.Modo.Gana -le -3) { $App.P.Warn } else { $App.P.Ink }
     }
     $text = 'FPS y temperatura son el promedio de las últimas diez partidas. Comparo las tres últimas con las de antes. Si un juego anda peor puede ser una actualización suya, el controlador de video, calor o que subiste la calidad.'
-    [void](Show-Dialog 'Historial por juego' $text 'Entendido' '' $false $list 960)
+    # Del último que jugaste y no tiene comparación, por qué.
+    $unmeasured = @($games | Where-Object { -not $_.Modo.Medido })[0]
+    if ($unmeasured) { $text = "$([Idioma]::T($text))`n`n$([Idioma]::T("Sin comparar todavía: $($unmeasured.Nombre).")) $([Idioma]::T($unmeasured.Modo.Texto))" }
+    [void](Show-Dialog 'Historial por juego' $text 'Entendido' '' $false $list 1050)
 }
 
 # ---- Copia de partidas
@@ -7668,7 +7672,11 @@ function Start-FpsWork([bool]$auto) {
         $answer = @($r | Where-Object { $_ })[-1]; $App.FpsFolder = $null; $App.Game = $null
         Update-GamePage
         $text = if ($answer.Ok) { Format-FpsResult $answer.Prueba } else { [string]$answer.Motivo }
-        if ($App.FpsAuto -and -not $answer.Ok) { return }
+        if ($App.FpsAuto -and -not $answer.Ok) {
+            # Queda anotado por qué, en Diagnóstico y en el historial. Avisa una sola vez, cuando ya no va a insistir.
+            if ((Save-FpsMiss $App.FpsName $text) -lt 3) { return }
+            $text = "$($App.FpsName): $text Probé tres veces: podés medirlo desde Diagnóstico."
+        }
         Set-Status $text $(if ($answer.Ok) { 'accent' } else { 'warn' })
         Send-UpdateNote @{ Titulo = $(if ($answer.Ok) { 'Listo: medí los FPS' } else { 'No pude medir los FPS' }); Texto = $text; Etiqueta = 'fps' }
         $App.DiagTime = [DateTime]::MinValue
@@ -9685,7 +9693,7 @@ if ($captureDir) {
         $App.Shot.Nombre = "dialogo-$tone-perfil"; Show-GameProfileDialog $App.GameSample[0] @{ Cerrar = @('a'); Dejar = @('b'); Plan = $true } @([pscustomobject]@{ Proceso = 'a'; Nombre = 'Navegador de ejemplo' }, [pscustomobject]@{ Proceso = 'b'; Nombre = 'Grabador de ejemplo' }, [pscustomobject]@{ Proceso = 'c'; Nombre = 'Editor de ejemplo' }) 2
         $App.Shot.Nombre = "dialogo-$tone-quitados"; Show-HiddenGamesDialog $App.GameSample
         $App.Shot.Nombre = "dialogo-$tone-historial"
-        $sampleGame = { param($name, $minutes, $fps, $state, $text) [pscustomobject]@{ Nombre = $name; Minutos = $minutes; Partidas = 14; Fps = $fps; Bajo = $fps - 25; Grados = 71; Tendencia = [pscustomobject]@{ Veredicto = $state }; Texto = $text } }
+        $sampleGame = { param($name, $minutes, $fps, $state, $text) [pscustomobject]@{ Nombre = $name; Minutos = $minutes; Partidas = 14; Fps = $fps; Bajo = $fps - 25; Grados = 71; Tendencia = [pscustomobject]@{ Veredicto = $state }; Texto = $text; Modo = [pscustomobject]@{ Medido = $fps -lt 100; Sin = 64; Con = 72; Gana = 12; Texto = (Get-FpsNote 'ejemplo' @{ Motivos = @{ ejemplo = @{ Motivo = 'Saliste del juego mientras medía. Probá de nuevo sin cambiar de ventana.' } } } @{} $false).Texto } } }
         Show-GameHistory @((& $sampleGame 'Juego de ejemplo' 760 72 'Peor' 'de 90 bajó a 72 FPS'), (& $sampleGame 'Otro juego de ejemplo' 95 140 'Igual' 'anda como siempre'))
         $App.Shot.Nombre = "dialogo-$tone-semana"
         Show-WeekReport ([pscustomobject]@{ Dias = 7; Veces = 2840; Fondo = 8.4; Ocupada = 52; Liberada = 14GB; Duermen = 31; Cerrados = 2; Compara = $true; FondoAntes = 11.7; OcupadaAntes = 61; Programas = @(@('Navegador de ejemplo', 3.1, 64, 7, 'Lo duermo si no lo usás'), @('Emulador de ejemplo', 2.2, 18, 4, 'Te cede el paso'), @('Antivirus de ejemplo', 1.4, 35, 7, 'Es del sistema: no lo toco'), @('Actualizador de ejemplo', 0.6, 9, 6, 'Tiene un límite') | ForEach-Object { [pscustomobject]@{ Proceso = 'ejemplo'; Nombre = $_[0]; Peso = $_[1]; Presente = $_[2]; Dias = $_[3]; Hago = $_[4] } }) })

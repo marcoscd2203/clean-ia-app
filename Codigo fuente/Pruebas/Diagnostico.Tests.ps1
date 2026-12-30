@@ -191,6 +191,16 @@ Describe 'FPS' {
         Mock Get-Settings { @{ MedirFps = $false } }; Test-FpsDue $path | Should -BeFalse
         [IO.File]::Delete($fpsFile)
     }
+    It 'si no pudo comparar, dice por qué, y al medirlo se olvida' {
+        $on = @{ ModoJuego = $true; MedirFps = $true }; $path = 'C:\Games\steamapps\common\Juego Uno\uno.exe'; $note = { param($settings = $on, $asks = $false) (Get-FpsNote 'Juego Uno' (Read-Json $fpsFile @{}) $settings $asks).Texto }
+        & $note | Should -Match 'próxima vez'; & $note $on $true | Should -Match 'pide permiso'; & $note @{ ModoJuego = $false } | Should -Match 'modo juego activado'; & $note @{ ModoJuego = $true; MedirFps = $false } | Should -Match 'Apagaste'
+        Add-FpsTry $path; Save-FpsMiss 'Juego Uno' 'Saliste del juego.' | Should -Be 1; & $note | Should -Be 'Saliste del juego. La próxima vez que lo juegues lo mido otra vez.'
+        foreach ($i in 1..2) { Add-FpsTry $path }; Save-FpsMiss 'Juego Uno' 'Saliste del juego.' | Should -Be 3; & $note | Should -Match 'tres veces'
+        $parts = @(foreach ($i in 0..3) { @{ Con = [bool]($i % 2); Desde = $t0.AddSeconds(30 * $i); Hasta = $t0.AddSeconds(30 * $i + 20) } }); $frames = @(foreach ($i in 0..3) { New-Frames $t0.AddSeconds(30 * $i) $(if ($i % 2) { 90 } else { 60 }) 20 })
+        [void](Save-FpsResult 'Juego Uno' $frames $parts); $done = Get-FpsNote 'Juego Uno' (Read-Json $fpsFile @{}) $on $false
+        $done.Medido | Should -BeTrue; $done.Sin | Should -Be 60; $done.Con | Should -Be 90; $done.Gana | Should -Be 50; (Read-Json $fpsFile @{}).Motivos.Count | Should -Be 0
+        [IO.File]::Delete($fpsFile)
+    }
     It 'con pocas imágenes no opina' { (Save-FpsResult 'J' @(New-Frames $t0 5 4) @(@{ Con = $false; Desde = $t0; Hasta = $t0.AddSeconds(2) }, @{ Con = $true; Desde = $t0.AddSeconds(2); Hasta = $t0.AddSeconds(4) })).Ok | Should -BeFalse; [IO.File]::Exists($fpsFile) | Should -BeFalse }
     It 'la parte con permisos solo escribe en su carpeta' -ForEach @('C:\Windows\System32', 'C:\x\fps\..\..\Windows', 'C:\x\fps\corto', '\\otra\fps\0123456789abcdef0123456789abcdef') { { Save-FrameTrace @{ Ruta = $_ } '' } | Should -Throw 'Carpeta no permitida.' }
     It 'si se cancela antes de empezar, no graba ni llama a Windows' {

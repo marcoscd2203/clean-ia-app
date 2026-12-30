@@ -13,6 +13,10 @@ en [`TRASPASO.md`](TRASPASO.md).
 
 ## 1. Publicación
 
+La **2.36.1** (30/12) muestra la comparación de FPS en el historial por juego, dice por qué no salió y deja de contar a los programas de capturas como juegos. Está en preparación. Cómo está hecha: TRASPASO, «2.36.1».
+
+- [ ] Ver «FPS antes y después» con un juego de verdad en la PC del usuario: unos seis minutos con el modo juego activado y sin cambiar de ventana. Al 30/12/2026 no había ninguna medición ni intento guardado (`fps.json` no existía).
+
 La **2.36.0** (30/12, PR 74) está publicada y firmada, la PC del usuario se actualizó sola a las 03:04 y la página web ya la ofrece. Suma el informe de la semana, a pedido del usuario. Cómo está hecha: TRASPASO, «2.36.0».
 
 - [ ] Ver el informe con datos de verdad en la PC del usuario. La comparación con la semana anterior aparece cuando las dos tengan tres días medidos.
@@ -32,7 +36,6 @@ La **2.34.0** (29/12, PR 69) está publicada y firmada, la PC del usuario se act
 - [ ] Que el usuario active «Cerrar lo que no uso» y ver qué cierra: necesita siete días de uso medido, así que empieza cerca del 1/1/2027.
 - [ ] Abrir un juego de verdad con el guardián en la bandeja y ver que el modo juego se active.
 - [ ] Reiniciar la PC y ver que arranque el guardián solo, con el tiempo de arranque anotado en Diagnóstico.
-- [ ] Idea para después: comparar FPS con y sin modo juego.
 
 La **2.33.1** (29/12, PR 65) está publicada y firmada, y la PC del usuario se actualizó sola a las 07:43. La página web ya la ofrece. A pedido del usuario, ofrece la versión nueva también a quien apagó «Actualizarme sola». Cómo está hecha: TRASPASO, «2.33.1».
 

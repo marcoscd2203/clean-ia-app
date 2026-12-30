@@ -26,6 +26,13 @@ Describe 'Historial por juego' {
         Add-GameSession $path @{ Minutos = 30; Fps = 80; Bajo = 55; Grados = 70; Max = 76 }; Add-GameSession $path @{ Minutos = 60; Fps = 90; Bajo = 50; Grados = 72; Max = 79 }
         $game = @(Get-GameHistory)[0]; $game.Nombre | Should -Be 'Prueba'; $game.Minutos | Should -Be 90; $game.Partidas | Should -Be 2; $game.Fps | Should -Be 85; $game.Bajo | Should -Be 50; $game.Grados | Should -Be 71
     }
+    It 'lo que se anotó por error como juego no sale en el historial, salvo que lo agregues vos' {
+        $shot = 'C:\Ejemplo\Lightshot\Lightshot.exe'; $before = Read-Json $gameLogFile @{}; $more = Read-Json $gameLogFile @{}
+        $more['c:\ejemplo\lightshot\'] = @{ Nombre = 'Lightshot'; Ruta = $shot; Ultima = (Get-Date).ToString('o'); Minutos = 220 }; Write-Json $gameLogFile $more
+        @(Get-GameHistory).Nombre | Should -Be 'Prueba'; (Read-Json $gameLogFile @{}).Count | Should -Be 2
+        $settings = Get-Settings; $settings.JuegosSi = @($shot); Mock Get-Settings { $settings }; @(Get-GameHistory).Count | Should -Be 2
+        Write-Json $gameLogFile $before
+    }
     It 'de un juego que no conoce no anota nada' { Add-GameSession 'C:\Otro\x.exe' @{ Minutos = 30 }; (Read-Json $gameLogFile @{}).Count | Should -Be 1 }
     It 'guarda las últimas sesenta' {
         Write-Json $gameLogFile @{ $folder = @{ Nombre = 'Prueba'; Ruta = $path; Ultima = (Get-Date).ToString('o'); Minutos = 9; Partidas = @(foreach ($i in 1..60) { New-Session $i 60 }) } }

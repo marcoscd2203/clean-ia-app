@@ -1168,7 +1168,7 @@ function Get-TuneScore([int]$points, [int]$missing) { 100 - [Math]::Min(50, 5 * 
 # ---------------------------------------------------------------- Qué programas se frenan y cuáles no
 
 # Pantalla completa, pero no son juegos.
-$notGames = '^(chrome|msedge|firefox|opera|opera_gx|brave|vivaldi|iexplore|vlc|mpc-hc.*|mpc-be.*|potplayer.*|kodi|plex.*|stremio.*|netflix|spotify|powerpnt|winword|excel|outlook|ms-teams|teams|zoom|slack|mstsc|anydesk|teamviewer|parsecd|rustdesk|explorer|applicationframehost|searchhost|lockapp|obs64|code|devenv|photoshop|illustrator|premiere.*|afterfx|resolve|blender|wallpaper(32|64)|steam|steamwebhelper|epicgameslauncher|battle\.net|cleaniaapp|nitrosweep|powershell|pwsh|windowsterminal|vmware.*|virtualbox.*|vmconnect)$'
+$notGames = '^(chrome|msedge|firefox|opera|opera_gx|brave|vivaldi|iexplore|vlc|mpc-hc.*|mpc-be.*|potplayer.*|kodi|plex.*|stremio.*|netflix|spotify|powerpnt|winword|excel|outlook|ms-teams|teams|zoom|slack|mstsc|anydesk|teamviewer|parsecd|rustdesk|explorer|applicationframehost|searchhost|lockapp|obs64|code|devenv|photoshop|illustrator|premiere.*|afterfx|resolve|blender|wallpaper(32|64)|steam|steamwebhelper|epicgameslauncher|battle\.net|cleaniaapp|nitrosweep|powershell|pwsh|windowsterminal|vmware.*|virtualbox.*|vmconnect|lightshot|sharex|greenshot|snagit.*|picpick|flameshot|screenpresso|gyazo.*|snippingtool|screenclippinghost|screensketch)$'
 # Con un juego abierto se siguen necesitando: tiendas, voz, grabación, sonido, música, placa de video, periféricos, antitrampas y antivirus.
 $gameFriends = '^(.*launcher.*|playnite.*|heroic.*|itch|rockstar.*|socialclub.*|amazon games.*|steam.*|gameoverlayui.*|epic.*|eos.*|battle\.net.*|agent|riot.*|valorant.*|ea(desktop|background.*|launcher|app)?|origin.*|ubisoft.*|upc|uplay.*|gog.*|galaxy.*|xbox.*|gaming.*|gamebar.*|gameinput.*|discord.*|teamspeak.*|ts3client.*|mumble|obs.*|streamlabs.*|medal.*|spotify|nv.*|nvidia.*|amd.*|radeon.*|atie.*|igfx.*|intel.*|rtss.*|msiafterburner|lghub.*|lcore|razer.*|rz.*|steelseries.*|corsair.*|icue.*|hyperx.*|ngenuity.*|logi.*|joytokey|ds4windows|rewasd.*|rtk.*|realtek.*|nahimic.*|voicemeeter.*|audio.*|easyanticheat.*|beservice.*|battleye.*|vgc|vgtray|vgk|faceit.*|esea.*|msmpeng|parsec.*|sunshine|virtualdesktop.*|vr.*|oculus.*|ovr.*|cleaniaapp)$'
 
@@ -1566,6 +1566,13 @@ function Test-IsGame([string]$path, [bool]$fullScreen, $settings, $known) {
     $name = [IO.Path]::GetFileNameWithoutExtension($path)
     if ($name -match "(?i)$notGames" -or $path.StartsWith($windowsPrefix, [StringComparison]::OrdinalIgnoreCase)) { return $false }
     return $path -match "(?i)$gameFolders" -or $path -in $known -or $fullScreen
+}
+
+# Las partidas anotadas, sin los programas que antes se tomaron por juegos (los de capturas ocupan toda la pantalla). No se borra nada: si lo agregás a mano, vuelve.
+function Get-GameLog {
+    $log = Read-Json $gameLogFile @{}; $mine = @((Get-Settings).JuegosSi)
+    foreach ($key in @($log.Keys)) { $path = [string]$log[$key].Ruta; if ($path -and $path -notin $mine -and [IO.Path]::GetFileNameWithoutExtension($path) -match "(?i)$notGames") { $log.Remove($key) } }
+    $log
 }
 
 function Get-GameName([string]$path) {
