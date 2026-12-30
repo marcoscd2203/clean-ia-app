@@ -32,7 +32,8 @@ La **2.34.0** (29/12, PR 69) está publicada y firmada, la PC del usuario se act
 - [ ] Que el usuario active «Cerrar lo que no uso» y ver qué cierra: necesita siete días de uso medido, así que empieza cerca del 1/1/2027.
 - [ ] Abrir un juego de verdad con el guardián en la bandeja y ver que el modo juego se active.
 - [ ] Reiniciar la PC y ver que arranque el guardián solo, con el tiempo de arranque anotado en Diagnóstico.
-- [ ] Idea para después: comparar FPS con y sin modo juego.
+- [ ] Ver «FPS antes y después» en la PC del usuario: la comparación con y sin modo juego ya existe y viene activada, pero al 30/12/2026 no guardó ninguna medición (`fps.json` no existe).
+- [ ] Lightshot quedó anotado como juego en `partidas.json` (220 minutos, 21/12): no está en `$notGames` y, a pantalla completa, `Test-IsGame` lo toma por juego.
 
 La **2.33.1** (29/12, PR 65) está publicada y firmada, y la PC del usuario se actualizó sola a las 07:43. La página web ya la ofrece. A pedido del usuario, ofrece la versión nueva también a quien apagó «Actualizarme sola». Cómo está hecha: TRASPASO, «2.33.1».
 
