@@ -7479,6 +7479,28 @@ public static class PcLook
     [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)] private static extern int CM_Locate_DevNodeW(out uint node, string id, uint flags);
     [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)] private static extern int CM_Get_DevNode_PropertyW(uint node, ref PropertyKey key, out uint type, byte[] data, ref uint size, uint flags);
 
+    // Lo que devuelve ConvertFrom-Json, en tablas y listas comunes. Pasa con cada archivo de datos que se lee.
+    public static object Table(object value)
+    {
+        var wrapped = value as System.Management.Automation.PSObject;
+        if (wrapped != null)
+        {
+            if (wrapped.BaseObject is System.Management.Automation.PSCustomObject)
+            {
+                var table = new Hashtable(StringComparer.CurrentCultureIgnoreCase);
+                foreach (var property in wrapped.Properties) table[property.Name] = Table(property.Value);
+                return table;
+            }
+            value = wrapped.BaseObject;
+        }
+        if (value is string || value is IDictionary) return value;
+        var many = value as IEnumerable;
+        if (many == null) return value;
+        var list = new List<object>();
+        foreach (object item in many) list.Add(Table(item));
+        return list.ToArray();
+    }
+
     public static int Cores() { int all = (int)GetActiveProcessorCount(0xFFFF); return all > 0 ? all : Environment.ProcessorCount; }
 
     // Hora, tiempo libre, tiempo total y lo que gastó esta app: con dos lecturas sale el uso del procesador.

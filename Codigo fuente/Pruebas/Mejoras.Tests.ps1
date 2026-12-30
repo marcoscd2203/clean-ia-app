@@ -562,6 +562,13 @@ Describe 'Restos de actualizaciones y lecturas rápidas' {
         try { [FileTools]::DeleteFiles($file, 0, [string[]]@()).Failed | Should -Be 1 } finally { $open.Dispose() }
         [IO.File]::Exists($file) | Should -Be $true
     }
+    It 'los datos guardados se leen en tablas y listas comunes, también vacías o una adentro de otra' {
+        $read = ConvertTo-Hashtable (ConvertFrom-Json '{"Vacia":[],"Una":[1],"Listas":[[1,2],[],[null]],"Nada":null,"Tabla":{"Adentro":[{"z":1.5}]},"Texto":"hola"}')
+        $read -is [hashtable] | Should -Be $true; $read.vacia -is [array] | Should -Be $true; $read.Vacia.Count | Should -Be 0
+        $read.Una -is [array] | Should -Be $true; $read.Listas.Count | Should -Be 3; $read.Listas[0].Count | Should -Be 2; $read.Listas[1].Count | Should -Be 0; $read.Listas[2].Count | Should -Be 1
+        $read.ContainsKey('Nada') | Should -Be $true; $read.TABLA.adentro[0] -is [hashtable] | Should -Be $true; $read.Tabla.Adentro[0].z | Should -Be 1.5; $read.Texto | Should -Be 'hola'
+        $list = ConvertTo-Hashtable (ConvertFrom-Json '[{"a":1}]'); @($list)[0].a | Should -Be 1; $null -eq (ConvertTo-Hashtable $null) | Should -Be $true
+    }
     It 'el uso del procesador sale de dos lecturas, sin contar a la app' {
         [PcLook]::Use([long[]](0, 0, 0, 0), [long[]](0, 50, 100, 10)) | Should -Be 40
         [PcLook]::Use([long[]](0, 0, 0, 0), [long[]](0, 100, 100, 30)) | Should -Be 0
