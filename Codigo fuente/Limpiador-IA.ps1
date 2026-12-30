@@ -2733,7 +2733,7 @@ function Switch-Page([string]$name) {
     if ($name -eq 'Disco') { Update-DriveCombo; Update-RecycleCard; Update-VDiskCard; Update-MovedCard; Update-WinSpaceCard; Update-HealthCard; Update-AIFoldersCard }
     if ($name -eq 'Inicio') { Update-Home }
     if ($name -eq 'Historial') { Update-HistoryPage }
-    if ($name -eq 'Aplicaciones') { Update-AppIcons }
+    if ($name -eq 'Aplicaciones') { if ($App.AppsStale) { Fill-AppList } else { Update-AppIcons } }
     if ($name -eq 'Arranque') { Update-StartupIcons; if (-not $captureDir) { Watch-StartupPage; $UI.StartupTimer.Start() }; if (@($App.Startup | Where-Object { $_.Encendido }).Count) { [void](Start-GeminiReview 'arranque') } }
     if ($name -eq 'Optimizar') { Open-TweakPage; [void](Start-GeminiReview 'optimizar') }
     if ($name -eq 'Juegos') { Open-GamePage; [void](Start-GeminiReview 'juegos') }
@@ -4236,7 +4236,10 @@ function Update-AppSections {
     }
 }
 
+# Con otra página a la vista no se arma: queda anotado y se hace al entrar.
 function Fill-AppList {
+    if ($App.Page -ne 'Aplicaciones' -and -not $captureDir) { $App.AppsStale = $true; return }
+    $App.AppsStale = $false
     $list = $UI.AppList
     $list.BeginUpdate()
     $list.Items.Clear(); $list.Groups.Clear()
