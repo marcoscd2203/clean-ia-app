@@ -13,12 +13,13 @@ en [`TRASPASO.md`](TRASPASO.md).
 
 ## 1. Publicación
 
-En la rama `claude/motor-csharp-3`, para la próxima versión. Cómo está hecho y lo medido: TRASPASO, «Después de la 2.36.4».
+La **2.36.5** (PR 81, rama `claude/motor-csharp-3`) está terminada y falta publicarla. Cómo está hecha y lo medido: TRASPASO, «2.36.5».
 
 - [x] Preparar la PC para jugar revisa solo sus nueve ajustes: de 0,95 a 0,19 s, con los mismos resultados.
 - [x] La lista de Aplicaciones se arma al entrar a su página.
-- [ ] Seguir con armar la ventana: `Add-Stack`, `Set-Banner`, `New-Button` y `Update-Home`.
-- [ ] Sumarle novedades, versión y pruebas de GitHub, y publicarla.
+- [x] Piezas de la ventana en C# (`Maker`), comparadas control por control con la versión anterior: iguales.
+- [ ] Pasar las pruebas en GitHub, firmar, publicar y ver la página web en vivo.
+- [ ] Seguir con la ventana: `Update-Home`, los encabezados de página y las tarjetas de Ajustes.
 
 La **2.36.4** (30/12, PR 80) está publicada y firmada. Acelera el optimizador, suma tres limpiezas y pinta la ventana en C#, a pedido del usuario. Cómo está hecha y lo medido: TRASPASO, «2.36.4».
 

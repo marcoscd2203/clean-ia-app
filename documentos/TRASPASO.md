@@ -17,7 +17,7 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 
 | Qué | Dónde |
 |---|---|
-| Código al día | `main` en GitHub, con la 2.36.4; lo que sigue está en la rama `claude/motor-csharp-3` |
+| Código al día | `main` en GitHub, con la 2.36.4; la 2.36.5 está en la rama `claude/motor-csharp-3` |
 | Copias de trabajo | `D:\Clean App\.claude\worktrees\`: una por sesión. Antes de usar una vieja, compararla con `origin/main` |
 | Carpeta principal | `D:\Clean App`: rama `main`. El 29/12 estaba 139 commits atrás: antes de trabajar ahí, traer lo último de GitHub |
 | GitHub | `https://github.com/marcoscd2203/clean-ia-app` (**público**), rama principal `main` |
@@ -372,8 +372,12 @@ usuarios. No hay forma de frenarlo después.
 - La espera la hace la versión instalada, no la nueva: el arreglo se nota recién en la actualización que sigue a la 2.10.1.
 - GitHub da 60 consultas por hora sin cuenta a cada conexión. Si se agotan, la app espera 15 minutos y vuelve a probar: pasó con la 2.10.1. Al probar, usar `gh` (con cuenta) y no `Invoke-RestMethod` a su API.
 
-### Después de la 2.36.4 (sin publicar)
+### 2.36.5: las piezas de la ventana en C#
 
+- **`Maker`, al final de `Ayudantes.cs`:** crea etiquetas, botones, tarjetas, cajas, barras y desplegables, y trae los eventos que se disparan al acomodar (`Compact`, `Banner`). Las funciones de
+  `Limpiador-IA.ps1` conservan nombre y parámetros y solo lo llaman. `Maker.Scale` se pone junto con `$App.Scale` (al arrancar y en `Set-UiZoom`): si se cambia una, va la otra.
+- **Comparado con la 2.36.4 en copias aisladas:** 2.960 controles en 4 tamaños de ventana y 891 con zoom 1,3, zoom 1 y carteles mostrados y ocultos. Mismo lugar, texto, letra y márgenes.
+- **Medido:** el hilo de la ventana al abrir, en tres pares: 8,2→7,8, 4,9→4,7 y 5,6→4,5 s. Unos 4 MB menos.
 - **`Get-Tweaks $pc $only`:** con una lista revisa solo esos ajustes. Una lista vacía o `@($null)` no devuelve ninguno; `$null` a secas significa todos, así que `Invoke-Tweaks` pasa `@($ids)`.
 - **`Get-GamePreparation`** ya no llama a `Get-SystemFacts`: usaba dos datos de ahí. De 0,95 a 0,19 s en la PC del usuario.
 - **`Fill-AppList`** no arma nada con otra página a la vista: deja `$App.AppsStale` y `Switch-Page` la llena al entrar. Al sacar capturas se arma siempre.
@@ -828,6 +832,7 @@ Todo está en `Cuidado.ps1` y se ve en Diagnóstico (`Get-CareDiagnosis`), Suger
 | 29/12/2026 | **2.34.0 (PR 69):** guardián de 24 MB en la bandeja en lugar de 203, uso medido de cada programa, cerrar lo que no se usa, aligerar ahora, Optimizar con más lugar para la lista, coolers girando en Rendimiento y hora con segundos en el juego |
 | 29/12/2026 | **2.35.0 (PR 72):** perfil por juego con ventiladores, métricas y monitor, optimizador que decide según la PC y pide ceder el paso, y limpieza automática que se corta y retoma lo pendiente |
 | 30/12/2026 | **2.36.0 (PR 74):** informe de la semana con lo que más cargó la PC, qué hace la app con cada programa y la comparación con la semana anterior |
+| 30/12/2026 | **2.36.5:** piezas de la ventana en C#, preparación para jugar en la quinta parte del tiempo y lista de aplicaciones a pedido |
 | 30/12/2026 | **2.36.4:** «Analizar mi PC» en un tercio del tiempo, colores de la ventana en C# y tres limpiezas nuevas |
 | 30/12/2026 | **2.36.3:** primera parte del motor en C#: sugerencias, modelos, proyectos y programas borrados. El guardián ya no espera a que se vea el aviso de actualización |
 | 30/12/2026 | **2.36.2 (PR 78):** la app gasta menos memoria y procesador, y el guardián ya no queda esperando por una revisión de Gemini |

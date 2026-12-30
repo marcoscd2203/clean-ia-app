@@ -185,6 +185,7 @@ if (-not $captureDir) {
     $App.Zoom = Get-TextZoom (Get-Settings).Letra ($size.Width / $App.ScreenScale) ($size.Height / $App.ScreenScale) ($area.Height / $App.ScreenScale)
     $App.Scale = $App.ScreenScale * $App.Zoom; $App.FontScale = $App.FontBase * $App.Zoom
 }
+[Maker]::Scale = $App.Scale
 function S([double]$value) { [int][Math]::Round($value * $App.Scale) }
 function Pad([double]$l, [double]$t = $l, [double]$r = $l, [double]$b = $t) { [Painter]::Pad($App.Scale, $l, $t, $r, $b) }
 
@@ -252,70 +253,25 @@ function Get-SystemDark {
 
 # ---------------------------------------------------------------- Fábrica de controles
 
-function New-Label([string]$text, $font, [string]$role = '', [bool]$auto = $true) {
-    $label = New-Object TextLabel
-    $label.AutoSize = $auto
-    $label.Font = if ($font) { $font } else { $Fonts.Body }
-    $label.Text = $text
-    $label.Tag = $role
-    $label.UseMnemonic = $false
-    $label.BackColor = [Drawing.Color]::Transparent
-    return $label
-}
+function New-Label([string]$text, $font, [string]$role = '', [bool]$auto = $true) { [Maker]::Label($text, $(if ($font) { $font } else { $Fonts.Body }), $role, $auto) }
 
 function New-Button([string]$text, [string]$glyph = '', [bool]$accent = $false, [bool]$action = $true) {
-    $button = New-Object ModernButton
-    $button.Font = if ($accent) { $Fonts.Strong } else { $Fonts.Body }
-    $button.GlyphFont = $Fonts.Icon
-    $button.Glyph = $glyph
-    $button.Accent = $accent
-    $button.Radius = S 8
-    $button.Padding = Pad 14 7
-    $button.Margin = Pad 8 0 0 0
-    $button.Text = $text
-    $button.Size = $button.GetPreferredSize([Drawing.Size]::Empty)
+    $button = [Maker]::Button($text, $glyph, $accent, $(if ($accent) { $Fonts.Strong } else { $Fonts.Body }), $Fonts.Icon)
     if ($action) { $App.Actions.Add($button) }
     return $button
 }
 
-function New-Card([double]$padding = 20, [string]$role = '') {
-    $card = New-Object CardPanel
-    $card.Radius = S 13
-    $card.Padding = Pad $padding
-    $card.Tag = $role
-    return $card
-}
+function New-Card([double]$padding = 20, [string]$role = '') { [Maker]::Card($padding, $role) }
 
-function New-Box([string]$dock = 'Top', [double]$height = 0, [string]$role = '') {
-    $panel = New-Object Windows.Forms.Panel
-    $panel.Dock = $dock
-    if ($height) { $panel.Height = S $height }
-    $panel.Tag = $role
-    return $panel
-}
+function New-Box([string]$dock = 'Top', [double]$height = 0, [string]$role = '') { [Maker]::Box($dock, $height, $role) }
 
-function New-Flow([string]$dock = 'Right') {
-    $flow = New-Object Windows.Forms.FlowLayoutPanel
-    $flow.Dock = $dock
-    $flow.AutoSize = $true
-    $flow.AutoSizeMode = 'GrowAndShrink'
-    $flow.WrapContents = $false
-    $flow.Margin = Pad 0
-    return $flow
-}
+function New-Flow([string]$dock = 'Right') { [Maker]::Flow($dock) }
+
+# Muestra u oculta un bloque acoplado sin que cambie de lugar: al aparecer por primera vez, Windows Forms lo reordena.
+function Set-Shown($control, [bool]$visible) { [Maker]::Show($control, $visible) }
 
 # Agrega controles acoplados en orden visual: arriba (de arriba hacia abajo), abajo (de abajo hacia arriba) y el de relleno al final.
-# Muestra u oculta un bloque acoplado sin que cambie de lugar: al aparecer por primera vez, Windows Forms lo reordena.
-function Set-Shown($control, [bool]$visible) {
-    $siblings = $control.Parent.Controls
-    $order = @($siblings)
-    $control.Visible = $visible
-    for ($i = 0; $i -lt $order.Count; $i++) { if ($siblings.GetChildIndex($order[$i]) -ne $i) { $siblings.SetChildIndex($order[$i], $i) } }
-}
-
-function Add-Stack($parent, [object[]]$controls) {
-    foreach ($control in $controls) { $parent.Controls.Add($control); $control.BringToFront() }
-}
+function Add-Stack($parent, [object[]]$controls) { [Maker]::Stack($parent, $controls) }
 
 function New-List([object[]]$columns, [int]$fill, [bool]$checks = $false, [string]$type = 'ModernList') {
     $list = New-Object $type
@@ -343,13 +299,7 @@ function New-Check([string]$text, [double]$x = 0, [double]$y = 0) {
     return $check
 }
 
-function New-Combo([double]$width) {
-    $combo = New-Object ModernCombo
-    $combo.Font = $Fonts.Body
-    $combo.ItemHeight = S 24
-    $combo.Width = S $width
-    return $combo
-}
+function New-Combo([double]$width) { [Maker]::Combo($width, $Fonts.Body) }
 
 # Marco redondeado para una caja de texto o una lista.
 function New-Field($inner, [double]$horizontal = 10, [double]$vertical = 8) {
@@ -361,54 +311,9 @@ function New-Field($inner, [double]$horizontal = 10, [double]$vertical = 8) {
 }
 
 # Contenido de un aviso o una tarjeta baja: ícono, título, texto y botones. El texto se acomoda al lugar que dejan los botones.
-function Set-Banner($card, [string]$glyph, $title, $text, $flow) {
-    $card.Padding = Pad 18 10 16 10
-    $icon = New-Label $glyph $Fonts.IconBig 'accent' $false
-    $icon.Dock = 'Left'; $icon.Width = S 44; $icon.TextAlign = 'MiddleLeft'
-    $side = New-Box 'Right'
-    $flow.Dock = 'None'; $flow.Padding = Pad 0
-    $side.Controls.Add($flow)
-    $side.Width = $flow.PreferredSize.Width + (S 8)
-    $side.Add_Resize({ if ("$($this.Dock)" -eq 'Bottom') { return }; $inner = $this.Controls[0]; $inner.Location = New-Object Drawing.Point((S 8), [Math]::Max(0, [int](($this.Height - $inner.Height) / 2))) })
-    $flow.Add_SizeChanged({ if ("$($this.Parent.Dock)" -ne 'Bottom') { $this.Parent.Width = $this.Width + (S 8) } })
-    $side.Name = 'Botones'
-    # Al texto le quedan al menos 340. Si ni con los botones chicos llega a 250, los botones pasan abajo.
-    $card.Add_Resize({
-        $side = $this.Controls['Botones']; $flow = $side.Controls[0]
-        Set-Compact $flow ($this.Width - (S 426))
-        $below = $this.Width - (S 86) - $flow.PreferredSize.Width -lt (S 250) -and $this.Width -lt (S 560)
-        if ($below) { Set-Compact $flow ($this.Width - (S 86)); $side.Height = $flow.PreferredSize.Height + (S 8) }
-        $wanted = if ($below) { 'Bottom' } else { 'Right' }
-        if ("$($side.Dock)" -ne $wanted) { $side.Dock = $wanted; if (-not $below) { $side.Width = $flow.Width + (S 8) } }
-        if ($below) { $flow.Location = New-Object Drawing.Point((S 40), (S 8)) }
-    })
-    $body = New-Object Windows.Forms.TableLayoutPanel
-    $body.Dock = 'Fill'; $body.ColumnCount = 1
-    [void]$body.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle('Percent', 100)))
-    $labels = @(@($title, $text) | Where-Object { $_ })
-    # Renglones vacíos arriba y abajo: el texto queda centrado a lo alto.
-    $body.RowCount = $labels.Count + 2
-    [void]$body.RowStyles.Add((New-Object Windows.Forms.RowStyle('Percent', 50)))
-    for ($i = 0; $i -lt $labels.Count; $i++) {
-        [void]$body.RowStyles.Add((New-Object Windows.Forms.RowStyle('AutoSize')))
-        $labels[$i].AutoSize = $true; $labels[$i].Anchor = 'Left, Right'; $labels[$i].Margin = Pad 0 1 0 1
-        $body.Controls.Add($labels[$i], 0, ($i + 1))
-    }
-    [void]$body.RowStyles.Add((New-Object Windows.Forms.RowStyle('Percent', 50)))
-    # Con poco ancho el texto ocupa más renglones: el cartel crece lo que haga falta.
-    $body.Tag = $card.Height
-    $body.Add_Layout({
-        if (-not $this.Parent -or $this.Width -lt 50) { return }
-        $need = $this.Parent.Padding.Vertical
-        foreach ($label in $this.Controls) { $need += $(if ($label.Name -eq 'Fino' -and -not $label.AutoSize) { $label.Height } else { $label.GetPreferredSize((New-Object Drawing.Size($this.Width, 0))).Height }) + $label.Margin.Vertical }
-        $need = [Math]::Max([int]$this.Tag, $need)
-        $side = $this.Parent.Controls['Botones']; if ("$($side.Dock)" -eq 'Bottom') { $need += $side.Height }
-        # El cartel de versión nueva llena su lugar: el que cambia de alto es el lugar, y después de acomodar.
-        if ("$($this.Parent.Dock)" -eq 'Fill') { Request-UpdateRoom $need }
-        elseif ($this.Parent.Height -ne $need) { $this.Parent.Height = $need; Request-PageLayout }
-    })
-    Add-Stack $card @($side, $icon, $body)
-}
+function Set-Banner($card, [string]$glyph, $title, $text, $flow) { [Maker]::Banner($card, $glyph, $Fonts.IconBig, $title, $text, $flow) }
+[Maker]::UpdateRoom = { param($need) Request-UpdateRoom $need }
+[Maker]::PageLayout = { Request-PageLayout }
 
 # El lugar del cartel de versión nueva crece con su texto. Cambiado en medio del acomodo, se le cortaba el borde.
 function Request-UpdateRoom([int]$need) {
@@ -437,31 +342,7 @@ function Join-Tip($parts, [string]$between = "`n") { @($parts | Where-Object { $
 
 # Si los botones de una barra no entran, los secundarios quedan solo con su ícono (y el texto al pasar el mouse).
 # Con $all, si aun así no entran, el principal también.
-function Set-Compact($flow, [int]$room, [bool]$all = $false) {
-    $buttons = @($flow.Controls | Where-Object { $_ -is [ModernButton] -and $_.Glyph -and -not $_.Accent })
-    if (-not $buttons.Count -or $App.Compacting) { return }
-    $App.Compacting = $true
-    try {
-        $wide = 0
-        foreach ($control in $flow.Controls) {
-            $was = $control -is [ModernButton] -and $control.Compact
-            if ($was) { $control.Compact = $false }
-            $wide += $control.Width + $control.Margin.Horizontal
-            if ($was) { $control.Compact = $true }
-        }
-        $tight = $wide -gt $room
-        foreach ($button in $buttons) {
-            if ($button.Compact -ne $tight) { $button.Compact = $tight }
-            if (-not $UI.Tips.GetToolTip($button)) { $UI.Tips.SetToolTip($button, $button.Text) }
-        }
-        if ($all) {
-            $wide = 0; $main = @($flow.Controls | Where-Object { $_ -is [ModernButton] -and $_.Glyph -and $_.Accent })
-            foreach ($button in $main) { if ($button.Compact) { $button.Compact = $false } }
-            foreach ($control in $flow.Controls) { $wide += $control.Width + $control.Margin.Horizontal }
-            if ($wide -gt $room) { foreach ($button in $main) { $button.Compact = $true; if (-not $UI.Tips.GetToolTip($button)) { $UI.Tips.SetToolTip($button, $button.Text) } } }
-        }
-    } finally { $App.Compacting = $false }
-}
+function Set-Compact($flow, [int]$room, [bool]$all = $false) { [Maker]::Compact($flow, $room, $all) }
 
 function Add-Cell($item, [string]$text, $sortKey = $null) {
     $cell = $item.SubItems.Add($text)
@@ -875,7 +756,7 @@ if ($startSettings.Ventana -is [hashtable] -and $startSettings.Ventana.Maximizad
 $UI = @{}
 $UI.Gemini = @{}; $UI.Headers = @{}
 $App.Shaped = @{}; $App.CardRows = @{}; $App.PageLeast = @{}; $App.LabelRoom = @{}; $App.SubWide = @{}; $App.NumberRows = @()
-$UI.Tips = New-Object Windows.Forms.ToolTip
+$UI.Tips = New-Object Windows.Forms.ToolTip; [Maker]::Tips = $UI.Tips
 $App.Menus = New-Object Collections.Generic.List[object]
 
 # ---- Barra lateral
@@ -8821,7 +8702,7 @@ $form.Add_FormClosed({ if (-not $App.Exiting) { Exit-App } })
 function Set-UiZoom([double]$zoom) {
     $was = $App.Zoom
     if ([Math]::Abs($zoom - $was) -lt 0.01) { return }
-    $App.Zoom = $zoom; $App.Scale = $App.ScreenScale * $zoom; $App.FontScale = $App.FontBase * $zoom
+    $App.Zoom = $zoom; $App.Scale = $App.ScreenScale * $zoom; [Maker]::Scale = $App.Scale; $App.FontScale = $App.FontBase * $zoom
     if (-not $App.FontSets) { $App.FontSets = @{ "$was" = $Fonts.Clone() } }
     if (-not $App.FontSets["$zoom"]) { $App.FontSets["$zoom"] = New-FontSet }
     $next = $App.FontSets["$zoom"]; $swap = New-Object 'Collections.Generic.Dictionary[Drawing.Font,Drawing.Font]'

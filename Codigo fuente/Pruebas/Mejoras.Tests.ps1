@@ -533,6 +533,49 @@ Describe 'Colores del tema en C#' {
     }
 }
 
+Describe 'Las piezas de la ventana en C#' {
+    BeforeAll { $font = New-Object Drawing.Font('Segoe UI', 10) }
+    BeforeEach { $keep = [Maker]::Scale, [Maker]::Tips, [Maker]::PageLayout; [Maker]::Scale = 1.0; [Maker]::Tips = $null; [Maker]::PageLayout = $null }
+    AfterEach { [Maker]::Scale = $keep[0]; [Maker]::Tips = $keep[1]; [Maker]::PageLayout = $keep[2] }
+    AfterAll { $font.Dispose() }
+    It 'las medidas siguen la escala y redondean como siempre' {
+        [Maker]::Scale = 1.25
+        [Maker]::S(10) | Should -Be ([int][Math]::Round(12.5)); [Maker]::S(-2) | Should -Be ([int][Math]::Round(-2.5))
+        $box = [Maker]::Box('Left', 0, 'x'); $box.Height | Should -Be (New-Object Windows.Forms.Panel).Height; "$($box.Dock)" | Should -Be 'Left'
+        [Maker]::Card(20, '').Padding.Left | Should -Be 25
+    }
+    It 'si los botones no entran, quedan con su ícono; el principal, solo si se pide' {
+        $flow = [Maker]::Flow('None')
+        try {
+            $second = [Maker]::Button('Abrir la carpeta', 'x', $false, $font, $font); $main = [Maker]::Button('Limpiar todo ahora', 'x', $true, $font, $font); $flow.Controls.AddRange(@($second, $main))
+            [Maker]::Compact($flow, 2000, $true); $second.Compact | Should -BeFalse; $main.Compact | Should -BeFalse
+            [Maker]::Compact($flow, 10, $false); $second.Compact | Should -BeTrue; $main.Compact | Should -BeFalse
+            [Maker]::Compact($flow, 10, $true); $main.Compact | Should -BeTrue
+            [Maker]::Compact($flow, 2000, $true); $second.Compact | Should -BeFalse; $main.Compact | Should -BeFalse
+        } finally { $flow.Dispose() }
+        { [Maker]::Compact($null, 10, $false) } | Should -Not -Throw
+    }
+    It 'un cartel angosto pasa sus botones abajo y crece con el texto' {
+        $form = New-Object Windows.Forms.Form; $card = [Maker]::Card(20, ''); $flow = [Maker]::Flow('None')
+        try {
+            $flow.Controls.Add([Maker]::Button('Revisar', 'x', $true, $font, $font)); $card.Size = New-Object Drawing.Size(1000, 64); $form.Controls.Add($card)
+            $text = [Maker]::Label(('Un texto largo que ocupa varios renglones cuando la ventana queda angosta. ' * 3), $font, 'muted', $true)
+            [Maker]::Banner($card, 'x', $font, $null, $text, $flow); $card.PerformLayout()
+            "$($card.Controls['Botones'].Dock)" | Should -Be 'Right'; $wide = $card.Height
+            $card.Width = 300; $card.PerformLayout(); $card.Controls | ForEach-Object { $_.PerformLayout() }
+            "$($card.Controls['Botones'].Dock)" | Should -Be 'Bottom'; $card.Height | Should -BeGreaterThan $wide
+        } finally { $form.Dispose() }
+    }
+    It 'al mostrar un bloque, los demás no cambian de lugar' {
+        $form = New-Object Windows.Forms.Form
+        try {
+            $blocks = @(foreach ($n in 1..4) { [Maker]::Box('Top', 20, "$n") }); $blocks[1].Visible = $false; [Maker]::Stack($form, $blocks)
+            $order = @($form.Controls | ForEach-Object { $_.Tag }); [Maker]::Show($blocks[1], $true)
+            @($form.Controls | ForEach-Object { $_.Tag }) | Should -Be $order; $order | Should -Be @('4', '3', '2', '1')
+        } finally { $form.Dispose() }
+    }
+}
+
 Describe 'Restos de actualizaciones y lecturas rápidas' {
     BeforeAll {
         $place = Join-Path $TestDrive 'restos'
