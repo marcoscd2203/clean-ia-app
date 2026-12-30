@@ -38,7 +38,7 @@ function Get-WindowsDrift {
     $saved = Read-Json $buildFile @{}
     $ids = @($saved.Pendientes | Where-Object { $_ })
     $drifted = @(if ($ids.Count) { Get-DriftedTweaks })
-    [pscustomobject]@{ Fecha = $(if ($saved.Fecha) { [DateTime]::Parse($saved.Fecha) }); Ajustes = @(if ($drifted.Count) { Get-Tweaks | Where-Object { $_.Id -in $ids -and $_.Id -in $drifted -and @($_.Pendientes).Count } }) }
+    [pscustomobject]@{ Fecha = $(if ($saved.Fecha) { [DateTime]::Parse($saved.Fecha) }); Ajustes = @(if ($drifted.Count) { Get-Tweaks $null $ids | Where-Object { $_.Id -in $ids -and $_.Id -in $drifted -and @($_.Pendientes).Count } }) }
 }
 
 function Clear-WindowsDrift { $saved = Read-Json $buildFile @{}; $saved.Pendientes = @(); Write-Json $buildFile $saved }

@@ -605,10 +605,12 @@ function Test-TweakKept($entry) {
 function Get-BootTime { try { (Get-CimInstance -Query 'SELECT LastBootUpTime FROM Win32_OperatingSystem' -ErrorAction Stop).LastBootUpTime } catch { Get-Date } }
 
 # Estado de cada ajuste. Los que no se aplican a esta PC no aparecen.
-function Get-Tweaks($pc = $null) {
+# Con $only revisa solo esos ajustes: leer todos para quedarse con unos pocos cuesta varias veces más.
+function Get-Tweaks($pc = $null, $only = $null) {
     if (-not $pc) { $pc = Get-PcProfile }
     $changes = @(Get-TweakChanges); $boot = $null
     foreach ($tweak in @(Get-TweakCatalog $pc)) {
+        if ($null -ne $only -and $tweak.Id -notin $only) { continue }
         $pending = New-Object Collections.Generic.List[object]
         $exists = $false; $absent = 0
         foreach ($value in @($tweak.Valores)) {
@@ -671,7 +673,7 @@ function Write-TweakValues($items, [string]$point = '') {
 
 # Aplica los elegidos. Antes de tocar nada guarda cómo estaba cada valor; después lee de nuevo y solo cuenta lo que cambió de verdad.
 function Invoke-Tweaks([string[]]$ids, $progress) {
-    $chosen = @(Get-Tweaks | Where-Object { $_.Id -in $ids -and @($_.Pendientes).Count })
+    $chosen = @(Get-Tweaks $null @($ids) | Where-Object { $_.Id -in $ids -and @($_.Pendientes).Count })
     if (-not $chosen.Count) { return @() }
     if ($progress) { $progress.Texto = if (@($chosen | Where-Object Admin).Count) { 'Esperando el permiso de Windows…' } else { 'Cambiando los ajustes…' } }
     $changes = New-Object Collections.Generic.List[object]
@@ -714,7 +716,7 @@ function Undo-Tweaks([string[]]$ids, $progress) {
     $chosen = @($changes | Where-Object { $_.Id -in $ids })
     if (-not $chosen.Count) { return @() }
     if ($progress) { $progress.Texto = 'Dejando los ajustes como estaban…' }
-    $restart = @{}; foreach ($tweak in @(Get-Tweaks)) { $restart[$tweak.Id] = $tweak.Reinicio }
+    $restart = @{}; foreach ($tweak in @(Get-Tweaks $null @($chosen | ForEach-Object { $_.Id }))) { $restart[$tweak.Id] = $tweak.Reinicio }
     $items = @(foreach ($change in $chosen) { foreach ($entry in @($change.Valores | Where-Object { Test-TweakKept $_ })) {
         @{ Tipo = $entry.Tipo; Ruta = $entry.Ruta; Valor = $entry.Valor; Clase = $entry.ClaseAntes; Dato = [string]$entry.Antes; Borrar = -not $entry.Existia }
     } })
@@ -1048,6 +1050,8 @@ function Get-BarNotice($limits, $last, [DateTime]$now = (Get-Date)) {
 # ---------------------------------------------------------------- Análisis del sistema
 
 # Solo lectura. $startup es la lista de Arranque, si ya está hecha.
+function Test-EdgeMain { [string](Get-ItemProperty -LiteralPath 'HKCU:\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice' -ErrorAction SilentlyContinue).ProgId -like 'MSEdge*' }
+
 function Get-SystemFacts($startup = $null) {
     # El uso del procesador se mide mientras se lee lo demás: preguntárselo a Windows (LoadPercentage) era esperar un segundo entero.
     $clock = [PcLook]::Times()
@@ -1068,7 +1072,7 @@ function Get-SystemFacts($startup = $null) {
         # Si no se pudo averiguar, cuenta como que se usa: ante la duda no se toca.
         Xbox = $null -eq $store -or $store.Count -gt 0
         Usos = @((Get-Settings).Usos)
-        EdgePrincipal = [string](Get-ItemProperty -LiteralPath 'HKCU:\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice' -ErrorAction SilentlyContinue).ProgId -like 'MSEdge*'
+        EdgePrincipal = Test-EdgeMain
         Outlook = [bool](Get-Item -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\OUTLOOK.EXE' -ErrorAction SilentlyContinue)
         Limites = $limits
     }
@@ -1907,9 +1911,9 @@ function Get-GameCloseChoices {
 # Ajustes de Windows con efecto en los juegos que todavía faltan. Solo los que le sacan trabajo a la PC mientras jugás, sin bajar la seguridad.
 $gameTweaks = 'modo-juego', 'grabacion', 'gpu', 'juegos-ventana', 'multimedia', 'apps-fondo', 'entrega', 'edge', 'compatibilidad'
 function Get-GamePreparation {
-    $facts = Get-SystemFacts @(); $facts.Usos = @(@($facts.Usos) + 'juegos' | Select-Object -Unique)
-    $missing = @(Get-Tweaks | Where-Object { $_.Id -in $gameTweaks -and $_.Estado -ne 'Bien' })
-    foreach ($id in $gameTweaks) { $missing | Where-Object { $_.Id -eq $id -and -not ($id -eq 'edge' -and $facts.EdgePrincipal -and 'internet' -in $facts.Usos) } }
+    $missing = @(Get-Tweaks $null $gameTweaks | Where-Object { $_.Id -in $gameTweaks -and $_.Estado -ne 'Bien' })
+    $edge = 'internet' -in @((Get-Settings).Usos) -and (Test-EdgeMain)
+    foreach ($id in $gameTweaks) { $missing | Where-Object { $_.Id -eq $id -and -not ($id -eq 'edge' -and $edge) } }
 }
 
 function Test-OnBattery {

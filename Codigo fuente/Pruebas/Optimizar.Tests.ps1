@@ -80,6 +80,12 @@ Describe 'Ajustes de Windows' {
         ($all | Where-Object Id -eq 'transparencias').Estado | Should -Be 'Opcional'
         @($all | Where-Object Cambiado).Count | Should -Be 0
     }
+    It 'pidiendo unos pocos ajustes salen iguales, y una lista vacía no significa todos' {
+        $all = @(Get-Tweaks | Where-Object { $_.Id -in 'menus', 'publicidad' }); $some = @(Get-Tweaks $null @('menus', 'publicidad'))
+        ($some | ConvertTo-Json -Depth 6) | Should -Be ($all | ConvertTo-Json -Depth 6); $some.Count | Should -Be 2
+        @(Get-Tweaks $null @()).Count | Should -Be 0
+        @(Invoke-Tweaks $null $null).Count | Should -Be 0; @(Get-TweakChanges).Count | Should -Be 0
+    }
     It 'acepta otros valores buenos' {
         Set-Sandbox 'Control Panel\Desktop' 'MenuShowDelay' '0' 'String'
         (Get-Tweaks | Where-Object Id -eq 'menus').Estado | Should -Be 'Bien'

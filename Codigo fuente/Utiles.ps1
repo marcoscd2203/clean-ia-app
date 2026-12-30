@@ -167,7 +167,7 @@ function Get-GameFixes([bool]$apply = $false, $limits = $null, $drives = $null, 
     }
     $rows = @(
         $missing = @(Get-GamePreparation | ForEach-Object { $_.Id })
-        foreach ($tweak in @(Get-Tweaks | Where-Object { $_.Id -in $gameTweaks })) {
+        foreach ($tweak in @(Get-Tweaks $null $gameTweaks | Where-Object { $_.Id -in $gameTweaks })) {
             if ($tweak.Estado -eq 'Bien') { & $row $(if ($tweak.Cambiado) { 'Arreglado' } else { 'Bien' }) $tweak.Nombre $(if ($tweak.FaltaReiniciar) { 'Funciona desde que reinicies la PC.' } else { $tweak.Que }) 'app' }
             elseif ($tweak.Id -in $missing) { & $row 'Falta' $tweak.Nombre $(if ($tweak.Id -in $state.Rechazados -or $tweak.Id -in $state.Aplicados) { 'Lo volviste a cambiar vos, así que no lo toco. Está en «Preparar Windows».' } else { 'Lo hago con «Preparar Windows»: necesita tu permiso.' }) 'permiso' }
         }
