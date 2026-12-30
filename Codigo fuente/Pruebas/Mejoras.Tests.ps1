@@ -508,3 +508,27 @@ Describe 'Motor en C#' {
         @([Engine]::Running()).Count | Should -BeGreaterThan 0
     }
 }
+
+Describe 'Colores del tema en C#' {
+    BeforeAll {
+        $names = 'Background', 'Sidebar', 'Surface', 'Border', 'Ink', 'Muted', 'Accent', 'OnAccent', 'Hover', 'Selected', 'Track', 'Warn', 'Danger'
+        $colors = @{}; $n = 1; foreach ($name in $names) { $colors[$name] = [Drawing.Color]::FromArgb(255, $n, $n, $n); $n++ }
+        $hues = @{ cpu = [Drawing.Color]::Red; vent = [Drawing.Color]::Green }
+    }
+    It 'pinta cada control según lo que es y todo lo que tiene adentro' {
+        $page = New-Object Windows.Forms.Panel; $page.Tag = 'page'
+        $card = New-Object CardPanel; $card.Tag = 'accent'; $inner = New-Object Windows.Forms.Panel; $inner.Tag = ''
+        $label = New-Object TextLabel; $label.Tag = 'warn'; $button = New-Object ModernButton; $tile = New-Object PerfTile; $tile.Name = 'cpu'
+        $inner.Controls.AddRange(@($label, $button, $tile)); $card.Controls.Add($inner); $page.Controls.Add($card)
+        try {
+            [Painter]::Paint($page, $colors, $false, $hues, 'cpu')
+            $page.BackColor | Should -Be $colors.Background; $card.BackColor | Should -Be $colors.Surface; $card.BorderColor | Should -Be $colors.Accent
+            $inner.BackColor | Should -Be $colors.Surface; $label.ForeColor | Should -Be $colors.Warn; $button.BackColor | Should -Be $colors.Surface
+            $button.AccentColor | Should -Be $colors.Accent; $tile.Hue | Should -Be ([Drawing.Color]::Red)
+            $label.Tag = 'danger'; [Painter]::Paint($label, $colors, $false, $hues, 'cpu'); $label.ForeColor | Should -Be $colors.Danger
+        } finally { $page.Dispose() }
+    }
+    It 'los márgenes siguen la escala y redondean como siempre' {
+        foreach ($scale in 1, 1.25, 1.5) { foreach ($n in 0..30) { [Painter]::Pad($scale, $n, 0, 0, 0).Left | Should -Be ([int][Math]::Round($n * $scale)) } }
+    }
+}

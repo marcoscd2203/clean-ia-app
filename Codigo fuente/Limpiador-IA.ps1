@@ -186,7 +186,7 @@ if (-not $captureDir) {
     $App.Scale = $App.ScreenScale * $App.Zoom; $App.FontScale = $App.FontBase * $App.Zoom
 }
 function S([double]$value) { [int][Math]::Round($value * $App.Scale) }
-function Pad([double]$l, [double]$t = $l, [double]$r = $l, [double]$b = $t) { New-Object Windows.Forms.Padding((S $l), (S $t), (S $r), (S $b)) }
+function Pad([double]$l, [double]$t = $l, [double]$r = $l, [double]$b = $t) { [Painter]::Pad($App.Scale, $l, $t, $r, $b) }
 
 function C([string]$hex) { [Drawing.ColorTranslator]::FromHtml($hex) }
 $Palettes = @{
@@ -557,102 +557,7 @@ function New-AskButton([string]$name) {
 # ---------------------------------------------------------------- Colores
 
 function Set-Colors($control) {
-    if ($control -is [SlimScroll] -or $control -is [Dissolve]) { return }
-    $p = $App.P
-    $role = if ($control.Tag -is [string]) { $control.Tag } else { '' }
-    $parentBack = if ($control.Parent) { $control.Parent.BackColor } else { $p.Background }
-    if ($control -is [CardPanel]) {
-        $control.BackColor = $p.Surface
-        $control.BorderColor = if ($role -eq 'accent') { $p.Accent } else { $p.Border }
-        $control.HoverBorder = if ($role -eq 'tocable') { $p.Accent } else { [Drawing.Color]::Empty }
-        if ($role -eq 'field') { $control.BackColor = $p.Background }
-    } elseif ($control -is [NavButton]) {
-        $control.BackColor = $p.Sidebar; $control.ForeColor = $p.Ink; $control.AccentColor = $p.Accent; $control.OnAccentColor = $p.OnAccent
-        $control.HoverColor = $p.Hover; $control.SelectedColor = $p.Selected; $control.MutedColor = $p.Muted
-    } elseif ($control -is [ModernButton]) {
-        $control.BackColor = $parentBack; $control.ForeColor = $p.Ink; $control.AccentColor = $p.Accent
-        $control.OnAccentColor = $p.OnAccent; $control.SurfaceColor = $p.Surface; $control.HoverColor = $p.Hover
-        $control.BorderColor = $p.Border; $control.MutedColor = $p.Muted
-        # Sobre el cartel de Juegos, que es oscuro en los dos temas.
-        if ($role -eq 'game') {
-            $control.AccentColor = [GameHero]::Violet; $control.OnAccentColor = [Drawing.Color]::White; $control.ForeColor = [Drawing.Color]::White
-            $control.SurfaceColor = [Drawing.Color]::FromArgb(0x24, 0x1A, 0x3D); $control.HoverColor = [Drawing.Color]::FromArgb(0x35, 0x28, 0x58); $control.BorderColor = [GameHero]::Violet
-        }
-    } elseif ($control -is [GameHero]) {
-        $control.BackColor = [GameHero]::Night
-    } elseif ($control -is [ModernList]) {
-        $control.BackColor = $p.Surface; $control.ForeColor = $p.Ink; $control.HeaderBack = $p.Surface
-        $control.HeaderFore = $p.Muted; $control.LineColor = $p.Border; $control.MutedColor = $p.Muted
-        $control.HoverColor = $p.Hover; $control.SelectedColor = $p.Selected; $control.AccentColor = $p.Accent
-        [WindowAppearance]::SetControlTheme($control.Handle, $App.Dark)
-    } elseif ($control -is [ScoreRing]) {
-        $control.BackColor = $parentBack; $control.TrackColor = $p.Track; $control.InkColor = $p.Ink
-        $control.ForeColor = if ($role -eq 'warn') { $p.Warn } else { $p.Accent }
-    } elseif ($control -is [UsageBar]) {
-        $control.BackColor = $parentBack; $control.TrackColor = $p.Track
-        $control.ForeColor = if ($role -eq 'warn') { $p.Warn } else { $p.Accent }
-    } elseif ($control -is [TreeMap]) {
-        $control.BackColor = $p.Surface; $control.ForeColor = $p.Ink; $control.AccentColor = $p.Accent; $control.MutedColor = $p.Muted
-        $control.Invalidate()
-    } elseif ($control -is [PerfTile] -or $control -is [PerfScene] -or $control -is [PerfFans] -or $control -is [PerfChart] -or $control -is [PerfRows]) {
-        $control.BackColor = if ($control -is [PerfTile]) { $p.Surface } else { $parentBack }
-        $control.ForeColor = $p.Ink; $control.MutedColor = $p.Muted
-        $hues = $(if ($App.Dark) { $perfHues.Dark } else { $perfHues.Light })
-        $control.Hue = if ($control -is [PerfTile]) { $hues[$control.Name] } elseif ($control -is [PerfFans]) { $hues.vent } else { $hues[$App.PerfPart] }
-        if ($control -is [PerfTile]) { $control.BorderColor = $p.Border } else { $control.TrackColor = $p.Track }
-        if ($control -is [PerfChart]) { $control.LineColor = $p.Border }
-        if ($control -is [PerfScene] -or $control -is [PerfFans]) { $control.WarnColor = $p.Warn }
-        $control.Invalidate()
-    } elseif ($control -is [PerfHealth] -or $control -is [FanGuide]) {
-        $control.BackColor = $parentBack; $control.ForeColor = $p.Ink; $control.MutedColor = $p.Muted
-        $control.GoodColor = $p.Accent; $control.WarnColor = $p.Warn; $control.BadColor = $p.Danger; if ($control -is [FanGuide]) { $control.PowerColor = $p.Warn }
-        $control.Invalidate()
-    } elseif ($control -is [FixBoard]) {
-        $control.BackColor = $parentBack; $control.ForeColor = $p.Ink; $control.MutedColor = $p.Muted; $control.GoodColor = $p.Accent; $control.WarnColor = $p.Warn; $control.LineColor = $p.Border
-        $control.Invalidate()
-    } elseif ($control -is [HistoryChart]) {
-        $control.BackColor = $parentBack; $control.ForeColor = $p.Ink; $control.AccentColor = $p.Accent
-        $control.MutedColor = $p.Muted; $control.LineColor = $p.Border
-    } elseif ($control -is [CleanupProgressBar]) {
-        $control.BackColor = $parentBack; $control.TrackColor = $p.Track; $control.ForeColor = $p.Accent
-    } elseif ($control -is [Windows.Forms.LinkLabel]) {
-        $control.BackColor = [Drawing.Color]::Transparent
-        $control.LinkColor = $p.Accent; $control.ActiveLinkColor = $p.Accent; $control.VisitedLinkColor = $p.Accent
-    } elseif ($control -is [Windows.Forms.Label]) {
-        $control.BackColor = [Drawing.Color]::Transparent
-        $control.ForeColor = switch ($role) { 'muted' { $p.Muted } 'accent' { $p.Accent } 'warn' { $p.Warn } 'danger' { $p.Danger } default { $p.Ink } }
-    } elseif ($control -is [ModernCheck]) {
-        $control.BackColor = $parentBack; $control.ForeColor = $p.Ink; $control.AccentColor = $p.Accent
-        $control.BorderColor = $p.Border; $control.MutedColor = $p.Muted
-        $control.Invalidate()
-    } elseif ($control -is [ModernCombo] -or $control -is [ModernNumber]) {
-        $control.BackColor = $p.Background; $control.ForeColor = $p.Ink; $control.AccentColor = $p.Accent
-        $control.BorderColor = $p.Border; $control.HoverColor = $p.Hover; $control.MutedColor = $p.Muted
-        $control.Invalidate()
-        # Su caja de texto toma los colores sola.
-        if ($control -is [ModernNumber]) { return }
-    } elseif ($control -is [Windows.Forms.RichTextBox]) {
-        $control.BackColor = $p.Surface; $control.ForeColor = $p.Ink
-        [WindowAppearance]::SetControlTheme($control.Handle, $App.Dark)
-    } elseif ($control -is [Windows.Forms.CheckBox]) {
-        $control.BackColor = $parentBack; $control.ForeColor = $p.Ink
-    } elseif ($control -is [Windows.Forms.ComboBox] -or $control -is [Windows.Forms.NumericUpDown] -or
-              $control -is [Windows.Forms.TextBox] -or $control -is [Windows.Forms.ListBox]) {
-        $control.BackColor = $p.Background; $control.ForeColor = $p.Ink
-        if ($control -is [Windows.Forms.ComboBox]) {
-            [WindowAppearance]::SetTheme($control.Handle, $(if ($App.Dark) { 'DarkMode_CFD' } else { 'CFD' }))
-        } else {
-            [WindowAppearance]::SetControlTheme($control.Handle, $App.Dark)
-        }
-    } elseif ($control -is [Windows.Forms.PictureBox]) {
-        $control.BackColor = [Drawing.Color]::Transparent
-    } elseif ($control -is [Windows.Forms.Panel] -or $control -is [Windows.Forms.FlowLayoutPanel] -or $control -is [Windows.Forms.TableLayoutPanel]) {
-        $control.BackColor = switch ($role) { 'sidebar' { $p.Sidebar } 'page' { $p.Background } default { $parentBack } }
-        if ($control.AutoScroll) { [WindowAppearance]::SetTheme($control.Handle, $(if ($App.Dark) { 'DarkMode_Explorer' } else { 'Explorer' })) }
-    }
-    if ($control -is [ModernList] -or $control -is [Windows.Forms.RichTextBox] -or ($control -is [Windows.Forms.Panel] -and $control.AutoScroll)) { [SlimScroll]::Attach($control, $p.Muted) }
-    # Copia de la lista: la barra de un hijo se agrega mientras se recorre.
-    foreach ($child in @($control.Controls)) { Set-Colors $child }
+    [Painter]::Paint($control, $App.P, $App.Dark, $(if ($App.Dark) { $perfHues.Dark } else { $perfHues.Light }), [string]$App.PerfPart)
 }
 
 function Set-MenuColors($menu) {

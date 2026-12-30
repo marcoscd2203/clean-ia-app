@@ -7288,3 +7288,172 @@ public static class Engine
         return clean.ToString();
     }
 }
+
+// ---------------------------------------------------------------- Colores del tema
+
+// Pinta un control y todo lo que tiene adentro con los colores del tema. En PowerShell eran 750 llamadas en cada apertura.
+public static class Painter
+{
+    private sealed class Look
+    {
+        public Color Background, Sidebar, Surface, Border, Ink, Muted, Accent, OnAccent, Hover, Selected, Track, Warn, Danger;
+        public bool Dark; public IDictionary Hues; public string Part;
+    }
+
+    private static object Bare(object value) { var wrapped = value as System.Management.Automation.PSObject; return wrapped == null ? value : wrapped.BaseObject; }
+
+    private static bool Is(string role, string name) { return string.Equals(role, name, StringComparison.OrdinalIgnoreCase); }
+
+    public static Padding Pad(double scale, double left, double top, double right, double bottom)
+    {
+        return new Padding((int)Math.Round(left * scale), (int)Math.Round(top * scale), (int)Math.Round(right * scale), (int)Math.Round(bottom * scale));
+    }
+
+    public static void Paint(Control root, IDictionary colors, bool dark, IDictionary hues, string part)
+    {
+        if (root == null) return;
+        Func<string, Color> c = name => (Color)Bare(colors[name]);
+        var p = new Look { Dark = dark, Hues = hues, Part = part, Background = c("Background"), Sidebar = c("Sidebar"), Surface = c("Surface"), Border = c("Border"),
+            Ink = c("Ink"), Muted = c("Muted"), Accent = c("Accent"), OnAccent = c("OnAccent"), Hover = c("Hover"), Selected = c("Selected"),
+            Track = c("Track"), Warn = c("Warn"), Danger = c("Danger") };
+        Paint(root, p);
+    }
+
+    private static Color Hue(Look p, string name, Color now)
+    {
+        object hue = p.Hues == null || name == null ? null : Bare(p.Hues[name]);
+        return hue is Color ? (Color)hue : now;
+    }
+
+    private static void Paint(Control control, Look p)
+    {
+        if (control is SlimScroll || control is Dissolve) return;
+        string role = Bare(control.Tag) as string ?? "";
+        Color behind = control.Parent == null ? p.Background : control.Parent.BackColor;
+        var panel = control as Panel;
+        CardPanel card; NavButton nav; ModernButton button; ModernList list; ScoreRing ring; UsageBar bar; TreeMap map; PerfTile tile; PerfScene scene;
+        PerfFans fans; PerfChart chart; PerfRows rows; PerfHealth health; FanGuide guide; FixBoard board; HistoryChart history; CleanupProgressBar progress;
+        LinkLabel link; ModernCheck check; ModernCombo combo; ModernNumber number;
+        if ((card = control as CardPanel) != null)
+        {
+            card.BackColor = Is(role, "field") ? p.Background : p.Surface;
+            card.BorderColor = Is(role, "accent") ? p.Accent : p.Border;
+            card.HoverBorder = Is(role, "tocable") ? p.Accent : Color.Empty;
+        }
+        else if ((nav = control as NavButton) != null)
+        {
+            nav.BackColor = p.Sidebar; nav.ForeColor = p.Ink; nav.AccentColor = p.Accent; nav.OnAccentColor = p.OnAccent;
+            nav.HoverColor = p.Hover; nav.SelectedColor = p.Selected; nav.MutedColor = p.Muted;
+        }
+        else if ((button = control as ModernButton) != null)
+        {
+            // Sobre el cartel de Juegos, que es oscuro en los dos temas.
+            bool game = Is(role, "game");
+            button.BackColor = behind; button.ForeColor = game ? Color.White : p.Ink; button.AccentColor = game ? GameHero.Violet : p.Accent;
+            button.OnAccentColor = game ? Color.White : p.OnAccent; button.SurfaceColor = game ? Color.FromArgb(0x24, 0x1A, 0x3D) : p.Surface;
+            button.HoverColor = game ? Color.FromArgb(0x35, 0x28, 0x58) : p.Hover; button.BorderColor = game ? GameHero.Violet : p.Border; button.MutedColor = p.Muted;
+        }
+        else if (control is GameHero) control.BackColor = GameHero.Night;
+        else if ((list = control as ModernList) != null)
+        {
+            list.BackColor = p.Surface; list.ForeColor = p.Ink; list.HeaderBack = p.Surface; list.HeaderFore = p.Muted; list.LineColor = p.Border;
+            list.MutedColor = p.Muted; list.HoverColor = p.Hover; list.SelectedColor = p.Selected; list.AccentColor = p.Accent;
+            WindowAppearance.SetControlTheme(list.Handle, p.Dark);
+        }
+        else if ((ring = control as ScoreRing) != null)
+        {
+            ring.BackColor = behind; ring.TrackColor = p.Track; ring.InkColor = p.Ink; ring.ForeColor = Is(role, "warn") ? p.Warn : p.Accent;
+        }
+        else if ((bar = control as UsageBar) != null)
+        {
+            bar.BackColor = behind; bar.TrackColor = p.Track; bar.ForeColor = Is(role, "warn") ? p.Warn : p.Accent;
+        }
+        else if ((map = control as TreeMap) != null)
+        {
+            map.BackColor = p.Surface; map.ForeColor = p.Ink; map.AccentColor = p.Accent; map.MutedColor = p.Muted; map.Invalidate();
+        }
+        else if ((tile = control as PerfTile) != null)
+        {
+            tile.BackColor = p.Surface; tile.ForeColor = p.Ink; tile.MutedColor = p.Muted; tile.Hue = Hue(p, tile.Name, tile.Hue); tile.BorderColor = p.Border; tile.Invalidate();
+        }
+        else if ((scene = control as PerfScene) != null)
+        {
+            scene.BackColor = behind; scene.ForeColor = p.Ink; scene.MutedColor = p.Muted; scene.Hue = Hue(p, p.Part, scene.Hue); scene.TrackColor = p.Track; scene.WarnColor = p.Warn; scene.Invalidate();
+        }
+        else if ((fans = control as PerfFans) != null)
+        {
+            fans.BackColor = behind; fans.ForeColor = p.Ink; fans.MutedColor = p.Muted; fans.Hue = Hue(p, "vent", fans.Hue); fans.TrackColor = p.Track; fans.WarnColor = p.Warn; fans.Invalidate();
+        }
+        else if ((chart = control as PerfChart) != null)
+        {
+            chart.BackColor = behind; chart.ForeColor = p.Ink; chart.MutedColor = p.Muted; chart.Hue = Hue(p, p.Part, chart.Hue); chart.TrackColor = p.Track; chart.LineColor = p.Border; chart.Invalidate();
+        }
+        else if ((rows = control as PerfRows) != null)
+        {
+            rows.BackColor = behind; rows.ForeColor = p.Ink; rows.MutedColor = p.Muted; rows.Hue = Hue(p, p.Part, rows.Hue); rows.TrackColor = p.Track; rows.Invalidate();
+        }
+        else if ((health = control as PerfHealth) != null)
+        {
+            health.BackColor = behind; health.ForeColor = p.Ink; health.MutedColor = p.Muted; health.GoodColor = p.Accent; health.WarnColor = p.Warn; health.BadColor = p.Danger; health.Invalidate();
+        }
+        else if ((guide = control as FanGuide) != null)
+        {
+            guide.BackColor = behind; guide.ForeColor = p.Ink; guide.MutedColor = p.Muted; guide.GoodColor = p.Accent; guide.WarnColor = p.Warn; guide.BadColor = p.Danger; guide.PowerColor = p.Warn; guide.Invalidate();
+        }
+        else if ((board = control as FixBoard) != null)
+        {
+            board.BackColor = behind; board.ForeColor = p.Ink; board.MutedColor = p.Muted; board.GoodColor = p.Accent; board.WarnColor = p.Warn; board.LineColor = p.Border; board.Invalidate();
+        }
+        else if ((history = control as HistoryChart) != null)
+        {
+            history.BackColor = behind; history.ForeColor = p.Ink; history.AccentColor = p.Accent; history.MutedColor = p.Muted; history.LineColor = p.Border;
+        }
+        else if ((progress = control as CleanupProgressBar) != null)
+        {
+            progress.BackColor = behind; progress.TrackColor = p.Track; progress.ForeColor = p.Accent;
+        }
+        else if ((link = control as LinkLabel) != null)
+        {
+            link.BackColor = Color.Transparent; link.LinkColor = p.Accent; link.ActiveLinkColor = p.Accent; link.VisitedLinkColor = p.Accent;
+        }
+        else if (control is Label)
+        {
+            control.BackColor = Color.Transparent;
+            control.ForeColor = Is(role, "muted") ? p.Muted : Is(role, "accent") ? p.Accent : Is(role, "warn") ? p.Warn : Is(role, "danger") ? p.Danger : p.Ink;
+        }
+        else if ((check = control as ModernCheck) != null)
+        {
+            check.BackColor = behind; check.ForeColor = p.Ink; check.AccentColor = p.Accent; check.BorderColor = p.Border; check.MutedColor = p.Muted; check.Invalidate();
+        }
+        else if ((combo = control as ModernCombo) != null)
+        {
+            combo.BackColor = p.Background; combo.ForeColor = p.Ink; combo.AccentColor = p.Accent; combo.BorderColor = p.Border; combo.HoverColor = p.Hover; combo.MutedColor = p.Muted; combo.Invalidate();
+        }
+        else if ((number = control as ModernNumber) != null)
+        {
+            number.BackColor = p.Background; number.ForeColor = p.Ink; number.AccentColor = p.Accent; number.BorderColor = p.Border; number.HoverColor = p.Hover; number.MutedColor = p.Muted; number.Invalidate();
+            return; // Su caja de texto toma los colores sola.
+        }
+        else if (control is RichTextBox)
+        {
+            control.BackColor = p.Surface; control.ForeColor = p.Ink; WindowAppearance.SetControlTheme(control.Handle, p.Dark);
+        }
+        else if (control is CheckBox) { control.BackColor = behind; control.ForeColor = p.Ink; }
+        else if (control is ComboBox || control is NumericUpDown || control is TextBox || control is ListBox)
+        {
+            control.BackColor = p.Background; control.ForeColor = p.Ink;
+            if (control is ComboBox) WindowAppearance.SetTheme(control.Handle, p.Dark ? "DarkMode_CFD" : "CFD");
+            else WindowAppearance.SetControlTheme(control.Handle, p.Dark);
+        }
+        else if (control is PictureBox) control.BackColor = Color.Transparent;
+        else if (panel != null)
+        {
+            panel.BackColor = Is(role, "sidebar") ? p.Sidebar : Is(role, "page") ? p.Background : behind;
+            if (panel.AutoScroll) WindowAppearance.SetTheme(panel.Handle, p.Dark ? "DarkMode_Explorer" : "Explorer");
+        }
+        if (control is ModernList || control is RichTextBox || (panel != null && panel.AutoScroll)) SlimScroll.Attach(control, p.Muted);
+        // Copia de la lista: la barra de un hijo se agrega mientras se recorre.
+        var children = new Control[control.Controls.Count]; control.Controls.CopyTo(children, 0);
+        foreach (Control child in children) Paint(child, p);
+    }
+}
