@@ -45,7 +45,7 @@ Cada origen tiene tres niveles: **Automático** (lo limpia sola), **Sugerido** (
 
 **Limpieza a fondo:** elegís un disco y ves en una sola lista lo que se puede borrar sin afectar a tus programas ni a Windows, con lo que ocupa y un consejo en cada fila. Tus documentos, fotos, descargas y partidas nunca cuentan como caché.
 
-La limpieza automática mide una vez por día y trabaja cuando se juntó bastante y no estás usando la PC. Si una caché se vuelve a llenar enseguida, la deja un tiempo.
+La limpieza automática mide una vez por día y trabaja cuando se juntó bastante y no estás usando la PC. Si una caché se vuelve a llenar enseguida, la deja un tiempo. Si volvés a la PC o abrís un juego se corta, y lo que quedó, o lo que estaba abierto, lo retoma cuando la PC está libre.
 
 <p align="center"><img src="documentos/imagenes/limpieza.png" width="760" alt="Página Limpieza con las cachés agrupadas por tipo"></p>
 
@@ -90,7 +90,7 @@ También optimiza los discos con la herramienta de Windows (TRIM en los SSD, des
 
 **Sugerencias para mejorar el rendimiento:** lo que frena la PC y se arregla afuera de la app, como Resizable BAR en el BIOS o la superposición de NVIDIA, con lo que ganás y los pasos.
 
-**Optimizar solo** (opcional): cada dos minutos mira la carga y frena lo que no usás, con más fuerza si abrís algo pesado o queda poca memoria. A un programa que carga la PC varios días seguidos le pone un límite que queda. Y una vez por día, con la PC enchufada y sin usar, analiza con prioridad baja y aplica lo que no quita funciones; lo que necesita permiso, solo si Windows lo da sin preguntar. Lo demás queda anotado para que lo decidas vos, y lo que deshacés no vuelve.
+**Optimizar solo** (opcional): cada dos minutos mira la carga y frena lo que no usás, con más fuerza si abrís algo pesado, si queda poca memoria, si la PC recién prende o si tiene pocos recursos. A lo que trabaja fuerte sin ventana, como un emulador, le pide que te ceda el paso sin frenarlo. A un programa que carga la PC varios días seguidos le pone un límite que queda. Y una vez por día, con la PC enchufada y sin usar, analiza con prioridad baja y aplica lo que no quita funciones; lo que necesita permiso, solo si Windows lo da sin preguntar. Lo demás queda anotado para que lo decidas vos, y lo que deshacés no vuelve.
 
 En **Seguridad** elegís vos cómo se actualiza Windows (todo, solo seguridad, a mano o nada), y si Defender está encendido. Para un programa que detecta por error, la app te guía hasta las exclusiones de Windows. Cada opción riesgosa lo avisa antes. El análisis nunca propone bajar la seguridad, y la «Protección contra alteraciones» de Windows se apaga a mano: la app no la esquiva.
 

@@ -1305,7 +1305,7 @@ public static class Motion
     internal static void Add(MotionValue value)
     {
         if (!moving.Contains(value)) moving.Add(value);
-        if (clock == null) { clock = new System.Windows.Forms.Timer { Interval = 15 }; clock.Tick += delegate { Step(); }; }
+        if (clock == null) { clock = new System.Windows.Forms.Timer { Interval = Sleeper.Weak ? 30 : 15 }; clock.Tick += delegate { Step(); }; }
         clock.Start();
     }
 
@@ -6706,8 +6706,9 @@ internal sealed class SplashForm : Form
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true);
         name = new Font("Segoe UI Semibold", 14f); small = new Font("Segoe UI", 9f);
         Opacity = 0;
-        clock.Interval = 15;
-        clock.Tick += (sender, args) => Step();
+        // Mientras se ve este cartel la app está cargando: dibujar menos seguido le deja el procesador a eso.
+        clock.Interval = Sleeper.Weak ? 40 : 15;
+        clock.Tick += (sender, args) => { if (!closing && clock.Interval < 30 && introClock >= AppMark.IntroLength) clock.Interval = 30; Step(); };
         clock.Start();
     }
 

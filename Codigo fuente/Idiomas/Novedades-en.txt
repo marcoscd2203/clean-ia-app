@@ -1,4 +1,14 @@
 ﻿# What changed in each version, for the app in English. The Spanish list is in Novedades.txt.
+## 2.35.0
+- Full profile per game: besides which programs to close or leave alone, for each game you choose the fans, the on-screen metrics, the monitor at its highest refresh rate and holding everything else back as much as possible. It applies on its own when you open the game, and everything goes back to how it was when you quit.
+- The automatic optimizer decides based on your PC: it acts sooner when you turn it on and everything opens at once, and also if it has little memory or few cores.
+- It asks programs working hard with no window, such as an emulator or a video conversion, to let you go first. It doesn't close them or slow them down: they use what's left over. Games, sound, chats, printers and AI programs are left out.
+- On a loaded PC with few resources, it turns off Windows transparency and shadows on its own. You can undo it, and it won't insist.
+- With 8 GB of memory or less, Optimize offers to group Windows services so they take up less.
+- Automatic cleaning no longer gets in your way: if you come back to the PC or open a game, it stops. It starts with what takes up the most, so the big things get done first.
+- What it couldn't clean because the program was open no longer waits a week: it picks it up once you close it and leave the PC free.
+- On modest PCs, the app draws fewer animation frames per second and makes room in memory for the guard sooner.
+- Fixed: after using the FPS counter in a game, the full app could stay in memory instead of leaving the guard.
 ## 2.34.0
 - The app is eight times lighter in the tray: when you close it, a guard of about 25 MB stays instead of the 200 it used before. It watches the same things and opens the full app only when there's something to do.
 - At the bottom right you can see whether the guard is working, in green, or not, in red. Click it to see what it does, and if it's off you can turn it on there.

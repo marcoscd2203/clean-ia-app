@@ -162,7 +162,7 @@ Describe 'Simular la limpieza automática' {
         Mock Get-Suggestions { @() }
         $preview = Get-AutoCleanupPreview $null
         $preview.Total | Should -Be (3MB)
-        ($preview.Lineas | Where-Object Nombre -eq 'App Y').Nota | Should -BeLike 'la omitiría: está abierta*'
+        ($preview.Lineas | Where-Object Nombre -eq 'App Y').Nota | Should -BeLike 'está abierta: la limpiaría cuando la cierres*'
         [IO.File]::Exists((Join-Path $cache 'a.bin')) | Should -BeTrue
         [IO.File]::Exists((Join-Path $open 'b.bin')) | Should -BeTrue
     }

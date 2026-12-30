@@ -372,6 +372,21 @@ usuarios. No hay forma de frenarlo después.
 - La espera la hace la versión instalada, no la nueva: el arreglo se nota recién en la actualización que sigue a la 2.10.1.
 - GitHub da 60 consultas por hora sin cuenta a cada conexión. Si se agotan, la app espera 15 minutos y vuelve a probar: pasó con la 2.10.1. Al probar, usar `gh` (con cuenta) y no `Invoke-RestMethod` a su API.
 
+### 2.35.0: perfil por juego, optimizador que decide según la PC y limpieza que se corta y retoma
+
+- **Perfil del juego** (`Get-GameProfile`, `Save-GameProfile`, `Show-GameProfile`): suma `Fuerte`, `Pantalla`, `Vent` (`pNN`) y `Metricas` (`fps`, `todas`, `no`). La ventana esconde lo que esa PC no puede hacer (`$can`).
+- **Monitor** (`ScreenRates.Now/Raise/Put`): cambia los Hz sin guardarlos en el registro y no toca nada si el juego maneja la pantalla solo (`Presence.OwnsScreen`). Al salir vuelve solo si sigue como lo dejó la app.
+- **Ventiladores prestados** (`VentJuego`, `VentPrestado`): la velocidad del perfil vale durante la partida; sin una elegida, vuelven a automático.
+- **Cuándo actuar** (`Sleeper.Plan`): `Weak` es 8 GB o menos, o cuatro núcleos. `SinceLogon` mide desde que nació el escritorio, porque con el inicio rápido el reloj de la PC no vuelve a cero. Los primeros diez minutos revisa seguido.
+- **Ceder el paso** (`GameBooster.Cede`, `Sleeper.Courtesy`, `Yielding`): al que usa más de medio núcleo sin ventana se le baja un escalón la prioridad y nada más. No cuenta como dormido ni se cierra. `$yieldNever` son los que no se tocan; los programas de IA están ahí. Vuelve a lo suyo al pasar adelante, al calmarse o al cerrar la app.
+- **Adornos** (`Test-AutoTweak`, `$weakTweaks`): transparencias y efectos, solos únicamente si la PC es justa y además está cargada.
+- **Agrupar servicios** (`servicios-juntos`, `SvcHostSplitThresholdInKB`): se ofrece con 8,5 GB o menos, nunca se aplica solo.
+- **Limpieza que se corta** (`Get-CleaningRule`, `Test-KeepCleaning`): con un juego, siempre; si volviste a la PC, también, salvo que falte lugar. Va de mayor a menor.
+- **Limpieza que retoma** (`Pendientes` en `limpiador.json`, `Invoke-PendingCleanup`): lo de más de 100 MB que quedó abierto o cortado. Prueba cada tres horas como mínimo, con la PC libre; el guardián se entera por `Get-GuardIdle`.
+- **App más liviana:** el lector de FPS se cierra al terminar la partida, porque no dejaba irse a la completa. En una PC justa la completa le deja el lugar al guardián a los 90 segundos en vez de 5 minutos, y las animaciones van a la mitad de cuadros.
+- **Medido el 29/12:** el guardián instalado usó 3,6 s de procesador en 99 minutos y 13 MB en memoria (33 MB privados). Abrir la completa cuesta unos 22 s de procesador repartidos en 12 s: 6 la ventana, 5 el primer análisis, 2,4 las cachés y el resto PowerShell. Arrancar en la bandeja, 4,5 s. Las animaciones no son lo que pesa.
+- **Pruebas en partes:** la clave de prueba de `Optimizar.Tests.ps1` lleva el número de proceso, así varias partes corren a la vez.
+
 ### 2.34.0: guardián liviano, uso medido y cierre de lo que no se usa
 
 - **Por qué:** casi toda la memoria de la app en la bandeja es PowerShell, y no la devuelve ni destruyendo la ventana. Medido con una copia aislada: 203 MB privados la app completa, **24 MB el guardián**, con 0,1 s de procesador al arrancar.
