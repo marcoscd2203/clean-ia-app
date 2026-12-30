@@ -17,7 +17,7 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 
 | Qué | Dónde |
 |---|---|
-| Código al día | `main` en GitHub, con la 2.36.2; la 2.36.3 está en la rama `claude/motor-csharp-1` |
+| Código al día | `main` en GitHub, con la 2.36.3; la 2.36.4 está en la rama `claude/motor-csharp-2` |
 | Copias de trabajo | `D:\Clean App\.claude\worktrees\`: una por sesión. Antes de usar una vieja, compararla con `origin/main` |
 | Carpeta principal | `D:\Clean App`: rama `main`. El 29/12 estaba 139 commits atrás: antes de trabajar ahí, traer lo último de GitHub |
 | GitHub | `https://github.com/marcoscd2203/clean-ia-app` (**público**), rama principal `main` |
@@ -371,6 +371,19 @@ usuarios. No hay forma de frenarlo después.
   esa versión quedaba en pausa 3 días. Ahora pregunta con `Get-Process` hasta que no esté, con un tope de 60 segundos. No volver a `Wait-Process`.
 - La espera la hace la versión instalada, no la nueva: el arreglo se nota recién en la actualización que sigue a la 2.10.1.
 - GitHub da 60 consultas por hora sin cuenta a cada conexión. Si se agotan, la app espera 15 minutos y vuelve a probar: pasó con la 2.10.1. Al probar, usar `gh` (con cuenta) y no `Invoke-RestMethod` a su API.
+
+### 2.36.4: optimizador, limpiador y colores de la ventana
+
+- **`PcLook`** (`Ayudantes.cs`): lecturas rápidas. El uso del procesador sale de dos lecturas de `GetSystemTimes`, sin contar a la app: `LoadPercentage` de
+  `Win32_Processor` hace esperar un segundo por consulta, también si se pide la clase entera. Las líneas PCI Express van por `cfgmgr32` (antes, `Get-PnpDeviceProperty`, 300 ms).
+- **Tareas programadas** (`Get-TaskState`, `Get-OwnTasks` en `Optimizar.ps1`): con `Schedule.Service`. `Get-ScheduledTask` tarda 350 ms por llamada y queda de respaldo.
+- **Medido en la PC del usuario, segunda vuelta:** `Get-SystemAnalysis` de 3,1 a 1,1 s; `Get-Hardware` de 1,1 a 0,04 s; `Get-Launchers` de 0,9 a 0,55 s. Mismo plan y puntaje; 208 tareas
+  y 64 programas de arranque iguales.
+- **`Painter`** (`Ayudantes.cs`): colores del tema y márgenes. Comparados 766 controles en los dos temas: ninguno distinto. El hilo de la ventana gasta 0,5 s menos al abrir (dos corridas).
+- **Descartado:** agregar los controles con el acomodo frenado (`Add-Stack`). Ganaba 0,2 s y los carteles ocultos arrancaban con otra forma.
+- **Limpiador:** `apps:instaladores` (`chrome.7z` y `vivaldi.7z` de más de 3 días; el `setup.exe` de al lado desinstala y no se toca), `apps:actualizaciones` (`*-updater\pending`, 14 días) y
+  `LocalLow\NVIDIA\DXCache`. Una ruta del catálogo ahora puede ser un solo archivo (`FileTools.DeleteFiles`). En la PC del usuario suman 724 MB; solo se midió, no se borró.
+- **Avisos del compilador:** las pruebas compilan con `Add-Type`, que los toma como errores. `Compilar.ps1` no: un campo sin asignar pasa acá y falla en GitHub.
 
 ### 2.36.3: primera parte del motor en C#
 
@@ -801,6 +814,7 @@ Todo está en `Cuidado.ps1` y se ve en Diagnóstico (`Get-CareDiagnosis`), Suger
 | 29/12/2026 | **2.34.0 (PR 69):** guardián de 24 MB en la bandeja en lugar de 203, uso medido de cada programa, cerrar lo que no se usa, aligerar ahora, Optimizar con más lugar para la lista, coolers girando en Rendimiento y hora con segundos en el juego |
 | 29/12/2026 | **2.35.0 (PR 72):** perfil por juego con ventiladores, métricas y monitor, optimizador que decide según la PC y pide ceder el paso, y limpieza automática que se corta y retoma lo pendiente |
 | 30/12/2026 | **2.36.0 (PR 74):** informe de la semana con lo que más cargó la PC, qué hace la app con cada programa y la comparación con la semana anterior |
+| 30/12/2026 | **2.36.4:** «Analizar mi PC» en un tercio del tiempo, colores de la ventana en C# y tres limpiezas nuevas |
 | 30/12/2026 | **2.36.3:** primera parte del motor en C#: sugerencias, modelos, proyectos y programas borrados. El guardián ya no espera a que se vea el aviso de actualización |
 | 30/12/2026 | **2.36.2 (PR 78):** la app gasta menos memoria y procesador, y el guardián ya no queda esperando por una revisión de Gemini |
 | 30/12/2026 | **2.36.1 (PR 76):** la comparación de FPS en el historial por juego, por qué no salió, y los programas de capturas dejan de contar como juegos |
@@ -849,7 +863,7 @@ Todo está en `Cuidado.ps1` y se ve en Diagnóstico (`Get-CareDiagnosis`), Suger
 2. **Capturas del README:** muestran la 2.8.2. Las de la página web ya están al día. Se hacen con una copia del código fuera del repo: otra carpeta de datos en
    `Motor.ps1` y, en el bloque de `--captura`, `CacheRows` y los ajustes de `Tune` y `Tweaks` con ejemplos, y `Suggestions`, `Apps`, `Startup` y `Limits` vacíos. Con
    `--escala 1.25` salen de 1457 × 903. Inicio, Aplicaciones, Arranque y Disco todavía no tienen datos de ejemplo.
-3. **Motor más liviano (aprobado el 30/12; la primera parte va en la 2.36.3):** pasar de PowerShell a C# por etapas: análisis y limpieza, optimizador y juegos, y la ventana.
+3. **Motor más liviano (aprobado el 30/12; las primeras partes van en la 2.36.3 y la 2.36.4):** pasar de PowerShell a C# por etapas: análisis y limpieza, optimizador y juegos, y la ventana.
    La app no usa Python. El ahorro grande de memoria llega recién cuando no haga falta cargar PowerShell.
 3. **Respaldar la clave de los Releases** fuera de la PC (lo hace el usuario).
 4. **Probar en otros equipos:** placas AMD o Intel, portátiles y Windows 10.

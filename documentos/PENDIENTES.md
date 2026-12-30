@@ -1,6 +1,6 @@
 ﻿# Pendientes de NitroSweep PC Optimizer (antes Clean IA App)
 
-Actualizado el **30/12/2026**. Versión publicada: **2.36.2**. El contexto general está
+Actualizado el **30/12/2026**. Versión publicada: **2.36.3**. El contexto general está
 en [`TRASPASO.md`](TRASPASO.md).
 
 **Pruebas (29/12):** el usuario confirmó que ya probó todas las funciones de las versiones anteriores a la 2.33.0. Esas casillas están marcadas
@@ -13,12 +13,18 @@ en [`TRASPASO.md`](TRASPASO.md).
 
 ## 1. Publicación
 
-La **2.36.3** (30/12) está terminada y falta publicarla. Pasa a C# la primera parte del motor. Cómo está hecha y lo medido: TRASPASO, «2.36.3».
+La **2.36.4** (30/12) está terminada y falta publicarla. Acelera el optimizador, suma tres limpiezas y pinta la ventana en C#, a pedido del usuario. Cómo está hecha y lo medido: TRASPASO, «2.36.4».
+
+- [x] Comparar plan, puntaje, tareas, programas de arranque y colores con la versión anterior: iguales.
+- [ ] Pasar las pruebas en GitHub, firmar, publicar y actualizar la página web.
+- [ ] Limpiar de verdad el instalador de Brave y los sombreadores (724 MB medidos) y ver que Brave se actualice bien la próxima vez.
+- [ ] Seguir con armar la ventana y con el modo juego.
+
+La **2.36.3** (30/12, PR 79) está publicada y firmada, y la página web ya la ofrece. Pasa a C# la primera parte del motor. Cómo está hecha y lo medido: TRASPASO, «2.36.3».
 
 - [x] Comparar los resultados con el motor anterior en la PC del usuario: iguales, salvo programas abiertos que antes no se veían.
 - [ ] Ver en la PC del usuario que, después de actualizarse sola, a los cuatro minutos quede solo el guardián, y que el aviso de la versión aparezca al volver a usar la PC.
-- [ ] Pasar las pruebas en GitHub, firmar, publicar y actualizar la página web.
-- [ ] Seguir con el catálogo y armar la ventana, que es lo que más pesa.
+- [x] Publicarla, firmarla y actualizar la página web.
 
 La **2.36.2** (30/12, PR 78) está publicada y firmada, la PC del usuario se actualizó sola a las 06:57 y la página web ya la ofrece. Baja lo que gasta la propia app, a pedido del usuario. Cómo está hecha y lo medido: TRASPASO, «2.36.2».
 
