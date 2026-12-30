@@ -222,7 +222,7 @@ function Get-PcProfile {
     $build = [Environment]::OSVersion.Version.Build
     try { $build = [int](Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -ErrorAction Stop).CurrentBuildNumber } catch { }
     return @{
-        Compilacion = $build
+        Compilacion = $build; Ram = [GameBooster]::TotalMemory()
         Chrome = [bool]@('HKLM:', 'HKCU:' | Where-Object { Test-Path -LiteralPath "$_\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe" }).Count
         Portatil = $portable; Planes = $plans; Hibernacion = ($power -and [string]$power.HibernateEnabled -eq '1')
         SistemaEn = $(if ($system) { $system.Tipo } else { '' }); HaySsd = [bool]@($disks | Where-Object { $_.Tipo -eq 'SSD' }).Count
@@ -421,6 +421,12 @@ function Get-TweakCatalog($pc) {
        Que = 'Apaga mapas sin conexión, fax, modo de tienda y compartir música en red.'; Costo = 'Perdés esas funciones. El ahorro es mínimo: casi siempre están quietos.'
        Valores = @(foreach ($name in 'MapsBroker', 'Fax', 'RetailDemo', 'WMPNetworkSvc') { New-TweakService $name }) }
 
+    # Con memoria de sobra, separados son más seguros: solo se ofrece donde el lugar falta.
+    if ($pc.Ram -and $pc.Ram -le 8.5GB) {
+        @{ Id = 'servicios-juntos'; Grupo = 'Segundo plano'; Nombre = 'Agrupar los servicios de Windows'; Sugerir = 'Opcional'; Bien = 'Agrupados'; Mal = 'Cada uno aparte'; Reinicio = 'equipo'
+           Que = 'Windows abre un proceso por servicio, unos setenta. Juntos ocupan menos memoria, como en las PC con menos de 4 GB.'; Costo = 'Si uno falla, puede arrastrar a los de su grupo.'
+           Valores = @((New-TweakValue 'HKLM\SYSTEM\CurrentControlSet\Control' 'SvcHostSplitThresholdInKB' 67108864 3670016) + @{ Sirve = { param($v) [long]$v -gt 9000000 } }) }
+    }
     @{ Id = 'compatibilidad'; Grupo = 'Segundo plano'; Nombre = 'Revisión de compatibilidad'; Sugerir = 'Opcional'; Bien = 'Apagada'; Mal = 'Activada'; Reinicio = ''
        Que = 'Windows deja de revisar cada día todos tus programas. Esa tarea carga mucho el disco y el procesador en PC lentas.'; Costo = 'Windows Update puede tardar más en avisar si un programa no va con una versión nueva.'
        Valores = @(@{ Tipo = 'Tarea'; Ruta = '\Microsoft\Windows\Application Experience\'; Valor = 'Microsoft Compatibility Appraiser'; Clase = ''; Dato = '0'; Defecto = '1' }) }
@@ -1073,7 +1079,7 @@ function Get-TweakScore($tweak, $facts, [int]$level) {
     if ($web -and $tweak.Id -eq 'entrega') { return 80 }
     if ($office -and $tweak.Id -eq 'menus') { return 64 }
     $weak = $facts.Ram -le 8.5GB -or $facts.Nucleos -le 4
-    $base = @{ entrega = 70; compatibilidad = 68; telemetria = 65; widgets = 63; edge = 63; 'reabrir-apps' = 62; chrome = 58; servicios = 62; xbox = 62; destacados = 61; opinion = 61; 'a-medida' = 61
+    $base = @{ entrega = 70; compatibilidad = 68; telemetria = 65; widgets = 63; edge = 63; 'reabrir-apps' = 62; chrome = 58; servicios = 62; 'servicios-juntos' = 56; xbox = 62; destacados = 61; opinion = 61; 'a-medida' = 61
                bloqueo = 50; actividad = 50; errores = 48; efectos = 48; transparencias = 48; animaciones = 46; sysmain = 35; indice = 35 }[[string]$tweak.Id]
     if (-not $base) { return 0 }
     if ($tweak.Grupo -in 'Segundo plano', 'Fluidez') { $base += 8 * $level; if ($weak) { $base += 10 } }
@@ -1170,7 +1176,7 @@ $gameFriends = '^(.*launcher.*|playnite.*|heroic.*|itch|rockstar.*|socialclub.*|
 $gameShells = '^(steamwebhelper|epicwebhelper|battle\.net helper|galaxyclient helper|uplaywebcore|upcwebcore|eacefsubprocess|qtwebengineprocess|socialclubhelper|riotclientuxrender)$'
 
 # Ayudantes de Windows que se pueden frenar sin que se note. El escritorio, el sonido, el teclado y todo lo demás de Windows no se toca.
-$windowsHelpers = '^(searchhost|searchapp|searchui|startmenuexperiencehost|widgets|widgetservice|widgetboard|phoneexperiencehost|yourphone.*|crossdeviceservice|backgroundtaskhost|onedrive.*|onedrivesetup|compattelrunner|mobsync|useroobebroker|copilot.*|aihost|msteams.*)$'
+$windowsHelpers = '^(searchhost|searchapp|searchui|startmenuexperiencehost|widgets|widgetservice|widgetboard|phoneexperiencehost|yourphone.*|crossdevice(service|resume)|backgroundtaskhost|onedrive.*|onedrivesetup|compattelrunner|mobsync|useroobebroker|copilot.*|aihost|msteams.*)$'
 
 # ---------------------------------------------------------------- Dormir lo que no se usa
 
@@ -1181,6 +1187,8 @@ $workers = '^(fdm|.*download.*|.*forge.*|.*diffusion.*|.*render.*|.*encod.*|tabt
 $printers = '^(.*print.*|.*spool.*|splwow64|hp(scan|ews|network|wuschd|smart|dj|lj|officejet|laserjet).*|hpqt.*|.*epson.*|e_[a-z0-9]+|escndl|eeventmanager|.*canon.*|cnm.*|cnq.*|ijplm.*|brother.*|br(ctrlcntr|statmon|stmon|mfimon|yns|ccm).*|.*lexmark.*|lxk.*|.*kyocera.*|.*ricoh.*|.*pantum.*|.*xerox.*|.*scan(ner|snap).*)$'
 $clouds = '^(icloud.*|appledav.*|applephoto.*|boxdrive|box|boxsync|pcloud|mega.*|google ?drive.*|tresorit|seafile.*|resilio.*|btsync|owncloud|cryptomator|koofr.*|protondrive.*|proton ?drive.*|filen.*|amazonphotos|amazondrive|yandexdisk.*|s3drive|rclone|raidrive|insync)$'
 $sleepKeep = "$($gameFriends)|$workers|$printers|$clouds"
+# Los que trabajan fuerte sin ventana (un emulador, un compilador, una conversión) no se frenan: ceden el turno a lo que estás usando. Estos, ni eso.
+$yieldNever = "$($gameFriends)|$printers|^(python|ollama|llama|koboldcpp|lm ?studio|comfyui|stable|.*diffusion|.*forge)"
 # Avisan cosas en el momento, o manejan un aparato o un atajo: de entrada se los deja despiertos.
 $tellers = 'mail|outlook|olk|thunderbird|calend|alarm|clock|remind|todo|notif|chat|messenger|sync|cloud|phone'
 $holders = 'shot|captur|snip|clip|ditto|hotkey|keyboard|mouse|macro|flow|everything|monitor|display|fan|light'
@@ -1271,9 +1279,9 @@ function Get-PcLoad($programs) {
 
 # Cada cuánto y con qué fuerza se duerme lo que no se usa. Tranquila: a los cinco minutos sin usarse, y solo se pide memoria si queda poca.
 # Con un programa pesado adelante (un juego sin modo juego, un editor de video) o con la PC cargada, enseguida. $heavy: el nombre del pesado.
-function Get-SweepPlan([bool]$auto, [string]$heavy, [int]$memory, [double]$background) {
+function Get-SweepPlan([bool]$auto, [string]$heavy, [int]$memory, [double]$background, [bool]$weak = [Sleeper]::Weak, [double]$up = [Sleeper]::SinceLogon()) {
     # La cuenta está en C#: es la misma que usa el guardián de la bandeja.
-    $plan = [Sleeper]::Plan($auto, $heavy, $memory, $background)
+    $plan = [Sleeper]::Plan($auto, $heavy, $memory, $background, $weak, $up)
     return @{ Minutos = $plan.Minutes; Apretar = $plan.Tight; Motivo = $plan.Why }
 }
 
@@ -1313,6 +1321,9 @@ function Get-NeverClose([DateTime]$now = (Get-Date)) {
 # Lo único que puede cambiar solo: nada de esto quita una función, cambia cómo se ve Windows ni pide permiso. El resto espera tu visto bueno.
 $autoTweaks = 'modo-juego', 'grabacion', 'apps-solas', 'publicidad', 'sugerencias', 'recomendados', 'destacados', 'opinion', 'a-medida',
     'espera-inicio', 'menus', 'entrega', 'edge', 'compatibilidad', 'turnos', 'red-ventana', 'cache-servidor', 'modo-energia', 'trim', 'mantenimiento'
+# En una PC con pocos recursos y cargada, además, lo que es solo adorno: se nota al mover ventanas y no se pierde ninguna función.
+$weakTweaks = 'transparencias', 'efectos'
+function Test-AutoTweak([string]$id, [bool]$weak = [Sleeper]::Weak, [int]$level = 0) { $id -in $autoTweaks -or ($weak -and $level -ge 1 -and $id -in $weakTweaks) }
 
 function Get-OptimizerState {
     $state = Read-Json $optimizerFile @{}
@@ -1431,7 +1442,7 @@ function Invoke-AutoOptimize {
     $state = Get-OptimizerState
     # Lo que necesita permisos también, si Windows los da sin mostrar su cartel.
     $silent = -not (Test-ElevationPrompt)
-    $safe = @($tune.Plan | Where-Object { $_.Tipo -eq 'Ajuste' -and $_.Marcado -and ($silent -or -not $_.Admin) -and $_.Id -in $autoTweaks -and $_.Id -notin $state.Rechazados -and $_.Id -notin $state.Aplicados })
+    $safe = @($tune.Plan | Where-Object { $_.Tipo -eq 'Ajuste' -and $_.Marcado -and ($silent -or -not $_.Admin) -and (Test-AutoTweak $_.Id ([Sleeper]::Weak) $tune.Carga.Nivel) -and $_.Id -notin $state.Rechazados -and $_.Id -notin $state.Aplicados })
     $gone = 'Su programa ya no existe*'
     $dead = @($tune.Plan | Where-Object { $_.Tipo -eq 'Arranque' -and -not $_.Admin -and $_.Costo -like $gone -and $_.Id -notin $state.Aplicados })
     $done = @(if ($safe.Count) { Invoke-Tweaks @($safe | ForEach-Object { $_.Id }) $null })
@@ -1508,14 +1519,21 @@ function Measure-Background([int[]]$ids, [int]$milliseconds = 2000) {
 # Lo que la persona eligió para un juego en particular. Se suma a «Cerrar al jugar», que vale para todos.
 function Get-GameProfile([string]$path) {
     $saved = (Get-Settings).PerfilesJuego[(Get-GameFolder $path).ToLowerInvariant()]
-    @{ Cerrar = @($saved.Cerrar | Where-Object { $_ }); Dejar = @($saved.Dejar | Where-Object { $_ }); Plan = -not $saved -or $false -ne $saved.Plan; Propio = [bool]$saved }
+    @{ Cerrar = @($saved.Cerrar | Where-Object { $_ }); Dejar = @($saved.Dejar | Where-Object { $_ }); Plan = -not $saved -or $false -ne $saved.Plan; Propio = [bool]$saved
+       Fuerte = [bool]$saved.Fuerte; Pantalla = [bool]$saved.Pantalla; Vent = $(if ($saved.Vent -match '^p\d{2,3}$') { [string]$saved.Vent } else { '' }); Metricas = $(if ($saved.Metricas -in 'fps', 'todas', 'no') { [string]$saved.Metricas } else { '' }) }
 }
 
-function Save-GameProfile([string]$path, [string[]]$close, [string[]]$leave, [bool]$plan) {
+function Save-GameProfile([string]$path, [string[]]$close, [string[]]$leave, [bool]$plan, $more = @{}) {
     $settings = Get-Settings; $key = (Get-GameFolder $path).ToLowerInvariant()
     # Igual que los demás juegos: no hace falta guardar nada.
-    if (-not $close -and -not $leave -and $plan) { $settings.PerfilesJuego.Remove($key) } else { $settings.PerfilesJuego[$key] = @{ Cerrar = @($close | Where-Object { $_ }); Dejar = @($leave | Where-Object { $_ }); Plan = $plan } }
+    if (-not $close -and -not $leave -and $plan -and -not $more.Fuerte -and -not $more.Pantalla -and -not $more.Vent -and -not $more.Metricas) { $settings.PerfilesJuego.Remove($key) }
+    else { $settings.PerfilesJuego[$key] = @{ Cerrar = @($close | Where-Object { $_ }); Dejar = @($leave | Where-Object { $_ }); Plan = $plan; Fuerte = [bool]$more.Fuerte; Pantalla = [bool]$more.Pantalla; Vent = [string]$more.Vent; Metricas = [string]$more.Metricas } }
     Save-Settings $settings
+}
+
+# El monitor donde está el juego. Sin ventana todavía, ninguno: se prueba en la vuelta siguiente.
+function Get-GameScreen([int]$id) {
+    try { $process = [Diagnostics.Process]::GetProcessById($id); $window = $process.MainWindowHandle; $process.Dispose(); if ($window -ne [IntPtr]::Zero) { [Windows.Forms.Screen]::FromHandle($window).DeviceName } } catch { }
 }
 
 function Get-GameEntry([string]$path) { (Read-Json $gameLogFile @{})[(Get-GameFolder $path).ToLowerInvariant()] }
@@ -1673,6 +1691,14 @@ function Start-GameMode([int]$id, [string]$path, [bool]$bare = $false, [bool]$ha
             if ($mode -and $mode -ne $best) { $state.Modo = $mode; $state.ModoPuesto = $best; Write-Json $gameFile $state; try { Set-TweakValue @{ Tipo = 'Energia'; Dato = $best } '' } catch { $state.ModoPuesto = '' } }
         }
     }
+    if ($own.Pantalla -and -not $state.Pantalla -and -not (Test-OnBattery) -and -not [Presence]::OwnsScreen()) {
+        $screen = Get-GameScreen $id
+        if ($screen) {
+            # También se anota antes: así se sabe a cuántos Hz estaba.
+            $state.Pantalla = $screen; $state.Hz = [ScreenRates]::Now($screen); $state.HzPuesto = 0; Write-Json $gameFile $state
+            $state.HzPuesto = [ScreenRates]::Raise($screen); Write-Json $gameFile $state
+        }
+    }
     # Si lo abrió un programa frenado, el juego nació frenado: se le devuelve lo normal. Es lo único que se le toca.
     [void][GameBooster]::Heal($id)
     $folder = Get-GameFolder $path
@@ -1684,7 +1710,7 @@ function Start-GameMode([int]$id, [string]$path, [bool]$bare = $false, [bool]$ha
     # Una vez por partida, aunque antes se haya puesto a medias para medir.
     $full = -not $bare -and -not $state.Entero
     if ($full) {
-        $state.Entero = $true; $hard = $hard -or (Test-GameSlow $path)
+        $state.Entero = $true; $hard = $hard -or $own.Fuerte -or (Test-GameSlow $path)
         $state.Servicios = @(if (-not (Test-ElevationPrompt)) { foreach ($name in $gameServices) { $service = Get-Service $name -ErrorAction SilentlyContinue; if ($service -and $service.Status -eq 'Running') { $name } } })
         Write-Json $gameFile $state
         Switch-GameServices $state.Servicios $true
@@ -1743,7 +1769,7 @@ function Clear-GameMemory($entries, [int]$load = [GameBooster]::Memory(), [int]$
 function Get-GameSummary($state) {
     [pscustomobject]@{ Id = [int]$state.Id; Ruta = $state.Ruta; Nombre = $state.Nombre; Desde = $state.Desde; Frenados = @($state.Procesos | Where-Object { $_ }).Count; Plan = [bool]$state.PlanPuesto
                        Antes = [double]$state.Antes; Despues = [double]$state.Despues; Cerrados = @($state.Cerrados | Where-Object { $_ }).Count
-                       Nucleos = [int]$state.Nucleos; Liberada = [long]$state.Liberada; Exigente = [bool]$state.Exigente; Servicios = @($state.Servicios | Where-Object { $_ }).Count
+                       Nucleos = [int]$state.Nucleos; Liberada = [long]$state.Liberada; Exigente = [bool]$state.Exigente; Hz = [int]$state.HzPuesto; Propio = (Get-GameProfile $state.Ruta).Propio; Fuerte = (Get-GameProfile $state.Ruta).Fuerte; Servicios = @($state.Servicios | Where-Object { $_ }).Count
                        Modo = [bool]$state.ModoPuesto; Video = @($state.Video | Where-Object { $_ }); VideoLibre = [long]$state.VideoLibre; IA = $state.IA }
 }
 
@@ -1789,6 +1815,8 @@ function Stop-GameMode {
     [void][GameBooster]::HealAll()
     Switch-GameServices @($state.Servicios | Where-Object { $_ }) $false
     if ($state.PlanPuesto -and (Get-TweakValue @{ Tipo = 'Plan' }).Dato -eq $state.PlanPuesto) { try { Set-TweakValue @{ Tipo = 'Plan'; Dato = $state.Plan } '' } catch { } }
+    # Solo si sigue como lo dejó la app: si en el medio lo cambió la persona, vale lo suyo.
+    if ($state.HzPuesto -and [ScreenRates]::Now($state.Pantalla) -eq [int]$state.HzPuesto) { [void][ScreenRates]::Put($state.Pantalla, [int]$state.Hz) }
     if ($state.ModoPuesto -and (Get-TweakValue @{ Tipo = 'Energia' }).Dato -eq $state.ModoPuesto) { try { Set-TweakValue @{ Tipo = 'Energia'; Dato = $state.Modo } '' } catch { } }
     $minutes = [int]((Get-Date) - [DateTime]::Parse($state.Desde)).TotalMinutes
     $log = Read-Json $gameLogFile @{}

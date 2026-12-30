@@ -587,7 +587,7 @@ function Test-QuietTurn([bool]$visible, $running, [DateTime]$now = (Get-Date)) {
 function Test-RelayDue($state) {
     if ($state.Visible -or $state.Ocupada -or $state.Pendiente) { return $false }
     # Recién cerrada puede que la vuelvas a abrir. Con una charla del asistente espera más: vive solo en la memoria.
-    return $state.Oculta -ge $(if ($state.Charla) { 120 } elseif ($state.SeAbrio) { 5 } elseif ($state.Primera) { 4 } else { 1.5 })
+    return $state.Oculta -ge $(if ($state.Charla) { 120 } elseif ($state.SeAbrio -and -not $state.Justa) { 5 } elseif ($state.Primera) { 4 } else { 1.5 })
 }
 
 # ---- Lo que se le pasa al guardián y lo que devuelve. Un renglón por dato: clave, tabulación, valor.
@@ -614,7 +614,7 @@ function Save-GuardState([string]$version, [hashtable]$extra, [DateTime]$now = (
     & $add 'solo' (& $flag $settings.OptimizarSolo); & $add 'dormir' (& $flag $settings.DormirFondo); & $add 'cerrar' (& $flag ($settings.DormirFondo -and $settings.CerrarSinUso))
     & $add 'juegos' (& $flag $settings.ModoJuego); & $add 'nomolestar' (& $flag $settings.NoMolestar); & $add 'picos' (& $flag $settings.MirarPicos)
     & $add 'instalaciones' (& $flag $settings.VigilarInstalaciones); & $add 'atajo' (& $flag $settings.AtajoGlobal)
-    & $add 'cuidar' $sleepKeep; & $add 'ayudantes' $windowsHelpers; & $add 'windows' $windowsPrefix; & $add 'avisan' "$tellers|$holders"; & $add 'nocerrar' @(Get-NeverClose $now)
+    & $add 'ceder' $yieldNever; & $add 'cuidar' $sleepKeep; & $add 'ayudantes' $windowsHelpers; & $add 'windows' $windowsPrefix; & $add 'avisan' "$tellers|$holders"; & $add 'nocerrar' @(Get-NeverClose $now)
     & $add 'carpetasjuego' $gameFolders; & $add 'nojuego' $notGames; & $add 'juegosi' @($settings.JuegosSi); & $add 'juegono' @($settings.JuegosNo)
     & $add 'raiz' @(Get-WatchRoots); & $add 'saltar' $watchSkip
     if ($settings.PanelTeclas) { foreach ($name in 'TeclaActivar', 'TeclaMostrar', 'TeclaEsquina') { & $add 'tecla' "$name`t$([int]$settings[$name])" } }
@@ -630,6 +630,7 @@ function Get-GuardIdle([DateTime]$now = (Get-Date)) {
     $settings = Get-Settings; $times = @()
     if ($settings.OptimizarSolo) { $last = (Get-OptimizerState).Fecha; $times += $(if ($last) { [DateTime]::Parse($last).AddHours(24) } else { $now }) }
     if ($settings.AutoLimpieza) { $times += $(if ($settings.UltimaAutoLimpieza) { [DateTime]::Parse($settings.UltimaAutoLimpieza).AddHours(24) } else { $now }) }
+    if ($settings.AutoLimpieza) { $memory = Get-CleanerMemory; if (@($memory.Pendientes | Where-Object { $_ }).Count) { $times += [DateTime]::Parse($memory.PendientesFecha).AddHours(3) } }
     $first = @($times | Sort-Object)[0]; if (-not $first) { return $now.AddDays(30) }
     # Si ya miró y todavía no hacía falta, no insiste a cada rato.
     if ($first -lt $now.AddHours(3)) { return $now.AddHours(3) }

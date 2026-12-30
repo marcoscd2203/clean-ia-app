@@ -7745,6 +7745,84 @@ en> United States, West
 es> No pude empezar a contar los FPS. Probá de nuevo con «Activar FPS».
 en> I couldn't start counting FPS. Try again with "Turn on FPS".
 
+es>  Lo que quedó lo limpio solo cuando cierres esos programas o dejes la PC libre.
+en>  I'll clean the rest on my own once you close those programs or leave the PC free.
+
+es> 1 trabaja fuerte y te cede el paso
+en> 1 is working hard and lets you go first
+
+es> $yields trabajan fuerte y te ceden el paso
+en> $yields are working hard and let you go first
+
+es>  El monitor va a $($game.Hz) Hz.
+en>  The monitor runs at $($game.Hz) Hz.
+
+es>  Aprieto al máximo, como elegiste para este juego.
+en>  I'm holding everything back as much as I can, as you chose for this game.
+
+es> Rápidos · 80 %
+en> Fast · 80%
+
+es> Al máximo · 100 %
+en> Maximum · 100%
+
+es> Solo los FPS
+en> FPS only
+
+es> Todas
+en> All
+
+es> No mostrarlas
+en> Don't show them
+
+es> Windows en Alto rendimiento
+en> Windows on High performance
+
+es> Frenar todo lo demás al máximo
+en> Hold everything else back as much as possible
+
+es> Monitor a su frecuencia más alta
+en> Monitor at its highest refresh rate
+
+es> Frenarlo
+en> Slow it down
+
+es>  «No tocarlo» sirve, por ejemplo, para el que usás para grabar o hablar.
+en>  “Leave it alone” is useful, for example, for the one you use to record or talk.
+
+es>  Para elegir qué hacer con cada programa, abrilos y volvé a entrar.
+en>  To choose what to do with each program, open them and come back here.
+
+es> Se aplica solo cuando abrís este juego, y al salir vuelve todo a como estaba.{0}
+en> It applies on its own when you open this game, and everything goes back to how it was when you quit.{0}
+
+es>  Necesita el modo juego activado.
+en>  It needs game mode turned on.
+
+es> Guardé el perfil, pero sin el permiso de Windows las métricas van sin los FPS.
+en> I saved the profile, but without Windows permission the metrics won't include FPS.
+
+es> Limpiando lo que había quedado…
+en> Cleaning what was left…
+
+es> está abierta: la limpiaría cuando la cierres ($(Format-Size $row.Bytes))
+en> it's open: I'd clean it once you close it ($(Format-Size $row.Bytes))
+
+es> Agrupar los servicios de Windows
+en> Group Windows services
+
+es> Agrupados
+en> Grouped
+
+es> Cada uno aparte
+en> Each on its own
+
+es> Windows abre un proceso por servicio, unos setenta. Juntos ocupan menos memoria, como en las PC con menos de 4 GB.
+en> Windows opens one process per service, about seventy. Together they use less memory, as on PCs with less than 4 GB.
+
+es> Si uno falla, puede arrastrar a los de su grupo.
+en> If one fails, it can take down the others in its group.
+
 igual> $($game.Minutos) min ; $($_.Nombre) $([int]$_.Ms) ms ; $([int]$test.Sin) FPS ; $([int]$test.Con) FPS ; $([int]$region.Ms) ms ; `r`n{0} `$entrada ; no entra el texto de $(& $nameOf $one) ; Windows 11 ; Windows 11 25H2 ; NVIDIA GeForce GTX 1060 3 GB
 igual> 12 GB RAM ; 60 GB ; Windows 10 ; 16 GB RAM ; Windows 10/11 ; Windows · DirectX ; Windows ($origin) ; año ; ## Novedades de la $version ; <!-- fin de novedades --> ; | | Archivo | Para quién | ; export "{0}" "{1}" /y ; defrag $($item.Letra): /O >nul 2>&1
 igual> $($pc.Ram) GB ; Stop ; FileTools ; dev ; STA ; progress ; entrada ; motor ; Regular ; Top ; Right ; GrowAndShrink ; ModernList ; Fill ; field ; None ; accent ; Left ; MiddleLeft ; Botones ; Percent ; AutoSize ; muted ; TopLeft ; Gemini ; tocable ; game ; warn ; danger ; CFD ; sidebar ; page ; Explorer
@@ -11507,3 +11585,4 @@ en> I can't see the speed of its fans yet: click “Show the motherboard ones”
 
 es> No puedo ver las vueltas del ventilador: tu placa madre no las informa. La temperatura es buena.
 en> I can't see the fan speed: your motherboard doesn't report it. The temperature is fine.
+igual> Metricas ; Vent ; Fuerte ; Pantalla ; después

@@ -371,6 +371,37 @@ Describe 'Piloto automático' {
         @(Select-BusyCaches @((& $row 'vuelve' 5MB)) $memory $false $now.AddDays(38)).Count | Should -Be 0; $memory.Caches.vuelve.Vuelve | Should -Be 0
     }
 
+    It 'se corta si volvés o abrís un juego, salvo que falte lugar' {
+        Test-KeepCleaning $true $false $false 600 | Should -BeTrue; Test-KeepCleaning $true $false $false 2 | Should -BeFalse -Because 'volviste'
+        Test-KeepCleaning $true $true $false 2 | Should -BeTrue -Because 'falta lugar'; Test-KeepCleaning $false $false $false 2 | Should -BeTrue -Because 'ya estabas cuando empezó'
+        Test-KeepCleaning $true $true $true 600 | Should -BeFalse -Because 'hay un juego'
+        (& (Get-CleaningRule $true)) | Should -BeOfType [bool]
+    }
+
+    It 'retoma lo que quedó abierto apenas se cierra, y nada más' {
+        $keepFile = $settingsFile; $settingsFile = Join-Path $TestDrive 'pend\ajustes.json'; [void][IO.Directory]::CreateDirectory("$TestDrive\pend")
+        $bytes = New-Object byte[] 1MB
+        foreach ($name in 'uno', 'dos', 'tres') { [void][IO.Directory]::CreateDirectory("$TestDrive\pend\$name"); $file = "$TestDrive\pend\$name\a.bin"; [IO.File]::WriteAllBytes($file, $bytes); [IO.File]::SetLastWriteTime($file, (Get-Date).AddDays(-60)); [IO.File]::SetLastAccessTime($file, (Get-Date).AddDays(-60)) }
+        $script:opened = @('dos', 'uno')
+        Mock Get-CacheCatalog { foreach ($name in 'uno', 'dos', 'tres') { @{ Id = $name; Nombre = $name; Categoria = 'apps'; Rutas = @("$TestDrive\pend\$name"); EdadDias = 0; Proceso = $name } } }
+        Mock Test-Running { $script:opened -contains "$name" -or $script:opened -contains "$($args[0])" -or @($PesterBoundParameters.Values | Where-Object { $_ -is [string] -and $_ -in $script:opened }).Count -gt 0 }
+        Mock Test-SafePath { $true }; Mock Test-PersonalPath { $false }; Mock Get-CleaningRule { { $true } }; Mock Add-FreedRecord { }; Mock Write-CleanupLog { }
+        try {
+            # Las que pesan menos de 100 MB no vale la pena perseguirlas.
+            $rows = @([pscustomobject]@{ Id = 'a'; Bytes = 200MB }, [pscustomobject]@{ Id = 'b'; Bytes = 200MB }, [pscustomobject]@{ Id = 'c'; Bytes = 5MB }); $done = @([pscustomobject]@{ Omitida = $true }, [pscustomobject]@{ Omitida = $false }, [pscustomobject]@{ Omitida = $true })
+            @(Select-PendingCaches $rows $done) | Should -Be @('a')
+            Save-CleanerMemory @{ Caches = @{}; Pendientes = @('uno', 'dos'); PendientesFecha = (Get-Date).AddHours(-4).ToString('o') }
+            Test-PendingDue (Get-CleanerMemory) 600 | Should -BeTrue; Test-PendingDue (Get-CleanerMemory) 10 | Should -BeFalse; Test-PendingDue @{ Pendientes = @() } 600 | Should -BeFalse
+            $script:opened = @('dos'); $result = Invoke-PendingCleanup $null
+            $result.Caches | Should -Be 1MB; $result.Pendientes | Should -Be 1; @((Get-CleanerMemory).Pendientes) | Should -Be @('dos')
+            Test-Path "$TestDrive\pend\uno\a.bin" | Should -BeFalse; Test-Path "$TestDrive\pend\dos\a.bin" | Should -BeTrue; Test-Path "$TestDrive\pend\tres\a.bin" | Should -BeTrue -Because 'no estaba pendiente'
+            Test-PendingDue (Get-CleanerMemory) 600 | Should -BeFalse -Because 'acaba de probar'
+            # Cortada antes de empezar: todo queda para después y no se borra nada.
+            $script:opened = @(); $rows = @(Measure-Catalog @(Get-CacheCatalog) $null | Where-Object { $_.Bytes })
+            @(Invoke-CacheClean $rows $null 'Automática' $false { $false } | Where-Object Omitida).Count | Should -Be $rows.Count; Test-Path "$TestDrive\pend\dos\a.bin" | Should -BeTrue
+        } finally { $settingsFile = $keepFile }
+    }
+
     It 'se adelanta si el disco se va a llenar pronto' {
         Mock Get-Forecast { [pscustomobject]@{ BytesPorDia = -1GB; DiasHastaLleno = 10; Muestras = 20 } }
         $settings = @{ AutoLimpieza = $true; UmbralGB = 0; UltimaAutoLimpieza = (Get-Date).AddDays(-2).ToString('o') }

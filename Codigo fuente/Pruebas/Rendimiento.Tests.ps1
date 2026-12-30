@@ -269,6 +269,12 @@ Describe 'La velocidad de los ventiladores' {
         $settings = @{ VentTodos = 'auto'; VentUno = 'video-0=juego' }
         Get-FanWish $knobs[3] $settings $true | Should -Be 80; Get-FanWish $knobs[3] $settings $false | Should -Be -1
     }
+    It 'la velocidad del perfil del juego manda al jugar y al salir se devuelve' {
+        $settings = @{ VentTodos = ''; VentUno = ''; VentJuego = 'p100'; VentPrestado = $true }
+        Get-FanWish $knobs[2] $settings $true | Should -Be 100; Get-FanWish $knobs[2] $settings $false | Should -Be -1
+        $settings.VentTodos = 'p60'; Get-FanWish $knobs[2] $settings $true | Should -Be 100; Get-FanWish $knobs[2] $settings $false | Should -Be 60
+        $settings.VentUno = 'placa-2=p45'; Get-FanWish $knobs[2] $settings $false | Should -Be 45
+    }
     It 'si nunca se eligió nada no manda ninguna orden, y un texto dañado tampoco' {
         @(Get-FanOrders $knobs @{ VentTodos = ''; VentUno = '' } $true).Count | Should -Be 0
         (ConvertFrom-FanChoice 'cpu-0=p9999;x;placa-1=;=auto').Count | Should -Be 0
