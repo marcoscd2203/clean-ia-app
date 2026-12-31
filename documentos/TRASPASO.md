@@ -903,13 +903,15 @@ Todo está en `Cuidado.ps1` y se ve en Diagnóstico (`Get-CareDiagnosis`), Suger
 
 ## 7. Qué sigue
 
-0. Las capturas del README se rehacen con datos de ejemplo (copia aislada), nunca con los reales.
+0. Las capturas del README se rehacen con datos de ejemplo (copia aislada), nunca con los reales. Cómo: en la copia se cambia el texto de `$refreshWork` por uno que devuelve filas inventadas, y las unidades de
+   `Update-DrivesCard`, `Update-DriveCombo` y `Update-Home` por unidades inventadas; el historial y el registro se escriben en su carpeta de datos. **Arranque se vuelve a leer al entrar**: hay que reponer la lista
+   inventada antes de guardar la imagen, porque si no salen los programas reales. Mirar cada imagen antes de subirla.
 
 1. **Terminar de probar la 2.33.0:** limpieza a fondo, cartel del programa de imágenes sobre un juego, Resizable BAR y optimizador de discos. La lista
    está en la sección 1 de [`PENDIENTES.md`](PENDIENTES.md). Las funciones de las versiones anteriores ya las probó el usuario (29/12).
 2. **Capturas del README:** muestran la 2.8.2. Las de la página web ya están al día. Se hacen con una copia del código fuera del repo: otra carpeta de datos en
    `Motor.ps1` y, en el bloque de `--captura`, `CacheRows` y los ajustes de `Tune` y `Tweaks` con ejemplos, y `Suggestions`, `Apps`, `Startup` y `Limits` vacíos. Con
-   `--escala 1.25` salen de 1457 × 903. Inicio, Aplicaciones, Arranque y Disco todavía no tienen datos de ejemplo.
+   `--escala 1.25` salen de 1457 × 903.
 3. **Motor más liviano (aprobado el 30/12; las primeras partes van en la 2.36.3 y la 2.36.4):** pasar de PowerShell a C# por etapas: análisis y limpieza, optimizador y juegos, y la ventana.
    La app no usa Python. El ahorro grande de memoria llega recién cuando no haga falta cargar PowerShell.
 3. **Respaldar la clave de los Releases** fuera de la PC (lo hace el usuario).
