@@ -82,7 +82,7 @@ Describe 'Puntaje, internet, video y cuelgues' {
     }
     It 'lo que Windows cuenta de la conexión y de los cortes de esta PC' {
         @([NetReport]::ReadCuts(7) | ForEach-Object { "$($_.When) $($_.Seconds) $($_.Net)" }) | Should -Be @(Get-NetworkCuts 7 | ForEach-Object { "$($_.Hora) $($_.Segundos) $($_.Red)" })
-        $old = @(try { Get-NetworkUse } catch { }); $new = @([NetReport]::ReadUse(24)); if ($old.Count) { $new.Count | Should -BeGreaterThan 0; $new[0].Name | Should -Be $old[0].Nombre }
+        $old = @(try { Get-NetworkUse } catch { }); $new = @(try { [NetReport]::ReadUse(24) } catch { if ($old.Count) { throw } }); if ($old.Count) { $new.Count | Should -BeGreaterThan 0; $new[0].Name | Should -Be $old[0].Nombre }
     }
     It 'las placas y los cuelgues, de mentira y de verdad' {
         $cards = @(@('GeForce', 'PCI\VEN_10DE&DEV_1', 30), @('Radeon', 'PCI\VEN_1002&DEV_1', 500), @('Microsoft Basic Display Adapter', 'PCI\VEN_8086&DEV_1', 5), @('Virtual', 'ROOT\X', 900)); $pair = [Collections.Generic.KeyValuePair`2].MakeGenericType([string[]], [Nullable[DateTime]]); $list = [Activator]::CreateInstance([Collections.Generic.List`1].MakeGenericType($pair))

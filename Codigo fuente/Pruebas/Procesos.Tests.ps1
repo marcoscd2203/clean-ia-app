@@ -236,7 +236,7 @@ Describe 'Aligerar la PC, midiendo' {
             [Sleeper]::Configure('^(?!(usamem|sobramem)$)', '^$', "$env:SystemRoot\", (Join-Path $TestDrive 'dormidos.txt')); $naps = [Sleeper].GetField('naps', $flags).GetValue($null)
             # Al nacer trabajan fuerte y no se los toca: la primera mirada solo anota cuánto llevan gastado.
             [void][Sleeper]::Sweep(0, 0); Start-Sleep -Seconds 6; [void][Sleeper]::Sweep(0, 100); $naps.Count | Should -Be 2; $trimmed = [Sleeper].GetNestedType('Nap', $flags).GetField('Trimmed')
-            foreach ($round in 1, 2) { Start-Sleep -Seconds 3; foreach ($nap in @($naps.Values)) { $trimmed.SetValue($nap, [DateTime]::UtcNow.AddMinutes(-31)) }; [void][Sleeper]::Sweep(0, 100) }
+            foreach ($round in 1, 2) { Start-Sleep -Seconds 3; $work[0].Refresh(); $limit = (Get-Date).AddSeconds(15); while ($work[0].WorkingSet64 -lt 120MB -and (Get-Date) -lt $limit) { Start-Sleep -Milliseconds 200; $work[0].Refresh() }; foreach ($nap in @($naps.Values)) { $trimmed.SetValue($nap, [DateTime]::UtcNow.AddMinutes(-31)) }; [void][Sleeper]::Sweep(0, 100) }
             [Sleeper]::Rebounds('usamem') | Should -Be 2; [Sleeper]::Rebounds('sobramem') | Should -Be 0
             # A la tercera, al que la usa se lo deja en paz.
             Start-Sleep -Seconds 2; foreach ($one in $work) { $one.Refresh() }; $work[0].WorkingSet64 | Should -BeGreaterThan 100MB; $work[1].WorkingSet64 | Should -BeLessThan 40MB

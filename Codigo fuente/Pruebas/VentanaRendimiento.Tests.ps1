@@ -61,6 +61,8 @@ Describe 'Programas con límite en C#' {
         $mine.Count | Should -BeGreaterThan 0; @($before | Where-Object { $_ -in $after -and $_ -notin $mine }) | Should -BeNullOrEmpty; @($mine | Where-Object { $_ -notin $before -and $_ -notin $after }) | Should -BeNullOrEmpty; $mine -contains 'Q:\nada\cerrado.exe|Cerrado|True' | Should -BeTrue
     }
     It 'baja solo al elegido, no lo repite y al sacarlo lo devuelve' {
+        # En GitHub heredan una prioridad baja.
+        foreach ($one in $made.uno, $made.dos) { $one.PriorityClass = 'Normal' }
         $held = New-Object 'Collections.Generic.Dictionary[string,uint32]'; $first = Get-Priority 'uno'; $limits = New-Tables @(New-Limit 'uno' "$folder\uno\nspruebauno.exe")
         [ProgramLimits]::Sync($limits, $held, 0); $held.Count | Should -Be 1; $low = Get-Priority 'uno'; $low | Should -BeIn 'BelowNormal', 'Idle'; Get-Priority 'dos' | Should -Be $first
         $kept = @($held.Values)[0]; [ProgramLimits]::Sync($limits, $held, 0); @($held.Values)[0] | Should -Be $kept; Get-Priority 'uno' | Should -Be $low
