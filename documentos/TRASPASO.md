@@ -372,7 +372,11 @@ usuarios. No hay forma de frenarlo después.
 - La espera la hace la versión instalada, no la nueva: el arreglo se nota recién en la actualización que sigue a la 2.10.1.
 - GitHub da 60 consultas por hora sin cuenta a cada conexión. Si se agotan, la app espera 15 minutos y vuelve a probar: pasó con la 2.10.1. Al probar, usar `gh` (con cuenta) y no `Invoke-RestMethod` a su API.
 
-### 2.36.8: el cartel de carga dibuja menos
+### 2.36.8: catálogo de cachés y cartel de carga
+
+- **`FileTools.CleanPaths`** pasa la lista entera de cada entrada por las tres barreras (`SafePath`, `PersonalPath` y «Nunca tocar») en una sola llamada. Usa las mismas funciones; solo recuerda, dentro de esa
+  llamada, qué carpetas de arriba ya revisó. `Get-CacheCatalog` baja de 0,59 a 0,47 s. Comparado con la versión anterior, con y sin exclusiones: mismas entradas y rutas.
+- **Ninguna carpeta se recorre dos veces** (142 rutas, 0 repetidas o anidadas). Lo que más queda en el catálogo es `FindChromiumProfiles` (0,27 s, disco); al medir, los temporales del usuario.
 
 - **`AppMark.Put`** guarda el fondo y la letra del logo ya ajustados a su lugar y los copia tal cual en cada cuadro. **`AppMark.PutInk`** dibuja solo la parte pintada de la estrella: recorta el lienzo y no la
   imagen, porque recortar la imagen la corría medio punto.

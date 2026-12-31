@@ -928,7 +928,10 @@ public static class FileTools
 
     // Barrera de la limpieza: ruta completa, en un disco propio, fuera de Windows y sin accesos directos de carpeta en el camino.
     // Ante cualquier duda, no.
-    public static bool SafePath(string path, string[] roots, string windowsPrefix)
+    public static bool SafePath(string path, string[] roots, string windowsPrefix) { return SafePath(path, roots, windowsPrefix, null); }
+
+    // plain: carpetas ya revisadas en esta misma pasada, ellas y todo lo de arriba, sin accesos directos.
+    private static bool SafePath(string path, string[] roots, string windowsPrefix, HashSet<string> plain)
     {
         if (string.IsNullOrEmpty(path)) return false;
         try
@@ -940,11 +943,16 @@ public static class FileTools
             foreach (string one in roots) if (string.Equals(one, root, StringComparison.OrdinalIgnoreCase)) known = true;
             if (!known || path.TrimEnd('\\').Equals(root.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) return false;
             if ((path.TrimEnd('\\') + "\\").StartsWith(windowsPrefix, StringComparison.OrdinalIgnoreCase)) return false;
+            var checkedNow = new List<string>();
             for (string part = path; !string.IsNullOrEmpty(part); part = Path.GetDirectoryName(part))
             {
+                if (plain != null && plain.Contains(part)) break;
                 if (!File.Exists(part) && !Directory.Exists(part)) continue;
                 if ((File.GetAttributes(part) & FileAttributes.ReparsePoint) != 0) return false;
+                checkedNow.Add(part);
             }
+            // Recién acá se sabe que todo el camino está limpio.
+            if (plain != null) plain.UnionWith(checkedNow);
             return true;
         }
         catch (Exception) { return false; }
@@ -970,6 +978,25 @@ public static class FileTools
         if (installed) return false;
         foreach (string folder in yours) if (!string.IsNullOrEmpty(folder) && full.StartsWith(folder.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase)) return true;
         return false;
+    }
+
+    // Lo que pasa las tres barreras, en el mismo orden: segura, no personal y fuera de «Nunca tocar».
+    public static List<string> CleanPaths(string[] paths, bool installed, string[] roots, string windowsPrefix, string profile, string localData, string roamingData, string downloads, string[] excluded)
+    {
+        var kept = new List<string>(); var plain = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (string path in paths)
+        {
+            if (!SafePath(path, roots, windowsPrefix, plain) || PersonalPath(path, installed, profile, localData, roamingData, downloads)) continue;
+            bool never = false;
+            foreach (string one in excluded)
+            {
+                if (one == null) continue;
+                string prefix = one.TrimEnd('\\');
+                if (path.Equals(prefix, StringComparison.OrdinalIgnoreCase) || path.StartsWith(prefix + "\\", StringComparison.OrdinalIgnoreCase)) never = true;
+            }
+            if (!never) kept.Add(path);
+        }
+        return kept;
     }
 
     // Busca perfiles Chromium o Electron (carpetas con GPUCache, Code Cache o Cache\Cache_Data).
