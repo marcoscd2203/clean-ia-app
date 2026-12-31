@@ -22,7 +22,7 @@ $assistantActions = [ordered]@{
 # ---------------------------------------------------------------- Servidor
 
 # Un Worker de Cloudflare. Tiene la clave de Gemini, las instrucciones y los límites: acá no hay ninguna clave.
-$assistantServer = 'https://clean-ia-app.davidconde36.workers.dev'
+$assistantServer = 'https://clean-ia-app.david-conde2203.workers.dev'
 # Lo mismo que acepta el servidor (MAXIMO, en index.js), con un poco de aire.
 # Versión de lo que se le cuenta a la persona antes de empezar. Se acepta una sola vez, en la primera ejecución: subirla no vuelve a
 # preguntar. Lo que una versión mande de más arranca apagado para quien aceptó antes, y se prende en Ajustes, que ahí sí lo cuenta.
