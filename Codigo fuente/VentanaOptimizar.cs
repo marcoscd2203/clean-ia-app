@@ -308,7 +308,7 @@ public sealed partial class MainWindow
     // Un límite que queda: vale también después de reiniciar, hasta que lo saques en Herramientas.
     private void AddLimits(List<ChronicLoad> some, bool alone = false)
     {
-        Fresh(); var have = new List<object>(Data.Many(settings["Limitados"])); foreach (ChronicLoad one in some) if (one != null && one.Path.Length > 0 && !have.Exists(x => x is Hashtable && Programs.Same(((Hashtable)x)["Ruta"] as string, one.Path))) { var row = new Hashtable { { "Proceso", one.Name }, { "Nombre", one.Title }, { "Ruta", one.Path } }; if (alone) row["Solo"] = true; have.Add(row); } Put("Limitados", have.ToArray());
+        Fresh(); var have = new List<object>(Data.Many(settings["Limitados"])); foreach (ChronicLoad one in some) if (one != null && one.Path.Length > 0 && !have.Exists(x => x is Hashtable && Programs.Same(((Hashtable)x)["Ruta"] as string, one.Path))) { var row = new Hashtable { { "Proceso", one.Name }, { "Nombre", one.Title }, { "Ruta", one.Path } }; if (alone) row["Solo"] = true; have.Add(row); } Put("Limitados", have.ToArray()); LimitTick();
     }
 
     // ---- El aviso de Inicio: Defender apagado, o el primer análisis de esta PC
@@ -543,5 +543,5 @@ public sealed partial class MainWindow
         Put("Bandeja", on); string mine = Application.ExecutablePath; try { using (Microsoft.Win32.RegistryKey key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run")) if (!on) key.DeleteValue("LimpiadorIA", false); else if (string.Equals(Path.GetFileName(mine), "CleanIAApp.exe", StringComparison.OrdinalIgnoreCase)) key.SetValue("LimpiadorIA", "\"" + mine + "\" --bandeja"); } catch (Exception) { }
         auto.Text = PilotText(); statusText.Text = on ? "Piloto automático activado. Me vas a encontrar en la bandeja, junto al reloj." : "Piloto automático apagado.";
     }
-    private void OpenTool(string id) { Open("Herramientas"); }
+    private void OpenTool(string id) { if (id == "limites") ShowProgramLimits(); else Open("Herramientas"); }
 }

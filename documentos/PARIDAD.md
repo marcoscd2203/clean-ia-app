@@ -1,6 +1,6 @@
 # Que no se pierda nada
 
-Lo que tiene la versión completa y si ya está en la ventana en C#: **129 de 548**. La lista la hace `Paridad.ps1` desde el código; acá se marca con una x, a mano y después de probarlo.
+Lo que tiene la versión completa y si ya está en la ventana en C#: **154 de 548**. La lista la hace `Paridad.ps1` desde el código; acá se marca con una x, a mano y después de probarlo.
 
 La versión completa no se saca hasta que esté todo marcado: lo controla `Pruebas/Paridad.Tests.ps1`.
 
@@ -161,22 +161,22 @@ La versión completa no se saca hasta que esté todo marcado: lo controla `Prueb
 - [ ] Columna: Ahora
 - [ ] Botón: Abrir
 
-## Rendimiento (0 de 14)
+## Rendimiento (12 de 14)
 
-- [ ] Pestaña: Rendimiento
+- [x] Pestaña: Rendimiento
 - [ ] Botón: Prueba de velocidad
-- [ ] Botón: Verlo mientras juego
-- [ ] Botón: Aligerar
-- [ ] Botón: Aligerar la PC ahora
-- [ ] Botón: Preparar para jugar
-- [ ] Botón: Qué trabaja de fondo
-- [ ] Botón: Qué usa la memoria
+- [x] Botón: Verlo mientras juego
+- [x] Botón: Aligerar
+- [x] Botón: Aligerar la PC ahora
+- [x] Botón: Preparar para jugar
+- [x] Botón: Qué trabaja de fondo
+- [x] Botón: Qué usa la memoria
 - [ ] Gemini: Rendimiento
-- [ ] Botón: Limitar un programa
-- [ ] Botón: Ver los de la placa madre
-- [ ] Casilla: Tengo refrigeración líquida
-- [ ] Botón: Cambiar velocidad
-- [ ] Botón: Conectar ventiladores
+- [x] Botón: Limitar un programa
+- [x] Botón: Ver los de la placa madre
+- [x] Casilla: Tengo refrigeración líquida
+- [x] Botón: Cambiar velocidad
+- [x] Botón: Conectar ventiladores
 
 ## Diagnóstico (0 de 12)
 
@@ -315,14 +315,14 @@ La versión completa no se saca hasta que esté todo marcado: lo controla `Prueb
 - [x] Columna: Por qué creo que es suyo
 - [x] Columna: Tamaño
 
-## Ventana Show-FanGuide (0 de 2)
+## Ventana Show-FanGuide (2 de 2)
 
-- [ ] Botón: Anterior
-- [ ] Botón: Siguiente
+- [x] Botón: Anterior
+- [x] Botón: Siguiente
 
-## Ventana Show-FanSpeed (0 de 1)
+## Ventana Show-FanSpeed (1 de 1)
 
-- [ ] Casilla: Elegir uno por uno
+- [x] Casilla: Elegir uno por uno
 
 ## Ventana Show-TaskDialog (0 de 1)
 
@@ -342,7 +342,7 @@ La versión completa no se saca hasta que esté todo marcado: lo controla `Prueb
 - [ ] Casilla: Mostrarlas cuando juego
 - [ ] Casilla: Usar las teclas
 
-## Ventanas y avisos (29 de 117)
+## Ventanas y avisos (34 de 117)
 
 - [x] Función: Show-Dialog
 - [x] Función: Show-Error
@@ -396,9 +396,9 @@ La versión completa no se saca hasta que esté todo marcado: lo controla `Prueb
 - [ ] Función: Show-Security
 - [ ] Función: Show-SecurityDialog
 - [ ] Función: Show-TamperHelp
-- [ ] Función: Open-PerfPage
-- [ ] Función: Show-FanGuide
-- [ ] Función: Show-FanSpeed
+- [x] Función: Open-PerfPage
+- [x] Función: Show-FanGuide
+- [x] Función: Show-FanSpeed
 - [ ] Función: Show-GamePreparation
 - [ ] Función: Show-GameClose
 - [ ] Función: Show-HiddenGames
@@ -416,8 +416,8 @@ La versión completa no se saca hasta que esté todo marcado: lo controla `Prueb
 - [ ] Función: Show-SpeedReport
 - [ ] Función: Show-WorkMode
 - [ ] Función: Show-WorkDialog
-- [ ] Función: Show-ProgramLimits
-- [ ] Función: Show-LimitDialog
+- [x] Función: Show-ProgramLimits
+- [x] Función: Show-LimitDialog
 - [ ] Función: Show-PermissionDialog
 - [ ] Función: Show-EraseDialog
 - [ ] Función: Show-Tidy
@@ -469,7 +469,7 @@ La versión completa no se saca hasta que esté todo marcado: lo controla `Prueb
 - [x] Tecla: K
 - [x] Tecla: F5
 
-## Ajustes guardados (5 de 80)
+## Ajustes guardados (10 de 80)
 
 - [x] Ajuste: AutoLimpieza
 - [ ] Ajuste: Bandeja
@@ -521,7 +521,7 @@ La versión completa no se saca hasta que esté todo marcado: lo controla `Prueb
 - [ ] Ajuste: CerrarAlJugar
 - [ ] Ajuste: PerfilesJuego
 - [ ] Ajuste: ArranqueApagado
-- [ ] Ajuste: Limitados
+- [x] Ajuste: Limitados
 - [ ] Ajuste: Tareas
 - [ ] Ajuste: MirarPicos
 - [ ] Ajuste: UltimoAvisoCalor
@@ -534,10 +534,10 @@ La versión completa no se saca hasta que esté todo marcado: lo controla `Prueb
 - [ ] Ajuste: AsistenteAcepto
 - [ ] Ajuste: AsistentePermiso
 - [ ] Ajuste: GeminiAyuda
-- [ ] Ajuste: RefriLiquida
-- [ ] Ajuste: VentTodos
-- [ ] Ajuste: VentUno
-- [ ] Ajuste: VentPrestado
+- [x] Ajuste: RefriLiquida
+- [x] Ajuste: VentTodos
+- [x] Ajuste: VentUno
+- [x] Ajuste: VentPrestado
 - [ ] Ajuste: PanelJuego
 - [ ] Ajuste: PanelEsquina
 - [ ] Ajuste: PanelDatos

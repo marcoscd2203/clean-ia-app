@@ -75,7 +75,7 @@ public sealed partial class MainWindow
     private void EndGames() { gameTimer.Stop(); meterTimer.Stop(); PanelKeys(false); StopLink(); ClosePanel(); GameEyes.Close(); if (game != null) { game = null; new GameMode(folder).Stop(); } }
     private void StopGames()
     {
-        gameTimer.Stop(); game = null; ClosePanel(); GamesShown(); Fresh(); Put("Limitados", Array.FindAll(Data.Many(settings["Limitados"]), one => !(one is Hashtable && Yes_(((Hashtable)one)["Solo"]))));
+        gameTimer.Stop(); game = null; ClosePanel(); GamesShown(); Fresh(); Put("Limitados", Array.FindAll(Data.Many(settings["Limitados"]), one => !(one is Hashtable && Yes_(((Hashtable)one)["Solo"])))); LimitTick();
     }
     private void StopMode() { game = null; Quiet("juego", () => new GameMode(folder).Stop(), done => { }); }
 
@@ -432,8 +432,7 @@ public sealed partial class MainWindow
         int key = (int)Data.Long(now["TeclaMostrar"]); panelText.Text = waiting ? "Para los FPS falta el permiso de Windows." : Yes_(now["PanelTeclas"]) && key != 0 ? KeysText(key) + " las muestra u oculta." : "FPS, temperaturas y uso de la placa, la CPU y la RAM.";
     }
 
-    // ---- Provisorio: llegan con Rendimiento, Herramientas, el Asistente y la bandeja
+    // ---- Provisorio: llegan con Herramientas, el Asistente y la bandeja
 
-    private void FansChanged() { }
     private void AfterGame(GameEnd done, int fps, int low, int cpu, int memory, int quieted) { }
 }
