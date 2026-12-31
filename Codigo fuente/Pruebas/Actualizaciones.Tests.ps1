@@ -99,6 +99,20 @@ Describe 'Find-Update' {
     }
 }
 
+Describe 'Sin cupo en GitHub' {
+    It 'arma el Release desde la página, con los archivos de la lista firmada' {
+        Set-GoodSignature 'v9.9.9'
+        $release = Get-DirectRelease "$repoUrl/releases/tag/v9.9.9"
+        $release.tag_name | Should -Be 'v9.9.9'; @($release.assets).Count | Should -Be 5
+        $asset = Select-UpdateAsset $release 'Inno'; $asset.Nombre | Should -Be 'Setup-Clean-IA-App-9.9.9.exe'; $asset.Sha256 | Should -Be ('a' * 64); $asset.Url | Should -Be "$repoUrl/releases/download/v9.9.9/Setup-Clean-IA-App-9.9.9.exe"
+    }
+    It 'no acepta otra firma, otra versión ni una respuesta rara' {
+        Set-Signature 'v9.9.9' ([ordered]@{ 'CleanIAApp.exe' = ('a' * 64) }) $script:otherKey; { Get-DirectRelease "$repoUrl/releases/tag/v9.9.9" } | Should -Throw
+        Set-Signature 'v9.9.9' ([ordered]@{ 'CleanIAApp.exe' = ('a' * 64) }) $script:testKey '9.9.8'; { Get-DirectRelease "$repoUrl/releases/tag/v9.9.9" } | Should -Throw
+        foreach ($bad in '', "$repoUrl/releases", "$repoUrl/releases/tag/v9.9") { { Get-DirectRelease $bad } | Should -Throw }
+    }
+}
+
 Describe 'Firma propia de los Releases' {
     BeforeEach {
         Mock Save-UpdateFile { 'C:\descargas\CleanIAApp.exe' }
