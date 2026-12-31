@@ -143,9 +143,9 @@ public sealed partial class MainWindow
         string same = front.Id + "|" + front.Path + "|" + front.FullScreen; if (notGame == same && (DateTime.Now - notGameTime).TotalSeconds < 60) return; if (knownGames == null || (DateTime.Now - knownTime).TotalMinutes >= 10) { knownGames = Games.Known(); knownTime = DateTime.Now; }
         if (!Games.Is(front.Path, front.FullScreen, settings, knownGames)) { gameSeen = 0; notGame = same; notGameTime = DateTime.Now; return; }
         // Dos veces seguidas: una pantalla de presentación no cuenta.
-        if (gameSeen != front.Id) { gameSeen = front.Id; return; } if (fpsTried != front.Id) { fpsTried = front.Id; string name = Games.NameOf(front.Path); if (!working && FpsBook.Due(folder, name, settings)) { FpsBook.Try(folder, name); fpsName = name; RunFps(true); return; } } Boost(front.Id, front.Path, false);
+        if (gameSeen != front.Id) { gameSeen = front.Id; return; } if (fpsTried != front.Id) { fpsTried = front.Id; string name = Games.NameOf(front.Path); if (!working && work == null && FpsBook.Due(folder, name, settings)) { FpsBook.Try(folder, name); fpsName = name; RunFps(true); return; } } Boost(front.Id, front.Path, false);
     }
-    private void Boost(int id, string path, bool hard) { gameSwept = DateTime.Now; Quiet("juego", () => new GameMode(folder).Start(id, path, false, hard), made => { game = made; SyncLink(); GamesShown(); ModelNotice(); }); }
+    private void Boost(int id, string path, bool hard) { gameSwept = DateTime.Now; EndWork(); Quiet("juego", () => new GameMode(folder).Start(id, path, false, hard), made => { game = made; SyncLink(); GamesShown(); ModelNotice(); }); }
     // Una vez por partida: el programa de IA queda abierto, así que la persona tiene que saberlo.
     private void ModelNotice()
     {
@@ -431,8 +431,4 @@ public sealed partial class MainWindow
         if (panelCard == null) return; Hashtable now = PanelSettings(); bool on = Yes_(now["PanelJuego"]), was = filling_; filling_ = true; panelOn.Checked = on; filling_ = was; bool waiting = on && WantsFps(now) && !Counting(); panelFps.Visible = waiting; Maker.Compact(panelFlow, panelCard.Width - S(300), false); Resize_(panelShow, gamePanel != null && !gamePanel.Hushed ? "Ocultar" : "Ver ahora");
         int key = (int)Data.Long(now["TeclaMostrar"]); panelText.Text = waiting ? "Para los FPS falta el permiso de Windows." : Yes_(now["PanelTeclas"]) && key != 0 ? KeysText(key) + " las muestra u oculta." : "FPS, temperaturas y uso de la placa, la CPU y la RAM.";
     }
-
-    // ---- Provisorio: llegan con Herramientas, el Asistente y la bandeja
-
-    private void AfterGame(GameEnd done, int fps, int low, int cpu, int memory, int quieted) { }
 }

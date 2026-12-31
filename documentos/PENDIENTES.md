@@ -13,7 +13,11 @@ en [`TRASPASO.md`](TRASPASO.md).
 
 ## 0. RETOMAR ACÁ (corte del 31/12/2026, por cambio de cuenta)
 
-**Pedido vigente del usuario:** terminar toda la mudanza a C# (ventana y motor, sin PowerShell) en una sola tanda y recién entonces publicar **una única actualización grande**. No perder ninguna función ni la interfaz: se controla con `PARIDAD.md` (154 de 548). La 2.36.13 no sale suelta. La versión publicada sigue siendo la 2.36.12.
+**Pedido vigente del usuario:** terminar toda la mudanza a C# (ventana y motor, sin PowerShell) en una sola tanda y recién entonces publicar **una única actualización grande**. No perder ninguna función ni la interfaz: se controla con `PARIDAD.md` (394 de 548). La 2.36.13 no sale suelta. La versión publicada sigue siendo la 2.36.12.
+
+**Pedido del usuario del 31/12, en este orden:** terminar la mudanza; hacer todas las pruebas necesarias; aligerar el programa lo más posible **sin tocar interfaz, animaciones ni funciones**, midiendo antes y después; publicar la versión nueva, y comprobar que las PC tomaron la actualización (la suya, por la versión instalada; las demás, por las descargas del Release).
+
+**Sumado por el usuario el 31/12: registro de versiones.** Que se pueda saber cuántas PC tienen el programa y cuántas están en la última versión. Plan: la app manda una vez por día, al Worker propio, un código al azar y su versión, nada más: ni nombre, ni usuario, ni dirección guardada. Hay que cambiar lo que promete el README («no manda datos», y la insignia), contarlo en «Qué trae» y dejar cómo apagarlo. El Worker lo pega el usuario en Cloudflare. Hasta que todas tengan esa versión, las viejas no se ven.
 
 **Dónde está todo:** rama `claude/ventana-csharp`, PR 88 en borrador. Copia de trabajo `D:\Clean App\.claude\worktrees\strange-bassi-d83c71`. La carpeta `.codex/` es ajena: no se toca ni se sube.
 
@@ -25,7 +29,9 @@ en [`TRASPASO.md`](TRASPASO.md).
 
 **Etapa 2b, lista y probada (31/12): `VentanaBuscar.cs` y el inglés.** Buscador (Ctrl+K y la lupa) con las 37 acciones de la versión completa, Ctrl+1 a 9 y Ctrl+Tab, «Compartir» con los mismos números que el motor, y las ocho páginas en inglés. Las acciones de páginas que todavía no pasaron avisan que están en la versión completa: al hacer cada etapa, hay que ponerles su función en la tabla de `SearchIndex`. Del menú solo falta el número de Diagnóstico (etapa 6). Memoria en inglés: 59 MB con todo abierto. Pruebas: `Pruebas/Buscar.Tests.ps1` (37).
 
-**Etapa 6 y Juegos, listas (31/12): Optimizar, Diagnóstico y Juegos en C#** (`Ajustes.cs`, `Procesos.cs`, `Analisis.cs`, `Revision.cs`, `Juegos.cs` y sus `Ventana…`). Pruebas: `Ajustes` 35, `Procesos` 59, `Revision` 24 y `Juegos` 21, todas bien. De paso se arregló «Agrupar los servicios de Windows», que fallaba siempre. **Falta marcarlas en `PARIDAD.md`**, renglón por renglón.
+**Etapa 6 y Juegos, listas (31/12): Optimizar, Diagnóstico y Juegos en C#** (`Ajustes.cs`, `Procesos.cs`, `Analisis.cs`, `Revision.cs`, `Juegos.cs` y sus `Ventana…`). Pruebas: `Ajustes` 35, `Procesos` 59, `Revision` 24 y `Juegos` 21, todas bien. De paso se arregló «Agrupar los servicios de Windows», que fallaba siempre.
+
+**Herramientas, lista y probada (31/12): `Utiles.cs` y `VentanaHerramientas.cs`.** Las 14 herramientas, sus diálogos, las tareas programadas y la copia de partidas al terminar de jugar. Lo que anota la ventana nueva lo lee el motor, y al revés. Pruebas: `Pruebas/VentanaHerramientas.Tests.ps1` (29). Se abrieron con datos los diálogos de Optimizar, Diagnóstico y Herramientas, y se marcaron en `PARIDAD.md`. La copia de partidas «una vez por día» falta llamarla desde la bandeja: `AutoSaves()`.
 
 **Rendimiento, lista y probada (31/12): `Rendimiento.cs` y `VentanaRendimiento.cs`.** Medición en vivo de las seis piezas, ventiladores, guía para conectarlos, velocidades, lector de la placa madre, refrigeración líquida y «Límite por programa». Mide solo con la página a la vista. Las órdenes a los ventiladores dieron lo mismo que el motor en 960 combinaciones, y los textos de la refrigeración, en 180. Pruebas: `Pruebas/VentanaRendimiento.Tests.ps1` (7). Lo de los botones de Gemini va con el Asistente y «Prueba de velocidad», con Herramientas.
 
@@ -34,7 +40,7 @@ en [`TRASPASO.md`](TRASPASO.md).
 **Sin probar de verdad**, porque borra o pide permiso: una partida real con el modo juego, medir FPS, subir los Hz, cambiar de verdad la velocidad de un ventilador, instalar el lector, limpiar lo de Windows (descargas, controladores, componentes) y «Limpiar lo marcado» de la limpieza a fondo sobre el disco real.
 
 **Próximos pasos, en orden:**
-- [ ] Seguir con Herramientas (lo que falta de la 7: 14 herramientas), 8 y 9 (abajo). En 8 van las tareas de la bandeja, que usan `AutoClean`.
+- [ ] Seguir con la 8 y la 9 (abajo). En 8 van las tareas de la bandeja, que usan `AutoClean`.
 - [ ] Al final: publicación única firmada, página web, comprobar la PC del usuario, documentos y memoria. La firma necesita que el usuario la apruebe para esa versión.
 
 **Contarle al usuario en el cierre** qué sirvió del análisis externo que pegó: se corrigió el análisis completo repetido (2.36.13); el agente en C#, liberar la interfaz al cerrar, las señales en lugar del reloj y la pausa al jugar ya estaban; se descartaron los 3-8 MB en la bandeja (.NET solo ya ocupa más) y el modo de eficiencia (ganancia sin comprobar).
@@ -59,7 +65,7 @@ en [`TRASPASO.md`](TRASPASO.md).
 - [x] 5a. Aplicaciones y Arranque, con desinstalar, forzar, restos, winget y volver a instalar: 55 MB con las siete páginas. En la PC del usuario, las 104 aplicaciones, los 14 del arranque y los restos de 11 programas dan lo mismo que el motor.
 - [x] 5b. Disco: lista, mapa, papelera, salud, optimizar discos, archivos grandes, espacio de Windows, WSL y Docker, llevar a otra unidad y «¿Qué es esto?». 59 MB con las ocho páginas.
 - [x] 6. Optimizar y Diagnóstico.
-- [ ] 7. Juegos y Rendimiento, listas. Falta Herramientas.
+- [x] 7. Juegos, Rendimiento y Herramientas.
 - [ ] 8. Ajustes y Asistente, y las tareas de la bandeja que hoy abren la app completa.
 - [ ] 9. Reemplazar la ventana de siempre y sacar PowerShell.
 

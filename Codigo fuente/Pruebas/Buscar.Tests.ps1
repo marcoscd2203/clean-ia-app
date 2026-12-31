@@ -13,6 +13,7 @@ BeforeAll {
     $tree = [Management.Automation.Language.Parser]::ParseFile("$source\Limpiador-IA.ps1", [ref]$null, [ref]$null)
     $table = $tree.Find({ param($x) $x -is [Management.Automation.Language.AssignmentStatementAst] -and "$($x.Left)" -eq '$searchActions' }, $true)
     $old = @($table.FindAll({ param($x) $x -is [Management.Automation.Language.ArrayLiteralAst] -and $x.Elements.Count -eq 4 -and $x.Elements[3] -is [Management.Automation.Language.ScriptBlockExpressionAst] }, $true) | ForEach-Object { , @($_.Elements[0].Value, $_.Elements[1].Value, $_.Elements[2].Value) })
+    $table = $tree.Find({ param($x) $x -is [Management.Automation.Language.AssignmentStatementAst] -and "$($x.Left)" -eq '$toolCatalog' }, $true); . ([scriptblock]::Create($table.Extent.Text)); $tools = @($toolCatalog | ForEach-Object { "$($_.Nombre)|Herramientas|$($_.Claves)" })
 }
 
 Describe 'Buscador' {
@@ -21,9 +22,9 @@ Describe 'Buscador' {
         $window = New-Object MainWindow $folder, '1.0.0', $false, $icon; $index = (Get-Private 'SearchIndex').Invoke($window, @())
     }
     AfterAll { $window.Dispose(); $icon.Dispose() }
-    It 'tiene todas las acciones de la versión completa, en el mismo orden' {
+    It 'tiene todas las herramientas y las acciones de la versión completa, en el mismo orden' {
         $old.Count | Should -BeGreaterThan 30
-        @($index | Select-Object -Skip 15 | ForEach-Object { "$($_.Name)|$($_.Where)|$($_.Words)" }) -join "`n" | Should -Be (@($old | ForEach-Object { $_ -join '|' }) -join "`n")
+        @($index | Select-Object -Skip 15 | ForEach-Object { "$($_.Name)|$($_.Where)|$($_.Words)" }) -join "`n" | Should -Be (@(@($tools) + @($old | ForEach-Object { $_ -join '|' })) -join "`n")
         @($index | Where-Object { -not $_.Do }).Count | Should -Be 0
     }
     It 'encuentra lo mismo que el motor: <_>' -ForEach '', '  ', 'mem', 'MEMÓRIA', 'que usa', 'disco', 'fan', 'a', 'limpi', 'video', 'windows update', 'papelera basura', 'zzz', 'fps juego', '¿por qué?' {

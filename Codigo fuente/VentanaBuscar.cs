@@ -116,6 +116,7 @@ public sealed partial class MainWindow
             Does("Compartir lo que ganó mi PC", "Historial", "imagen resultados", ShowShare),
             Does("Por qué ese puntaje", "Inicio", "estado numero score", ShowScore),
             Does("Novedades de esta versión", "Ajustes", "changelog version", null) };
+        foreach (Tool one in Tools()) { string id = one.Id; made.Add(Does(one.Name, "Herramientas", one.Words, () => OpenTool(id))); }
         foreach (SearchEntry one in acts) { if (one.Do == null) { string where = one.Where; one.Do = () => Open(where); } made.Add(one); }
         if (findings != null) foreach (Finding one in findings) { string id = one.Id; made.Add(Does(one.Name, "Diagnóstico", one.Result, () => OpenDiagRow(id))); }
         if (tweaks != null) foreach (TweakState one in tweaks) { string id = one.Id; made.Add(Does(one.Name, "Ajuste de Windows", one.What, () => OpenTweak(id))); }
