@@ -136,6 +136,16 @@ function Get-NativeCode {
     (@('Ayudantes.cs', 'Diagnostico.cs', 'Herramientas.cs', 'Guardia.cs', 'Launcher.cs') | ForEach-Object { [IO.File]::ReadAllText((Join-Path $languageFolder $_)) }) -join "`n" -replace 'Idioma\.T\("(?:[^"\\]|\\.)*"\)', ''
 }
 
+# Las frases de la ventana en C#, con {0}, {1}… donde van los datos. No se cambia el código: se reconocen al mostrarlas (Idioma, en Ayudantes.cs).
+# Los cuatro primeros archivos son de antes: traducen con Idioma.T solo lo que hace falta.
+function Get-WindowTexts {
+    if (-not ('Textos' -as [type])) { Add-Type -Path (Join-Path $languageFolder 'Textos.cs') }
+    foreach ($file in & (Join-Path $languageFolder 'Fuentes.ps1')) {
+        $name = [IO.Path]::GetFileName($file); if ($name -in 'Ayudantes.cs', 'Diagnostico.cs', 'Herramientas.cs', 'Guardia.cs') { continue }
+        foreach ($text in [Textos]::Read([IO.File]::ReadAllText($file))) { if (Test-HumanText $text) { [pscustomobject]@{ Clave = $text; Archivo = $name; Identificador = $false } } }
+    }
+}
+
 # Todos los textos que lee una persona: @{ Clave; Archivo; Identificador }.
 function Get-HumanTexts {
     $codes = @(Get-SourceCodes); $ids = Get-Identifiers $codes (Get-NativeCode); $seen = New-Object 'Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal); $list = New-Object Collections.Generic.List[object]
@@ -143,7 +153,16 @@ function Get-HumanTexts {
         $file = $scriptNames[$i]
         [void](Convert-Code $codes[$i] { param($key, $wide) if (-not $seen.Contains($key) -and (Test-HumanText $key)) { [void]$seen.Add($key); $list.Add([pscustomobject]@{ Clave = $key; Archivo = $file; Identificador = -not $wide -and $ids.Contains($key) }) }; $null })
     }
+    foreach ($text in Get-WindowTexts) { if ($seen.Add($text.Clave)) { $list.Add($text) } }
     $list
+}
+
+# Lo que lleva el programa: la lista de palabras y las novedades en inglés.
+function New-EnglishTexts([string]$folder) {
+    $table = Read-Translations
+    $words = @(foreach ($key in $table.Keys) { if ($key -notmatch '\$\w|\$\(' -and $table[$key] -cne $key) { "$($key.Replace("`n", '\n'))`t$($table[$key].Replace("`n", '\n'))" } })
+    [IO.File]::Copy((Join-Path $languageFolder 'Idiomas\Novedades-en.txt'), (Join-Path $folder 'en-Novedades.txt'), $true)
+    [IO.File]::WriteAllLines((Join-Path $folder 'en-palabras.txt'), $words, (New-Object Text.UTF8Encoding($false)))
 }
 
 # Los scripts en inglés y la lista de palabras que se traducen al mostrarlas (una por renglón: español, tabulación, inglés).
@@ -154,9 +173,7 @@ function New-EnglishFiles([string]$folder) {
         [void](Read-Tree $new)
         [IO.File]::WriteAllText((Join-Path $folder "en-$($scriptNames[$i])"), $new, (New-Object Text.UTF8Encoding($true)))
     }
-    $words = @(foreach ($key in $table.Keys) { if ($key -notmatch '\$\w|\$\(|\{\d' -and $table[$key] -cne $key) { "$($key.Replace("`n", '\n'))`t$($table[$key].Replace("`n", '\n'))" } })
-    [IO.File]::Copy((Join-Path $languageFolder 'Idiomas\Novedades-en.txt'), (Join-Path $folder 'en-Novedades.txt'), $true)
-    [IO.File]::WriteAllLines((Join-Path $folder 'en-palabras.txt'), $words, (New-Object Text.UTF8Encoding($false)))
+    New-EnglishTexts $folder
 }
 
 if ($Faltan -or $Volcar) {

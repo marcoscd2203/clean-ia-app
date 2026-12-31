@@ -17,28 +17,104 @@ using System.Windows.Forms;
 // las palabras que el programa usa también por dentro: nombres de páginas, estados, columnas.
 public static class Idioma
 {
+    // Una frase con datos: los pedazos fijos en español y la traducción, con {0}, {1}… donde van los datos.
+    private sealed class Phrase { public string[] Fixed; public string English; public int Letters; }
     private static System.Collections.Generic.Dictionary<string, string> words;
+    private static System.Collections.Generic.List<Phrase> phrases = new System.Collections.Generic.List<Phrase>();
+    private static readonly System.Collections.Generic.Dictionary<string, string> known = new System.Collections.Generic.Dictionary<string, string>(StringComparer.Ordinal);
+    private static readonly System.Text.RegularExpressions.Regex hole = new System.Text.RegularExpressions.Regex(@"\{\d\}");
     public static bool English { get { return words != null; } }
+    public static System.Globalization.CultureInfo Culture { get { return System.Globalization.CultureInfo.GetCultureInfo(English ? "en-US" : "es-AR"); } }
 
-    // Un renglón por palabra: español, tabulación, inglés. Vacío: español.
+    // Un renglón por texto: español, tabulación, inglés. Vacío: español.
     public static void Load(string table)
     {
-        if (string.IsNullOrEmpty(table)) { words = null; return; }
-        var read = new System.Collections.Generic.Dictionary<string, string>(StringComparer.Ordinal);
+        lock (known) known.Clear();
+        if (string.IsNullOrEmpty(table)) { words = null; phrases = new System.Collections.Generic.List<Phrase>(); return; }
+        var read = new System.Collections.Generic.Dictionary<string, string>(StringComparer.Ordinal); var made = new System.Collections.Generic.List<Phrase>();
         foreach (string line in table.Split('\n'))
         {
-            string[] pair = line.TrimEnd('\r').Split('\t');
-            if (pair.Length == 2) read[pair[0].Replace("\\n", "\n")] = pair[1].Replace("\\n", "\n");
+            string[] pair = line.TrimEnd('\r').Split('\t'); if (pair.Length != 2) continue;
+            string from = pair[0].Replace("\\n", "\n"), to = pair[1].Replace("\\n", "\n"); read[from] = to;
+            if (!hole.IsMatch(from)) continue;
+            var one = new Phrase { Fixed = hole.Split(from), English = to }; foreach (string part in one.Fixed) foreach (char c in part) if (char.IsLetter(c)) one.Letters++;
+            // «{0} de {1}» aparece en cualquier texto: solo, no alcanza para saber que es esa frase.
+            if (one.Letters >= 4) made.Add(one);
         }
-        words = read;
+        // La que más letras tiene en común es la más precisa.
+        made.Sort((a, b) => b.Letters.CompareTo(a.Letters)); phrases = made; words = read;
     }
 
-    public static string T(string text)
+    public static string T(string text) { return words == null || string.IsNullOrEmpty(text) ? text : Find(text, 0); }
+
+    private static string Find(string text, int depth)
     {
-        string found;
-        return words != null && text != null && words.TryGetValue(text, out found) ? found : text;
+        string found; var table = words; if (table == null) return text; if (table.TryGetValue(text, out found)) return found;
+        if (depth > 6 || text.Length > 6000) return text;
+        lock (known) if (known.TryGetValue(text, out found)) return found;
+        found = Near(text) ?? Fill(text, depth) ?? Bare(text, depth) ?? Pieces(text, depth);
+        lock (known) { if (known.Count > 3000) known.Clear(); known[text] = found; }
+        return found;
+    }
+
+    // «Listo.» cuando la frase conocida es «Listo», y «5 orígenes» cuando es « orígenes».
+    private static string Near(string text)
+    {
+        string found; if (text.EndsWith(".", StringComparison.Ordinal) && words.TryGetValue(text.Substring(0, text.Length - 1), out found)) return found + ".";
+        int at = 0; while (at < text.Length && (char.IsDigit(text[at]) || text[at] == '.' || text[at] == ',')) at++;
+        if (at > 0 && at < text.Length && words.TryGetValue(text.Substring(at), out found)) return text.Substring(0, at) + found;
+        // «en» solo es muy corto para reconocer una frase; adelante de una cantidad, sí.
+        if (text.Length > 3 && text.StartsWith("en ", StringComparison.Ordinal) && char.IsDigit(text[3]) && (found = Near(text.Substring(3))) != null) return "in " + found;
+        return null;
+    }
+    private static string Bare(string text, int depth)
+    {
+        string found = text.EndsWith(".", StringComparison.Ordinal) ? Fill(text.Substring(0, text.Length - 1), depth) : null; return found == null ? null : found + ".";
+    }
+
+    private static string Fill(string text, int depth)
+    {
+        foreach (Phrase one in phrases)
+        {
+            string[] parts = one.Fixed; string last = parts[parts.Length - 1];
+            if (!text.StartsWith(parts[0], StringComparison.Ordinal) || !text.EndsWith(last, StringComparison.Ordinal)) continue;
+            int at = parts[0].Length, end = text.Length - last.Length; if (end < at) continue; var data = new string[parts.Length - 1]; bool fits = true;
+            for (int i = 1; i < parts.Length - 1 && fits; i++) { int next = text.IndexOf(parts[i], at, end - at, StringComparison.Ordinal); if (next < 0) fits = false; else { data[i - 1] = text.Substring(at, next - at); at = next + parts[i].Length; } }
+            if (!fits) continue; data[data.Length - 1] = text.Substring(at, end - at);
+            // Si el dato del final trae otra oración, son dos frases seguidas y no una.
+            if (last.StartsWith(".", StringComparison.Ordinal) && data[data.Length - 1].Contains(". ")) continue;
+            return hole.Replace(one.English, m => { int i = m.Value[1] - '0'; return i < data.Length ? Part(data[i], depth + 1) : ""; });
+        }
+        return null;
+    }
+
+    // Un texto suelto que viene de juntar otros: por renglones, por oraciones o por la lista que arma.
+    private static string Pieces(string text, int depth)
+    {
+        foreach (string mark in new[] { "\n", ". ", " · ", "; ", ": ", ", ", " (" })
+        {
+            if (text.IndexOf(mark, StringComparison.Ordinal) < 0) continue; string[] all = text.Split(new[] { mark }, StringSplitOptions.None); bool changed = false;
+            for (int i = 0; i < all.Length; i++)
+            {
+                // El punto es parte de la oración.
+                bool dot = mark == ". " && i < all.Length - 1, tail = mark == " (" && i > 0 && all[i].EndsWith(")", StringComparison.Ordinal); string was = all[i], now;
+                if (tail) now = Part(was.Substring(0, was.Length - 1), depth + 1) + ")"; else if (dot) { now = Part(was + ".", depth + 1); if (now == was + ".") now = Part(was, depth + 1); else if (now.EndsWith(".", StringComparison.Ordinal)) now = now.Substring(0, now.Length - 1); } else now = Part(was, depth + 1);
+                if (now != was) { all[i] = now; changed = true; }
+            }
+            if (changed) return string.Join(mark, all);
+        }
+        return text;
+    }
+
+    private static string Part(string text, int depth)
+    {
+        string found = Find(text, depth); if (found != text) return found; string bare = text.Trim(); if (bare.Length == 0 || bare.Length == text.Length) return text;
+        int at = text.IndexOf(bare, StringComparison.Ordinal); return text.Substring(0, at) + Find(bare, depth) + text.Substring(at + bare.Length);
     }
 }
+
+// Las ayudas que aparecen al apoyar el mouse, en el idioma elegido.
+public class Hints : ToolTip { public new void SetToolTip(Control on, string text) { base.SetToolTip(on, Idioma.T(text)); } }
 
 public class TextLabel : Label { public override string Text { get { return base.Text; } set { base.Text = Idioma.T(value); } } }
 
@@ -2023,7 +2099,12 @@ public static class UiZoom
         {
             foreach (ColumnHeader each in list.Columns) { var column = each; int wide = Next(column, "w", column.Width, from, to); more.Add(() => column.Width = wide); }
             var rows = list.SmallImageList;
-            if (rows != null && rows.ImageSize.Width == 1) { int tall = Math.Min(256, Next(rows, "h", rows.ImageSize.Height, from, to)); more.Add(() => { rows.ImageSize = new Size(1, tall); list.SmallImageList = null; list.SmallImageList = rows; }); }
+            if (rows != null && rows.ImageSize.Width == 1) { int tall = Math.Min(256, Next(rows, "h", rows.ImageSize.Height, from, to)); more.Add(() =>
+                {
+                    // Al cambiarle las imágenes, Windows destilda todo: se anota lo tildado y se repone.
+                    var ticked = new List<ListViewItem>(); if (list.CheckBoxes) foreach (ListViewItem one in list.CheckedItems) ticked.Add(one);
+                    rows.ImageSize = new Size(1, tall); list.SmallImageList = null; list.SmallImageList = rows; foreach (ListViewItem one in ticked) one.Checked = true;
+                }); }
         }
         var table = c as ModernList;
         if (table != null && table.Wanted != null)
@@ -3325,6 +3406,8 @@ public class ModernList : ListView
     protected override void WndProc(ref Message m)
     {
         if (DrawGroupTitle(ref m)) return;
+        // Windows está por mostrar la ayuda de una fila.
+        if (Idioma.English && m.Msg == 0x204E && Marshal.ReadInt32(m.LParam, IntPtr.Size * 2) == -158) { int row = Marshal.ReadInt32(m.LParam, IntPtr.Size == 8 ? 44 : 24); if (row >= 0 && row < Items.Count) Items[row].ToolTipText = Idioma.T(Items[row].ToolTipText); }
         // La casilla la dibujo yo, así que el clic sobre ella también lo atiendo yo.
         if ((m.Msg == 0x0201 || m.Msg == 0x0203) && CheckBoxes && !hideChecks && View == View.Details)
         {
@@ -3354,7 +3437,7 @@ public class ModernList : ListView
             {
                 var bounds = new Rectangle(24, 48, Math.Max(0, ClientSize.Width - 48), Math.Max(0, ClientSize.Height - 72));
                 if (string.IsNullOrEmpty(EmptyGlyph) && emptyHint.Length == 0)
-                    TextRenderer.DrawText(g, emptyText, Font, bounds, mutedColor, TextFormatFlags.HorizontalCenter | TextFormatFlags.Top | TextFormatFlags.WordBreak);
+                    TextRenderer.DrawText(g, Idioma.T(emptyText), Font, bounds, mutedColor, TextFormatFlags.HorizontalCenter | TextFormatFlags.Top | TextFormatFlags.WordBreak);
                 else DrawEmpty(g, bounds);
             }
         }
@@ -4247,8 +4330,10 @@ public static class GameBooster
             var saving = new Throttling { Version = 1 };
             if (GetProcessInformation(handle, 4, ref saving, Marshal.SizeOf(typeof(Throttling))) && (saving.ControlMask & 1) == 0)
             {
-                saving = new Throttling { Version = 1, ControlMask = 1, StateMask = 1 };
-                if (SetProcessInformation(handle, 4, ref saving, Marshal.SizeOf(typeof(Throttling)))) done |= DidSaving;
+                // Además de gastar menos, que no despierte al procesador a cada rato con un reloj más fino que el de Windows (Windows 11).
+                saving = new Throttling { Version = 1, ControlMask = 5, StateMask = 5 };
+                if (!SetProcessInformation(handle, 4, ref saving, Marshal.SizeOf(typeof(Throttling)))) { saving = new Throttling { Version = 1, ControlMask = 1, StateMask = 1 }; if (!SetProcessInformation(handle, 4, ref saving, Marshal.SizeOf(typeof(Throttling)))) saving.StateMask = 0; }
+                if (saving.StateMask != 0) done |= DidSaving;
             }
             return done;
         }
@@ -4327,7 +4412,7 @@ public static class GameBooster
 // los congela. Se despiertan en el momento en que pasan adelante: Windows avisa el cambio de ventana, no hay que estar preguntando.
 public static class Sleeper
 {
-    private sealed class Nap { public int Id; public long Born; public uint Done; public string Name, Path; public DateTime Since, Trimmed; public HashSet<string> Chain; public bool Soft { get { return (Done & GameBooster.DidCede) != 0; } } }
+    private sealed class Nap { public int Id; public long Born; public uint Done; public string Name, Path; public DateTime Since, Trimmed; public long Peak, Floor; public int Warm; public HashSet<string> Chain; public bool Soft { get { return (Done & GameBooster.DidCede) != 0; } } }
     private delegate void FrontChanged(IntPtr hook, uint kind, IntPtr window, int obj, int child, uint thread, uint time);
     private delegate bool WindowFound(IntPtr window, IntPtr data);
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] private struct Entry { public uint Size, Usage; public int Id; public IntPtr Heap; public uint Module, Threads; public int Parent; public int Priority; public uint Flags; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string File; }
@@ -4619,6 +4704,34 @@ public static class Sleeper
         }
     }
 
+    // ---- A quién sacarle memoria. Vaciarlos a todos por igual hace trabajar al disco por nada: conviene empezar por los que más devuelven,
+    // parar cuando ya alcanza y no insistir con el que la vuelve a llenar enseguida, porque ese la está usando.
+    public sealed class Room { public int Id, Unused, Rebounds; public string Name = ""; public long Bytes; }
+    public const long LeastRoom = 2097152;
+    public static List<Room> Choose(List<Room> all, long need)
+    {
+        var some = all.FindAll(one => one.Bytes >= LeastRoom); some.Sort((a, b) => { int by = Worth(b).CompareTo(Worth(a)); return by != 0 ? by : a.Id.CompareTo(b.Id); });
+        // Un programa dormido no devuelve todo lo que ocupa: parte la comparte con otros.
+        var picked = new List<Room>(); double sum = 0; foreach (var one in some) { if (sum >= need) break; picked.Add(one); sum += 0.7 * one.Bytes; }
+        return picked;
+    }
+    private static double Worth(Room one) { return one.Bytes * (1 + Math.Min(7, one.Unused) / 7.0) / (1 + one.Rebounds); }
+    // Minutos hasta volver a pedirle memoria al mismo: media hora, y cuatro veces más por cada vez que la recuperó. Como mucho, un día.
+    public static double Patience(int rebounds) { return Math.Min(1440, 30 * Math.Pow(4, rebounds)); }
+    // ¿Volvió a llenar lo que se le sacó?
+    public static bool Rebounded(long peak, long floor, long now) { return peak - floor >= LeastRoom && now - floor >= 0.6 * (peak - floor); }
+    private static readonly Dictionary<string, int> rebounds = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+    public static int Rebounds(string name) { lock (gate) { int count; return rebounds.TryGetValue(name, out count) ? count : 0; } }
+    public static bool Ready { get { return keep != null; } }
+    private static uint[] spareCores;
+    [StructLayout(LayoutKind.Sequential)] private struct MemoryUse_ { public uint Size, Faults; public UIntPtr Peak, Now, PeakPaged, Paged, PeakOther, Other, File, PeakFile; }
+    [DllImport("psapi.dll")] private static extern bool GetProcessMemoryInfo(IntPtr process, ref MemoryUse_ data, uint size);
+    private static long InMemory(int id)
+    {
+        IntPtr handle = OpenProcess(0x1000, false, id); if (handle == IntPtr.Zero) return 0;
+        try { var data = new MemoryUse_(); data.Size = (uint)Marshal.SizeOf(data); return GetProcessMemoryInfo(handle, ref data, data.Size) ? (long)data.Now.ToUInt64() : 0; } finally { CloseHandle(handle); }
+    }
+
     private static long released;
     // Memoria que devolvieron los dormidos desde la última vez que se preguntó.
     public static long TakeReleased() { return Interlocked.Exchange(ref released, 0); }
@@ -4637,7 +4750,9 @@ public static class Sleeper
             try { var entry = new Entry(); entry.Size = (uint)Marshal.SizeOf(typeof(Entry)); if (Process32FirstW(snapshot, ref entry)) do parents[entry.Id] = entry; while (Process32NextW(snapshot, ref entry)); }
             finally { CloseHandle(snapshot); }
             int load = GameBooster.Memory(); bool tight = load > 100 - tightAt; long room = GameBooster.FreeMemory(); int shrunk = 0; DateTime today = DateTime.Now;
-            DateTime now = DateTime.UtcNow; int added = 0; var next = new Dictionary<int, Mark>();
+            DateTime now = DateTime.UtcNow; int added = 0; var next = new Dictionary<int, Mark>(); var rooms = new List<Room>(); var judged = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            // Cuánto falta para volver a tener margen, con un poco de más: así no hay que repetirlo en la vuelta que sigue. Con 100 lo pidió la persona: todo lo que se pueda.
+            bool all = tightAt >= 100; long need = all || !tight ? long.MaxValue : (long)(GameBooster.TotalMemory() * Math.Min(1.0, (tightAt + 5) / 100.0)) - room;
             lock (gate)
             {
                 foreach (int id in new List<int>(naps.Keys)) if (!parents.ContainsKey(id) || GameBooster.BornAt(id) != naps[id].Born) naps.Remove(id);
@@ -4657,8 +4772,16 @@ public static class Sleeper
                         Rested(nap.Name, nap.Path, now);
                         // Falta memoria y este sigue dormido: también cede la suya. Cada tanto: repetirlo seguido haría trabajar al disco.
                         // Si no falta, la cede una sola vez: pronto el que casi no usás, y a la media hora los demás si la PC va por la mitad.
-                        bool rare = UseWatch.Unused(nap.Name, today) >= 3; double asleep = (now - nap.Since).TotalMinutes;
-                        if (tight ? (now - nap.Trimmed).TotalMinutes >= 30 : nap.Trimmed == DateTime.MinValue && (rare ? asleep >= 10 : load >= 50 && asleep >= 30)) { Shrink(id); nap.Trimmed = now; shrunk++; }
+                        int unused = UseWatch.Unused(nap.Name, today); bool rare = unused >= 3; double asleep = (now - nap.Since).TotalMinutes, since = (now - nap.Trimmed).TotalMinutes;
+                        // ¿Sirvió lo de la vez pasada? Si ya la recuperó, la próxima se espera más; si no, se le perdona una.
+                        int times; rebounds.TryGetValue(nap.Name, out times);
+                        if (nap.Peak > 0 && since >= 2)
+                        {
+                            bool again = Rebounded(nap.Peak, nap.Floor, InMemory(id)); if (again || since >= 30) { nap.Peak = 0; if (judged.Add(nap.Name)) { times = again ? Math.Min(4, times + 1) : Math.Max(0, times - 1); rebounds[nap.Name] = times; } }
+                        }
+                        if (all ? times < 2 : tight ? since >= Patience(times) : nap.Trimmed == DateTime.MinValue && times < 2 && (rare ? asleep >= 10 : load >= 50 && asleep >= 30)) rooms.Add(new Room { Id = id, Name = nap.Name, Bytes = InMemory(id), Unused = unused, Rebounds = times });
+                        // Duerme pero sigue gastando: a los núcleos que sobran, lejos de lo que estás usando.
+                        nap.Warm = cores > 0.05 ? nap.Warm + 1 : 0; if (nap.Warm == 2) { if (spareCores == null) spareCores = GameBooster.SpareCores(); nap.Done |= GameBooster.Yield(id, spareCores); }
                     }
                 }
                 foreach (var entry in parents.Values)
@@ -4699,9 +4822,10 @@ public static class Sleeper
                     if (done == 0) continue;
                     // El disco y la placa de video también son primero para lo que estás usando. Al despertar vuelve todo.
                     done |= GameBooster.Yield(entry.Id, null);
-                    var fresh = new Nap { Id = entry.Id, Born = born, Done = done, Name = name, Path = path, Since = now, Chain = chain }; naps[entry.Id] = fresh; added++;
-                    if (tight) { Shrink(entry.Id); fresh.Trimmed = now; shrunk++; }
+                    naps[entry.Id] = new Nap { Id = entry.Id, Born = born, Done = done, Name = name, Path = path, Since = now, Chain = chain }; added++;
+                    int spent; rebounds.TryGetValue(name, out spent); if (tight && spent < 2) rooms.Add(new Room { Id = entry.Id, Name = name, Bytes = InMemory(entry.Id), Unused = UseWatch.Unused(name, today), Rebounds = spent });
                 }
+                foreach (var one in Choose(rooms, need)) { var nap = naps[one.Id]; Shrink(one.Id); nap.Peak = one.Bytes; nap.Floor = InMemory(one.Id); nap.Trimmed = now; shrunk++; }
                 marks = next; Save();
             }
             if (shrunk > 0) Interlocked.Add(ref released, Math.Max(0, GameBooster.FreeMemory() - room));
@@ -5976,7 +6100,7 @@ public class HistoryChart : Control
     {
         values = newValues ?? new double[0];
         labels = newLabels ?? new string[0];
-        details = newDetails ?? new string[0];
+        details = Array.ConvertAll(newDetails ?? new string[0], one => Idioma.T(one));
         positions = newPositions ?? new double[0];
         hover = -1;
         AccessibleName = string.Join("; ", details.Length > 60 ? new string[0] : details);
@@ -6038,7 +6162,8 @@ public class HistoryChart : Control
             double room = Math.Max((top - low) * 0.15, top * 0.02);
             low = Math.Max(0, low - room); top += room;
         }
-        double step = NiceStep(top - low, 4);
+        // En un gráfico bajo entran menos renglones: si no, los números del eje se pisan.
+        double step = NiceStep(top - low, Math.Max(1, Math.Min(4, (int)(plot.Height / (small.Height * 1.5f)) - 1)));
         low = Math.Floor(low / step) * step;
         top = Math.Ceiling(top / step) * step;
         using (var grid = new Pen(LineColor, 1))
@@ -7503,7 +7628,14 @@ public static class Painter
         public bool Dark; public IDictionary Hues; public string Part;
     }
 
-    private static object Bare(object value) { var wrapped = value as System.Management.Automation.PSObject; return wrapped == null ? value : wrapped.BaseObject; }
+#if SOLA
+    internal static object Bare(object value) { return value; }
+#else
+    // Solo en las pruebas, que se corren desde PowerShell: el programa se compila con SOLA y no lo carga.
+    internal static object Bare(object value) { return value == null || value is Color || value is string ? value : Unwrap(value); }
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static object Unwrap(object value) { var wrapped = value as System.Management.Automation.PSObject; return wrapped == null ? value : wrapped.BaseObject; }
+#endif
 
     private static bool Is(string role, string name) { return string.Equals(role, name, StringComparison.OrdinalIgnoreCase); }
 
@@ -7671,6 +7803,7 @@ public static class PcLook
     [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)] private static extern int CM_Locate_DevNodeW(out uint node, string id, uint flags);
     [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)] private static extern int CM_Get_DevNode_PropertyW(uint node, ref PropertyKey key, out uint type, byte[] data, ref uint size, uint flags);
 
+#if !SOLA
     // Lo que devuelve ConvertFrom-Json, en tablas y listas comunes. Pasa con cada archivo de datos que se lee.
     public static object Table(object value)
     {
@@ -7692,6 +7825,7 @@ public static class PcLook
         foreach (object item in many) list.Add(Table(item));
         return list.ToArray();
     }
+#endif
 
     public static int Cores() { int all = (int)GetActiveProcessorCount(0xFFFF); return all > 0 ? all : Environment.ProcessorCount; }
 
@@ -7875,7 +8009,7 @@ public static class Maker
             {
                 Control control = item.Control; int one, tall;
                 control.Top = (int)Math.Round(row.Top + item.Shift + push);
-                object given = room == null ? null : room[control]; int wide = given == null ? 0 : Convert.ToInt32(given is System.Management.Automation.PSObject ? ((System.Management.Automation.PSObject)given).BaseObject : given);
+                object given = room == null ? null : room[control]; int wide = given == null ? 0 : Convert.ToInt32(Painter.Bare(given));
                 var most = new Size(Math.Max(S(120), wide != 0 ? wide : card.Width - control.Left - S(22)), 0);
                 var flow = control as FlowLayoutPanel;
                 if (flow != null)

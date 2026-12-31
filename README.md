@@ -14,7 +14,7 @@
   <a href="../../releases/latest"><img src="https://img.shields.io/github/v/release/marcoscd2203/clean-ia-app?label=versi%C3%B3n&color=1f8f6a" alt="Última versión"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4" alt="Windows 10 y 11">
   <img src="https://img.shields.io/badge/permisos%20de%20administrador-no%20hacen%20falta-1f8f6a" alt="Sin permisos de administrador">
-  <img src="https://img.shields.io/badge/datos-no%20salen%20de%20tu%20PC-1f8f6a" alt="Los datos no salen de tu PC">
+  <img src="https://img.shields.io/badge/tus%20archivos-no%20salen%20de%20tu%20PC-1f8f6a" alt="Tus archivos no salen de tu PC">
 </p>
 
 <p align="center">
@@ -219,15 +219,15 @@ Los dos instaladores actualizan cualquier versión anterior. Para desinstalarla,
 | | |
 |---|---|
 | **Sistema** | Windows 10 u Windows 11, de 64 bits |
-| **Componentes** | PowerShell 5.1 y .NET Framework 4.6 o posterior, que ya vienen con Windows. El instalador `.exe` lo comprueba y ofrece agregar lo opcional que falte (fotos WebP y HEIC, winget) |
+| **Componentes** | .NET Framework 4.6 o posterior y, solo para actualizarse, PowerShell 5.1: ya vienen con Windows. El instalador `.exe` lo comprueba y ofrece agregar lo opcional que falte (fotos WebP y HEIC, winget) |
 | **Espacio** | Unos 6 MB en el disco |
 | **Equipo** | Cualquier PC que mueva Windows 10. No necesita placa de video |
 | **Permisos** | Los de tu usuario. Solo pide permiso de administrador para lo de Windows (por ejemplo, componentes viejos o algunos ajustes de Optimizar), y siempre te pregunta antes |
-| **Internet** | Solo para buscar actualizaciones. Lo opcional que la usa: actualizar programas con winget y el Asistente |
+| **Internet** | Para buscar actualizaciones y contar las PC de cada versión. Lo opcional que la usa: actualizar programas con winget y el Asistente |
 
 ## Privacidad y seguridad
 
-- Todo pasa en tu PC: no manda datos a ningún lado, salvo lo que le preguntes al Asistente si lo aceptás. El uso de las aplicaciones sale de lo que ya anota Windows.
+- Todo pasa en tu PC. Salen dos cosas: lo que le preguntes al Asistente, si lo aceptás, y una vez por día el número de versión con un código al azar, para saber cuántas PC están al día. No lleva nada tuyo ni de tu PC, el servidor no guarda la dirección de internet y se apaga en **Ajustes › Actualizaciones**. El uso de las aplicaciones sale de lo que ya anota Windows.
 - Solo limpia el perfil del usuario que la abre. Lo que no es caché va a la cuarentena, nunca directo a la basura.
 - Cada acción queda anotada en `%LOCALAPPDATA%\LimpiadorIA\registro-limpieza.log`, y se ve desde **Historial › Registro**.
 - Solo instala actualizaciones firmadas por el autor.

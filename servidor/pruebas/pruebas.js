@@ -5,17 +5,20 @@ const CLAVE = 'clave-de-mentira';
 
 // Lo mínimo de D1 que usa el servidor.
 function baseFalsa() {
-  const uso = new Map(); let sal = null;
+  const uso = new Map(), pcs = new Map(); let sal = null;
   const correr = (q, v) => {
     if (q.startsWith('CREATE')) return null;
+    if (q.startsWith('DELETE FROM versiones')) { for (const [k, x] of pcs) if (x.dia < v[0]) pcs.delete(k); return null; }
+    if (q.startsWith('INSERT INTO versiones')) { if (pcs.size < v[3] || pcs.has(v[0])) pcs.set(v[0], { version: v[1], dia: v[2] }); return null; }
+    if (q.startsWith('SELECT version')) { const r = new Map(); for (const x of pcs.values()) if (x.dia >= v[0]) { const y = r.get(x.version) ?? { version: x.version, pc: 0, ultimo: '' }; y.pc++; if (x.dia > y.ultimo) y.ultimo = x.dia; r.set(x.version, y); } return [...r.values()]; }
     if (q.startsWith('SELECT valor')) return sal && sal[0] === v[0] ? { valor: sal[1] } : null;
     if (q.startsWith('INSERT OR IGNORE INTO sal')) { sal ??= v; return null; }
     if (q.startsWith('DELETE')) return null;
     if (q.startsWith('INSERT INTO uso')) { const k = v[0] + '|' + v[1], n = uso.get(k) ?? 0; if (n && n >= v[2]) return null; uso.set(k, n + 1); return { veces: n + 1 }; }
     throw new Error('consulta desconocida: ' + q);
   };
-  const prepare = (q) => { let v = []; const p = { bind: (...x) => { v = x; return p; }, first: async (c) => { const f = correr(q, v); return c ? f?.[c] ?? null : f; } }; return p; };
-  return { uso, prepare, batch: async (l) => { for (const p of l) await p.first(); } };
+  const prepare = (q) => { let v = []; const p = { bind: (...x) => { v = x; return p; }, run: async () => { correr(q, v); return {}; }, all: async () => ({ results: correr(q, v) }), first: async (c) => { const f = correr(q, v); return c ? f?.[c] ?? null : f; } }; return p; };
+  return { uso, pcs, prepare, batch: async (l) => { for (const p of l) await p.first(); } };
 }
 
 function entorno(cambios = {}) {
@@ -65,6 +68,10 @@ export async function probar() {
     await prueba('pedidos mal hechos no gastan', async () => { const e = entorno(); for (const x of ['no es json', 'null', '[]', {}, { contexto: 1, entrada: 'x' }, { ...bueno, entrada: '  ' }, { ...bueno, contexto: 'x'.repeat(12001) }, { ...bueno, entrada: 'x'.repeat(12001) }]) igual(await codigo(await pedir(e, x)), '400 pedido'); igual(await codigo(await pedir(e, 'x'.repeat(80001))), '413 pedido'); igual(llamadas.length, 0); igual(e.base.uso.size, 0); });
     await prueba('sin clave puesta', async () => { const e = entorno({ GEMINI_API_KEY: undefined }); igual(await codigo(await pedir(e)), '503 sin_clave'); igual((await (await pedir(e, null, { metodo: 'GET', ruta: '/v1/estado' })).json()).listo, false); });
     await prueba('estado y rutas', async () => { igual(await (await pedir(entorno(), null, { metodo: 'GET', ruta: '/v1/estado' })).text(), '{"listo":true}'); igual((await pedir(entorno(), null, { metodo: 'GET' })).status, 405); igual((await pedir(entorno(), null, { metodo: 'GET', ruta: '/' })).status, 404); });
+    const a = 'a'.repeat(32), b = 'b'.repeat(32), avisar = (e, codigo_, version) => pedir(e, { codigo: codigo_, version }, { ruta: '/v1/version' }), ver = async (e) => (await pedir(e, null, { metodo: 'GET', ruta: '/v1/versiones' })).json();
+    await prueba('versiones: cuenta cada PC una vez y muestra solo cantidades', async () => { const e = entorno(); for (const [c, v] of [[a, '2.9.0'], [b, '2.10.0'], ['c'.repeat(32), '2.9.0'], [a, '2.10.0']]) igual((await avisar(e, c, v)).status, 200); const r = await ver(e); igual(r.pc, 3); igual(r.versiones.map((x) => `${x.version}=${x.pc}`).join(), '2.10.0=2,2.9.0=1'); cierto(!JSON.stringify(r).includes(a), 'se ve el código'); igual(llamadas.length, 0); });
+    await prueba('versiones: no guarda la dirección, y olvida las que ya no avisan', async () => { const e = entorno(); await avisar(e, a, '2.9.0'); igual(JSON.stringify(Object.keys(e.base.pcs.get(a))), '["version","dia"]'); igual(e.base.uso.size, 0); e.base.pcs.set(b, { version: '1.0.0', dia: '2020-01-01' }); igual((await ver(e)).pc, 1); await avisar(e, a, '2.9.0'); igual(e.base.pcs.size, 1); });
+    await prueba('versiones: rechaza lo que no es un aviso', async () => { const e = entorno(); for (const [c, v] of [['x', '1.0.0'], [a, '1.0'], [a, '1.0.0; DROP'], [a.toUpperCase(), '1.0.0'], [1, '1.0.0'], [a, null]]) igual(await codigo(await avisar(e, c, v)), '400 pedido'); igual(await codigo(await pedir(e, 'null', { ruta: '/v1/version' })), '400 pedido'); igual(await codigo(await pedir(e, 'x'.repeat(201), { ruta: '/v1/version' })), '413 pedido'); igual(e.base.pcs.size, 0); igual(await codigo(await pedir(entorno({ USO: undefined }), { codigo: a, version: '1.0.0' }, { ruta: '/v1/version' })), '500 servidor'); });
     await prueba('IPv6: cuenta la red', async () => { igual(quienEs('2001:0db8:1:2:aaaa::1'), '2001:db8:1:2'); igual(quienEs('2001:db8:1:2:ffff:1:2:3'), '2001:db8:1:2'); igual(quienEs('2001:db8::1'), '2001:db8:0:0'); igual(quienEs('1.2.3.4'), '1.2.3.4'); });
   } finally { globalThis.fetch = real; }
   return resultados;

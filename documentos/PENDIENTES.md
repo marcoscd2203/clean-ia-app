@@ -1,6 +1,6 @@
 ﻿# Pendientes de NitroSweep PC Optimizer (antes Clean IA App)
 
-Actualizado el **30/12/2026**. Versión publicada: **2.36.4**. El contexto general está
+Actualizado el **31/12/2026**. Versión publicada: **2.36.12**; la **3.0.0** está lista para publicar. El contexto general está
 en [`TRASPASO.md`](TRASPASO.md).
 
 **Pruebas (29/12):** el usuario confirmó que ya probó todas las funciones de las versiones anteriores a la 2.33.0. Esas casillas están marcadas
@@ -11,12 +11,70 @@ en [`TRASPASO.md`](TRASPASO.md).
 - **Lo que necesita tiempo:** los límites de `carga.json` (desde el 1/1/2027), `limpiador.json` y la historia de temperaturas.
 - **Tareas:** capturas nuevas del README, respaldo de la clave, certificado y las mejoras de la sección 5.
 
+## 0. RETOMAR ACÁ (corte del 31/12/2026, por cambio de cuenta)
+
+**Pedido vigente del usuario:** terminar toda la mudanza a C# (ventana y motor, sin PowerShell) en una sola tanda y recién entonces publicar **una única actualización grande**. No perder ninguna función ni la interfaz: se controla con `PARIDAD.md` (**549 de 549**, 31/12). La 2.36.13 no salió suelta: va adentro de la **3.0.0**. La versión publicada sigue siendo la 2.36.12.
+
+**Pedido del usuario del 31/12, en este orden:** terminar la mudanza; hacer todas las pruebas necesarias; aligerar el programa lo más posible **sin tocar interfaz, animaciones ni funciones**, midiendo antes y después; publicar la versión nueva, y comprobar que las PC tomaron la actualización (la suya, por la versión instalada; las demás, por las descargas del Release).
+
+**Sumado por el usuario el 31/12: registro de versiones.** Que se pueda saber cuántas PC tienen el programa y cuántas están en la última versión. Plan: la app manda una vez por día, al Worker propio, un código al azar y su versión, nada más: ni nombre, ni usuario, ni dirección guardada. Hay que cambiar lo que promete el README («no manda datos», y la insignia), contarlo en «Qué trae» y dejar cómo apagarlo. El Worker lo pega el usuario en Cloudflare. Hasta que todas tengan esa versión, las viejas no se ven.
+
+**Dónde está todo:** rama `claude/ventana-csharp`, PR 88 en borrador. Copia de trabajo `D:\Clean App\.claude\worktrees\strange-bassi-d83c71`. La carpeta `.codex/` es ajena: no se toca ni se sube.
+
+**Listo y probado:** Inicio, Limpieza, Sugerencias, Aplicaciones, Disco, Cuarentena, Arranque e Historial. Disco: 123 comprobaciones bien y los mismos resultados que el motor en 5 discos, 4 unidades y 237 rutas; 59 MB con las ocho páginas.
+
+**Etapa 4b, lista y probada (31/12, más tarde): `Fondo.cs`.** Limpieza cierra y vuelve a abrir programas, limpia lo de Windows con permiso y tiene «Limpieza a fondo»; Inicio limpia de verdad y muestra «¿Qué limpiaría?»; F5 anda. En la PC del usuario dio lo mismo que el motor en todo: 5 discos, 264 líneas de comandos, 960 casos de cachés que se vuelven a llenar y 673 de «¿toca limpiar?». Pruebas: `Pruebas/Fondo.Tests.ps1` (20).
+
+**Etapa 4d, lista y probada (31/12): `VentanaPares.cs` y lo nuevo de `Sugerencias.cs`.** Restos de programas que ya no están, fotos parecidas, videos repetidos, comparar lado a lado y ofrecer que una categoría se maneje sola. En la PC del usuario dio lo mismo que el motor: 44 programas que ya no están, 2 restos, 117 fotos (5 parecidas) y 4 videos (ninguno repetido). Pruebas: `Pruebas/Pares.Tests.ps1` (57). De paso se arregló que la lista perdía las tildes al cambiar el tamaño de la letra; le pasaba también a la versión publicada.
+
+**Etapa 2b, lista y probada (31/12): `VentanaBuscar.cs` y el inglés.** Buscador (Ctrl+K y la lupa) con las 37 acciones de la versión completa, Ctrl+1 a 9 y Ctrl+Tab, «Compartir» con los mismos números que el motor, y las ocho páginas en inglés. Las acciones de páginas que todavía no pasaron avisan que están en la versión completa: al hacer cada etapa, hay que ponerles su función en la tabla de `SearchIndex`. Del menú solo falta el número de Diagnóstico (etapa 6). Memoria en inglés: 59 MB con todo abierto. Pruebas: `Pruebas/Buscar.Tests.ps1` (37).
+
+**Etapa 6 y Juegos, listas (31/12): Optimizar, Diagnóstico y Juegos en C#** (`Ajustes.cs`, `Procesos.cs`, `Analisis.cs`, `Revision.cs`, `Juegos.cs` y sus `Ventana…`). Pruebas: `Ajustes` 35, `Procesos` 59, `Revision` 24 y `Juegos` 21, todas bien. De paso se arregló «Agrupar los servicios de Windows», que fallaba siempre.
+
+**Herramientas, lista y probada (31/12): `Utiles.cs` y `VentanaHerramientas.cs`.** Las 14 herramientas, sus diálogos, las tareas programadas y la copia de partidas al terminar de jugar. Lo que anota la ventana nueva lo lee el motor, y al revés. Pruebas: `Pruebas/VentanaHerramientas.Tests.ps1` (29). Se abrieron con datos los diálogos de Optimizar, Diagnóstico y Herramientas, y se marcaron en `PARIDAD.md`. La copia de partidas «una vez por día» falta llamarla desde la bandeja: `AutoSaves()`.
+
+**Asistente, listo y probado (31/12): `Asistente.cs` y `VentanaAsistente.cs`.** Charla, «Qué ve», permiso, planes, botón «Gemini» en nueve páginas y las revisiones solas en Optimizar, Arranque, Juegos y al terminar una partida. Pruebas: `Pruebas/VentanaAsistente.Tests.ps1` (35), letra por letra contra el motor y con el servidor de mentira. Sin probar: una pregunta al servidor real y una partida real. Sigue la bandeja.
+
+**Ajustes, lista y probada salvo lo que depende de la bandeja, el Asistente y las actualizaciones (31/12): `Preferencias.cs` y `VentanaAjustes.cs`.** Pruebas: `Pruebas/VentanaAjustes.Tests.ps1` (11), comparadas con el motor. En `PARIDAD.md` quedan sin marcar el atajo global, la bandeja, abrirme como administrador, Gemini solo, el clic derecho, buscar versiones, volver a la anterior y los dos botones que abren el registro y la carpeta.
+
+**Rendimiento, lista y probada (31/12): `Rendimiento.cs` y `VentanaRendimiento.cs`.** Medición en vivo de las seis piezas, ventiladores, guía para conectarlos, velocidades, lector de la placa madre, refrigeración líquida y «Límite por programa». Mide solo con la página a la vista. Las órdenes a los ventiladores dieron lo mismo que el motor en 960 combinaciones, y los textos de la refrigeración, en 180. Pruebas: `Pruebas/VentanaRendimiento.Tests.ps1` (7). Lo de los botones de Gemini va con el Asistente y «Prueba de velocidad», con Herramientas.
+
+**Sin probar de verdad**, porque borra o pide permiso: una partida real con el modo juego, medir FPS, subir los Hz, cambiar de verdad la velocidad de un ventilador, instalar el lector, limpiar lo de Windows (descargas, controladores, componentes) y «Limpiar lo marcado» de la limpieza a fondo sobre el disco real.
+
+**Próximos pasos, en orden:**
+- [x] Bandeja, relevo con el guardián, actualizaciones y registro de versiones en C#. El programa compilado ya no carga PowerShell; solo lo usa el reemplazo del archivo al actualizarse.
+- [x] Ensayo del salto 2.36.12 a 3.0.0 con copias aisladas, con ventana y desde la bandeja, y de la 3.0.0 buscando, bajando, comprobando la firma e instalando sola.
+- [ ] **Lo hace el usuario:** pegar `servidor/src/index.js` en «Edit code» del Worker `clean-ia-app`. Sin eso el registro de versiones no cuenta; la app lo intenta callada cada hora.
+- [ ] Publicar la 3.0.0: PR 88 a `main`, etiqueta `v3.0.0`, firma del usuario, página web, versión de su PC, descargas y `/v1/versiones`.
+- [ ] Después: sacar la ventana y el motor en PowerShell del repositorio. Hoy no van en el programa, pero las pruebas comparan contra ellos y el Release usa `Motor.ps1`.
+
+**Contarle al usuario en el cierre** qué sirvió del análisis externo que pegó: se corrigió el análisis completo repetido (2.36.13); el agente en C#, liberar la interfaz al cerrar, las señales en lugar del reloj y la pausa al jugar ya estaban; se descartaron los 3-8 MB en la bandeja (.NET solo ya ocupa más) y el modo de eficiencia (ganancia sin comprobar).
+
 ## 1. Publicación
 
-- [ ] **2.36.12** (rama `claude/actualizar-sin-cupo`): actualizarse aunque GitHub no dé más consultas. Falta publicarla.
+- [ ] **2.36.13** (rama `claude/analisis-una-vez`): el análisis de fondo, una vez por día como mucho. No sale suelta: el usuario pidió una sola actualización grande con el motor nuevo (31/12). Ya está unida a `claude/ventana-csharp`.
+- [x] **2.36.12** (rama `claude/actualizar-sin-cupo`): actualizarse aunque GitHub no dé más consultas. Publicada y firmada el 31/12 (PR 89), con la web al día.
 - [ ] Averiguar qué programa de la PC gasta las 60 consultas por hora de GitHub.
 
-La **2.36.11** (rama `claude/motor-csharp-9`, PR 87 fusionado) está en marcha: si una actualización choca con el programa ocupado, el guardián reintenta en una hora y no en seis.
+**Pasar la ventana y el motor a C#** (pedido del 31/12; rama `claude/ventana-csharp`). Cada etapa se compara con la de siempre antes de reemplazarla, y la app actual sigue entera hasta el final:
+
+- [x] 1. Marco y Historial, solo lectura: 33 MB contra 214.
+- [x] 2. Guardar ajustes con el turno compartido, letra al cambiar el tamaño, número de Cuarentena.
+- [x] 2b. Inglés, buscador, «Compartir», atajos de teclado y números del menú. El de Diagnóstico va con la etapa 6 y el cambio de idioma desde Ajustes, con la 8.
+- [x] 3. Cuarentena: 38 MB con las dos páginas. Desde la etapa 5 restaura también el registro, los datos de la Store y lo que pide permiso.
+- [x] 3b. Inicio: 42 MB con las tres páginas. Quedan en «—» lo listo para limpiar, las sugerencias y la nota de la PC, hasta pasar Limpieza y Diagnóstico.
+- [x] 4. Limpieza: mismo catálogo y mismos tamaños que el motor; 43 MB con las cuatro páginas y el análisis hecho.
+- [x] 4b. Lo de Windows (pide permiso), cerrar un programa para limpiarlo, «Limpieza a fondo», «¿Qué limpiaría?» y la limpieza automática. Falta que la bandeja la llame sola: va con la etapa 8.
+- [x] 4c. Sugerencias: mismas reglas, puntajes y aprendizaje que el motor; 0,6 s contra 1,8 con el disco ya leído.
+- [x] 4d. Restos de programas desinstalados, fotos parecidas, videos repetidos, comparar dos archivos lado a lado y ofrecer volver automática una categoría. De Sugerencias queda solo el botón de Gemini, que va con el Asistente (etapa 8).
+- [x] 5a. Aplicaciones y Arranque, con desinstalar, forzar, restos, winget y volver a instalar: 55 MB con las siete páginas. En la PC del usuario, las 104 aplicaciones, los 14 del arranque y los restos de 11 programas dan lo mismo que el motor.
+- [x] 5b. Disco: lista, mapa, papelera, salud, optimizar discos, archivos grandes, espacio de Windows, WSL y Docker, llevar a otra unidad y «¿Qué es esto?». 59 MB con las ocho páginas.
+- [x] 6. Optimizar y Diagnóstico.
+- [x] 7. Juegos, Rendimiento y Herramientas.
+- [x] 8. Ajustes y Asistente, y las tareas de la bandeja que hoy abren la app completa.
+- [x] 9. Reemplazar la ventana de siempre y sacar PowerShell del programa (3.0.0).
+
+La **2.36.11** se publicó el 31/12 (PR 87) y trae: si una actualización choca con el programa ocupado, el guardián reintenta en una hora y no en seis.
 
 La **2.36.10** (PR 86, rama `claude/motor-csharp-8`) está en marcha: los accesos directos del menú Inicio se recuerdan entre análisis. Falta pasar las pruebas en GitHub y publicar.
 

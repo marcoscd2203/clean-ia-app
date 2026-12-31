@@ -1,6 +1,6 @@
 ﻿# Traspaso del proyecto NitroSweep PC Optimizer (antes «Clean IA App» y «Limpiador de IA»)
 
-Estado al **30/12/2026**, con la 2.36.2 publicada. Documento para seguir el trabajo desde otra cuenta u otra sesión de Claude sin perder
+Estado al **31/12/2026**, con la 2.36.12 publicada y la mudanza a C# en marcha (rama `claude/ventana-csharp`, PR 88): **para seguir, empezá por la sección 0 de `PENDIENTES.md`**. Documento para seguir el trabajo desde otra cuenta u otra sesión de Claude sin perder
 nada. Leelo entero antes de tocar algo; después, [`PENDIENTES.md`](PENDIENTES.md) (bugs, pruebas sin hacer y plan)
 y [`README.md`](../README.md) (qué hace la app, para el usuario final).
 
@@ -17,7 +17,7 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 
 | Qué | Dónde |
 |---|---|
-| Código al día | `main` en GitHub, con la 2.36.8 publicada |
+| Código al día | `main` en GitHub, con la 2.36.12 publicada |
 | Copias de trabajo | `D:\Clean App\.claude\worktrees\`: una por sesión. Antes de usar una vieja, compararla con `origin/main` |
 | Carpeta principal | `D:\Clean App`: rama `main`. El 29/12 estaba 139 commits atrás: antes de trabajar ahí, traer lo último de GitHub |
 | GitHub | `https://github.com/marcoscd2203/clean-ia-app` (**público**), rama principal `main` |
@@ -372,12 +372,61 @@ usuarios. No hay forma de frenarlo después.
 - La espera la hace la versión instalada, no la nueva: el arreglo se nota recién en la actualización que sigue a la 2.10.1.
 - GitHub da 60 consultas por hora sin cuenta a cada conexión. Si se agotan, la app espera 15 minutos y vuelve a probar: pasó con la 2.10.1. Al probar, usar `gh` (con cuenta) y no `Invoke-RestMethod` a su API.
 
+### 3.0.0: toda la app en C# (31/12)
+
+- **El programa ya no carga PowerShell.** `Launcher.cs` abre `MainWindow.Host` (`VentanaBandeja.cs`). `/define:SOLA` marca el programa compilado; las pruebas compilan sin esa marca porque comparan contra el motor viejo. PowerShell queda solo en el guion que reemplaza el archivo al actualizarse (`Updates.Script`) y en el instalador.
+- **Medido con copias aisladas, misma PC y mismos datos, contra la 2.36.12:** memoria privada en calma de 215 a **68 MB**; procesador para abrir de 13,3 a **4 s**; quieta en unos 5 s contra 10; en reposo, cero en 30 s. En la bandeja, 24 MB. El `.exe`, de 9,8 a 8,5 MB: 5,1 son el lector de ventiladores.
+- **`Bandeja.cs`, `VentanaBandeja.cs`:** ícono, avisos, relevo con el guardián, atajo global, apertura y cierre. **`Actualizador.cs`, `VentanaActualizar.cs`:** buscar, firmar, instalar, volver a la anterior y mudarse a «solo mi cuenta».
+- **Registro de versiones:** `Updates.Count` manda una vez por día `{codigo, version}` a `/v1/version`; el código es al azar y vive en `version-avisada.json`, fuera de los ajustes que se exportan. `GET /v1/versiones` da cuántas PC tiene cada versión en los últimos 30 días. El servidor no guarda direcciones y olvida a los 90 días. Se apaga con `ContarVersion`. Las anteriores a la 3.0.0 no se cuentan.
+- **Para no abrir ni instalar nada en las pruebas** se reemplazan los campos `installer`, `starter` y `power` de la ventana.
+- **`UltimoAnalisis`** se anota al terminar cada análisis: si falta, con la ventana cerrada se repite cada media hora.
+- **«Pantalla de carga … se cierra enseguida» falla en esta PC** (2,3 s en el escritorio oculto), también con la 2.36.12. En GitHub pasa.
+
+### 2.36.13: el análisis de fondo, una vez por día (31/12)
+
+- **Qué pasaba:** la fecha se anotaba solo al avisar. Sin 1 GB para mostrar, cada vuelta de fondo repetía el análisis completo, y también después de cada limpieza automática con la ventana cerrada.
+- **`UltimoAnalisis`** (ajuste de esta PC, no se exporta) guarda cuándo terminó bien. `Test-SuggestionDue` pide un día desde el análisis y siete desde el aviso; una fecha futura o rota no frena.
+- **`Start-IdleRefresh`:** con la ventana cerrada y sin que toque, marca lo cargado como viejo (`$App.Loaded = $false`) para que se mida al abrir.
+- **Sale de un análisis externo del código** hecho sobre una versión vieja. Lo demás que proponía ya estaba: guardián en C#, `ShowSignal` en lugar del reloj de 400 ms, relevo al cerrar la ventana y pausa al jugar. Descartado: 3 a 8 MB en la bandeja, .NET solo ya ocupa más.
+
 ### 2.36.12: actualizarse sin cupo de GitHub (31/12)
 
 - **Qué pasó:** la PC del usuario no tomó la 2.36.9. La API de GitHub da 60 consultas anónimas por hora a cada conexión, sumando todos los programas, y estaba en cero: contestaba 403. La app no lo decía, volvía el guardián, y ese ya había marcado la versión hasta el siguiente tramo de seis horas.
 - **`Get-DirectRelease`:** si la API falla, arma el Release desde `releases/latest` (la redirección no gasta cupo) y la lista `firma.json`, comprobada con la clave del autor. Probado con el cupo en 0: bajó y verificó la 2.36.9 en 2,8 s. Por ese camino no hay notas de la versión.
 - **`$App.UpdateMiss`:** una descarga fallida deja el renglón `ocupada` para que el guardián pruebe en una hora.
 - **Para mirar el cupo:** `curl -s https://api.github.com/rate_limit` (no gasta).
+
+### Ventana entera en C#: etapas 1 a 3 (31/12)
+
+- **Pedido del usuario:** pasar todo a C# para bajar la memoria con la ventana abierta. Quedan unas 20.000 líneas de PowerShell; la ventana son 9.600.
+- **`Ventana.cs`:** marco completo (menú, temas, letra, guardián, ventana angosta) y la página Historial, con el registro y «Qué creció». Se abre con `--nativa [carpeta de datos] [imagen]`, solo lee y nadie llega a ella desde la app.
+- **Medido en copias aisladas, ventana abierta en calma:** 214 MB privados la de siempre, **33 MB la nueva** (56 residentes); a la vista en 150 ms y 0,4 s de procesador. PowerShell no se carga. Son 14 páginas menos y sin análisis: va a subir con cada una.
+- **Para no cargar PowerShell sin querer:** .NET lo trae al entrar a cualquier función que nombre `PSObject`. Por eso `Painter.Unwrap` va aparte. La prueba con imagen deja un `.txt` con lo que se cargó: ahí no tiene que estar `System.Management.Automation`.
+- **`Pruebas/Ventana.Tests.ps1`** compara cada dato con el que da el motor. Cada página nueva suma las suyas.
+- **Etapas 2 y 3:** `Data.Update` lee, cambia y guarda en un solo turno, y con el archivo dañado no escribe. `Quarantine` restaura y elimina como el motor; solo borra carpetas con el nombre del elemento adentro de una cuarentena. Con dos páginas, 38 MB.
+- **Inicio:** el pronóstico, lo liberado en el mes, las unidades y la actividad dan lo mismo que el motor. Con tres páginas, 42 MB.
+- **Pruebas:** todos los archivos cargan los mismos `.cs`, `Ventana.cs` incluido. En GitHub corren en un solo proceso: el primero que carga los ayudantes los fija para el resto.
+- **`Limpieza.cs`:** catálogo, medición y limpieza. Comparado en la PC del usuario: 22 orígenes idénticos y el mismo total byte por byte; mide en 0,46 s contra 1,2. Antes de borrar relee los ajustes y vuelve a pasar cada ruta por las tres barreras; con los ajustes dañados no borra. Lo abierto se omite.
+- **`Sugerencias.cs`:** búsqueda, puntaje, aprendizaje y paso a la cuarentena. Comparado en la PC del usuario campo por campo: 50 sugerencias iguales. Antes de mover vuelve a comprobar todo, y si no puede anotar algo en la lista de la cuarentena lo devuelve a su lugar.
+- **Que no se pierda nada (pedido del usuario, 31/12):** `documentos/PARIDAD.md` lista las 547 cosas de la versión completa (botones, columnas, ventanas, ajustes, mejoras, herramientas), sacadas del código por `Paridad.ps1`. Se marca con una x solo lo completo y probado. `Pruebas/Paridad.Tests.ps1` falla si algo no está en la lista, si algo marcado no está en C# o si se saca la versión completa con algo sin marcar.
+- **`Aplicaciones.cs`, `Desinstalar.cs`, `Winget.cs` y `VentanaApps.cs` (etapa 5a):** lista de programas y de la Store, arranque, desinstalador, restos y winget. Lo que pide administrador lo hace el mismo programa: se abre con `--permiso <quitar|restaurar|arranque> <carpeta> <SHA256 de la lista>`, comprueba la huella y hace solo eso (`Raised`); ya no hace falta un PowerShell aparte. La cuarentena guarda los mismos campos que el motor, así que lo quitado con una versión se restaura con la otra. Buscar restos: 9,9 s contra 31 en 11 programas, con los 268 renglones iguales.
+- **`Disco.cs` y `VentanaDisco.cs` (etapa 5b):** `WinQuery` le pregunta a Windows (WMI) por objetos COM, sin cargar `System.Management`; se lee con la opción 0, porque con la 48 .NET recibe solo la primera fila. `Disks`, `WindowsSpace`, `VirtualDisks`, `Mover` y `PathGuide` dan lo mismo que el motor: 5 discos, 4 unidades y 237 rutas sin diferencias. Lo que pide permiso va por `Raised` (`optimizar`, `windows`, `compactar`). `Quiet` corre lo de fondo de la ventana con prioridad baja.
+- **`Fondo.cs` (etapa 4b, lista):** Windows con permiso, cerrar y reabrir programas, limpieza a fondo y automática. Comparado con el motor sin diferencias y conectado a Limpieza e Inicio. Los trabajos largos nuevos van por `Work` en `Ventana.cs`.
+- **`VentanaPares.cs` y `VideoReader` en `Sugerencias.cs` (etapa 4d, lista):** los videos se leen con la biblioteca moderna de Windows, buscada por reflexión: no hay referencia al compilar. Usa los mismos `videos.json` y `fotos.txt` que el motor. Lo encontrado a pedido queda en `twins` entre un análisis y otro.
+- **`VentanaBuscar.cs` (etapa 2b, lista):** `Finder` (buscador y atajos), `Gain` (números de «Compartir») y sus ventanas.
+- **`Utiles.cs` y `VentanaHerramientas.cs` (etapa 7, lista):** `SaveBook` copia y recupera partidas, `GameDrive` dice qué juego conviene mudar, `SpeedBook` mide y compara, `WorkMode` frena y suelta (con `lock`: el reloj y el botón no se pisan), `Consent`, `OldDrivers`, `Eraser`, `Tidier`, `Chores` (tareas) y `MonthData` (informe). Escriben los mismos archivos que el motor. `toolTimer` late cada 20 s solo si hay tareas o modo trabajo. El campo `power` apaga o suspende de verdad: en las pruebas se reemplaza siempre.
+- **`Preferencias.cs` y `VentanaAjustes.cs` (etapa 8, primera parte):** `Preferences` guarda niveles y carpetas, instala y olvida la IA local, exporta e importa, y lee `Novedades.txt`. `Verbs` y `RunKey` (clic derecho y arranque) se cambian en las pruebas para no tocar el Windows real. Las casillas salen de `setWords`, que también usa el buscador. `Launcher` y `News` los pone quien abre la ventana. Al final de `VentanaAjustes.cs` quedan las funciones provisorias: atajo global, bandeja.
+- **`Asistente.cs` y `VentanaAsistente.cs` (etapa 8, segunda parte):** `Assistant` arma el resumen de la PC, pregunta al servidor y convierte los códigos en un plan (`Plan`, `Run`, `Say`); `AskJob.Stop()` corta el pedido. `Assistant.Server` se cambia en las pruebas. `GeminiReview(tipo, horas, partida)` hace las revisiones solas y `GeminiCard(página)` arma la tarjeta. `Maker.PageLayout` llama a `PageAgain`, que reacomoda la página una sola vez cuando un cartel cambia de alto.
+- **`Rendimiento.cs` y `VentanaRendimiento.cs` (etapa 7, lista):** `FanPlan` decide las órdenes al servicio de los ventiladores y explica la refrigeración; `ProgramLimits` frena y suelta los programas con límite. La página usa `PerfMonitor`, que ya estaba en C#, y le pasa a `Painter` los colores de cada pieza (`Hues`). Al cerrar la ventana, lo frenado se suelta y los ventiladores prestados a un juego vuelven a lo suyo.
+- **Etapa 6 y Juegos (listas):** `Ajustes.cs` (mejoras de Windows), `Procesos.cs` (qué trabaja de fondo), `Analisis.cs` (análisis de la PC), `Revision.cs` (Diagnóstico) y `Juegos.cs` (modo juego), cada una con su `Ventana…cs`. Los ajustes con sus valores de fábrica salen de `Opciones.cs`.
+- **El inglés de la ventana en C#:** no se cambia el código. `Textos.cs` (solo al compilar) lee las sumas de textos y arma frases con huecos: `"Moví " + n + " a la cuarentena"` es «Moví {0} a la cuarentena», y esa es la clave en `en.txt`. Al mostrar, `Idioma.T` reconoce la frase, traduce lo que va en los huecos y, si no la conoce, prueba por oraciones. Las frases con menos de 4 letras fijas no se reconocen, porque aparecen en cualquier texto. Los controles propios, las listas y las ayudas (`Hints`) ya llaman a `Idioma.T`; un control de Windows común, no.
+- **6 pruebas de `Aplicaciones` fallan en esta PC** por Pester 5 y sus `Mock` de `Start-Process`; en GitHub pasan. Comprobado el 31/12 corriendo la misma suite sobre el código anterior.
+- **Pruebas que usan el motor:** las rutas de datos se cambian en el mismo lugar donde se cargó `Motor.ps1`; con `$script:` dentro de una función de Pester el motor sigue viendo las de verdad y escribe ahí. `Pares.Tests.ps1` muda todas las rutas al empezar y se niega a seguir si alguna quedó afuera. `Aplicaciones.Tests.ps1` tarda más de 80 s y no se puede partir: todos sus bloques usan el mismo programa de mentira.
+- **Las páginas se arman con su tamaño real** (`Open`): armadas a 200 píxeles, las tarjetas con botones quedaban a medio acomodar.
+- **Pruebas a la vez:** `Ventana`, `Fondo` y `Cierre` comparten el turno `Local\LimpiadorIA.Limpieza`; de esas, una por vez. Las demás se pueden correr juntas.
+- **`Fuentes.ps1`:** la lista de los `.cs`, en un solo lugar para `Compilar.ps1` y las pruebas. Un archivo nuevo se suma ahí.
+- **Falta del marco:** el buscador, los otros números del menú, «Compartir» y el inglés.
+- **Medido también:** las 15 páginas juntas ocupan 24 MB; cargarlas o soltarlas por separado en PowerShell no cambia el total.
 
 ### 2.36.11: el guardián reintenta en una hora
 

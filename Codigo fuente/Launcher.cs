@@ -1,8 +1,6 @@
 ﻿using System;
 using System.Drawing;
 using System.IO;
-using System.Management.Automation;
-using System.Management.Automation.Runspaces;
 using System.Reflection;
 using System.Threading;
 using System.Windows.Forms;
@@ -25,6 +23,8 @@ internal static class Launcher
             if (args.Length == 3 && args[0] == "--fps" && int.TryParse(args[2], out parent)) return LiveFrames.Serve(args[1], parent);
             // Instala el lector de ventiladores: lo piden el instalador y la página Rendimiento, con permiso de administrador.
             if (args.Length == 1 && args[0] == "--sensores") { quiet = true; return FanReader.Install(); }
+            // Lo que la ventana en C# pide con permiso de administrador: hace solo lo de esa lista y se cierra.
+            if (args.Length == 4 && args[0] == "--permiso") { quiet = true; return Raised.Run(args); }
             if (args.Length == 0 && ShowRunning()) return 0;
             bool english = InEnglish(args);
             if (english)
@@ -32,12 +32,19 @@ internal static class Launcher
                 Idioma.Load(ReadResource("en-palabras.txt"));
                 Thread.CurrentThread.CurrentCulture = System.Globalization.CultureInfo.DefaultThreadCurrentCulture = System.Globalization.CultureInfo.GetCultureInfo("en-US");
             }
-            // En la bandeja alcanza con el guardián: PowerShell se carga recién cuando hace falta la app completa.
+            // La ventana con otra carpeta de datos, para probar: --nativa [carpeta de datos] [imagen]. Solo lee.
+            if (args.Length > 0 && args[0] == "--nativa")
+            {
+                Version mine = Assembly.GetExecutingAssembly().GetName().Version; string data = args.Length > 1 ? args[1] : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LimpiadorIA");
+                using (Icon icon = ReadIcon()) return MainWindow.Run(data, mine.Major + "." + mine.Minor + "." + mine.Build, IsDark(), icon, args.Length > 2 ? args[2] : "");
+            }
+            // En la bandeja alcanza con el guardián: la app completa se abre recién cuando hace falta.
             bool relay = HasArg(args, "--guardia"); Version own = Assembly.GetExecutingAssembly().GetName().Version;
             if (relay || (HasArg(args, "--bandeja") && !HasArg(args, "--relevo") && !IsRunning() && Guard.CanServe(own.Major + "." + own.Minor + "." + own.Build)))
                 using (Icon small = ReadIcon()) return Guard.Run(small, !relay);
-            if (!quiet && !HasArg(args, "--captura") && (HasArg(args, "--administrador") || HasArg(args, "--abrir") || !IsRunning())) OpenSplash();
-            return OpenFull(args, english);
+            if (!quiet && (HasArg(args, "--administrador") || HasArg(args, "--abrir") || !IsRunning())) OpenSplash();
+            Version now = Assembly.GetExecutingAssembly().GetName().Version; string place = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LimpiadorIA");
+            using (Icon icon = ReadIcon()) return MainWindow.Host(args, place, now.Major + "." + now.Minor + "." + now.Build, IsDark(), icon, ReadResource((english ? "en-" : "") + "Novedades.txt"), Application.ExecutablePath);
         }
         catch (Exception error)
         {
@@ -48,42 +55,6 @@ internal static class Launcher
                 MessageBox.Show(error.Message, "NitroSweep", MessageBoxButtons.OK, MessageBoxIcon.Error);
             return 1;
         }
-    }
-
-    // Aparte a propósito: .NET carga PowerShell apenas entra a la función que lo nombra.
-    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-    private static int OpenFull(string[] args, bool english)
-    {
-            UseWindowsPowerShellModules();
-            string prefix = english ? "en-" : "";
-            string ui = ReadResource(prefix + "Limpiador-IA.ps1");
-            string motor = "";
-            foreach (string part in new[] { "Motor", "Aplicaciones", "Optimizar", "Asistente", "Diagnostico", "Herramientas", "Cuidado", "Utiles" })
-                motor += ReadResource(prefix + part + ".ps1") + "\r\n";
-            using (var runspace = RunspaceFactory.CreateRunspace())
-            using (var shell = PowerShell.Create())
-            using (Icon icon = ReadIcon())
-            {
-                runspace.ApartmentState = ApartmentState.STA;
-                runspace.ThreadOptions = PSThreadOptions.UseCurrentThread;
-                runspace.Open();
-                runspace.SessionStateProxy.SetVariable("launcherIcon", icon);
-                runspace.SessionStateProxy.SetVariable("launcherArgs", args);
-                runspace.SessionStateProxy.SetVariable("launcherPath", Application.ExecutablePath);
-                runspace.SessionStateProxy.SetVariable("motorScript", motor);
-                runspace.SessionStateProxy.SetVariable("launcherErrors", shell.Streams.Error);
-                runspace.SessionStateProxy.SetVariable("newsText", ReadResource(prefix + "Novedades.txt"));
-                shell.Runspace = runspace;
-                shell.AddScript(ui);
-                shell.Invoke();
-                Splash.Close();
-
-                // Los de los botones ya los anotó la app: acá quedan solo los que no la dejaron abrir.
-                if (shell.HadErrors && shell.Streams.Error.Count > 0)
-                    throw new InvalidOperationException(shell.Streams.Error[0].ToString());
-            }
-
-            return 0;
     }
 
     // El lector de ventiladores va adentro de la app y se copia a Archivos de programa, donde nadie sin permiso puede cambiarlo.
@@ -164,7 +135,7 @@ internal static class Launcher
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern bool AllowSetForegroundWindow(int process);
 
-    // Abrirla estando en la bandeja: alcanza con avisarle a la otra copia, sin cargar PowerShell.
+    // Abrirla estando en la bandeja: alcanza con avisarle a la otra copia.
     private static bool ShowRunning()
     {
         if (!IsRunning()) return false;
@@ -233,24 +204,6 @@ internal static class Launcher
         if (chosen.HasValue) return chosen.Value;
         object light = Microsoft.Win32.Registry.GetValue("HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", "AppsUseLightTheme", 1);
         return light is int && (int)light == 0;
-    }
-
-    // Si la app se abre desde PowerShell 7, hereda sus carpetas de módulos y Windows PowerShell carga
-    // versiones que no le sirven (Get-FileHash, por ejemplo, falla). Me quedo solo con las de Windows PowerShell.
-    private static void UseWindowsPowerShellModules()
-    {
-        string current = Environment.GetEnvironmentVariable("PSModulePath") ?? "";
-        var keep = new System.Collections.Generic.List<string>();
-        foreach (string entry in current.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
-        {
-            string lower = entry.ToLowerInvariant();
-            if (lower.Contains("\\powershell\\modules") || lower.Contains("\\microsoft.powershell_")) continue;
-            if (!keep.Contains(entry)) keep.Add(entry);
-        }
-        string system = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell\\v1.0\\Modules");
-        if (!keep.Exists(delegate(string e) { return string.Equals(e.TrimEnd('\\'), system, StringComparison.OrdinalIgnoreCase); }))
-            keep.Add(system);
-        Environment.SetEnvironmentVariable("PSModulePath", string.Join(";", keep.ToArray()));
     }
 
     private static string ReadResource(string name)

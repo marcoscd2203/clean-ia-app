@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -431,19 +432,23 @@ public static class Guard
     }
 
     // Cuánto tardó la PC en quedar tranquila después de prenderla, y quién la hizo trabajar.
-    private static void Boot()
+    private static void Boot() { List<string> made = Boot(Fresh, () => leaving, One("windows")); lock (back) back.AddRange(made); }
+    // Lo mismo, cuando la que arranca con Windows es la app completa.
+    public static void MeasureStart(string folder) { List<string> made = Boot(null, () => false, Programs.Windows); if (made.Count > 0) BootBook.Add(folder, made[0].Substring(9), made.Skip(1).Select(one => one.Substring(10))); }
+    private static List<string> Boot(Func<string, bool> fresh, Func<bool> stop, string windows)
     {
+        var made = new List<string>();
         int session; DateTime start = DateTime.MaxValue; using (var me = Process.GetCurrentProcess()) session = me.SessionId;
         foreach (var shell in Process.GetProcessesByName("explorer")) using (shell) try { if (shell.SessionId == session && shell.StartTime < start) start = shell.StartTime; } catch (Exception) { }
-        if (start == DateTime.MaxValue || (DateTime.Now - start).TotalSeconds > 240 || !Fresh("arranque|" + start.Ticks)) return;
+        if (start == DateTime.MaxValue || (DateTime.Now - start).TotalSeconds > 240 || (fresh != null && !fresh("arranque|" + start.Ticks))) return made;
         var meter = new LoadMeter(); SlowWatch.DiskBusy(); int calm = 0; double at = 240, sum = 0;
-        while ((DateTime.Now - start).TotalSeconds < 240 && !leaving)
+        while ((DateTime.Now - start).TotalSeconds < 240 && !stop())
         {
             Thread.Sleep(2000); int load = meter.Cpu();
             if (load < 25 && SlowWatch.DiskBusy() < 50) { if (++calm == 1) { at = (DateTime.Now - start).TotalSeconds - 2; sum = 0; } sum += load; } else { calm = 0; at = 240; }
             if (calm >= 5) break;
         }
-        if (leaving) return;
+        if (stop()) return made;
         long used = calm >= 5 ? GameBooster.TotalMemory() - GameBooster.FreeMemory() : 0;
         var group = new Dictionary<string, ProgramUse>(StringComparer.OrdinalIgnoreCase); int own; using (var me = Process.GetCurrentProcess()) own = me.Id;
         foreach (var use in ProgramUse.All().Values)
@@ -452,11 +457,9 @@ public static class Guard
             ProgramUse sumOf; if (!group.TryGetValue(use.Name, out sumOf)) { group[use.Name] = use; continue; }
             sumOf.Seconds += use.Seconds; sumOf.Read += use.Read; if (use.Started < sumOf.Started) { sumOf.Started = use.Started; sumOf.Id = use.Id; }
         }
-        lock (back)
-        {
-            Add("arranque", start, ((int)at).ToString(), calm >= 5 ? (sum / calm).ToString("0.0", CultureInfo.InvariantCulture) : "", used.ToString());
-            foreach (var use in group.Values) { string path = GameBooster.PathOf(use.Id); if (path.Length > 0 && !path.StartsWith(One("windows"), StringComparison.OrdinalIgnoreCase)) back.Add(string.Join("\t", new[] { "arranquep", use.Name, path, use.Seconds.ToString("0.0", CultureInfo.InvariantCulture), use.Read.ToString(), ((int)(use.Started - start).TotalSeconds).ToString() })); }
-        }
+        made.Add("arranque\t" + start.Ticks + "\t" + string.Join("\t", new[] { ((int)at).ToString(), calm >= 5 ? (sum / calm).ToString("0.0", CultureInfo.InvariantCulture) : "", used.ToString() }));
+        foreach (var use in group.Values) { string path = GameBooster.PathOf(use.Id); if (path.Length > 0 && !path.StartsWith(windows, StringComparison.OrdinalIgnoreCase)) made.Add(string.Join("\t", new[] { "arranquep", use.Name, path, use.Seconds.ToString("0.0", CultureInfo.InvariantCulture), use.Read.ToString(), ((int)(use.Started - start).TotalSeconds).ToString() })); }
+        return made;
     }
 
     private static void Add(string key, DateTime when, params string[] parts) { lock (back) back.Add(key + "\t" + when.Ticks + "\t" + string.Join("\t", parts)); }

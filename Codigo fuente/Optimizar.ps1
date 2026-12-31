@@ -81,6 +81,7 @@ function Set-TweakValue($item, [string]$owner) {
                 "$ccs\Control\Power\PowerThrottling" = 'PowerThrottlingOff'
                 "$ccs\Control\FileSystem" = 'DisableDeleteNotification'
                 "$ccs\Control\Session Manager\Memory Management" = 'PagingFiles', 'LargeSystemCache'
+                "$ccs\Control" = 'SvcHostSplitThresholdInKB'
                 "$ccs\Control\PriorityControl" = 'Win32PrioritySeparation'
             }
             # De los servicios, solo estos y solo su forma de arrancar.

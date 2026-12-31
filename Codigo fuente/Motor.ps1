@@ -211,8 +211,11 @@ function Read-Settings {
         CarpetasVigiladas = @(Get-DefaultWatchedFolders)
         UltimaAutoLimpieza = $null
         UltimoAvisoSugerencias = $null
+        # Cuándo terminó bien el último análisis completo, haya avisado o no.
+        UltimoAnalisis = $null
         TemaOscuro = $null
         ActualizarSolo = $true
+        ContarVersion = $true
         UltimaBusquedaActualizacion = $null
         ActualizacionFallida = $null
         InstalacionesIA = $null
@@ -2769,6 +2772,13 @@ function Save-JunkSize {
     $memory.Basura = @{ Fecha = (Get-Date).ToString('o'); Bytes = $bytes }; Save-CleanerMemory $memory
 }
 
+# ¿Toca buscar sugerencias con la ventana cerrada? Una vez por día como mucho, y solo si pasó la semana entre un aviso y otro.
+# Antes la fecha se anotaba recién al avisar: sin 1 GB para mostrar, el análisis completo se repetía en cada vuelta.
+function Test-SuggestionDue($settings, [DateTime]$now = (Get-Date)) {
+    $since = { param($date) $when = [DateTime]::MinValue; if ($date -and [DateTime]::TryParse([string]$date, [ref]$when) -and $when -le $now) { ($now - $when).TotalDays } else { [double]::MaxValue } }
+    return (& $since $settings.UltimoAvisoSugerencias) -ge 7 -and (& $since $settings.UltimoAnalisis) -ge 1
+}
+
 function Test-CleanupDue($settings, [int]$idleSeconds = -1) {
     if (-not $settings.AutoLimpieza) { return $false }
     if (-not $settings.UltimaAutoLimpieza) { return $true }
@@ -3128,7 +3138,7 @@ function Test-BehindLink([string]$path) {
 # ---------------------------------------------------------------- Exportar e importar ajustes
 
 # Lo que depende de esta computadora o de esta sesión no se exporta.
-$machineSettings = 'AsistentePermiso','UltimaAutoLimpieza','UltimoAvisoSugerencias','UltimoAvisoDefender','UltimoAvisoBar','UltimaBusquedaActualizacion','ActualizacionFallida',
+$machineSettings = 'AsistentePermiso','UltimaAutoLimpieza','UltimoAvisoSugerencias','UltimoAnalisis','UltimoAvisoDefender','UltimoAvisoBar','UltimaBusquedaActualizacion','ActualizacionFallida',
     'InstalacionesIA','UltimoResumenMensual','Ventana','Administrador','VersionOmitida','UltimoAvisoDisco','UltimoResumenSemanal','Limitados','Tareas'
 
 function Export-AppSettings([string]$path) {
