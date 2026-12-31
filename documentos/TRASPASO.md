@@ -387,6 +387,8 @@ usuarios. No hay forma de frenarlo después.
 - **Para no cargar PowerShell sin querer:** .NET lo trae al entrar a cualquier función que nombre `PSObject`. Por eso `Painter.Unwrap` va aparte. La prueba con imagen deja un `.txt` con lo que se cargó: ahí no tiene que estar `System.Management.Automation`.
 - **`Pruebas/Ventana.Tests.ps1`** compara cada dato con el que da el motor. Cada página nueva suma las suyas.
 - **Etapas 2 y 3:** `Data.Update` lee, cambia y guarda en un solo turno, y con el archivo dañado no escribe. `Quarantine` restaura y elimina como el motor; solo borra carpetas con el nombre del elemento adentro de una cuarentena. Con dos páginas, 38 MB.
+- **Inicio:** el pronóstico, lo liberado en el mes, las unidades y la actividad dan lo mismo que el motor. Con tres páginas, 42 MB.
+- **Pruebas:** todos los archivos cargan los mismos `.cs`, `Ventana.cs` incluido. En GitHub corren en un solo proceso: el primero que carga los ayudantes los fija para el resto.
 - **Falta del marco:** el buscador, los otros números del menú, «Compartir» y el inglés.
 - **Medido también:** las 15 páginas juntas ocupan 24 MB; cargarlas o soltarlas por separado en PowerShell no cambia el total.
 

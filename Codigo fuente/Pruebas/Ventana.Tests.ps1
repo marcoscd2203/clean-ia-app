@@ -35,6 +35,16 @@ Describe 'Historial en C#' {
             (@($new | ForEach-Object { "$($_.When.ToString('yyyy-MM')) $($_.Name) $($_.Bytes)" }) -join ';') | Should -Be (@($old | ForEach-Object { "$($_.Mes.ToString('yyyy-MM')) $($_.Nombre) $($_.Bytes)" }) -join ';')
         }
     }
+    It 'hace el mismo pronóstico y suma lo mismo este mes' {
+        $history.ThisMonth((Get-Date)) | Should -Be (Get-FreedThisMonth); $root = $systemRoot; $free = (New-Object IO.DriveInfo($root)).AvailableFreeSpace
+        foreach ($perStep in -300MB, 0, 200MB) {
+            $lines = foreach ($i in 0..199) { @{ Fecha = $now.AddHours(-2 * (200 - $i)).ToString('o'); Libre = @{ $root = [long](500GB + $i * $perStep) } } }; Write-Json $historyFile @{ Muestras = @($lines); Liberado = @() }
+            $old = Get-Forecast $root; $day = 0L; $full = $null; (New-Object HistoryData ([Data]::Read($historyFile))).Forecast($root, $free, (Get-Date), [ref]$day, [ref]$full) | Should -BeTrue
+            ([Math]::Abs($day - $old.BytesPorDia) -le 1) | Should -BeTrue; if ($null -eq $old.DiasHastaLleno) { $full | Should -BeNullOrEmpty } else { ([Math]::Abs($full - $old.DiasHastaLleno) -le 1) | Should -BeTrue }
+        }
+        Write-Json $historyFile @{ Muestras = @($lines[0..4]); Liberado = @() }; Get-Forecast $root | Should -BeNullOrEmpty; $day = 0L; $full = $null; (New-Object HistoryData ([Data]::Read($historyFile))).Forecast($root, $free, (Get-Date), [ref]$day, [ref]$full) | Should -Be $false
+        Write-Json $historyFile @{ Muestras = @($samples); Liberado = @($freed) }
+    }
     It 'escribe los tamaños y las fechas igual' {
         foreach ($bytes in 0, 1, 1023, 1024, 1536, 104857600, 123456789, 5368709120, 1234567890123, -4096) { [Data]::Size($bytes) | Should -Be (Format-Size $bytes) }
         foreach ($days in 0, 0.4, 1, 1.5, 2.5, 30, 61, 400, 800) { $date = (Get-Date).AddDays(-$days); [Data]::Age($date.ToString('o')) | Should -Be (Format-Age $date) }
