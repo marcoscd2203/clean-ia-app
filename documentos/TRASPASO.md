@@ -372,6 +372,16 @@ usuarios. No hay forma de frenarlo después.
 - La espera la hace la versión instalada, no la nueva: el arreglo se nota recién en la actualización que sigue a la 2.10.1.
 - GitHub da 60 consultas por hora sin cuenta a cada conexión. Si se agotan, la app espera 15 minutos y vuelve a probar: pasó con la 2.10.1. Al probar, usar `gh` (con cuenta) y no `Invoke-RestMethod` a su API.
 
+### Ventana entera en C#: etapa 1 hecha (31/12)
+
+- **Pedido del usuario:** pasar todo a C# para bajar la memoria con la ventana abierta. Quedan unas 20.000 líneas de PowerShell; la ventana son 9.600.
+- **`Ventana.cs`:** marco completo (menú, temas, letra, guardián, ventana angosta) y la página Historial, con el registro y «Qué creció». Se abre con `--nativa [carpeta de datos] [imagen]`, solo lee y nadie llega a ella desde la app.
+- **Medido en copias aisladas, ventana abierta en calma:** 214 MB privados la de siempre, **33 MB la nueva** (56 residentes); a la vista en 150 ms y 0,4 s de procesador. PowerShell no se carga. Son 14 páginas menos y sin análisis: va a subir con cada una.
+- **Para no cargar PowerShell sin querer:** .NET lo trae al entrar a cualquier función que nombre `PSObject`. Por eso `Painter.Unwrap` va aparte. La prueba con imagen deja un `.txt` con lo que se cargó: ahí no tiene que estar `System.Management.Automation`.
+- **`Pruebas/Ventana.Tests.ps1`** compara cada dato con el que da el motor. Cada página nueva suma las suyas.
+- **Le falta a la etapa 1:** el buscador, los números del menú, «Compartir», el inglés y reacomodar la letra al cambiar el tamaño.
+- **Medido también:** las 15 páginas juntas ocupan 24 MB; cargarlas o soltarlas por separado en PowerShell no cambia el total.
+
 ### 2.36.11: el guardián reintenta en una hora
 
 - `Save-GuardState` agrega el renglón `ocupada` (`versión|ticks`) cuando la última instalación encontró el programa ocupado. `Guard.AskMark` lo lee: esa versión puede abrir la app desde una hora después del choque, y de ahí en más cada hora. Las demás siguen cada seis.
