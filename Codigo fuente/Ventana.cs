@@ -449,7 +449,7 @@ public sealed partial class MainWindow : Form
 
     public MainWindow(string folder, string version, bool dark, Icon icon)
     {
-        picture = icon; this.folder = folder; this.version = version; this.dark = dark; settings = Data.Read(Path.Combine(folder, "ajustes.json"));
+        picture = icon; this.folder = folder; this.version = version; this.dark = dark; settings = Options.Read(folder);
         using (Graphics g = Graphics.FromHwnd(IntPtr.Zero)) screenScale = g.DpiX / 96.0;
         Rectangle area = Screen.PrimaryScreen.WorkingArea; Size size = UiZoom.Usual(area.Size, (float)screenScale); var last = settings["Ventana"] as Hashtable; Point? at = null; bool full = false;
         if (last != null && Data.Long(last["Ancho"]) > 0 && Data.Long(last["Alto"]) > 0)
@@ -475,7 +475,7 @@ public sealed partial class MainWindow : Form
             else if (e.KeyCode == Keys.K && e.Control && !e.Alt) { e.Handled = true; e.SuppressKeyPress = true; ShowSearch(""); }
         };
         // Cerrar en medio de una mudanza de archivos los dejaría a medias.
-        FormClosing += delegate(object sender, FormClosingEventArgs e) { if (working) { e.Cancel = true; statusText.Text = "Esperá a que termine lo que estoy haciendo."; } };
+        FormClosing += delegate(object sender, FormClosingEventArgs e) { if (working) { e.Cancel = true; statusText.Text = "Esperá a que termine lo que estoy haciendo."; } }; FormClosed += delegate { WakeAll(); };
         // Mientras la arrastrás del borde no: la letra se adapta recién al soltarla.
         zoomTimer.Tick += delegate { if (dragging) return; foreach (Form one in Application.OpenForms) if (one.Modal) return; zoomTimer.Stop(); Zoom_(); };
         ResizeBegin += delegate { dragging = true; }; ResizeEnd += delegate { dragging = false; zoomTimer.Stop(); zoomTimer.Start(); };
@@ -492,12 +492,13 @@ public sealed partial class MainWindow : Form
         finally { if (Visible) { WindowAppearance.ReleasePainting(Handle); Refresh(); } }
         foreach (Font one in old.Values) if (!fonts.ContainsValue(one)) one.Dispose();
     }
-    protected override void OnShown(EventArgs e) { base.OnShown(e); Badges(); Analyze(null, null); }
+    protected override void OnShown(EventArgs e) { base.OnShown(e); Badges(); StartWatching(); StartGames(); Analyze(null, null); }
+    protected override void OnFormClosed(FormClosedEventArgs e) { EndGames(); base.OnFormClosed(e); }
     private void Badges()
     {
         object kept = null; try { string text = Data.Shared(Path.Combine(folder, "cuarentena.json")); if (text.Trim().Length > 0) kept = Data.Parse(text); } catch (Exception) { }
         int count = Data.Many(kept).Length; Array.Find(all, p => p.Name == "Cuarentena").Nav.Badge = count > 0 ? count.ToString() : "";
-        Array.Find(all, p => p.Name == "Sugerencias").Nav.Badge = thoughts != null && thoughts.Count > 0 ? thoughts.Count.ToString() : ""; int unused = apps == null ? 0 : apps.FindAll(one => one.Advised && !one.Ignored).Count; Array.Find(all, p => p.Name == "Aplicaciones").Nav.Badge = unused > 0 ? unused.ToString() : ""; foreach (PageInfo one in all) one.Nav.Invalidate();
+        Array.Find(all, p => p.Name == "Sugerencias").Nav.Badge = thoughts != null && thoughts.Count > 0 ? thoughts.Count.ToString() : ""; int unused = apps == null ? 0 : apps.FindAll(one => one.Advised && !one.Ignored).Count; Array.Find(all, p => p.Name == "Aplicaciones").Nav.Badge = unused > 0 ? unused.ToString() : ""; int watch = DiagCount(); Array.Find(all, p => p.Name == "Diagnóstico").Nav.Badge = watch > 0 ? watch.ToString() : ""; foreach (PageInfo one in all) one.Nav.Invalidate();
     }
 
     private void BuildSide(Icon icon)
@@ -565,12 +566,13 @@ public sealed partial class MainWindow : Form
 
     private void BuildHome()
     {
-        PageInfo info = Array.Find(all, p => p.Name == "Inicio"); PageHeader top = Header_(info); bool pilot = On("Bandeja"); var parts = new List<Control> { top.Panel };
+        PageInfo info = Array.Find(all, p => p.Name == "Inicio"); PageHeader top = Header_(info); bool pilot = On("Bandeja"); var parts = new List<Control> { top.Panel }; BuildScore(top);
         if (!pilot)
         {
             CardPanel invite = Maker.Card(18, "accent"); invite.Dock = DockStyle.Top; invite.Height = S(80); FlowLayoutPanel side = Maker.Flow(DockStyle.Right); ModernButton go = Maker.Button("Activar", ((char)0xE945).ToString(), true, Font_("Strong"), Font_("Icon")); go.Click += delegate { Open("Ajustes"); }; side.Controls.Add(go);
             Maker.Banner(invite, ((char)0xE99A).ToString(), Font_("IconBig"), Maker.Label("Dejalo en piloto automático", Font_("Section"), "", true), Maker.Label("Me quedo en la bandeja y limpio solo lo seguro. Lo demás te lo sugiero.", Font_("Body"), "muted", true), side); parts.Add(invite); parts.Add(Maker.Box(DockStyle.Top, 14, ""));
         }
+        BuildTuneBanner(parts);
 
         CardPanel hero = Maker.Card(24, ""); hero.Dock = DockStyle.Top; hero.Height = S(166); FlowLayoutPanel act = Maker.Flow(DockStyle.Right); act.FlowDirection = FlowDirection.TopDown; act.Padding = Pad(16, 7, 0, 0);
         ModernButton clean = cleanNow = Maker.Button("Limpiar ahora", ((char)0xE74D).ToString(), true, Font_("Strong"), Font_("Icon")); clean.Padding = Pad(22, 10, 22, 10); clean.Size = clean.GetPreferredSize(Size.Empty); clean.Margin = Padding.Empty; clean.Click += delegate { CleanNow(); };
@@ -633,7 +635,7 @@ public sealed partial class MainWindow : Form
         try { List<Hashtable> items = new Quarantine(folder).Items(); long bytes = 0; foreach (Hashtable one in items) bytes += Data.Long(one["Bytes"]); Put_("En cuarentena", bytes, items.Count > 0 ? items.Count + " elementos · se borran solos" : "vacía"); } catch (Exception) { Flourish.Put(stats["En cuarentena"][0], "—"); stats["En cuarentena"][1].Text = "no la pude leer"; }
         Put_("Liberado este mes", history.ThisMonth(now), CultureInfo.CurrentCulture.DateTimeFormat.GetMonthName(now.Month)); ShowDrives();
         activity.BeginUpdate(); activity.Items.Clear(); foreach (HistoryData.Entry one in HistoryData.Log(Data.Shared(Path.Combine(folder, "registro-limpieza.log")), 30)) { var item = new ListViewItem(one.Source + " · " + one.Action) { ToolTipText = one.Detail }; item.SubItems.Add(one.Bytes != 0 ? Data.Size(one.Bytes) : "").Tag = one.Bytes; item.SubItems.Add(Data.Age(one.When.ToString("o"))).Tag = one.When; activity.Items.Add(item); }
-        activity.EndUpdate(); activity.FitColumns();
+        activity.EndUpdate(); activity.FitColumns(); Score_(); DiagnoseIfOld();
     }
     private void Put_(string name, long bytes, string detail) { string shown = Data.Size(bytes); Flourish.Count(stats[name][0], bytes, shown, shown); stats[name][1].Text = detail; }
 
@@ -687,7 +689,7 @@ public sealed partial class MainWindow : Form
     private void Say(string text) { Back(() => statusText.Text = text); }
     // La ventana puede haberse cerrado mientras tanto.
     private void Back(Action work) { try { if (IsHandleCreated && !IsDisposed) BeginInvoke(work); } catch (InvalidOperationException) { } }
-    private void Busy(bool on) { working = on; foreach (ModernButton one in new[] { cleanNow, deepRun, cleanRun, cleanAgain, ideaMove, ideaDrop, ideaAgain, ideaPhotos, ideaVideos, keptBack, keptDelete, keptEmpty, appAgain, appForce, appRemove, appUpgrade, startAgain, startSwitch, startSpare }) if (one != null) one.Enabled = !on; if (appList != null) AppButtons(); if (diskScan != null) foreach (ModernButton one in DiskButtons()) one.Enabled = !on; }
+    private void Busy(bool on) { working = on; foreach (ModernButton one in new[] { cleanNow, deepRun, cleanRun, cleanAgain, ideaMove, ideaDrop, ideaAgain, ideaPhotos, ideaVideos, keptBack, keptDelete, keptEmpty, appAgain, appForce, appRemove, appUpgrade, startAgain, startSwitch, startSpare, tweakTune, tweakOff, tweakApply, tweakUndo, diagRun, diagBack, diagGo }) if (one != null) one.Enabled = !on; if (appList != null) AppButtons(); if (diskScan != null) foreach (ModernButton one in DiskButtons()) one.Enabled = !on; }
 
     private void ShowReady()
     {
@@ -750,7 +752,7 @@ public sealed partial class MainWindow : Form
         if (working) { statusText.Text = "Esperá a que termine lo que estoy haciendo."; return; } Busy(true); statusText.Text = says;
         System.Threading.Tasks.Task.Factory.StartNew(() => { T made = default(T); string why = null; try { made = work(); } catch (Exception fault) { why = fault.Message; } Back(() => { Busy(false); if (why != null) { statusText.Text = failed + ": " + why; return; } statusText.Text = ""; done(made); }); });
     }
-    private void CleanNow() { Work("Limpiando…", "No pude limpiar", () => new AutoClean(folder).Run("Manual", Say), done => { settings = Data.Read(Path.Combine(folder, "ajustes.json")); auto.Text = PilotText(); Analyze(null, AutoClean.Say(done)); }); }
+    private void CleanNow() { Work("Limpiando…", "No pude limpiar", () => new AutoClean(folder).Run("Manual", Say), done => { settings = Options.Read(folder); auto.Text = PilotText(); Analyze(null, AutoClean.Say(done)); }); }
 
     private void ShowAutoPreview() { Work("Mirando qué limpiaría, sin tocar nada…", "No pude mirar", () => new AutoClean(folder).Preview(Say), PreviewDialog); }
     private void PreviewDialog(List<AutoLine> lines)
@@ -953,14 +955,14 @@ public sealed partial class MainWindow : Form
         Array.Find(all, p => p.Name == "Historial").Header.Subtitle.Text = HistoryData.Summary(name, series, months);
     }
 
-    private static readonly string[] ready = { "Inicio", "Limpieza", "Sugerencias", "Aplicaciones", "Disco", "Cuarentena", "Arranque", "Historial" };
+    private static readonly string[] ready = { "Inicio", "Limpieza", "Sugerencias", "Aplicaciones", "Disco", "Cuarentena", "Arranque", "Optimizar", "Diagnóstico", "Juegos", "Historial" };
     private void Open(string name)
     {
         if (Array.IndexOf(ready, name) < 0) { statusText.Text = "«" + name + "» todavía está en la versión completa: esta prueba trae " + string.Join(", ", ready) + "."; return; }
         PageInfo next = Array.Find(all, p => p.Name == name); if (!working) statusText.Text = "";
         // Cada página se arma la primera vez que se abre, ya con su tamaño: si no, las tarjetas empiezan angostas y quedan mal acomodadas.
-        if (next.Body == null) { next.Body = Maker.Box(DockStyle.Fill, 0, "page"); next.Body.Visible = false; if (host.Width > 100) next.Body.Size = host.DisplayRectangle.Size; if (name == "Inicio") BuildHome(); else if (name == "Limpieza") BuildClean(); else if (name == "Sugerencias") BuildIdeas(); else if (name == "Historial") BuildHistory(); else if (name == "Aplicaciones") BuildApps(); else if (name == "Arranque") BuildStarts(); else if (name == "Disco") BuildDisk(); else BuildQuarantine(); host.Controls.Add(next.Body); Painter.Paint(next.Body, colors, dark, null, ""); }
-        if (name == "Inicio") homeShape(false); if (page != null && page != next) { page.Body.Visible = false; page.Nav.Selected = false; } page = next; next.Nav.Selected = true; next.Body.Visible = true; if (name == "Inicio") ShowHome(); else if (name == "Limpieza") FillClean(); else if (name == "Sugerencias") FillIdeas(); else if (name == "Historial") ShowHistory(); else if (name == "Aplicaciones") FillApps(); else if (name == "Arranque") FillStarts(); else if (name == "Disco") ShowDisk(); else ShowQuarantine(); RoomForActions(next.Header);
+        if (next.Body == null) { next.Body = Maker.Box(DockStyle.Fill, 0, "page"); next.Body.Visible = false; if (host.Width > 100) next.Body.Size = host.DisplayRectangle.Size; if (name == "Inicio") BuildHome(); else if (name == "Limpieza") BuildClean(); else if (name == "Sugerencias") BuildIdeas(); else if (name == "Historial") BuildHistory(); else if (name == "Aplicaciones") BuildApps(); else if (name == "Arranque") BuildStarts(); else if (name == "Disco") BuildDisk(); else if (name == "Optimizar") BuildTweaks(); else if (name == "Diagnóstico") BuildDiag(); else if (name == "Juegos") BuildGames(); else BuildQuarantine(); host.Controls.Add(next.Body); Painter.Paint(next.Body, colors, dark, null, ""); }
+        if (name == "Inicio") homeShape(false); if (page != null && page != next) { page.Body.Visible = false; page.Nav.Selected = false; } page = next; next.Nav.Selected = true; next.Body.Visible = true; if (name == "Inicio") ShowHome(); else if (name == "Limpieza") FillClean(); else if (name == "Sugerencias") FillIdeas(); else if (name == "Historial") ShowHistory(); else if (name == "Aplicaciones") FillApps(); else if (name == "Arranque") FillStarts(); else if (name == "Disco") ShowDisk(); else if (name == "Optimizar") ShowTweaks(); else if (name == "Diagnóstico") ShowDiag(); else if (name == "Juegos") ShowGames(); else ShowQuarantine(); if (next.Header != null) RoomForActions(next.Header);
     }
 
     private void ShowLog()
@@ -1039,7 +1041,7 @@ public sealed partial class MainWindow : Form
     {
         int room = ClientSize.Width; if (room < 50) return; int side = room < S(760) ? S(18) : S(32);
         if (host.Padding.Left != side) { host.Padding = new Padding(side, S(22), side, 0); status.Padding = new Padding(side, S(8), side, S(10)); }
-        if (homeShape != null) homeShape(false);
+        if (homeShape != null) homeShape(false); TuneShape(); GameShape();
         bool thin = room < S(930);
         if (thin != rail)
         {
@@ -1080,8 +1082,8 @@ public sealed partial class MainWindow : Form
                         if (seconds == 3 || seconds == 12 || seconds == 16 || seconds == 23) text.AppendLine(seconds + " s: privada " + me.PrivateMemorySize64 / 1048576 + " MB, activa " + me.WorkingSet64 / 1048576 + " MB, administrada " + GC.GetTotalMemory(false) / 1048576 + " MB, procesador " + me.TotalProcessorTime.TotalSeconds.ToString("0.00") + " s");
                     if (seconds == 4) Photo(window, shot);
                     // Los otros tamaños: la letra y el menú tienen que acomodarse.
-                    if (seconds == 5) window.Size = new Size(700, 600); if (seconds == 8) window.Open("Historial"); if (seconds == 7) { Photo(window, shot.Replace(".png", "-chica.png")); window.Size = new Size(1700, 1000); } if (seconds == 9) { Photo(window, shot.Replace(".png", "-grande.png")); window.Open("Cuarentena"); } if (seconds == 10) { Photo(window, shot.Replace(".png", "-cuarentena.png")); window.Open("Limpieza"); } if (seconds == 11) { Photo(window, shot.Replace(".png", "-limpieza.png")); window.Open("Sugerencias"); } if (seconds == 12) { Photo(window, shot.Replace(".png", "-sugerencias.png")); window.Open("Aplicaciones"); } if (seconds == 14) { Photo(window, shot.Replace(".png", "-aplicaciones.png")); window.Open("Arranque"); } if (seconds == 16) { Photo(window, shot.Replace(".png", "-arranque.png")); window.Open("Disco"); window.ScanDisk(Path.GetDirectoryName(Path.GetDirectoryName(shot))); } if (seconds == 22) { Photo(window, shot.Replace(".png", "-disco.png")); window.DiskView("Mapa"); } if (seconds == 23) Photo(window, shot.Replace(".png", "-mapa.png"));
-                    if (seconds < 24 || window.working) return;
+                    if (seconds == 5) window.Size = new Size(700, 600); if (seconds == 8) window.Open("Historial"); if (seconds == 7) { Photo(window, shot.Replace(".png", "-chica.png")); window.Size = new Size(1700, 1000); } if (seconds == 9) { Photo(window, shot.Replace(".png", "-grande.png")); window.Open("Cuarentena"); } if (seconds == 10) { Photo(window, shot.Replace(".png", "-cuarentena.png")); window.Open("Limpieza"); } if (seconds == 11) { Photo(window, shot.Replace(".png", "-limpieza.png")); window.Open("Sugerencias"); } if (seconds == 12) { Photo(window, shot.Replace(".png", "-sugerencias.png")); window.Open("Aplicaciones"); } if (seconds == 14) { Photo(window, shot.Replace(".png", "-aplicaciones.png")); window.Open("Arranque"); } if (seconds == 16) { Photo(window, shot.Replace(".png", "-arranque.png")); window.Open("Disco"); window.ScanDisk(Path.GetDirectoryName(Path.GetDirectoryName(shot))); } if (seconds == 22) { Photo(window, shot.Replace(".png", "-disco.png")); window.DiskView("Mapa"); } if (seconds == 23) { Photo(window, shot.Replace(".png", "-mapa.png")); window.Open("Optimizar"); } if (seconds == 32) { Photo(window, shot.Replace(".png", "-optimizar.png")); window.TweakView("Todo"); } if (seconds == 33) Photo(window, shot.Replace(".png", "-ajustes.png"));
+                    if (seconds < 34 || window.working) return;
                     foreach (var part in AppDomain.CurrentDomain.GetAssemblies()) text.AppendLine("  " + part.GetName().Name); File.WriteAllText(shot + ".txt", text.ToString()); clock.Stop(); window.Close();
                 };
                 window.Shown += delegate { using (var me = System.Diagnostics.Process.GetCurrentProcess()) text.AppendLine("a la vista en " + (DateTime.Now - me.StartTime).TotalMilliseconds.ToString("0") + " ms"); clock.Start(); };

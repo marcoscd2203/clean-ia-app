@@ -62,7 +62,7 @@ public sealed partial class MainWindow
     {
         var shelf = new AppShelf(folder); Do("Mirando tus aplicaciones…", () => { List<AppInfo> found = shelf.Find(Say); string now = StartupState.Read(); List<StartupEntry> begin = Startup.Find(folder, found); Startup.Sync(folder, begin); return new object[] { found, begin, now }; }, made =>
         {
-            apps = (List<AppInfo>)made[0]; appsSince = shelf.Since; starts = (List<StartupEntry>)made[1]; startsSeen = (string)made[2]; if (appList != null) { foreach (string id in appList.Marked) if (!apps.Exists(one => one.Id == id)) appList.SetMarked(id, false); FillApps(); } if (startList != null) FillStarts(); Badges(); if (afterScan != null) { statusText.Text = afterScan; afterScan = null; }
+            apps = (List<AppInfo>)made[0]; appsSince = shelf.Since; starts = (List<StartupEntry>)made[1]; startsSeen = (string)made[2]; if (appList != null) { foreach (string id in appList.Marked) if (!apps.Exists(one => one.Id == id)) appList.SetMarked(id, false); FillApps(); } if (startList != null) FillStarts(); Badges(); if (afterScan != null) { statusText.Text = afterScan; afterScan = null; } FirstLook();
         });
     }
 

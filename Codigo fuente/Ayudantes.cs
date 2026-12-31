@@ -4330,8 +4330,10 @@ public static class GameBooster
             var saving = new Throttling { Version = 1 };
             if (GetProcessInformation(handle, 4, ref saving, Marshal.SizeOf(typeof(Throttling))) && (saving.ControlMask & 1) == 0)
             {
-                saving = new Throttling { Version = 1, ControlMask = 1, StateMask = 1 };
-                if (SetProcessInformation(handle, 4, ref saving, Marshal.SizeOf(typeof(Throttling)))) done |= DidSaving;
+                // Además de gastar menos, que no despierte al procesador a cada rato con un reloj más fino que el de Windows (Windows 11).
+                saving = new Throttling { Version = 1, ControlMask = 5, StateMask = 5 };
+                if (!SetProcessInformation(handle, 4, ref saving, Marshal.SizeOf(typeof(Throttling)))) { saving = new Throttling { Version = 1, ControlMask = 1, StateMask = 1 }; if (!SetProcessInformation(handle, 4, ref saving, Marshal.SizeOf(typeof(Throttling)))) saving.StateMask = 0; }
+                if (saving.StateMask != 0) done |= DidSaving;
             }
             return done;
         }
@@ -4410,7 +4412,7 @@ public static class GameBooster
 // los congela. Se despiertan en el momento en que pasan adelante: Windows avisa el cambio de ventana, no hay que estar preguntando.
 public static class Sleeper
 {
-    private sealed class Nap { public int Id; public long Born; public uint Done; public string Name, Path; public DateTime Since, Trimmed; public HashSet<string> Chain; public bool Soft { get { return (Done & GameBooster.DidCede) != 0; } } }
+    private sealed class Nap { public int Id; public long Born; public uint Done; public string Name, Path; public DateTime Since, Trimmed; public long Peak, Floor; public int Warm; public HashSet<string> Chain; public bool Soft { get { return (Done & GameBooster.DidCede) != 0; } } }
     private delegate void FrontChanged(IntPtr hook, uint kind, IntPtr window, int obj, int child, uint thread, uint time);
     private delegate bool WindowFound(IntPtr window, IntPtr data);
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] private struct Entry { public uint Size, Usage; public int Id; public IntPtr Heap; public uint Module, Threads; public int Parent; public int Priority; public uint Flags; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string File; }
@@ -4702,6 +4704,34 @@ public static class Sleeper
         }
     }
 
+    // ---- A quién sacarle memoria. Vaciarlos a todos por igual hace trabajar al disco por nada: conviene empezar por los que más devuelven,
+    // parar cuando ya alcanza y no insistir con el que la vuelve a llenar enseguida, porque ese la está usando.
+    public sealed class Room { public int Id, Unused, Rebounds; public string Name = ""; public long Bytes; }
+    public const long LeastRoom = 2097152;
+    public static List<Room> Choose(List<Room> all, long need)
+    {
+        var some = all.FindAll(one => one.Bytes >= LeastRoom); some.Sort((a, b) => { int by = Worth(b).CompareTo(Worth(a)); return by != 0 ? by : a.Id.CompareTo(b.Id); });
+        // Un programa dormido no devuelve todo lo que ocupa: parte la comparte con otros.
+        var picked = new List<Room>(); double sum = 0; foreach (var one in some) { if (sum >= need) break; picked.Add(one); sum += 0.7 * one.Bytes; }
+        return picked;
+    }
+    private static double Worth(Room one) { return one.Bytes * (1 + Math.Min(7, one.Unused) / 7.0) / (1 + one.Rebounds); }
+    // Minutos hasta volver a pedirle memoria al mismo: media hora, y cuatro veces más por cada vez que la recuperó. Como mucho, un día.
+    public static double Patience(int rebounds) { return Math.Min(1440, 30 * Math.Pow(4, rebounds)); }
+    // ¿Volvió a llenar lo que se le sacó?
+    public static bool Rebounded(long peak, long floor, long now) { return peak - floor >= LeastRoom && now - floor >= 0.6 * (peak - floor); }
+    private static readonly Dictionary<string, int> rebounds = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+    public static int Rebounds(string name) { lock (gate) { int count; return rebounds.TryGetValue(name, out count) ? count : 0; } }
+    public static bool Ready { get { return keep != null; } }
+    private static uint[] spareCores;
+    [StructLayout(LayoutKind.Sequential)] private struct MemoryUse_ { public uint Size, Faults; public UIntPtr Peak, Now, PeakPaged, Paged, PeakOther, Other, File, PeakFile; }
+    [DllImport("psapi.dll")] private static extern bool GetProcessMemoryInfo(IntPtr process, ref MemoryUse_ data, uint size);
+    private static long InMemory(int id)
+    {
+        IntPtr handle = OpenProcess(0x1000, false, id); if (handle == IntPtr.Zero) return 0;
+        try { var data = new MemoryUse_(); data.Size = (uint)Marshal.SizeOf(data); return GetProcessMemoryInfo(handle, ref data, data.Size) ? (long)data.Now.ToUInt64() : 0; } finally { CloseHandle(handle); }
+    }
+
     private static long released;
     // Memoria que devolvieron los dormidos desde la última vez que se preguntó.
     public static long TakeReleased() { return Interlocked.Exchange(ref released, 0); }
@@ -4720,7 +4750,9 @@ public static class Sleeper
             try { var entry = new Entry(); entry.Size = (uint)Marshal.SizeOf(typeof(Entry)); if (Process32FirstW(snapshot, ref entry)) do parents[entry.Id] = entry; while (Process32NextW(snapshot, ref entry)); }
             finally { CloseHandle(snapshot); }
             int load = GameBooster.Memory(); bool tight = load > 100 - tightAt; long room = GameBooster.FreeMemory(); int shrunk = 0; DateTime today = DateTime.Now;
-            DateTime now = DateTime.UtcNow; int added = 0; var next = new Dictionary<int, Mark>();
+            DateTime now = DateTime.UtcNow; int added = 0; var next = new Dictionary<int, Mark>(); var rooms = new List<Room>(); var judged = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            // Cuánto falta para volver a tener margen, con un poco de más: así no hay que repetirlo en la vuelta que sigue. Con 100 lo pidió la persona: todo lo que se pueda.
+            bool all = tightAt >= 100; long need = all || !tight ? long.MaxValue : (long)(GameBooster.TotalMemory() * Math.Min(1.0, (tightAt + 5) / 100.0)) - room;
             lock (gate)
             {
                 foreach (int id in new List<int>(naps.Keys)) if (!parents.ContainsKey(id) || GameBooster.BornAt(id) != naps[id].Born) naps.Remove(id);
@@ -4740,8 +4772,16 @@ public static class Sleeper
                         Rested(nap.Name, nap.Path, now);
                         // Falta memoria y este sigue dormido: también cede la suya. Cada tanto: repetirlo seguido haría trabajar al disco.
                         // Si no falta, la cede una sola vez: pronto el que casi no usás, y a la media hora los demás si la PC va por la mitad.
-                        bool rare = UseWatch.Unused(nap.Name, today) >= 3; double asleep = (now - nap.Since).TotalMinutes;
-                        if (tight ? (now - nap.Trimmed).TotalMinutes >= 30 : nap.Trimmed == DateTime.MinValue && (rare ? asleep >= 10 : load >= 50 && asleep >= 30)) { Shrink(id); nap.Trimmed = now; shrunk++; }
+                        int unused = UseWatch.Unused(nap.Name, today); bool rare = unused >= 3; double asleep = (now - nap.Since).TotalMinutes, since = (now - nap.Trimmed).TotalMinutes;
+                        // ¿Sirvió lo de la vez pasada? Si ya la recuperó, la próxima se espera más; si no, se le perdona una.
+                        int times; rebounds.TryGetValue(nap.Name, out times);
+                        if (nap.Peak > 0 && since >= 2)
+                        {
+                            bool again = Rebounded(nap.Peak, nap.Floor, InMemory(id)); if (again || since >= 30) { nap.Peak = 0; if (judged.Add(nap.Name)) { times = again ? Math.Min(4, times + 1) : Math.Max(0, times - 1); rebounds[nap.Name] = times; } }
+                        }
+                        if (all ? times < 2 : tight ? since >= Patience(times) : nap.Trimmed == DateTime.MinValue && times < 2 && (rare ? asleep >= 10 : load >= 50 && asleep >= 30)) rooms.Add(new Room { Id = id, Name = nap.Name, Bytes = InMemory(id), Unused = unused, Rebounds = times });
+                        // Duerme pero sigue gastando: a los núcleos que sobran, lejos de lo que estás usando.
+                        nap.Warm = cores > 0.05 ? nap.Warm + 1 : 0; if (nap.Warm == 2) { if (spareCores == null) spareCores = GameBooster.SpareCores(); nap.Done |= GameBooster.Yield(id, spareCores); }
                     }
                 }
                 foreach (var entry in parents.Values)
@@ -4782,9 +4822,10 @@ public static class Sleeper
                     if (done == 0) continue;
                     // El disco y la placa de video también son primero para lo que estás usando. Al despertar vuelve todo.
                     done |= GameBooster.Yield(entry.Id, null);
-                    var fresh = new Nap { Id = entry.Id, Born = born, Done = done, Name = name, Path = path, Since = now, Chain = chain }; naps[entry.Id] = fresh; added++;
-                    if (tight) { Shrink(entry.Id); fresh.Trimmed = now; shrunk++; }
+                    naps[entry.Id] = new Nap { Id = entry.Id, Born = born, Done = done, Name = name, Path = path, Since = now, Chain = chain }; added++;
+                    int spent; rebounds.TryGetValue(name, out spent); if (tight && spent < 2) rooms.Add(new Room { Id = entry.Id, Name = name, Bytes = InMemory(entry.Id), Unused = UseWatch.Unused(name, today), Rebounds = spent });
                 }
+                foreach (var one in Choose(rooms, need)) { var nap = naps[one.Id]; Shrink(one.Id); nap.Peak = one.Bytes; nap.Floor = InMemory(one.Id); nap.Trimmed = now; shrunk++; }
                 marks = next; Save();
             }
             if (shrunk > 0) Interlocked.Add(ref released, Math.Max(0, GameBooster.FreeMemory() - room));

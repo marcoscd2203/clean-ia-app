@@ -83,10 +83,10 @@ public sealed class Suggester
         if (!string.IsNullOrEmpty(parent)) { string[] part = parent.ToLowerInvariant().Split(new[] { '\\' }, StringSplitOptions.RemoveEmptyEntries); all.Add("dir:" + (part.Length > 0 ? part[part.Length - 1] : "")); if (part.Length >= 4) all.Add("raiz:" + string.Join("\\", part, 0, 4)); }
         all.Add("tam:" + (bytes <= 0 ? 0 : (int)Math.Floor(Math.Log(bytes / (double)MB + 1, 4)))); all.Add("edad:" + age); all.Add("cat-edad:" + category + "/" + age); return all.ToArray();
     }
-    private static double Chance(Hashtable model, string[] features) { double sum = 0; var weights = (Hashtable)model["Pesos"]; foreach (string one in features) sum += Number(weights[one]); return 1 / (1 + Math.Exp(-sum)); }
+    internal static double Chance(Hashtable model, string[] features) { double sum = 0; var weights = (Hashtable)model["Pesos"]; foreach (string one in features) sum += Number(weights[one]); return 1 / (1 + Math.Exp(-sum)); }
 
     // Un paso de aprendizaje por decisión: grande en lo nuevo y chico en lo que ya vio muchas veces. Olvida de a poco lo viejo.
-    private static void Teach(Hashtable model, string[] features, bool accepted)
+    internal static void Teach(Hashtable model, string[] features, bool accepted)
     {
         double gap = (accepted ? 1 : 0) - Chance(model, features); Hashtable weights = (Hashtable)model["Pesos"], steps = model["Pasos"] as Hashtable; if (steps == null) model["Pasos"] = steps = new Hashtable(StringComparer.CurrentCultureIgnoreCase);
         foreach (string one in features) { double seen = Math.Round(Number(steps[one]) + gap * gap, 3); steps[one] = seen; weights[one] = Math.Round(Number(weights[one]) * 0.995 + 0.6 / Math.Sqrt(0.5 + seen) * gap, 4); }
@@ -513,11 +513,11 @@ public static class VideoReader
 {
     public sealed class Info { public double Seconds; public int Wide, High; }
     private const System.Reflection.BindingFlags open = System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static; private const string helper = ", System.Runtime.WindowsRuntime, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089";
-    private static Type Modern(string name, string home) { return Type.GetType(name + ", " + home + ", ContentType=WindowsRuntime", true); }
+    internal static Type Modern(string name, string home) { return Type.GetType(name + ", " + home + ", ContentType=WindowsRuntime", true); }
     private static Type Clip { get { return Modern("Windows.Media.Editing.MediaClip", "Windows.Media"); } }
-    private static object Get(object of, string name) { return of.GetType().GetProperty(name).GetValue(of, null); }
+    internal static object Get(object of, string name) { return of.GetType().GetProperty(name).GetValue(of, null); }
 
-    private static object Wait(object work, Type kind)
+    internal static object Wait(object work, Type kind)
     {
         foreach (System.Reflection.MethodInfo one in Type.GetType("System.WindowsRuntimeSystemExtensions" + helper, true).GetMethods(open))
         {

@@ -74,7 +74,7 @@ public sealed partial class MainWindow
             menu.Items.Add("-"); Item(menu, "No tocar nunca", () =>
             {
                 ListViewItem row = one(); if (row == null) return; string[] some = paths(row.Tag); if (some.Length == 0) { statusText.Text = "Eso es de Windows y siempre te pregunto antes: si no querés que lo toque, no lo marques."; return; }
-                try { Data.Update(Path.Combine(folder, "ajustes.json"), old => { var saved = old as Hashtable ?? new Hashtable(StringComparer.CurrentCultureIgnoreCase); var closed = new List<object>(Data.Many(saved["Exclusiones"])); foreach (string path in some) if (!closed.Contains(path)) closed.Add(path); saved["Exclusiones"] = closed.ToArray(); return saved; }); settings = Data.Read(Path.Combine(folder, "ajustes.json")); }
+                try { Data.Update(Path.Combine(folder, "ajustes.json"), old => { var saved = old as Hashtable ?? new Hashtable(StringComparer.CurrentCultureIgnoreCase); var closed = new List<object>(Data.Many(saved["Exclusiones"])); foreach (string path in some) if (!closed.Contains(path)) closed.Add(path); saved["Exclusiones"] = closed.ToArray(); return saved; }); settings = Options.Read(folder); }
                 catch (Exception fault) { statusText.Text = "No pude guardarlo: " + fault.Message; return; }
                 never(row); statusText.Text = "Listo: no lo voy a tocar más. Lo podés quitar en Ajustes.";
             });

@@ -176,6 +176,7 @@ internal static class Com
 {
     public static object New(string name) { return Activator.CreateInstance(Type.GetTypeFromProgID(name, true)); }
     public static object Call(object on, string name, params object[] with) { try { return on.GetType().InvokeMember(name, BindingFlags.InvokeMethod, null, on, with); } catch (TargetInvocationException fault) { throw fault.InnerException ?? fault; } }
+    public static void Set(object on, string name, object value) { try { on.GetType().InvokeMember(name, BindingFlags.SetProperty, null, on, new[] { value }); } catch (TargetInvocationException fault) { throw fault.InnerException ?? fault; } }
     public static object Get(object on, string name) { try { return on.GetType().InvokeMember(name, BindingFlags.GetProperty, null, on, null); } catch (TargetInvocationException fault) { throw fault.InnerException ?? fault; } }
 }
 
@@ -184,6 +185,22 @@ public static class Tasks
     private static object Service() { object made = Com.New("Schedule.Service"); Com.Call(made, "Connect"); return made; }
     private static object Folder(string path, out string name) { int cut = path.LastIndexOf('\\'); name = path.Substring(cut + 1); return Com.Call(Service(), "GetFolder", cut <= 0 ? "\\" : path.Substring(0, cut)); }
     public static void Delete(string path) { string name; object folder = Folder(path, out name); Com.Call(folder, "DeleteTask", name, 0); }
+    public static void Enable(string path, bool on) { string name; object folder = Folder(path, out name); Com.Set(Com.Call(folder, "GetTask", name), "Enabled", on); }
+    // Estado de una tarea (1: deshabilitada), o nada si no existe.
+    public static int? State(string path) { try { string name; object folder = Folder(path, out name); return Convert.ToInt32(Com.Get(Com.Call(folder, "GetTask", name), "State")); } catch (Exception) { return null; } }
+    public static void Stop(string path) { string name; object folder = Folder(path, out name); Com.Call(Com.Call(folder, "GetTask", name), "Stop", 0); }
+    public sealed class Own { public string Path, Name, Runs = ""; public int State; }
+    // Las que no son de Windows, prendidas o apagadas, con el programa que abren.
+    public static List<Own> Mine()
+    {
+        var found = new List<Own>(); var pending = new Stack<object>(); pending.Push(Com.Call(Service(), "GetFolder", "\\"));
+        while (pending.Count > 0)
+        {
+            object folder = pending.Pop(); string path = ((string)Com.Get(folder, "Path")).TrimEnd('\\') + "\\"; if (path.StartsWith(@"\Microsoft\", StringComparison.OrdinalIgnoreCase)) continue; try { foreach (object child in (IEnumerable)Com.Call(folder, "GetFolders", 0)) pending.Push(child); } catch (Exception) { }
+            try { foreach (object task in (IEnumerable)Com.Call(folder, "GetTasks", 1)) { var one = new Own { Path = path, Name = (string)Com.Get(task, "Name"), State = Convert.ToInt32(Com.Get(task, "State")) }; try { foreach (object action in (IEnumerable)Com.Get(Com.Get(task, "Definition"), "Actions")) { if (Convert.ToInt32(Com.Get(action, "Type")) == 0) one.Runs = Com.Get(action, "Path") as string ?? ""; break; } } catch (Exception) { } found.Add(one); } } catch (Exception) { }
+        }
+        return found;
+    }
     public static string Xml(string path) { string name; object folder = Folder(path, out name); return (string)Com.Get(Com.Call(folder, "GetTask", name), "Xml"); }
     // 6: crear o reemplazar. La forma de iniciar sesión la dice el propio XML.
     public static void Add(string path, string xml)
@@ -269,12 +286,15 @@ public sealed class Remover
         if (Installed(app)) return "Cancelada"; Thread.Sleep(2000); return "Desinstalada";
     }
 
-    private static void RemovePackage(string fullName)
+    private static Type PackageKind() { return Type.GetType("Windows.Management.Deployment.PackageManager, Windows.Management.Deployment, ContentType=WindowsRuntime", true); }
+    internal static void RemovePackage(string fullName) { Await(PackageKind().GetMethod("RemovePackageAsync", new[] { typeof(string) }), "Windows no la pudo quitar.", fullName); }
+    // Vuelve a poner una app que Windows todavía tiene guardada. Si ya no la tiene, falla.
+    internal static void RegisterPackage(string family) { MethodInfo method = PackageKind().GetMethod("RegisterPackageByFamilyNameAsync"); Await(method, "Windows no la pudo instalar.", family, null, Enum.ToObject(method.GetParameters()[2].ParameterType, 0), null, null); }
+    private static void Await(MethodInfo method, string failed, params object[] with)
     {
-        Type kind = Type.GetType("Windows.Management.Deployment.PackageManager, Windows.Management.Deployment, ContentType=WindowsRuntime", true), info = Type.GetType("Windows.Foundation.IAsyncInfo, Windows.Foundation, ContentType=WindowsRuntime", true);
-        MethodInfo method = kind.GetMethod("RemovePackageAsync", new[] { typeof(string) }); object work; try { work = method.Invoke(Activator.CreateInstance(kind), new object[] { fullName }); } catch (TargetInvocationException fault) { throw fault.InnerException ?? fault; }
+        Type info = Type.GetType("Windows.Foundation.IAsyncInfo, Windows.Foundation, ContentType=WindowsRuntime", true); object work; try { work = method.Invoke(Activator.CreateInstance(PackageKind()), with); } catch (TargetInvocationException fault) { throw fault.InnerException ?? fault; }
         PropertyInfo status = info.GetProperty("Status"); while (Convert.ToInt32(status.GetValue(work, null)) == 0) Thread.Sleep(200); if (Convert.ToInt32(status.GetValue(work, null)) == 1) return;
-        string text = ""; try { object result = method.ReturnType.GetMethod("GetResults").Invoke(work, null); text = result.GetType().GetProperty("ErrorText").GetValue(result, null) as string; } catch (Exception) { } if (string.IsNullOrEmpty(text)) { var fault = info.GetProperty("ErrorCode").GetValue(work, null) as Exception; text = fault == null ? "Windows no la pudo quitar." : fault.Message; } throw new InvalidOperationException(text);
+        string text = ""; try { object result = method.ReturnType.GetMethod("GetResults").Invoke(work, null); text = result.GetType().GetProperty("ErrorText").GetValue(result, null) as string; } catch (Exception) { } if (string.IsNullOrEmpty(text)) { var fault = info.GetProperty("ErrorCode").GetValue(work, null) as Exception; text = fault == null ? failed : fault.Message; } throw new InvalidOperationException(text);
     }
 
     // Copia los datos de una app de la Store a la cuarentena, porque Windows los borra al quitarla. Nada, si no guardaba datos.

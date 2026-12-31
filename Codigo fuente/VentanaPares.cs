@@ -100,6 +100,6 @@ public sealed partial class MainWindow
     private void AnswerOffer(bool alone)
     {
         if (offered == null) return; string id = offered; try { Suggester.Answer(folder, id, alone); } catch (Exception fault) { statusText.Text = "No pude guardarlo: " + fault.Message; return; }
-        settings = Data.Read(Path.Combine(folder, "ajustes.json")); ShowOffer(); if (alone) statusText.Text = "Listo: «" + CategoryName(id) + "» ahora se maneja solo.";
+        settings = Options.Read(folder); ShowOffer(); if (alone) statusText.Text = "Listo: «" + CategoryName(id) + "» ahora se maneja solo.";
     }
 }

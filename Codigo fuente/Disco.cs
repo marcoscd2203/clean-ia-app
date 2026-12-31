@@ -36,7 +36,7 @@ public static class Disks
 {
     private const string space = @"root\Microsoft\Windows\Storage";
     private static List<Hashtable> Physical() { return WinQuery.Ask(space, "SELECT * FROM MSFT_PhysicalDisk", "DeviceId", "FriendlyName", "MediaType", "BusType", "Size", "HealthStatus", "OperationalStatus"); }
-    private static List<Hashtable> Partitions() { try { return WinQuery.Ask(space, "SELECT DiskNumber, DriveLetter FROM MSFT_Partition", "DiskNumber", "DriveLetter").FindAll(one => WinQuery.Long(one["DriveLetter"]) != 0); } catch (Exception) { return new List<Hashtable>(); } }
+    internal static List<Hashtable> Partitions() { try { return WinQuery.Ask(space, "SELECT DiskNumber, DriveLetter FROM MSFT_Partition", "DiskNumber", "DriveLetter").FindAll(one => WinQuery.Long(one["DriveLetter"]) != 0); } catch (Exception) { return new List<Hashtable>(); } }
     private static string Letter(Hashtable one) { return ((char)WinQuery.Long(one["DriveLetter"])).ToString(); }
 
     // SSD, disco rígido o USB. Lo que Windows no sabe se lo pregunta al disco.

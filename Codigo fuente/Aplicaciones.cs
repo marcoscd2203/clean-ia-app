@@ -27,6 +27,7 @@ public sealed class AppShelf
     private const string components = @"redistributable|\bruntime\b|\.net\b|\bsdk\b|driver|controlador|visual c\+\+|physx|build tools|framework|maintenance service|openal|gameinput|" +
         @"\bjdk\b|openjdk|\bjre\b|java \d|python|add-?on|fonts|compatibility fix|update for|actualizaci[oó]n de seguridad|webview|edge update|visual studio installer|" +
         @"xbox service|\bllvm\b|\bcmake\b|\bninja\b|programming language|github cli|^git$|nvidia (app|frameview)|virtualhid|chipset|realtek|intel\(r\)|amd software|microsoft edge|node\.js";
+    internal static bool IsComponent(string title) { return Like(title, components); }
     // Las de Microsoft son parte de Windows para casi todo el mundo: se listan, pero no se recomienda quitarlas.
     private const string storeParts = @"^(Microsoft\.(?!MinecraftUWP|Office)|MicrosoftWindows|MicrosoftCorporationII|NVIDIACorp|AppUp\.Intel|RealtekSemi|PythonSoftware|AD2F1837|DolbyLab)";
 
@@ -227,6 +228,8 @@ public sealed class AppShelf
         var found = new List<object>(); Type kind = Type.GetType("Windows.Management.Deployment.PackageManager, Windows.Management.Deployment, ContentType=WindowsRuntime", true);
         foreach (object one in (IEnumerable)kind.GetMethod("FindPackagesForUser", new[] { typeof(string) }).Invoke(Activator.CreateInstance(kind), new object[] { "" })) found.Add(one); return found;
     }
+    // Nombre, nombre completo y familia de cada paquete de esta cuenta. Los que son parte de Windows no se pueden quitar: no van.
+    internal static List<string[]> PackageNames() { var made = new List<string[]>(); foreach (object one in Packages()) try { if (Convert.ToString(Get(one, "SignatureKind")) == "System") continue; object id = Get(one, "Id"); made.Add(new[] { (string)Get(id, "Name"), (string)Get(id, "FullName"), (string)Get(id, "FamilyName") }); } catch (Exception) { } return made; }
     private static List<AppInfo> Store()
     {
         var made = new List<AppInfo>(); var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase); var ids = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase); List<object> packages; try { StoreNames(names, ids); packages = Packages(); } catch (Exception) { return made; }
@@ -502,7 +505,7 @@ public static class Startup
         foreach (StartupEntry one in back) { Remember(folder, one, true); if (Chosen(one)) Forget(folder, one); }
     }
     // Si lo encendió la persona, queda anotado a mano; un programa que se vuelve a anotar solo no lo toca.
-    private static bool Chosen(StartupEntry item)
+    internal static bool Chosen(StartupEntry item)
     {
         using (RegistryKey key = Hive(item.Path).OpenSubKey(Sub(item.Path))) { if (key == null) return false; if (item.Kind == "Store") { object state = key.GetValue("State"); return state is int && (int)state == 2; } var data = key.GetValue(item.Value) as byte[]; return data != null && data.Length > 0 && (data[0] & 1) == 0; }
     }
@@ -513,38 +516,46 @@ public static class Startup
 // La misma app se abre un momento con permiso, hace solo lo de la lista y se cierra. La huella evita que alguien cambie la lista mientras Windows pregunta.
 public static class Raised
 {
+    // ¿Windows va a preguntar antes de dar permisos? Con el control de cuentas en «No notificar nunca» un administrador los recibe sin ventana.
+    public static bool Prompts()
+    {
+        System.Security.Principal.WindowsIdentity me = System.Security.Principal.WindowsIdentity.GetCurrent(); if (new System.Security.Principal.WindowsPrincipal(me).IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator)) return false; bool can = false; foreach (System.Security.Claims.Claim one in me.Claims) if (one.Value == "S-1-5-32-544") can = true; if (!can) return true;
+        using (RegistryKey key = Registry.LocalMachine.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Policies\System")) { object ask = key == null ? null : key.GetValue("ConsentPromptBehaviorAdmin"); return !(ask is int && (int)ask == 0); }
+    }
     private static string Hash(byte[] bytes) { using (SHA256 by = SHA256.Create()) return BitConverter.ToString(by.ComputeHash(bytes)).Replace("-", ""); }
 
     public static string[] Ask(string folder, string action, object[] items) { long[] bytes; return Ask(folder, action, items, out bytes); }
     // Por cada pedido, el motivo si no salió (vacío: bien) y los bytes que liberó.
     public static string[] Ask(string folder, string action, object[] items, out long[] bytes_) { Hashtable said = Send(folder, action, items); bytes_ = Array.ConvertAll(Data.Many(said["Bytes"]), one => Data.Long(one)); return Array.ConvertAll(Data.Many(said["Errores"]), one => one as string ?? ""); }
-    internal static Hashtable Send(string folder, string action, object[] items)
+    internal static Hashtable Send(string folder, string action, object[] items, string point = "")
     {
-        string place = Path.Combine(folder, "permiso"), list = Path.Combine(place, "lista.json"), result = Path.Combine(place, "resultado.json"); Directory.CreateDirectory(place); File.Delete(result); byte[] bytes = new UTF8Encoding(false).GetBytes(Data.Write(new Hashtable { { "Lista", items }, { "Usuario", System.Security.Principal.WindowsIdentity.GetCurrent().User.Value } })); File.WriteAllBytes(list, bytes);
+        // Cada pedido en su carpeta: la medición de los FPS dura minutos y no se puede mezclar con otro.
+        string place = Path.Combine(folder, "permiso", Guid.NewGuid().ToString("N")), list = Path.Combine(place, "lista.json"), result = Path.Combine(place, "resultado.json"); Directory.CreateDirectory(place); File.Delete(result); byte[] bytes = new UTF8Encoding(false).GetBytes(Data.Write(new Hashtable { { "Lista", items }, { "Punto", point }, { "Usuario", System.Security.Principal.WindowsIdentity.GetCurrent().User.Value } })); File.WriteAllBytes(list, bytes);
         try
         {
             var start = new ProcessStartInfo(Assembly.GetEntryAssembly().Location, "--permiso " + action + " \"" + place + "\" " + Hash(bytes)) { Verb = "runas", UseShellExecute = true, WindowStyle = ProcessWindowStyle.Hidden }; using (Process one = Process.Start(start)) one.WaitForExit();
             if (!File.Exists(result)) throw new InvalidOperationException("No terminó el trabajo con permisos de administrador."); return Data.Read(result);
         }
-        finally { foreach (string file in new[] { list, result }) try { File.Delete(file); } catch (Exception) { } }
+        finally { try { Directory.Delete(place, true); } catch (Exception) { } }
     }
 
     public static int Run(string[] args)
     {
-        if (args.Length != 4) return 2; byte[] bytes = File.ReadAllBytes(Path.Combine(args[2], "lista.json")); if (Hash(bytes) != args[3]) return 5; var errors = new List<object>(); List<object> freed = new List<object>(), files = new List<object>(), stuck = new List<object>(); var broken = new HashSet<long>(); var order = (Hashtable)Data.Parse(Encoding.UTF8.GetString(bytes)); string owner = order["Usuario"] as string ?? "";
+        if (args.Length != 4) return 2; byte[] bytes = File.ReadAllBytes(Path.Combine(args[2], "lista.json")); if (Hash(bytes) != args[3]) return 5; var errors = new List<object>(); List<object> freed = new List<object>(), files = new List<object>(), stuck = new List<object>(); var broken = new HashSet<long>(); var order = (Hashtable)Data.Parse(Encoding.UTF8.GetString(bytes)); string owner = order["Usuario"] as string ?? "", point = order["Punto"] as string ?? ""; if (point.Length > 0) point = SystemPoint.Create(point);
         foreach (object raw in Data.Many(order["Lista"]))
         {
             string failed = ""; long bytes_ = 0; int files_ = 0, stuck_ = 0; var one = (Hashtable)raw;
             try
             {
                 if (Array.Exists(Data.Many(one["Tras"]), x => broken.Contains(Data.Long(x)))) throw new InvalidOperationException("La dejo hasta que se pueda quitar su carpeta.");
-                if (args[1] == "arranque") Startup.Set(one["Tipo"] as string, one["Ruta"] as string, one["Valor"] as string, one["Encender"] is bool && (bool)one["Encender"]); else if (args[1] == "quitar") AppRules.Remove(one, owner); else if (args[1] == "restaurar") AppRules.Restore(one, owner); else if (args[1] == "optimizar") Disks.Optimize(one["Letra"] as string); else if (args[1] == "windows") bytes_ = WindowsSpace.Clear(one["Parte"] as string, out failed);
+                if (args[1] == "ajuste") WindowsValue.Set(TweakValue.Ordered(one), owner); else if (args[1] == "lanzador") Launchers.Set(Launcher_.Saved(one), one["Encender"] is bool && (bool)one["Encender"], false); else if (args[1] == "arranque") Startup.Set(one["Tipo"] as string, one["Ruta"] as string, one["Valor"] as string, one["Encender"] is bool && (bool)one["Encender"]); else if (args[1] == "quitar") AppRules.Remove(one, owner); else if (args[1] == "restaurar") AppRules.Restore(one, owner); else if (args[1] == "optimizar") Disks.Optimize(one["Letra"] as string); else if (args[1] == "windows") bytes_ = WindowsSpace.Clear(one["Parte"] as string, out failed);
                 else if (args[1] == "limpiar") { WindowsParts.Done done = WindowsParts.Clear(WindowsParts.Windows, one["Parte"] as string, true); failed = done.Why; bytes_ = done.Bytes; files_ = done.Files; stuck_ = done.Failed; }
+                else if (args[1] == "juego-servicios") GameMode.Service(one["Servicio"] as string, one["Parar"] is bool && (bool)one["Parar"]); else if (args[1] == "fps-permiso") FpsMeter.Trace(one["Ruta"] as string);
                 else if (args[1] == "compactar") VirtualDisks.Shrink(Array.ConvertAll(Data.Many(one["Rutas"]), x => (string)x)); else throw new InvalidOperationException("Pedido desconocido.");
             }
             catch (Exception fault) { failed = fault.Message; if (one["Indice"] != null) broken.Add(Data.Long(one["Indice"])); }
             errors.Add(failed); freed.Add(bytes_); files.Add(files_); stuck.Add(stuck_);
         }
-        File.WriteAllText(Path.Combine(args[2], "resultado.json"), Data.Write(new Hashtable { { "Errores", errors.ToArray() }, { "Bytes", freed.ToArray() }, { "Archivos", files.ToArray() }, { "Fallidos", stuck.ToArray() } }), new UTF8Encoding(false)); return 0;
+        File.WriteAllText(Path.Combine(args[2], "resultado.json"), Data.Write(new Hashtable { { "Errores", errors.ToArray() }, { "Bytes", freed.ToArray() }, { "Archivos", files.ToArray() }, { "Fallidos", stuck.ToArray() }, { "Punto", point } }), new UTF8Encoding(false)); return 0;
     }
 }
