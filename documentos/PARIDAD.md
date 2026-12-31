@@ -1,6 +1,6 @@
 # Que no se pierda nada
 
-Lo que tiene la versión completa y si ya está en la ventana en C#: **65 de 548**. La lista la hace `Paridad.ps1` desde el código; acá se marca con una x, a mano y después de probarlo.
+Lo que tiene la versión completa y si ya está en la ventana en C#: **103 de 548**. La lista la hace `Paridad.ps1` desde el código; acá se marca con una x, a mano y después de probarlo.
 
 La versión completa no se saca hasta que esté todo marcado: lo controla `Pruebas/Paridad.Tests.ps1`.
 
@@ -201,30 +201,30 @@ La versión completa no se saca hasta que esté todo marcado: lo controla `Prueb
 - [ ] Botón: Ver y aceptar
 - [ ] Botón: Preguntar
 
-## Disco (0 de 22)
+## Disco (21 de 22)
 
-- [ ] Pestaña: Disco
-- [ ] Botón: Subir
-- [ ] Botón: Elegir carpeta
-- [ ] Botón: Analizar unidad
-- [ ] Botón: Más
-- [ ] Botón: Optimizar discos (SSD y rígidos)…
-- [ ] Botón: Salud de los discos
-- [ ] Botón: Archivos grandes de todas las unidades…
-- [ ] Botón: Mapa
+- [x] Pestaña: Disco
+- [x] Botón: Subir
+- [x] Botón: Elegir carpeta
+- [x] Botón: Analizar unidad
+- [x] Botón: Más
+- [x] Botón: Optimizar discos (SSD y rígidos)…
+- [x] Botón: Salud de los discos
+- [x] Botón: Archivos grandes de todas las unidades…
+- [x] Botón: Mapa
 - [ ] Gemini: Disco
-- [ ] Botón: Vaciar lo viejo
-- [ ] Botón: Vaciar todo
-- [ ] Botón: Compactar
-- [ ] Botón: Ver y traer de vuelta
-- [ ] Botón: Llevar a otro disco
-- [ ] Botón: Revisar
-- [ ] Botón: Ver discos
-- [ ] Columna: Nombre
-- [ ] Columna: Tamaño
-- [ ] Columna: Del total
-- [ ] Columna: Archivos
-- [ ] Columna: Tipo
+- [x] Botón: Vaciar lo viejo
+- [x] Botón: Vaciar todo
+- [x] Botón: Compactar
+- [x] Botón: Ver y traer de vuelta
+- [x] Botón: Llevar a otro disco
+- [x] Botón: Revisar
+- [x] Botón: Ver discos
+- [x] Columna: Nombre
+- [x] Columna: Tamaño
+- [x] Columna: Del total
+- [x] Columna: Archivos
+- [x] Columna: Tipo
 
 ## Cuarentena (8 de 9)
 
@@ -293,11 +293,11 @@ La versión completa no se saca hasta que esté todo marcado: lo controla `Prueb
 - [ ] Botón: Volver a la anterior
 - [ ] Botón: Actualizarme sin pedir permiso
 
-## Ventana Show-MovedFolders (0 de 3)
+## Ventana Show-MovedFolders (3 de 3)
 
-- [ ] Columna: Carpeta
-- [ ] Columna: Ahora en
-- [ ] Columna: Tamaño
+- [x] Columna: Carpeta
+- [x] Columna: Ahora en
+- [x] Columna: Tamaño
 
 ## Ventana Show-Comparison (0 de 3)
 
@@ -342,27 +342,27 @@ La versión completa no se saca hasta que esté todo marcado: lo controla `Prueb
 - [ ] Casilla: Mostrarlas cuando juego
 - [ ] Casilla: Usar las teclas
 
-## Ventanas y avisos (7 de 117)
+## Ventanas y avisos (20 de 117)
 
-- [ ] Función: Show-Dialog
-- [ ] Función: Show-Error
-- [ ] Función: Open-Location
-- [ ] Función: Show-Page
+- [x] Función: Show-Dialog
+- [x] Función: Show-Error
+- [x] Función: Open-Location
+- [x] Función: Show-Page
 - [ ] Función: Show-Score
 - [ ] Función: Open-DiagRow
 - [ ] Función: Show-AutoPreview
 - [x] Función: Show-CleanDetail
 - [x] Función: Show-CleanupLog
 - [x] Función: Show-Reinstall
-- [ ] Función: Show-PathExplanation
-- [ ] Función: Show-HealthCard
-- [ ] Función: Show-DiskHealth
+- [x] Función: Show-PathExplanation
+- [x] Función: Show-HealthCard
+- [x] Función: Show-DiskHealth
 - [x] Función: Show-Growth
 - [ ] Función: Show-DeepClean
-- [ ] Función: Show-WindowsSpace
-- [ ] Función: Show-AIFoldersCard
-- [ ] Función: Show-AIFolders
-- [ ] Función: Show-MovedFolders
+- [x] Función: Show-WindowsSpace
+- [x] Función: Show-AIFoldersCard
+- [x] Función: Show-AIFolders
+- [x] Función: Show-MovedFolders
 - [x] Función: Show-SuggestionDetail
 - [ ] Función: Show-Comparison
 - [ ] Función: Open-Media
@@ -379,7 +379,7 @@ La versión completa no se saca hasta que esté todo marcado: lo controla `Prueb
 - [ ] Función: Show-RemovePrograms
 - [ ] Función: Show-RemoveDialog
 - [ ] Función: Show-OffPrograms
-- [ ] Función: Show-DriveOptimize
+- [x] Función: Show-DriveOptimize
 - [ ] Función: Show-MemoryUse
 - [ ] Función: Show-MemoryDialog
 - [ ] Función: Open-AssistantPage
@@ -441,7 +441,7 @@ La versión completa no se saca hasta que esté todo marcado: lo controla `Prueb
 - [ ] Función: Show-CopyDialog
 - [ ] Función: Show-Extensions
 - [ ] Función: Show-InstallNotes
-- [ ] Función: Show-BigFiles
+- [x] Función: Show-BigFiles
 - [ ] Función: Show-WindowsDrift
 - [ ] Función: Show-Leaks
 - [ ] Función: Show-UpgradeAdvice
@@ -469,7 +469,7 @@ La versión completa no se saca hasta que esté todo marcado: lo controla `Prueb
 - [ ] Tecla: K
 - [ ] Tecla: F5
 
-## Ajustes guardados (2 de 80)
+## Ajustes guardados (3 de 80)
 
 - [ ] Ajuste: AutoLimpieza
 - [ ] Ajuste: Bandeja
@@ -494,7 +494,7 @@ La versión completa no se saca hasta que esté todo marcado: lo controla `Prueb
 - [ ] Ajuste: UltimoResumenMensual
 - [ ] Ajuste: AppsIgnoradas
 - [x] Ajuste: VistaAplicaciones
-- [ ] Ajuste: VistaDisco
+- [x] Ajuste: VistaDisco
 - [ ] Ajuste: VistaOptimizar
 - [x] Ajuste: OrdenAplicaciones
 - [ ] Ajuste: UltimaVersionVista

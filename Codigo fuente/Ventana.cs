@@ -376,7 +376,7 @@ public sealed partial class MainWindow : Form
         P("Historial", 0xE81C, "#6E86A8", "La app"), P("Ajustes", 0xE713, "#7C8A92") };
     private static PageInfo P(string name, int glyph, string hue, string group = null) { return new PageInfo { Name = name, Glyph = glyph, Hue = hue, Group = group }; }
 
-    private readonly string folder, version; private readonly Hashtable settings; private double scale; private readonly double screenScale;
+    private readonly string folder, version; private Hashtable settings; private double scale; private readonly double screenScale;
     private readonly ToolTip tips = new ToolTip(); private readonly List<Control> titles = new List<Control>(); private readonly System.Windows.Forms.Timer zoomTimer = new System.Windows.Forms.Timer { Interval = 80 }; private readonly Icon picture; private Dictionary<string, Font> fonts = new Dictionary<string, Font>();
     private Panel sidebar, brand, bottom, main, host, status, guard; private PictureBox mark; private TextLabel brandName, brandVersion, auto, statusText, freeTitle;
     private NavButton theme; private PageInfo page; private Action<bool> homeShape; private bool homeNarrow, homeShaped; private ModernList kept, activity; private TextLabel heroCaption, heroValue, heroForecast; private UsageBar heroBar; private Panel drives; private readonly Dictionary<string, TextLabel[]> stats = new Dictionary<string, TextLabel[]>(); private ModernButton keptBack, keptDelete, keptEmpty; private bool working; private ModernList caches; private ModernButton cleanRun, cleanAgain, cleanDetail; private List<CacheRow> found; private Cleaner cleaner; private List<CacheResult> lastClean; private bool filling_; private ModernList ideas; private ModernButton ideaMove, ideaDrop, ideaWhy, ideaAgain; private List<Suggestion> thoughts; private ModernCombo drive, range; private HistoryChart freeChart, freedChart;
@@ -618,7 +618,7 @@ public sealed partial class MainWindow : Form
         PageInfo info = Array.Find(all, p => p.Name == "Limpieza"); PageHeader top = Header_(info); cleanDetail = Button_("Detalle", 0xE8A5, ShowCleaned, 0); cleanDetail.Visible = lastClean != null; cleanAgain = Button_("Analizar", 0xE72C, delegate { Analyze(null, null); }, 8);
         cleanRun = Maker.Button("Limpiar seleccionado", ((char)0xE74D).ToString(), true, Font_("Strong"), Font_("Icon")); cleanRun.Margin = Pad(8, 0, 0, 0); cleanRun.Click += delegate { CleanChosen(); }; top.Actions.Controls.AddRange(new Control[] { cleanDetail, cleanAgain, cleanRun });
         caches = List_(new[] { "Origen", "Tamaño", "Archivos", "Estado" }, new[] { 260, 110, 100, 230 }, 1, 0, 8, 800); caches.Dock = DockStyle.Fill; caches.CheckBoxes = true; caches.Columns[2].TextAlign = HorizontalAlignment.Right; caches.Spare = new[] { 2 }; caches.EmptyText = "Analizando…"; caches.EmptyGlyph = info.Nav.Glyph;
-        caches.ItemChecked += delegate { if (!filling_) CleanSummary(); }; CardPanel card = Maker.Card(6, ""); card.Dock = DockStyle.Fill; card.Controls.Add(caches); Maker.Stack(info.Body, new Control[] { top.Panel, Maker.Box(DockStyle.Bottom, 12, ""), card });
+        caches.ItemChecked += delegate { if (!filling_) CleanSummary(); }; PathMenu(caches, one => ((CacheRow)one).Entry.Paths.ToArray(), row => { found.Remove((CacheRow)row.Tag); FillClean(); }); CardPanel card = Maker.Card(6, ""); card.Dock = DockStyle.Fill; card.Controls.Add(caches); Maker.Stack(info.Body, new Control[] { top.Panel, Maker.Box(DockStyle.Bottom, 12, ""), card });
     }
 
     // El análisis va en otro hilo. Con only, mide de nuevo solo esos orígenes; done es el texto que queda al terminar.
@@ -639,7 +639,7 @@ public sealed partial class MainWindow : Form
     private void Say(string text) { Back(() => statusText.Text = text); }
     // La ventana puede haberse cerrado mientras tanto.
     private void Back(Action work) { try { if (IsHandleCreated && !IsDisposed) BeginInvoke(work); } catch (InvalidOperationException) { } }
-    private void Busy(bool on) { working = on; foreach (ModernButton one in new[] { cleanRun, cleanAgain, ideaMove, ideaDrop, ideaAgain, keptBack, keptDelete, keptEmpty, appAgain, appForce, appRemove, appUpgrade, startAgain, startSwitch, startSpare }) if (one != null) one.Enabled = !on; if (appList != null) AppButtons(); }
+    private void Busy(bool on) { working = on; foreach (ModernButton one in new[] { cleanRun, cleanAgain, ideaMove, ideaDrop, ideaAgain, keptBack, keptDelete, keptEmpty, appAgain, appForce, appRemove, appUpgrade, startAgain, startSwitch, startSpare }) if (one != null) one.Enabled = !on; if (appList != null) AppButtons(); if (diskScan != null) foreach (ModernButton one in DiskButtons()) one.Enabled = !on; }
 
     private void ShowReady()
     {
@@ -697,7 +697,7 @@ public sealed partial class MainWindow : Form
         PageInfo info = Array.Find(all, p => p.Name == "Sugerencias"); PageHeader top = Header_(info); ideaAgain = Button_("Analizar", 0xE72C, Think, 0); ideaWhy = Button_("¿Por qué?", 0xE946, Why, 8); ideaDrop = Button_("Descartar", 0xE711, Drop, 8);
         ideaMove = Maker.Button("Mover a la cuarentena", ((char)0xEA18).ToString(), true, Font_("Strong"), Font_("Icon")); ideaMove.Margin = Pad(8, 0, 0, 0); ideaMove.Click += delegate { MoveIdeas(); }; top.Actions.Controls.AddRange(new Control[] { ideaAgain, ideaWhy, ideaDrop, ideaMove });
         ideas = List_(new[] { "Nombre", "Por qué", "Tamaño", "Último uso", "Confianza" }, new[] { 260, 300, 100, 120, 100 }, 2, 0, 8, 800); ideas.Dock = DockStyle.Fill; ideas.CheckBoxes = true; ideas.Columns[3].TextAlign = HorizontalAlignment.Right; ideas.Spare = new[] { 4, 3 }; ideas.DetailColumn = 1; ideas.SmallImageList.ImageSize = new Size(1, S(42));
-        ideas.StrongFont = Font_("Strong"); ideas.EmptyText = "Analizando…"; ideas.EmptyGlyph = info.Nav.Glyph; ideas.ItemChecked += delegate { if (!filling_) IdeaSummary(); }; ideas.DoubleClick += delegate { Why(); }; CardPanel card = Maker.Card(6, ""); card.Dock = DockStyle.Fill; card.Controls.Add(ideas); Maker.Stack(info.Body, new Control[] { top.Panel, Maker.Box(DockStyle.Bottom, 12, ""), card });
+        ideas.StrongFont = Font_("Strong"); ideas.EmptyText = "Analizando…"; ideas.EmptyGlyph = info.Nav.Glyph; ideas.ItemChecked += delegate { if (!filling_) IdeaSummary(); }; ideas.DoubleClick += delegate { Why(); }; PathMenu(ideas, one => ((Suggestion)one).Paths, row => { thoughts.Remove((Suggestion)row.Tag); IdeasChanged(); }); CardPanel card = Maker.Card(6, ""); card.Dock = DockStyle.Fill; card.Controls.Add(ideas); Maker.Stack(info.Body, new Control[] { top.Panel, Maker.Box(DockStyle.Bottom, 12, ""), card });
         foreach (ModernButton one in new[] { ideaMove, ideaDrop, ideaAgain }) one.Enabled = !working;
     }
     private void Think()
@@ -846,14 +846,14 @@ public sealed partial class MainWindow : Form
         Array.Find(all, p => p.Name == "Historial").Header.Subtitle.Text = HistoryData.Summary(name, series, months);
     }
 
-    private static readonly string[] ready = { "Inicio", "Limpieza", "Sugerencias", "Aplicaciones", "Cuarentena", "Arranque", "Historial" };
+    private static readonly string[] ready = { "Inicio", "Limpieza", "Sugerencias", "Aplicaciones", "Disco", "Cuarentena", "Arranque", "Historial" };
     private void Open(string name)
     {
         if (Array.IndexOf(ready, name) < 0) { statusText.Text = "«" + name + "» todavía está en la versión completa: esta prueba trae " + string.Join(", ", ready) + "."; return; }
         PageInfo next = Array.Find(all, p => p.Name == name); if (!working) statusText.Text = "";
         // Cada página se arma la primera vez que se abre.
-        if (next.Body == null) { next.Body = Maker.Box(DockStyle.Fill, 0, "page"); next.Body.Visible = false; if (name == "Inicio") BuildHome(); else if (name == "Limpieza") BuildClean(); else if (name == "Sugerencias") BuildIdeas(); else if (name == "Historial") BuildHistory(); else if (name == "Aplicaciones") BuildApps(); else if (name == "Arranque") BuildStarts(); else BuildQuarantine(); host.Controls.Add(next.Body); Painter.Paint(next.Body, colors, dark, null, ""); }
-        if (name == "Inicio") homeShape(false); if (page != null && page != next) { page.Body.Visible = false; page.Nav.Selected = false; } page = next; next.Nav.Selected = true; next.Body.Visible = true; if (name == "Inicio") ShowHome(); else if (name == "Limpieza") FillClean(); else if (name == "Sugerencias") FillIdeas(); else if (name == "Historial") ShowHistory(); else if (name == "Aplicaciones") FillApps(); else if (name == "Arranque") FillStarts(); else ShowQuarantine(); RoomForActions(next.Header);
+        if (next.Body == null) { next.Body = Maker.Box(DockStyle.Fill, 0, "page"); next.Body.Visible = false; if (name == "Inicio") BuildHome(); else if (name == "Limpieza") BuildClean(); else if (name == "Sugerencias") BuildIdeas(); else if (name == "Historial") BuildHistory(); else if (name == "Aplicaciones") BuildApps(); else if (name == "Arranque") BuildStarts(); else if (name == "Disco") BuildDisk(); else BuildQuarantine(); host.Controls.Add(next.Body); Painter.Paint(next.Body, colors, dark, null, ""); }
+        if (name == "Inicio") homeShape(false); if (page != null && page != next) { page.Body.Visible = false; page.Nav.Selected = false; } page = next; next.Nav.Selected = true; next.Body.Visible = true; if (name == "Inicio") ShowHome(); else if (name == "Limpieza") FillClean(); else if (name == "Sugerencias") FillIdeas(); else if (name == "Historial") ShowHistory(); else if (name == "Aplicaciones") FillApps(); else if (name == "Arranque") FillStarts(); else if (name == "Disco") ShowDisk(); else ShowQuarantine(); RoomForActions(next.Header);
     }
 
     private void ShowLog()
@@ -970,11 +970,11 @@ public sealed partial class MainWindow : Form
                 clock.Tick += delegate
                 {
                     seconds++; using (var me = System.Diagnostics.Process.GetCurrentProcess())
-                        if (seconds == 3 || seconds == 12 || seconds == 16) text.AppendLine(seconds + " s: privada " + me.PrivateMemorySize64 / 1048576 + " MB, activa " + me.WorkingSet64 / 1048576 + " MB, administrada " + GC.GetTotalMemory(false) / 1048576 + " MB, procesador " + me.TotalProcessorTime.TotalSeconds.ToString("0.00") + " s");
+                        if (seconds == 3 || seconds == 12 || seconds == 16 || seconds == 23) text.AppendLine(seconds + " s: privada " + me.PrivateMemorySize64 / 1048576 + " MB, activa " + me.WorkingSet64 / 1048576 + " MB, administrada " + GC.GetTotalMemory(false) / 1048576 + " MB, procesador " + me.TotalProcessorTime.TotalSeconds.ToString("0.00") + " s");
                     if (seconds == 4) Photo(window, shot);
                     // Los otros tamaños: la letra y el menú tienen que acomodarse.
-                    if (seconds == 5) window.Size = new Size(700, 600); if (seconds == 8) window.Open("Historial"); if (seconds == 7) { Photo(window, shot.Replace(".png", "-chica.png")); window.Size = new Size(1700, 1000); } if (seconds == 9) { Photo(window, shot.Replace(".png", "-grande.png")); window.Open("Cuarentena"); } if (seconds == 10) { Photo(window, shot.Replace(".png", "-cuarentena.png")); window.Open("Limpieza"); } if (seconds == 11) { Photo(window, shot.Replace(".png", "-limpieza.png")); window.Open("Sugerencias"); } if (seconds == 12) { Photo(window, shot.Replace(".png", "-sugerencias.png")); window.Open("Aplicaciones"); } if (seconds == 14) { Photo(window, shot.Replace(".png", "-aplicaciones.png")); window.Open("Arranque"); } if (seconds == 16) Photo(window, shot.Replace(".png", "-arranque.png"));
-                    if (seconds < 17) return;
+                    if (seconds == 5) window.Size = new Size(700, 600); if (seconds == 8) window.Open("Historial"); if (seconds == 7) { Photo(window, shot.Replace(".png", "-chica.png")); window.Size = new Size(1700, 1000); } if (seconds == 9) { Photo(window, shot.Replace(".png", "-grande.png")); window.Open("Cuarentena"); } if (seconds == 10) { Photo(window, shot.Replace(".png", "-cuarentena.png")); window.Open("Limpieza"); } if (seconds == 11) { Photo(window, shot.Replace(".png", "-limpieza.png")); window.Open("Sugerencias"); } if (seconds == 12) { Photo(window, shot.Replace(".png", "-sugerencias.png")); window.Open("Aplicaciones"); } if (seconds == 14) { Photo(window, shot.Replace(".png", "-aplicaciones.png")); window.Open("Arranque"); } if (seconds == 16) { Photo(window, shot.Replace(".png", "-arranque.png")); window.Open("Disco"); window.ScanDisk(Path.GetDirectoryName(Path.GetDirectoryName(shot))); } if (seconds == 22) { Photo(window, shot.Replace(".png", "-disco.png")); window.DiskView("Mapa"); } if (seconds == 23) Photo(window, shot.Replace(".png", "-mapa.png"));
+                    if (seconds < 24 || window.working) return;
                     foreach (var part in AppDomain.CurrentDomain.GetAssemblies()) text.AppendLine("  " + part.GetName().Name); File.WriteAllText(shot + ".txt", text.ToString()); clock.Stop(); window.Close();
                 };
                 window.Shown += delegate { using (var me = System.Diagnostics.Process.GetCurrentProcess()) text.AppendLine("a la vista en " + (DateTime.Now - me.StartTime).TotalMilliseconds.ToString("0") + " ms"); clock.Start(); };

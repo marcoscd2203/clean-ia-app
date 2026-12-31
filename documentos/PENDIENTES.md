@@ -29,7 +29,7 @@ en [`TRASPASO.md`](TRASPASO.md).
 - [x] 4c. Sugerencias: mismas reglas, puntajes y aprendizaje que el motor; 0,6 s contra 1,8 con el disco ya leído.
 - [ ] 4d. De Sugerencias falta: restos de programas desinstalados (necesita la lista de Aplicaciones, etapa 5), fotos parecidas, videos repetidos, comparar dos archivos lado a lado y ofrecer volver automática una categoría.
 - [x] 5a. Aplicaciones y Arranque, con desinstalar, forzar, restos, winget y volver a instalar: 55 MB con las siete páginas. En la PC del usuario, las 104 aplicaciones, los 14 del arranque y los restos de 11 programas dan lo mismo que el motor.
-- [ ] 5b. Disco.
+- [x] 5b. Disco: lista, mapa, papelera, salud, optimizar discos, archivos grandes, espacio de Windows, WSL y Docker, llevar a otra unidad y «¿Qué es esto?». 59 MB con las ocho páginas.
 - [ ] 6. Optimizar y Diagnóstico.
 - [ ] 7. Juegos, Rendimiento y Herramientas.
 - [ ] 8. Ajustes y Asistente, y las tareas de la bandeja que hoy abren la app completa.

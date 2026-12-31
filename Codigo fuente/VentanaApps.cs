@@ -30,7 +30,8 @@ public sealed partial class MainWindow
     private ListViewItem.ListViewSubItem Cell(ListViewItem item, string text, object order, string color) { ListViewItem.ListViewSubItem made = item.SubItems.Add(text); made.Tag = order; if (color != null) made.ForeColor = (Color)colors[color]; return made; }
     private ContextMenuStrip Menu_(Control on) { var made = new ContextMenuStrip { Font = Font_("Body") }; on.ContextMenuStrip = made; made.Opening += delegate { Painter.Paint(made, colors, dark, null, ""); }; return made; }
     private static ToolStripItem Item(ContextMenuStrip menu, string text, Action click) { ToolStripItem made = menu.Items.Add(Idioma.T(text)); made.Click += delegate { click(); }; return made; }
-    private void OpenPlace(string path) { if (!AppRules.There(path)) { statusText.Text = "Ya no está ahí."; return; } using (System.Diagnostics.Process.Start("explorer.exe", File.Exists(path) ? "/select,\"" + path + "\"" : "\"" + path + "\"")) { } }
+    // Abre la carpeta que lo contiene, con eso elegido. Si ya no está, la de arriba.
+    private void OpenPlace(string path) { if (string.IsNullOrEmpty(path)) return; bool here = AppRules.There(path); string up = Path.GetDirectoryName(path); if (!here && !Directory.Exists(up)) { statusText.Text = "Ya no está ahí."; return; } using (System.Diagnostics.Process.Start("explorer.exe", here ? "/select,\"" + path + "\"" : "\"" + up + "\"")) { } }
 
     // ---- Aplicaciones
 
