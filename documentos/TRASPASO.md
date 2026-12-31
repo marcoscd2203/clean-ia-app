@@ -372,6 +372,13 @@ usuarios. No hay forma de frenarlo después.
 - La espera la hace la versión instalada, no la nueva: el arreglo se nota recién en la actualización que sigue a la 2.10.1.
 - GitHub da 60 consultas por hora sin cuenta a cada conexión. Si se agotan, la app espera 15 minutos y vuelve a probar: pasó con la 2.10.1. Al probar, usar `gh` (con cuenta) y no `Invoke-RestMethod` a su API.
 
+### 2.36.13: el análisis de fondo, una vez por día (31/12)
+
+- **Qué pasaba:** la fecha se anotaba solo al avisar. Sin 1 GB para mostrar, cada vuelta de fondo repetía el análisis completo, y también después de cada limpieza automática con la ventana cerrada.
+- **`UltimoAnalisis`** (ajuste de esta PC, no se exporta) guarda cuándo terminó bien. `Test-SuggestionDue` pide un día desde el análisis y siete desde el aviso; una fecha futura o rota no frena.
+- **`Start-IdleRefresh`:** con la ventana cerrada y sin que toque, marca lo cargado como viejo (`$App.Loaded = $false`) para que se mida al abrir.
+- **Sale de un análisis externo del código** hecho sobre una versión vieja. Lo demás que proponía ya estaba: guardián en C#, `ShowSignal` en lugar del reloj de 400 ms, relevo al cerrar la ventana y pausa al jugar. Descartado: 3 a 8 MB en la bandeja, .NET solo ya ocupa más.
+
 ### 2.36.12: actualizarse sin cupo de GitHub (31/12)
 
 - **Qué pasó:** la PC del usuario no tomó la 2.36.9. La API de GitHub da 60 consultas anónimas por hora a cada conexión, sumando todos los programas, y estaba en cero: contestaba 403. La app no lo decía, volvía el guardián, y ese ya había marcado la versión hasta el siguiente tramo de seis horas.

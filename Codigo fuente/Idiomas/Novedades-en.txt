@@ -1,4 +1,8 @@
 ﻿# What changed in each version, for the app in English. The Spanish list is in Novedades.txt.
+## 2.36.13
+- With the window closed I look for suggestions once a day at most. Before, if there wasn't 1 GB to tell you about, I repeated the full analysis every few hours.
+- After an automatic cleanup I no longer analyze the whole PC again unless the window is open: less disk and less processor use.
+
 ## 2.36.12
 - If GitHub won't let me ask about new versions because your connection already made many requests, I download them another way, with the same signature check.
 - If a download fails, I try again in an hour. Before, it could take up to six.

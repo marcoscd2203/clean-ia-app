@@ -378,6 +378,20 @@ Describe 'Piloto automático' {
         (& (Get-CleaningRule $true)) | Should -BeOfType [bool]
     }
 
+    It 'con la ventana cerrada analiza una vez por día, aunque no haya nada para avisar' {
+        $now = Get-Date; $ago = { param($days) $now.AddDays(-$days).ToString('o') }; $due = { param($told, $looked) Test-SuggestionDue @{ UltimoAvisoSugerencias = $told; UltimoAnalisis = $looked } $now }
+        (& $due $null $null) | Should -BeTrue -Because 'nunca miró'
+        (& $due $null (& $ago 0.2)) | Should -BeFalse -Because 'miró hace cinco horas y no había qué avisar'
+        (& $due $null (& $ago 1.1)) | Should -BeTrue; (& $due (& $ago 3) (& $ago 2)) | Should -BeFalse -Because 'avisó esta semana'; (& $due (& $ago 8) (& $ago 2)) | Should -BeTrue
+        (& $due $null (& $ago -5)) | Should -BeTrue -Because 'una fecha del futuro no puede frenarlo'; (& $due 'x' 'x') | Should -BeTrue
+    }
+    It 'después de una limpieza automática no vuelve a analizar todo si nadie mira' {
+        $tree = [Management.Automation.Language.Parser]::ParseInput([IO.File]::ReadAllText("$source\Limpiador-IA.ps1"), [ref]$null, [ref]$null)
+        . ([scriptblock]::Create(($tree.FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Start-IdleRefresh' }, $true) | Select-Object -First 1).Extent.Text))
+        $script:runs = 0; function Start-Refresh($notify) { $script:runs++ }; function Request-Trim { }; function Get-Settings { @{ UltimoAnalisis = $script:looked } }
+        $script:looked = (Get-Date).AddHours(-3).ToString('o'); $form = @{ Visible = $false }; $App = @{ Loaded = $true }; Start-IdleRefresh; $script:runs | Should -Be 0; $App.Loaded | Should -BeFalse -Because 'al abrir la ventana se mide de nuevo'
+        $form.Visible = $true; Start-IdleRefresh; $script:runs | Should -Be 1; $form.Visible = $false; $script:looked = $null; Start-IdleRefresh; $script:runs | Should -Be 2
+    }
     It 'retoma lo que quedó abierto apenas se cierra, y nada más' {
         $keepFile = $settingsFile; $settingsFile = Join-Path $TestDrive 'pend\ajustes.json'; [void][IO.Directory]::CreateDirectory("$TestDrive\pend")
         $bytes = New-Object byte[] 1MB

@@ -1,4 +1,8 @@
 ﻿# Novedades de cada versión. La app las muestra después de actualizarse y salen en el Release de GitHub.
+## 2.36.13
+- Con la ventana cerrada busco sugerencias una vez por día como mucho. Antes, si no encontraba 1 GB para avisarte, repetía el análisis completo cada pocas horas.
+- Después de una limpieza automática ya no vuelvo a analizar toda la PC si no tenés la ventana abierta: menos disco y menos procesador.
+
 ## 2.36.12
 - Si GitHub no me deja preguntar por versiones nuevas porque tu conexión ya hizo muchas consultas, las bajo por otro camino, con la misma comprobación de firma.
 - Si una descarga falla, vuelvo a probar en una hora. Antes podía tardar hasta seis.

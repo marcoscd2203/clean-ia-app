@@ -1,6 +1,6 @@
 # Que no se pierda nada
 
-Lo que tiene la versión completa y si ya está en la ventana en C#: **35 de 547**. La lista la hace `Paridad.ps1` desde el código; acá se marca con una x, a mano y después de probarlo.
+Lo que tiene la versión completa y si ya está en la ventana en C#: **35 de 548**. La lista la hace `Paridad.ps1` desde el código; acá se marca con una x, a mano y después de probarlo.
 
 La versión completa no se saca hasta que esté todo marcado: lo controla `Pruebas/Paridad.Tests.ps1`.
 
@@ -469,7 +469,7 @@ La versión completa no se saca hasta que esté todo marcado: lo controla `Prueb
 - [ ] Tecla: K
 - [ ] Tecla: F5
 
-## Ajustes guardados (0 de 79)
+## Ajustes guardados (0 de 80)
 
 - [ ] Ajuste: AutoLimpieza
 - [ ] Ajuste: Bandeja
@@ -482,6 +482,7 @@ La versión completa no se saca hasta que esté todo marcado: lo controla `Prueb
 - [ ] Ajuste: CarpetasVigiladas
 - [ ] Ajuste: UltimaAutoLimpieza
 - [ ] Ajuste: UltimoAvisoSugerencias
+- [ ] Ajuste: UltimoAnalisis
 - [ ] Ajuste: TemaOscuro
 - [ ] Ajuste: ActualizarSolo
 - [ ] Ajuste: UltimaBusquedaActualizacion

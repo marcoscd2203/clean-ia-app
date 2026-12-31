@@ -13,6 +13,7 @@ en [`TRASPASO.md`](TRASPASO.md).
 
 ## 1. Publicación
 
+- [ ] **2.36.13** (rama `claude/analisis-una-vez`): el análisis de fondo, una vez por día como mucho. No sale suelta: el usuario pidió una sola actualización grande con el motor nuevo (31/12). Ya está unida a `claude/ventana-csharp`.
 - [x] **2.36.12** (rama `claude/actualizar-sin-cupo`): actualizarse aunque GitHub no dé más consultas. Publicada y firmada el 31/12 (PR 89), con la web al día.
 - [ ] Averiguar qué programa de la PC gasta las 60 consultas por hora de GitHub.
 
