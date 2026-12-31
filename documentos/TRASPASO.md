@@ -372,6 +372,16 @@ usuarios. No hay forma de frenarlo después.
 - La espera la hace la versión instalada, no la nueva: el arreglo se nota recién en la actualización que sigue a la 2.10.1.
 - GitHub da 60 consultas por hora sin cuenta a cada conexión. Si se agotan, la app espera 15 minutos y vuelve a probar: pasó con la 2.10.1. Al probar, usar `gh` (con cuenta) y no `Invoke-RestMethod` a su API.
 
+### 3.0.0: toda la app en C# (31/12)
+
+- **El programa ya no carga PowerShell.** `Launcher.cs` abre `MainWindow.Host` (`VentanaBandeja.cs`). `/define:SOLA` marca el programa compilado; las pruebas compilan sin esa marca porque comparan contra el motor viejo. PowerShell queda solo en el guion que reemplaza el archivo al actualizarse (`Updates.Script`) y en el instalador.
+- **Medido con copias aisladas, misma PC y mismos datos, contra la 2.36.12:** memoria privada en calma de 215 a **68 MB**; procesador para abrir de 13,3 a **4 s**; quieta en unos 5 s contra 10; en reposo, cero en 30 s. En la bandeja, 24 MB. El `.exe`, de 9,8 a 8,5 MB: 5,1 son el lector de ventiladores.
+- **`Bandeja.cs`, `VentanaBandeja.cs`:** ícono, avisos, relevo con el guardián, atajo global, apertura y cierre. **`Actualizador.cs`, `VentanaActualizar.cs`:** buscar, firmar, instalar, volver a la anterior y mudarse a «solo mi cuenta».
+- **Registro de versiones:** `Updates.Count` manda una vez por día `{codigo, version}` a `/v1/version`; el código es al azar y vive en `version-avisada.json`, fuera de los ajustes que se exportan. `GET /v1/versiones` da cuántas PC tiene cada versión en los últimos 30 días. El servidor no guarda direcciones y olvida a los 90 días. Se apaga con `ContarVersion`. Las anteriores a la 3.0.0 no se cuentan.
+- **Para no abrir ni instalar nada en las pruebas** se reemplazan los campos `installer`, `starter` y `power` de la ventana.
+- **`UltimoAnalisis`** se anota al terminar cada análisis: si falta, con la ventana cerrada se repite cada media hora.
+- **«Pantalla de carga … se cierra enseguida» falla en esta PC** (2,3 s en el escritorio oculto), también con la 2.36.12. En GitHub pasa.
+
 ### 2.36.13: el análisis de fondo, una vez por día (31/12)
 
 - **Qué pasaba:** la fecha se anotaba solo al avisar. Sin 1 GB para mostrar, cada vuelta de fondo repetía el análisis completo, y también después de cada limpieza automática con la ventana cerrada.

@@ -1,6 +1,6 @@
 ﻿# Pendientes de NitroSweep PC Optimizer (antes Clean IA App)
 
-Actualizado el **31/12/2026**. Versión publicada: **2.36.12**. El contexto general está
+Actualizado el **31/12/2026**. Versión publicada: **2.36.12**; la **3.0.0** está lista para publicar. El contexto general está
 en [`TRASPASO.md`](TRASPASO.md).
 
 **Pruebas (29/12):** el usuario confirmó que ya probó todas las funciones de las versiones anteriores a la 2.33.0. Esas casillas están marcadas
@@ -13,7 +13,7 @@ en [`TRASPASO.md`](TRASPASO.md).
 
 ## 0. RETOMAR ACÁ (corte del 31/12/2026, por cambio de cuenta)
 
-**Pedido vigente del usuario:** terminar toda la mudanza a C# (ventana y motor, sin PowerShell) en una sola tanda y recién entonces publicar **una única actualización grande**. No perder ninguna función ni la interfaz: se controla con `PARIDAD.md` (465 de 548). La 2.36.13 no sale suelta. La versión publicada sigue siendo la 2.36.12.
+**Pedido vigente del usuario:** terminar toda la mudanza a C# (ventana y motor, sin PowerShell) en una sola tanda y recién entonces publicar **una única actualización grande**. No perder ninguna función ni la interfaz: se controla con `PARIDAD.md` (**549 de 549**, 31/12). La 2.36.13 no salió suelta: va adentro de la **3.0.0**. La versión publicada sigue siendo la 2.36.12.
 
 **Pedido del usuario del 31/12, en este orden:** terminar la mudanza; hacer todas las pruebas necesarias; aligerar el programa lo más posible **sin tocar interfaz, animaciones ni funciones**, midiendo antes y después; publicar la versión nueva, y comprobar que las PC tomaron la actualización (la suya, por la versión instalada; las demás, por las descargas del Release).
 
@@ -39,13 +39,14 @@ en [`TRASPASO.md`](TRASPASO.md).
 
 **Rendimiento, lista y probada (31/12): `Rendimiento.cs` y `VentanaRendimiento.cs`.** Medición en vivo de las seis piezas, ventiladores, guía para conectarlos, velocidades, lector de la placa madre, refrigeración líquida y «Límite por programa». Mide solo con la página a la vista. Las órdenes a los ventiladores dieron lo mismo que el motor en 960 combinaciones, y los textos de la refrigeración, en 180. Pruebas: `Pruebas/VentanaRendimiento.Tests.ps1` (7). Lo de los botones de Gemini va con el Asistente y «Prueba de velocidad», con Herramientas.
 
-**Dos pruebas de `Buscar.Tests.ps1` fallan a propósito:** marcan las frases de Optimizar, Diagnóstico, Juegos y Rendimiento que todavía no están en inglés. Se arreglan al traducir lo nuevo, antes de publicar.
-
 **Sin probar de verdad**, porque borra o pide permiso: una partida real con el modo juego, medir FPS, subir los Hz, cambiar de verdad la velocidad de un ventilador, instalar el lector, limpiar lo de Windows (descargas, controladores, componentes) y «Limpiar lo marcado» de la limpieza a fondo sobre el disco real.
 
 **Próximos pasos, en orden:**
-- [ ] Seguir con la 8 y la 9 (abajo). En 8 van las tareas de la bandeja, que usan `AutoClean`.
-- [ ] Al final: publicación única firmada, página web, comprobar la PC del usuario, documentos y memoria. La firma necesita que el usuario la apruebe para esa versión.
+- [x] Bandeja, relevo con el guardián, actualizaciones y registro de versiones en C#. El programa compilado ya no carga PowerShell; solo lo usa el reemplazo del archivo al actualizarse.
+- [x] Ensayo del salto 2.36.12 a 3.0.0 con copias aisladas, con ventana y desde la bandeja, y de la 3.0.0 buscando, bajando, comprobando la firma e instalando sola.
+- [ ] **Lo hace el usuario:** pegar `servidor/src/index.js` en «Edit code» del Worker `clean-ia-app`. Sin eso el registro de versiones no cuenta; la app lo intenta callada cada hora.
+- [ ] Publicar la 3.0.0: PR 88 a `main`, etiqueta `v3.0.0`, firma del usuario, página web, versión de su PC, descargas y `/v1/versiones`.
+- [ ] Después: sacar la ventana y el motor en PowerShell del repositorio. Hoy no van en el programa, pero las pruebas comparan contra ellos y el Release usa `Motor.ps1`.
 
 **Contarle al usuario en el cierre** qué sirvió del análisis externo que pegó: se corrigió el análisis completo repetido (2.36.13); el agente en C#, liberar la interfaz al cerrar, las señales en lugar del reloj y la pausa al jugar ya estaban; se descartaron los 3-8 MB en la bandeja (.NET solo ya ocupa más) y el modo de eficiencia (ganancia sin comprobar).
 
@@ -70,8 +71,8 @@ en [`TRASPASO.md`](TRASPASO.md).
 - [x] 5b. Disco: lista, mapa, papelera, salud, optimizar discos, archivos grandes, espacio de Windows, WSL y Docker, llevar a otra unidad y «¿Qué es esto?». 59 MB con las ocho páginas.
 - [x] 6. Optimizar y Diagnóstico.
 - [x] 7. Juegos, Rendimiento y Herramientas.
-- [ ] 8. Ajustes y Asistente, y las tareas de la bandeja que hoy abren la app completa.
-- [ ] 9. Reemplazar la ventana de siempre y sacar PowerShell.
+- [x] 8. Ajustes y Asistente, y las tareas de la bandeja que hoy abren la app completa.
+- [x] 9. Reemplazar la ventana de siempre y sacar PowerShell del programa (3.0.0).
 
 La **2.36.11** se publicó el 31/12 (PR 87) y trae: si una actualización choca con el programa ocupado, el guardián reintenta en una hora y no en seis.
 
