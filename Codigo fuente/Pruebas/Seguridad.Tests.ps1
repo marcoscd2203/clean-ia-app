@@ -62,6 +62,27 @@ Describe 'Test-SafePath' {
     }
 }
 
+Describe 'Barreras con la lista entera' {
+    It 'deja pasar lo mismo que las tres funciones, una por una' {
+        $place = Join-Path $TestDrive 'barreras'; $real = Join-Path $place 'real\adentro'; $link = Join-Path $place 'enlace'
+        [void][IO.Directory]::CreateDirectory($real); [void][IO.Directory]::CreateDirectory((Join-Path $place 'libre\cache')); [void][IO.Directory]::CreateDirectory((Join-Path $place 'nunca\cache'))
+        cmd /c mklink /J "$link" "$place\real" | Out-Null
+        $settings = @{ Exclusiones = @("$place\nunca\", 'D:\Otra') }
+        $paths = @("$place\libre\cache", "$place\libre", "$place\enlace\adentro", "$place\real\adentro", "$place\enlace", "$place\nunca", "$place\nunca\cache", "$place\nunca2", "$place\libre\..\nunca\cache",
+            "$env:windir\Temp", "$env:SystemDrive\", "$env:SystemDrive\x\..\Windows\Temp", '\\equipo\carpeta', 'relativa\cache', $userProfile, $localAppData, (Get-DownloadsFolder), "$userProfile\Documents\algo", "$localAppData\Temp", 'Z:\nada', "$place\li|bre")
+        try {
+            foreach ($installed in $false, $true) {
+                $one = @($paths | Where-Object { (Test-SafePath $_) -and -not (Test-PersonalPath $_ $installed) -and -not (Test-Excluded $settings $_) })
+                $all = @([FileTools]::CleanPaths([string[]]$paths, $installed, [string[]]$driveRoots, $windowsPrefix, $userProfile, $localAppData, $roamingAppData, (Get-DownloadsFolder), [string[]]$settings.Exclusiones))
+                ($all -join '|') | Should -Be ($one -join '|')
+                $all -contains "$place\libre\cache" | Should -BeTrue
+                $all -contains "$place\enlace\adentro" | Should -BeFalse
+                $all -contains "$place\nunca\cache" | Should -BeFalse
+            }
+        } finally { [IO.Directory]::Delete($link) }
+    }
+}
+
 Describe 'Test-Excluded' {
     BeforeAll {
         $settings = @{ Exclusiones = @('D:\Proyectos', 'C:\Datos\') }

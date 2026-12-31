@@ -68,6 +68,17 @@ Describe 'Pantalla de carga' {
         foreach ($x in 0..159) { foreach ($y in 0..159) { $p = $still.GetPixel($x, $y); $q = $end.GetPixel($x, $y); if ([Math]::Abs($p.R - $q.R) + [Math]::Abs($p.G - $q.G) + [Math]::Abs($p.B - $q.B) -gt 60) { $off++ } } }
         $off | Should -BeLessThan 260
     }
+    It 'el logo guardado se ve igual que el recién dibujado' {
+        [AppMark]::Folder = Join-Path $source 'Icono'
+        # Con el lienzo corrido no usa la copia guardada: sirve para comparar.
+        $mark = { param($move, $pulse) $b = New-Object Drawing.Bitmap 160, 160; $g = [Drawing.Graphics]::FromImage($b); $g.Clear([Drawing.Color]::Black); $g.TranslateTransform($move, $move); [AppMark]::Draw($g, (New-Object Drawing.RectangleF (20.5 - $move), (20 - $move), 120, 120), 0.4, $pulse); $g.Dispose(); $b }
+        foreach ($pulse in 1, 1.06) {
+            $fresh = & $mark 10 $pulse; [void](& $mark 0 $pulse); $kept = & $mark 0 $pulse; $worst = 0
+            foreach ($x in 0..159) { foreach ($y in 0..159) { $p = $fresh.GetPixel($x, $y); $q = $kept.GetPixel($x, $y); $worst = [Math]::Max($worst, [Math]::Max([Math]::Abs($p.R - $q.R), [Math]::Max([Math]::Abs($p.G - $q.G), [Math]::Abs($p.B - $q.B)))) } }
+            $worst | Should -BeLessThan 6
+            $fresh.GetPixel(80, 80).G + $fresh.GetPixel(60, 60).G | Should -BeGreaterThan 0
+        }
+    }
     It 'sin animaciones se abre directo y se cierra enseguida' {
         [Splash]::Calm = $true
         try {

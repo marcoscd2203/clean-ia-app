@@ -928,7 +928,10 @@ public static class FileTools
 
     // Barrera de la limpieza: ruta completa, en un disco propio, fuera de Windows y sin accesos directos de carpeta en el camino.
     // Ante cualquier duda, no.
-    public static bool SafePath(string path, string[] roots, string windowsPrefix)
+    public static bool SafePath(string path, string[] roots, string windowsPrefix) { return SafePath(path, roots, windowsPrefix, null); }
+
+    // plain: carpetas ya revisadas en esta misma pasada, ellas y todo lo de arriba, sin accesos directos.
+    private static bool SafePath(string path, string[] roots, string windowsPrefix, HashSet<string> plain)
     {
         if (string.IsNullOrEmpty(path)) return false;
         try
@@ -940,11 +943,16 @@ public static class FileTools
             foreach (string one in roots) if (string.Equals(one, root, StringComparison.OrdinalIgnoreCase)) known = true;
             if (!known || path.TrimEnd('\\').Equals(root.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) return false;
             if ((path.TrimEnd('\\') + "\\").StartsWith(windowsPrefix, StringComparison.OrdinalIgnoreCase)) return false;
+            var checkedNow = new List<string>();
             for (string part = path; !string.IsNullOrEmpty(part); part = Path.GetDirectoryName(part))
             {
+                if (plain != null && plain.Contains(part)) break;
                 if (!File.Exists(part) && !Directory.Exists(part)) continue;
                 if ((File.GetAttributes(part) & FileAttributes.ReparsePoint) != 0) return false;
+                checkedNow.Add(part);
             }
+            // Recién acá se sabe que todo el camino está limpio.
+            if (plain != null) plain.UnionWith(checkedNow);
             return true;
         }
         catch (Exception) { return false; }
@@ -970,6 +978,25 @@ public static class FileTools
         if (installed) return false;
         foreach (string folder in yours) if (!string.IsNullOrEmpty(folder) && full.StartsWith(folder.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase)) return true;
         return false;
+    }
+
+    // Lo que pasa las tres barreras, en el mismo orden: segura, no personal y fuera de «Nunca tocar».
+    public static List<string> CleanPaths(string[] paths, bool installed, string[] roots, string windowsPrefix, string profile, string localData, string roamingData, string downloads, string[] excluded)
+    {
+        var kept = new List<string>(); var plain = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (string path in paths)
+        {
+            if (!SafePath(path, roots, windowsPrefix, plain) || PersonalPath(path, installed, profile, localData, roamingData, downloads)) continue;
+            bool never = false;
+            foreach (string one in excluded)
+            {
+                if (one == null) continue;
+                string prefix = one.TrimEnd('\\');
+                if (path.Equals(prefix, StringComparison.OrdinalIgnoreCase) || path.StartsWith(prefix + "\\", StringComparison.OrdinalIgnoreCase)) never = true;
+            }
+            if (!never) kept.Add(path);
+        }
+        return kept;
     }
 
     // Busca perfiles Chromium o Electron (carpetas con GPUCache, Code Cache o Cache\Cache_Data).
@@ -6418,6 +6445,57 @@ public static class AppMark
         }
     }
 
+    private static readonly Dictionary<string, Bitmap> placed = new Dictionary<string, Bitmap>();
+    private static readonly Dictionary<Bitmap, Rectangle> inks = new Dictionary<Bitmap, Rectangle>();
+
+    // Una capa en su lugar. La pantalla de carga la pide en cada cuadro: se ajusta una sola vez y después se copia tal cual.
+    private static void Put(Graphics g, string name, Bitmap picture, RectangleF box)
+    {
+        Bitmap ready; int x = (int)Math.Floor(box.X) - 2, y = (int)Math.Floor(box.Y) - 2;
+        using (Matrix now = g.Transform) if (!now.IsIdentity) { g.DrawImage(picture, box); return; }
+        lock (layers)
+        {
+            string key = name + box.Width + "|" + box.Height + "|" + (box.X - x) + "|" + (box.Y - y);
+            if (!placed.TryGetValue(key, out ready))
+            {
+                ready = new Bitmap((int)Math.Ceiling(box.Width) + 6, (int)Math.Ceiling(box.Height) + 6, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+                using (Graphics f = Graphics.FromImage(ready))
+                {
+                    f.InterpolationMode = InterpolationMode.HighQualityBicubic; f.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                    f.DrawImage(picture, new RectangleF(box.X - x, box.Y - y, box.Width, box.Height));
+                }
+                placed[key] = ready;
+            }
+        }
+        GraphicsState saved = g.Save();
+        g.InterpolationMode = InterpolationMode.NearestNeighbor; g.PixelOffsetMode = PixelOffsetMode.Half;
+        g.DrawImage(ready, new Rectangle(x, y, ready.Width, ready.Height), 0, 0, ready.Width, ready.Height, GraphicsUnit.Pixel);
+        g.Restore(saved);
+    }
+
+    // Solo la parte pintada de una capa: la estrella ocupa una esquina, y el resto es transparente.
+    private static void PutInk(Graphics g, Bitmap picture, RectangleF box)
+    {
+        Rectangle ink;
+        lock (layers)
+            if (!inks.TryGetValue(picture, out ink))
+            {
+                int left = picture.Width, top = picture.Height, right = -1, bottom = -1;
+                for (int y = 0; y < picture.Height; y++)
+                    for (int x = 0; x < picture.Width; x++)
+                        if (picture.GetPixel(x, y).A > 0) { left = Math.Min(left, x); right = Math.Max(right, x); top = Math.Min(top, y); bottom = Math.Max(bottom, y); }
+                ink = right < 0 ? Rectangle.Empty : Rectangle.Intersect(Rectangle.FromLTRB(left - 3, top - 3, right + 4, bottom + 4), new Rectangle(0, 0, picture.Width, picture.Height));
+                inks[picture] = ink;
+            }
+        if (ink.IsEmpty) return;
+        float kx = box.Width / picture.Width, ky = box.Height / picture.Height;
+        // Se recorta el lienzo y no la imagen: recortar la imagen la corría medio punto.
+        GraphicsState saved = g.Save();
+        g.SetClip(new RectangleF(box.X + ink.X * kx, box.Y + ink.Y * ky, ink.Width * kx, ink.Height * ky), CombineMode.Intersect);
+        g.DrawImage(picture, box);
+        g.Restore(saved);
+    }
+
     // filled: cuánto del anillo está lleno (0 a 1). pulse: tamaño de la estrella (1 es el normal).
     public static void Draw(Graphics g, RectangleF box, float filled, float pulse)
     {
@@ -6431,15 +6509,15 @@ public static class AppMark
         else
         {
             g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-            g.DrawImage(back, box);
+            Put(g, "Fondo", back, box);
             // Las capas tienen un margen del 2 % y la N va al 80 %. El anillo pasa justo por la estrella.
             float k = size * 0.96f / Grid * 0.80f, cx = box.X + size / 2, cy = box.Y + size / 2;
             float sx = (StarX - Cx) * k, sy = (StarY - Cy) * k;
             DrawRing(g, cx, cy, (float)Math.Sqrt(sx * sx + sy * sy), size * 0.033f, (float)(Math.Atan2(sy, sx) * 180 / Math.PI), Math.Max(0f, Math.Min(1f, filled)));
-            g.DrawImage(letter, box);
+            Put(g, "Letra", letter, box);
             // La estrella crece y se achica desde su centro.
             g.TranslateTransform(cx + sx, cy + sy); g.ScaleTransform(pulse, pulse); g.TranslateTransform(-cx - sx, -cy - sy);
-            g.DrawImage(star, box);
+            PutInk(g, star, box);
         }
         g.Restore(saved);
     }
@@ -6507,8 +6585,9 @@ public static class AppMark
                 g.FillPath(brush, halo);
         }
         float grow = 0.62f + 0.38f * Back(t / 0.45f);
-        g.TranslateTransform(cx, cy); g.ScaleTransform(grow, grow); g.TranslateTransform(-cx, -cy);
-        DrawFaded(g, back, box, t / 0.22f);
+        // Terminado el rebote queda en su lugar, y ahí las capas ya ajustadas se copian tal cual.
+        if (Math.Abs(grow - 1) > 0.0005f) { g.TranslateTransform(cx, cy); g.ScaleTransform(grow, grow); g.TranslateTransform(-cx, -cy); }
+        if (t / 0.22f >= 0.997f) Put(g, "Fondo", back, box); else DrawFaded(g, back, box, t / 0.22f);
 
         // 2. La N se va descubriendo en diagonal, detrás del cometa.
         if (comet > 0)
@@ -6520,7 +6599,7 @@ public static class AppMark
                 reveal.AddPolygon(new[] { new PointF(x1, x1 - box.Left + box.Bottom - d), new PointF(x2, x2 - box.Left + box.Bottom - d), new PointF(x2, bottom), new PointF(x1, bottom) });
                 Region before = g.Clip;
                 g.SetClip(reveal, CombineMode.Intersect);
-                g.DrawImage(letter, box);
+                Put(g, "Letra", letter, box);
                 g.Clip = before;
             }
         }
@@ -6567,7 +6646,7 @@ public static class AppMark
             float pop = Back(lit / 0.4f) * pulse;
             GraphicsState inner = g.Save();
             g.TranslateTransform(starAt.X, starAt.Y); g.ScaleTransform(pop, pop); g.TranslateTransform(-starAt.X, -starAt.Y);
-            g.DrawImage(star, box);
+            PutInk(g, star, box);
             g.Restore(inner);
         }
         g.Restore(saved);

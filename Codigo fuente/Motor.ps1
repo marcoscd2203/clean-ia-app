@@ -712,8 +712,10 @@ function Get-CacheCatalog($settings, $low = $null) {
         }
     }
 
+    $downloads = Get-DownloadsFolder
     foreach ($entry in @($table.Values)) {
-        $paths = @($entry.Rutas | Where-Object { (Test-SafePath $_) -and -not (Test-PersonalPath $_ ($entry.Categoria -eq 'apps-ia')) -and -not (Test-Excluded $settings $_) })
+        # Las mismas barreras que Test-SafePath, Test-PersonalPath y Test-Excluded, con la lista entera.
+        $paths = [FileTools]::CleanPaths($entry.Rutas.ToArray(), ($entry.Categoria -eq 'apps-ia'), [string[]]$driveRoots, $windowsPrefix, $userProfile, $localAppData, $roamingAppData, $downloads, [string[]]@($settings.Exclusiones))
         $entry.Rutas.Clear()
         foreach ($path in $paths) { $entry.Rutas.Add($path) }
         # Lo que está en «Nunca tocar» también se respeta si cae adentro de una caché.

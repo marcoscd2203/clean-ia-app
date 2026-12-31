@@ -1,4 +1,7 @@
 ﻿# Novedades de cada versión. La app las muestra después de actualizarse y salen en el Release de GitHub.
+## 2.36.8
+- Preparo la lista de lo que se puede limpiar un 20 % más rápido, con las mismas reglas de seguridad.
+- El cartel de carga usa menos procesador mientras me abro.
 ## 2.36.7
 - Busco los restos de programas desinstalados en la mitad del tiempo, con las mismas reglas.
 - Armo antes la lista de aplicaciones.

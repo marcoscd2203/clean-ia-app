@@ -1,4 +1,7 @@
 ﻿# What changed in each version, for the app in English. The Spanish list is in Novedades.txt.
+## 2.36.8
+- I prepare the list of what can be cleaned 20% faster, with the same safety rules.
+- The loading screen uses less processor while I open.
 ## 2.36.7
 - I look for leftovers of uninstalled programs in half the time, with the same rules.
 - I build the list of apps sooner.
