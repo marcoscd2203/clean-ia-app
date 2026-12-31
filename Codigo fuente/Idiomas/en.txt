@@ -11747,3 +11747,6 @@ en> $($browser[0]) · update package
 
 es> El navegador sigue andando igual. La próxima actualización baja entera, en lugar de solo lo que cambió, y después lo vuelve a guardar.
 en> The browser keeps working the same. The next update downloads in full instead of only what changed, and then it saves the package again.
+
+es> GitHub no contesta. Probá de nuevo en un rato.
+en> GitHub isn't answering. Try again in a while.

@@ -8,7 +8,7 @@ using System.Text;
 using System.Threading;
 using System.Windows.Forms;
 
-// Prueba de la ventana entera en C#, sin cargar PowerShell: el marco de siempre y la página Historial. Se abre con --nativa. Lo único que guarda es el tema elegido.
+// Prueba de la ventana entera en C#, sin cargar PowerShell: el marco de siempre y la página Historial. Se abre con --nativa. Guarda el tema elegido y lo que hagas en Cuarentena.
 
 // ---------------------------------------------------------------- Los archivos de datos
 
@@ -116,16 +116,21 @@ public static class Data
     // Cambia un solo ajuste sobre lo que haya en el archivo en ese momento. Si no se puede leer, no escribe: perdería todos los demás.
     public static bool Change(string path, string key, object value)
     {
-        try
+        try { Update(path, old => { var all = old == null ? new Hashtable(StringComparer.CurrentCultureIgnoreCase) : (Hashtable)old; all[key] = value; return all; }); return true; } catch (Exception) { return false; }
+    }
+    // Leer, cambiar y guardar en un solo turno: nadie escribe en el medio. Un archivo dañado frena todo antes de tocarlo.
+    public static void Update(string path, Func<object, object> change)
+    {
+        Turn(path, () =>
         {
-            return Turn(path, () =>
-            {
-                string text = Shared(path); Hashtable all = text.Trim().Length == 0 ? new Hashtable(StringComparer.CurrentCultureIgnoreCase) : Parse(text) as Hashtable; if (all == null) return false;
-                all[key] = value; Directory.CreateDirectory(Path.GetDirectoryName(path)); string temp = path + "." + System.Diagnostics.Process.GetCurrentProcess().Id + "-v.tmp"; File.WriteAllText(temp, Write(all), new UTF8Encoding(false));
-                try { return Again(() => { if (File.Exists(path)) File.Replace(temp, path, null); else File.Move(temp, path); return true; }); } finally { if (File.Exists(temp)) File.Delete(temp); }
-            });
-        }
-        catch (Exception) { return false; }
+            string text = Shared(path); object now = change(text.Trim().Length == 0 ? null : Parse(text)); Directory.CreateDirectory(Path.GetDirectoryName(path));
+            string temp = path + "." + System.Diagnostics.Process.GetCurrentProcess().Id + "-" + Thread.CurrentThread.ManagedThreadId + "v.tmp"; File.WriteAllText(temp, Write(now), new UTF8Encoding(false));
+            try { return Again(() => { if (File.Exists(path)) File.Replace(temp, path, null); else File.Move(temp, path); return true; }); } finally { if (File.Exists(temp)) File.Delete(temp); }
+        });
+    }
+    public static void Append(string path, string line)
+    {
+        Turn(path, () => Again(() => { Directory.CreateDirectory(Path.GetDirectoryName(path)); using (var stream = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.ReadWrite)) using (var writer = new StreamWriter(stream, new UTF8Encoding(false))) writer.WriteLine(line); return true; }));
     }
 
     public static object[] Many(object value) { var list = value as object[]; return list ?? (value == null ? new object[0] : new[] { value }); }
@@ -233,11 +238,97 @@ public sealed class HistoryData
     }
 }
 
+// ---------------------------------------------------------------- Cuarentena
+
+// Lo mismo que Restore-Quarantine y Remove-Quarantine del motor. Lo que toca el registro o necesita permiso de administrador todavía es de la versión completa.
+public sealed class Quarantine
+{
+    private readonly string folder, list;
+    public Quarantine(string folder) { this.folder = folder; list = Path.Combine(folder, "cuarentena.json"); }
+
+    // Las versiones viejas guardaban listas adentro de listas.
+    private static void Expand(object value, List<Hashtable> found)
+    {
+        var many = value as object[]; if (many != null) { foreach (object one in many) Expand(one, found); return; }
+        var table = value as Hashtable; if (table == null) return; if (table.ContainsKey("Id")) found.Add(table); else if (table.ContainsKey("value")) Expand(table["value"], found);
+    }
+    private static List<Hashtable> From(object value) { var found = new List<Hashtable>(); Expand(value, found); return found; }
+    // Si no se puede leer, falla: mostrarla vacía haría creer que no hay nada guardado.
+    public List<Hashtable> Items() { string text = Data.Shared(list); return text.Trim().Length == 0 ? new List<Hashtable>() : From(Data.Parse(text)); }
+    private Hashtable Find(string id) { return Items().Find(one => (string)one["Id"] == id); }
+    private void Save(string id, Hashtable changed) { Data.Update(list, old => { var all = From(old); int at = all.FindIndex(one => (string)one["Id"] == id); if (at >= 0) { if (changed == null) all.RemoveAt(at); else all[at] = changed; } return all.ToArray(); }); }
+
+    private static bool Exists(string path) { return !string.IsNullOrEmpty(path) && (File.Exists(path) || Directory.Exists(path)); }
+    private static List<Hashtable> Tables(object value) { var found = new List<Hashtable>(); foreach (object one in Data.Many(value)) { var table = one as Hashtable; if (table != null) found.Add(table); } return found; }
+    private static bool On(object value) { return value is bool && (bool)value; }
+    public static bool NeedsFull(Hashtable item) { return Tables(item["Registro"]).Count > 0 || (item["Categoria"] as string) == "restos" || Tables(item["Elementos"]).Exists(one => On(one["Mezclar"])); }
+
+    public void Restore(string id)
+    {
+        Hashtable item = Find(id); if (item == null) throw new InvalidOperationException("Ese elemento ya no está en la cuarentena.");
+        if (NeedsFull(item)) throw new InvalidOperationException("Tiene datos del registro o de un programa: restauralo desde la versión completa.");
+        List<Hashtable> stored = Tables(item["Elementos"]).FindAll(one => !string.IsNullOrEmpty(one["Guardado"] as string));
+        if (!stored.Exists(one => Exists((string)one["Guardado"]))) throw new InvalidOperationException("No encuentro sus archivos en la cuarentena. Si están en una unidad externa, conectala y probá de nuevo.");
+        foreach (Hashtable one in stored) if (Exists(one["Original"] as string)) throw new InvalidOperationException("Ya existe algo en " + one["Original"] + ". Movelo o renombralo antes de restaurar.");
+        var errors = new List<string>(); var left = new List<object>();
+        foreach (Hashtable one in stored)
+        {
+            string from = (string)one["Guardado"], to = (string)one["Original"]; if (!Exists(from)) continue;
+            try { Directory.CreateDirectory(Path.GetDirectoryName(to)); if (File.Exists(from)) File.Move(from, to); else Directory.Move(from, to); } catch (Exception fault) { errors.Add(to + ": " + fault.Message); left.Add(one); }
+        }
+        if (left.Count > 0) { item["Elementos"] = left.ToArray(); Save(id, item); if (errors.Count > 4) errors.RemoveRange(4, errors.Count - 4); throw new InvalidOperationException(string.Join("\n", errors.ToArray()) + "\nLo que falta sigue en la cuarentena."); }
+        RemoveFolder(item); Save(id, null); Log("Restaurado", item); long bytes = Data.Long(item["Bytes"]); if (bytes != 0) Freed(-bytes, "Restaurado");
+    }
+
+    public void Remove(string id)
+    {
+        Hashtable item = Find(id); if (item == null) return;
+        try { RemoveFolder(item); }
+        catch (Exception)
+        {
+            // Lo que sí se borró deja de contarse.
+            long left = 0; foreach (Hashtable one in Tables(item["Elementos"])) { string path = one["Guardado"] as string; if (string.IsNullOrEmpty(path)) continue; if (File.Exists(path)) left += new FileInfo(path).Length; else if (Directory.Exists(path)) left += FileTools.Measure(path, 0).Bytes; }
+            item["Bytes"] = left; Save(id, item); throw;
+        }
+        Save(id, null); Log("Eliminado de la cuarentena", item);
+    }
+
+    // Solo borra una carpeta que se llame como el elemento y esté adentro de una cuarentena. Ante cualquier otra, no toca nada.
+    private static void RemoveFolder(Hashtable item)
+    {
+        string id = item["Id"] as string; var folders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (Hashtable one in Tables(item["Elementos"]))
+        {
+            string path = one["Guardado"] as string; if (string.IsNullOrEmpty(path)) continue; string slot = Path.GetDirectoryName(Path.GetFullPath(path)), root = slot == null ? null : Path.GetDirectoryName(slot), parent = root == null ? null : Path.GetFileName(Path.GetDirectoryName(root) ?? "");
+            if (string.IsNullOrEmpty(id) || root == null || !string.Equals(Path.GetFileName(root), id, StringComparison.OrdinalIgnoreCase) || !(string.Equals(parent, "Cuarentena", StringComparison.OrdinalIgnoreCase) || string.Equals(parent, "LimpiadorIA.Cuarentena", StringComparison.OrdinalIgnoreCase)))
+                throw new InvalidOperationException("La carpeta guardada no es de la cuarentena: no la borro.");
+            folders.Add(root);
+        }
+        foreach (string root in folders) if (Directory.Exists(root)) { string failed = FileTools.DeleteTree(root); if (!string.IsNullOrEmpty(failed)) throw new IOException(failed); }
+    }
+
+    private void Log(string action, Hashtable item) { Data.Append(Path.Combine(folder, "registro-limpieza.log"), DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss zzz") + " | " + action + " | " + item["Nombre"] + " | " + Data.Long(item["Bytes"]) + " bytes | "); }
+    private void Freed(long bytes, string origin)
+    {
+        try
+        {
+            Data.Update(Path.Combine(folder, "historial.json"), old =>
+            {
+                var all = old == null ? new Hashtable(StringComparer.CurrentCultureIgnoreCase) : (Hashtable)old; var kept = new List<object>(); DateTime when;
+                foreach (object one in Data.Many(all["Liberado"])) { var table = one as Hashtable; if (table != null && DateTime.TryParse(table["Fecha"] as string, out when) && when > DateTime.Now.AddDays(-400)) kept.Add(table); }
+                kept.Add(new Hashtable { { "Fecha", DateTime.Now.ToString("o") }, { "Bytes", bytes }, { "Origen", origin } }); all["Liberado"] = kept.ToArray(); if (all["Muestras"] == null) all["Muestras"] = new object[0]; return all;
+            });
+        }
+        catch (Exception) { }
+    }
+}
+
 // ---------------------------------------------------------------- La ventana
 
 public sealed class MainWindow : Form
 {
-    private sealed class PageInfo { public string Name, Group, Hue; public int Glyph; public NavButton Nav; }
+    private sealed class PageInfo { public string Name, Group, Hue; public int Glyph; public NavButton Nav; public PageHeader Header; public Panel Body; }
+    private sealed class PageHeader { public Panel Panel, Row; public FlowLayoutPanel Actions; public TextLabel Title, Subtitle; public HeaderTile Tile; public int Wide; }
     private static readonly PageInfo[] all = {
         P("Inicio", 0xE80F, "#14A896"), P("Asistente", 0xE8BD, "#8F6BEB"), P("Diagnóstico", 0xE9D9, "#D9519F"),
         P("Limpieza", 0xE74D, "#2BA86A", "Liberar espacio"), P("Sugerencias", 0xE82F, "#D99A1F"), P("Aplicaciones", 0xE71D, "#3987E5"), P("Disco", 0xEDA2, "#1FA3C4"), P("Cuarentena", 0xEA18, "#74A82E"),
@@ -247,9 +338,9 @@ public sealed class MainWindow : Form
 
     private readonly string folder, version; private readonly Hashtable settings; private double scale; private readonly double screenScale;
     private readonly ToolTip tips = new ToolTip(); private readonly List<Control> titles = new List<Control>(); private readonly System.Windows.Forms.Timer zoomTimer = new System.Windows.Forms.Timer { Interval = 80 }; private readonly Icon picture; private Dictionary<string, Font> fonts = new Dictionary<string, Font>();
-    private Panel sidebar, brand, bottom, main, host, status, header, row, guard; private PictureBox mark; private TextLabel brandName, brandVersion, auto, statusText, title, subtitle, freeTitle;
-    private HeaderTile tile; private FlowLayoutPanel actions; private NavButton theme; private ModernCombo drive, range; private HistoryChart freeChart, freedChart;
-    private bool dark, filling, rail, dragging; private bool? titled; private int each, subWide; private Hashtable colors;
+    private Panel sidebar, brand, bottom, main, host, status, guard; private PictureBox mark; private TextLabel brandName, brandVersion, auto, statusText, freeTitle;
+    private NavButton theme; private PageInfo page; private ModernList kept; private ModernButton keptBack, keptDelete, keptEmpty; private bool working; private ModernCombo drive, range; private HistoryChart freeChart, freedChart;
+    private bool dark, filling, rail, dragging; private bool? titled; private int each; private Hashtable colors;
 
     private int S(double value) { return (int)Math.Round(value * scale); }
     private Padding Pad(double l, double t, double r, double b) { return Painter.Pad(scale, l, t, r, b); }
@@ -300,8 +391,10 @@ public sealed class MainWindow : Form
         MinimumSize = new Size((int)(640 * screenScale), (int)(520 * screenScale));
         size = new Size(Math.Min(area.Width, Math.Max(MinimumSize.Width, size.Width)), Math.Min(area.Height, Math.Max(MinimumSize.Height, size.Height)));
         Bounds = new Rectangle(at ?? new Point(area.X + (area.Width - size.Width) / 2, area.Y + (area.Height - size.Height) / 2), size); if (full) WindowState = FormWindowState.Maximized;
-        SuspendLayout(); BuildSide(icon); BuildMain(); Maker.Stack(this, new Control[] { sidebar, main }); BuildHistory(); ResumeLayout(true);
-        Paint_(); ShowHistory(); Update_();
+        SuspendLayout(); BuildSide(icon); BuildMain(); Maker.Stack(this, new Control[] { sidebar, main }); ResumeLayout(true);
+        Paint_(); Open("Historial"); Update_();
+        // Cerrar en medio de una mudanza de archivos los dejaría a medias.
+        FormClosing += delegate(object sender, FormClosingEventArgs e) { if (working) { e.Cancel = true; statusText.Text = "Esperá a que termine lo que estoy haciendo."; } };
         // Mientras la arrastrás del borde no: la letra se adapta recién al soltarla.
         zoomTimer.Tick += delegate { if (dragging) return; foreach (Form one in Application.OpenForms) if (one.Modal) return; zoomTimer.Stop(); Zoom_(); };
         ResizeBegin += delegate { dragging = true; }; ResizeEnd += delegate { dragging = false; zoomTimer.Stop(); zoomTimer.Start(); };
@@ -314,7 +407,7 @@ public sealed class MainWindow : Form
         if (WindowState == FormWindowState.Minimized || Width < 100) return; double next = screenScale * TextZoom(settings["Letra"] as string, Width / screenScale, Height / screenScale, Screen.FromControl(this).WorkingArea.Height / screenScale), was = scale; if (Math.Abs(next - was) < 0.01) return;
         Dictionary<string, Font> old = fonts; fonts = new Dictionary<string, Font>(); scale = next; Maker.Scale = next; var swap = new Dictionary<Font, Font>(); foreach (var one in old) swap[one.Value] = Font_(one.Key);
         if (Visible) WindowAppearance.HoldPainting(Handle);
-        try { UiZoom.Apply(new Control[] { sidebar, main }, (float)was, (float)next, swap); Font = Font_("Body"); mark.Image = Picture(picture, S(32)); subWide = 0; each = 0; titled = null; guard.Width = TextRenderer.MeasureText(guard.Name, guard.Font).Width + S(26); Update_(); RoomForSubtitle(); RoomForActions(); }
+        try { UiZoom.Apply(new Control[] { sidebar, main }, (float)was, (float)next, swap); Font = Font_("Body"); mark.Image = Picture(picture, S(32)); each = 0; titled = null; guard.Width = TextRenderer.MeasureText(guard.Name, guard.Font).Width + S(26); Update_(); foreach (PageInfo one in all) if (one.Header != null) { one.Header.Wide = 0; RoomForSubtitle(one.Header); RoomForActions(one.Header); } }
         finally { if (Visible) { WindowAppearance.ReleasePainting(Handle); Refresh(); } }
         foreach (Font one in old.Values) if (!fonts.ContainsValue(one)) one.Dispose();
     }
@@ -372,16 +465,70 @@ public sealed class MainWindow : Form
         ModernButton button = Maker.Button(text, glyph == 0 ? "" : ((char)glyph).ToString(), false, Font_("Body"), Font_("Icon")); button.Margin = Pad(left, 0, 0, 0); button.Click += delegate { click(); }; return button;
     }
 
+    private PageHeader Header_(PageInfo info)
+    {
+        var made = new PageHeader { Panel = Maker.Box(DockStyle.Top, 92, ""), Row = Maker.Box(DockStyle.Top, 52, ""), Actions = Maker.Flow(DockStyle.Right) }; made.Actions.Padding = Pad(0, 6, 0, 0); Panel text = Maker.Box(DockStyle.Fill, 0, "");
+        made.Title = Maker.Label(info.Name, Font_("Title"), "", true); made.Title.Location = new Point(S(50), 0); made.Tile = new HeaderTile { Font = Font_("IconBig"), Glyph = info.Nav.Glyph, Hue = info.Nav.Hue }; made.Tile.SetBounds(0, S(1), S(42), S(42));
+        text.Controls.AddRange(new Control[] { made.Tile, made.Title }); Maker.Stack(made.Row, new Control[] { made.Actions, text });
+        made.Subtitle = Maker.Label("", Font_("Body"), "muted", false); made.Subtitle.Dock = DockStyle.Top; made.Subtitle.Height = S(24); made.Subtitle.TextAlign = ContentAlignment.TopLeft; made.Subtitle.AutoEllipsis = true;
+        made.Subtitle.TextChanged += delegate { tips.SetToolTip(made.Subtitle, made.Subtitle.Text); RoomForSubtitle(made); }; made.Subtitle.SizeChanged += delegate { if (made.Wide == made.Subtitle.Width) return; made.Wide = made.Subtitle.Width; if (IsHandleCreated) BeginInvoke(new Action(() => RoomForSubtitle(made))); };
+        Maker.Stack(made.Panel, new Control[] { made.Row, made.Subtitle }); made.Row.Resize += delegate { RoomForActions(made); }; info.Header = made; return made;
+    }
+
+    private void BuildQuarantine()
+    {
+        PageInfo info = Array.Find(all, p => p.Name == "Cuarentena"); PageHeader top = Header_(info); keptBack = Button_("Restaurar", 0xE7A7, RestoreKept, 0); keptDelete = Button_("Eliminar ahora", 0xE711, delegate { DeleteKept(false); }, 8);
+        keptEmpty = Maker.Button("Vaciar cuarentena", ((char)0xE74D).ToString(), true, Font_("Strong"), Font_("Icon")); keptEmpty.Margin = Pad(8, 0, 0, 0); keptEmpty.Click += delegate { DeleteKept(true); }; top.Actions.Controls.AddRange(new Control[] { keptBack, keptDelete, keptEmpty });
+        kept = List_(new[] { "Nombre", "Por qué", "Tamaño", "Movido", "Se borra" }, new[] { 260, 280, 100, 120, 110 }, 2, 0, 8, 800); kept.Dock = DockStyle.Fill; kept.CheckBoxes = true; kept.Columns[3].TextAlign = kept.Columns[4].TextAlign = HorizontalAlignment.Right;
+        kept.Spare = new[] { 3, 1 }; kept.EmptyText = "La cuarentena está vacía"; kept.EmptyGlyph = info.Nav.Glyph; kept.StrongFont = Font_("Strong"); kept.EmptyHint = "Lo que quites desde Sugerencias o Disco espera acá antes de borrarse, por si te arrepentís.";
+        CardPanel card = Maker.Card(6, ""); card.Dock = DockStyle.Fill; card.Controls.Add(kept); Maker.Stack(info.Body, new Control[] { top.Panel, Maker.Box(DockStyle.Bottom, 12, ""), card });
+    }
+
+    private void ShowQuarantine()
+    {
+        List<Hashtable> items; TextLabel says = Array.Find(all, p => p.Name == "Cuarentena").Header.Subtitle; try { items = new Quarantine(folder).Items(); } catch (Exception fault) { kept.Items.Clear(); keptBack.Visible = keptDelete.Visible = keptEmpty.Visible = false; says.Text = "No pude leer la cuarentena: " + fault.Message; return; }
+        long total = 0; kept.BeginUpdate(); kept.Items.Clear();
+        foreach (Hashtable one in items)
+        {
+            var item = new ListViewItem(one["Nombre"] as string ?? "") { Tag = one }; var paths = new List<string>(); foreach (object part in Data.Many(one["Elementos"])) { var table = part as Hashtable; if (table != null) paths.Add(table["Original"] as string ?? ""); } item.ToolTipText = string.Join("\n", paths.ToArray());
+            long bytes = Data.Long(one["Bytes"]); total += bytes; DateTime moved, end; DateTime.TryParse(one["Fecha"] as string, out moved); DateTime.TryParse(one["Vence"] as string, out end); double days = Math.Ceiling((end - DateTime.Now).TotalDays);
+            item.SubItems.Add(one["Motivo"] as string ?? ""); item.SubItems.Add(Data.Size(bytes)).Tag = bytes; item.SubItems.Add(Data.Age(one["Fecha"])).Tag = moved; item.SubItems.Add(days <= 0 ? "hoy" : days == 1 ? "mañana" : "en " + days + " días").Tag = end; kept.Items.Add(item);
+        }
+        kept.SortBy(3, true); kept.EndUpdate(); kept.FitColumns(); keptBack.Visible = keptDelete.Visible = keptEmpty.Visible = items.Count > 0;
+        says.Text = items.Count > 0 ? items.Count + " elementos, " + Data.Size(total) + ". Se borran solos cuando vencen; hasta entonces los podés restaurar." : "Lo que muevas acá se borra solo cuando vence. Hasta entonces lo podés restaurar."; Badges();
+    }
+
+    // Lo marcado; si no marcaste nada, lo seleccionado.
+    private List<Hashtable> Chosen_()
+    {
+        var some = new List<Hashtable>(); foreach (ListViewItem one in kept.CheckedItems) some.Add((Hashtable)one.Tag); if (some.Count == 0) foreach (ListViewItem one in kept.SelectedItems) some.Add((Hashtable)one.Tag); return some;
+    }
+    private void RestoreKept()
+    {
+        List<Hashtable> some = Chosen_(); if (some.Count == 0) { statusText.Text = "Marcá lo que querés restaurar."; return; } var store = new Quarantine(folder);
+        Work("Restaurando", some, store.Restore, "Restauré " + some.Count + (some.Count == 1 ? " elemento" : " elementos") + " a su lugar.", "No pude restaurar todo:");
+    }
+    private void DeleteKept(bool everything)
+    {
+        List<Hashtable> some = Chosen_(); if (everything) { some.Clear(); foreach (ListViewItem one in kept.Items) some.Add((Hashtable)one.Tag); } if (some.Count == 0) { statusText.Text = everything ? "La cuarentena ya está vacía." : "Marcá lo que querés eliminar."; return; }
+        long bytes = 0; foreach (Hashtable one in some) bytes += Data.Long(one["Bytes"]);
+        if (!Ask("Eliminar definitivamente", "Se van a borrar para siempre " + (some.Count == 1 ? "1 elemento" : some.Count + " elementos") + " (" + Data.Size(bytes) + "). Esto no se puede deshacer.", "Eliminar", "Cancelar", null, 468)) return;
+        var store = new Quarantine(folder); Work("Eliminando", some, store.Remove, "Listo, eliminado.", "No pude eliminar todo. Cerrá lo que lo esté usando y probá de nuevo:");
+    }
+    private void Work(string doing, List<Hashtable> some, Action<string> one, string done, string failed)
+    {
+        if (working) { statusText.Text = "Esperá a que termine lo que estoy haciendo."; return; } working = true; keptBack.Enabled = keptDelete.Enabled = keptEmpty.Enabled = false;
+        System.Threading.Tasks.Task.Factory.StartNew(() =>
+        {
+            var errors = new List<string>();
+            foreach (Hashtable item in some) { string name = item["Nombre"] as string; BeginInvoke(new Action(() => statusText.Text = doing + " " + name + "…")); try { one(item["Id"] as string); } catch (Exception fault) { errors.Add("• " + name + ": " + fault.Message); } }
+            BeginInvoke(new Action(() => { working = false; keptBack.Enabled = keptDelete.Enabled = keptEmpty.Enabled = true; ShowQuarantine(); statusText.Text = errors.Count > 0 ? "" : done; if (errors.Count > 0) Ask("No salió todo", failed + "\n" + string.Join("\n", errors.ToArray()), "Entendido", "", null, 468); }));
+        });
+    }
+
     private void BuildHistory()
     {
-        PageInfo info = Array.Find(all, p => p.Name == "Historial");
-        header = Maker.Box(DockStyle.Top, 92, ""); row = Maker.Box(DockStyle.Top, 52, ""); actions = Maker.Flow(DockStyle.Right); actions.Padding = Pad(0, 6, 0, 0); Panel text = Maker.Box(DockStyle.Fill, 0, "");
-        title = Maker.Label(info.Name, Font_("Title"), "", true); title.Location = new Point(S(50), 0); tile = new HeaderTile { Font = Font_("IconBig"), Glyph = info.Nav.Glyph, Hue = info.Nav.Hue }; tile.SetBounds(0, S(1), S(42), S(42));
-        text.Controls.AddRange(new Control[] { tile, title }); Maker.Stack(row, new Control[] { actions, text });
-        subtitle = Maker.Label("", Font_("Body"), "muted", false); subtitle.Dock = DockStyle.Top; subtitle.Height = S(24); subtitle.TextAlign = ContentAlignment.TopLeft; subtitle.AutoEllipsis = true;
-        subtitle.TextChanged += delegate { tips.SetToolTip(subtitle, subtitle.Text); RoomForSubtitle(); }; subtitle.SizeChanged += delegate { if (subWide == subtitle.Width) return; subWide = subtitle.Width; if (IsHandleCreated) BeginInvoke(new Action(RoomForSubtitle)); };
-        Maker.Stack(header, new Control[] { row, subtitle }); row.Resize += delegate { RoomForActions(); };
-
+        PageInfo info = Array.Find(all, p => p.Name == "Historial"); FlowLayoutPanel actions = Header_(info).Actions;
         drive = Maker.Combo(80, Font_("Body")); drive.Margin = Pad(0, 1, 8, 0); range = Maker.Combo(160, Font_("Body")); range.Margin = Pad(0, 1, 0, 0);
         foreach (string one in new[] { "Últimos 30 días", "Últimos 90 días", "Último año" }) range.Items.Add(Idioma.T(one)); range.SelectedIndex = 0;
         drive.SelectedIndexChanged += delegate { if (!filling) ShowHistory(); }; range.SelectedIndexChanged += delegate { if (!filling) ShowHistory(); };
@@ -391,7 +538,7 @@ public sealed class MainWindow : Form
         CardPanel freed = ChartCard("Lo que liberé por mes", freedChart, true, "Todavía no liberé espacio en estos meses.", out none);
         var charts = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2 }; charts.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); charts.RowStyles.Add(new RowStyle(SizeType.Percent, 50)); charts.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
         free.Margin = Pad(0, 0, 0, 14); freed.Margin = Pad(0, 0, 0, 0); charts.Controls.Add(free, 0, 0); charts.Controls.Add(freed, 0, 1);
-        Maker.Stack(host, new Control[] { header, Maker.Box(DockStyle.Bottom, 12, ""), charts }); info.Nav.Selected = true;
+        Maker.Stack(info.Body, new Control[] { info.Header.Panel, Maker.Box(DockStyle.Bottom, 12, ""), charts });
     }
 
     private CardPanel ChartCard(string name, HistoryChart chart, bool bars, string empty, out TextLabel heading)
@@ -416,13 +563,16 @@ public sealed class MainWindow : Form
         else freeChart.SetData(null, null, null, null);
         List<HistoryData.Month> months = data.Months(days > 90 ? 12 : 6, now);
         freedChart.SetData(months.ConvertAll(m => (double)m.Bytes).ToArray(), months.ConvertAll(m => m.When.ToString("MMM", culture)).ToArray(), months.ConvertAll(m => m.Name + " de " + m.When.Year + ": " + Data.Size(m.Bytes)).ToArray(), null);
-        subtitle.Text = HistoryData.Summary(name, series, months);
+        Array.Find(all, p => p.Name == "Historial").Header.Subtitle.Text = HistoryData.Summary(name, series, months);
     }
 
     private void Open(string name)
     {
-        if (name == "Historial") return;
-        statusText.Text = "«" + name + "» todavía está en la versión completa: esta prueba trae solo Historial.";
+        if (name != "Historial" && name != "Cuarentena") { statusText.Text = "«" + name + "» todavía está en la versión completa: esta prueba trae Historial y Cuarentena."; return; }
+        PageInfo next = Array.Find(all, p => p.Name == name); if (!working) statusText.Text = "";
+        // Cada página se arma la primera vez que se abre.
+        if (next.Body == null) { next.Body = Maker.Box(DockStyle.Fill, 0, "page"); next.Body.Visible = false; if (name == "Historial") BuildHistory(); else BuildQuarantine(); host.Controls.Add(next.Body); Painter.Paint(next.Body, colors, dark, null, ""); }
+        if (page != null && page != next) { page.Body.Visible = false; page.Nav.Selected = false; } page = next; next.Nav.Selected = true; next.Body.Visible = true; if (name == "Historial") ShowHistory(); else ShowQuarantine(); RoomForActions(next.Header);
     }
 
     private void ShowLog()
@@ -483,17 +633,17 @@ public sealed class MainWindow : Form
     }
     protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); WindowAppearance.SetDarkTitleBar(Handle, dark); }
 
-    private void RoomForSubtitle()
+    private void RoomForSubtitle(PageHeader of)
     {
-        if (subtitle.Parent == null || subtitle.Width < 50) return;
-        int need = TextRenderer.MeasureText(subtitle.Text, subtitle.Font, new Size(subtitle.Width, 0), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height; if (subtitle.PreferredWidth > subtitle.Width) need = Math.Max(need, 2 * subtitle.Font.Height);
-        int tall = Math.Max(S(24), Math.Min(2 * subtitle.Font.Height + 2, need + 2)); if (subtitle.Height != tall) { subtitle.Height = tall; header.Height = S(68) + tall; }
+        if (of.Subtitle.Parent == null || of.Subtitle.Width < 50) return;
+        int need = TextRenderer.MeasureText(of.Subtitle.Text, of.Subtitle.Font, new Size(of.Subtitle.Width, 0), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height; if (of.Subtitle.PreferredWidth > of.Subtitle.Width) need = Math.Max(need, 2 * of.Subtitle.Font.Height);
+        int tall = Math.Max(S(24), Math.Min(2 * of.Subtitle.Font.Height + 2, need + 2)); if (of.Subtitle.Height != tall) { of.Subtitle.Height = tall; of.Panel.Height = S(68) + tall; }
     }
-    private void RoomForActions()
+    private void RoomForActions(PageHeader of)
     {
-        int room = row.Width - TextRenderer.MeasureText(title.Text, title.Font).Width - S(12); bool big = row.Width >= S(600); Maker.Compact(actions, big ? room - S(52) : room, true);
-        if (big && actions.GetPreferredSize(Size.Empty).Width > room - S(52)) { big = false; Maker.Compact(actions, room, true); }
-        tile.Visible = big; title.Left = big ? S(50) : S(-2);
+        int room = of.Row.Width - TextRenderer.MeasureText(of.Title.Text, of.Title.Font).Width - S(12); bool big = of.Row.Width >= S(600); Maker.Compact(of.Actions, big ? room - S(52) : room, true);
+        if (big && of.Actions.GetPreferredSize(Size.Empty).Width > room - S(52)) { big = false; Maker.Compact(of.Actions, room, true); }
+        of.Tile.Visible = big; of.Title.Left = big ? S(50) : S(-2);
     }
 
     // En una ventana angosta el menú queda en una tira de íconos, y los títulos se muestran si entran.
@@ -541,7 +691,7 @@ public sealed class MainWindow : Form
                         if (seconds == 3 || seconds == 12) text.AppendLine(seconds + " s: privada " + me.PrivateMemorySize64 / 1048576 + " MB, activa " + me.WorkingSet64 / 1048576 + " MB, administrada " + GC.GetTotalMemory(false) / 1048576 + " MB, procesador " + me.TotalProcessorTime.TotalSeconds.ToString("0.00") + " s");
                     if (seconds == 4) Photo(window, shot);
                     // Los otros tamaños: la letra y el menú tienen que acomodarse.
-                    if (seconds == 5) window.Size = new Size(700, 600); if (seconds == 7) { Photo(window, shot.Replace(".png", "-chica.png")); window.Size = new Size(1700, 1000); } if (seconds == 9) Photo(window, shot.Replace(".png", "-grande.png"));
+                    if (seconds == 5) window.Size = new Size(700, 600); if (seconds == 7) { Photo(window, shot.Replace(".png", "-chica.png")); window.Size = new Size(1700, 1000); } if (seconds == 9) { Photo(window, shot.Replace(".png", "-grande.png")); window.Open("Cuarentena"); } if (seconds == 11) Photo(window, shot.Replace(".png", "-cuarentena.png"));
                     if (seconds < 12) return;
                     foreach (var part in AppDomain.CurrentDomain.GetAssemblies()) text.AppendLine("  " + part.GetName().Name); File.WriteAllText(shot + ".txt", text.ToString()); clock.Stop(); window.Close();
                 };

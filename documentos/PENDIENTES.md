@@ -13,11 +13,16 @@ en [`TRASPASO.md`](TRASPASO.md).
 
 ## 1. Publicación
 
+- [ ] **2.36.12** (rama `claude/actualizar-sin-cupo`): actualizarse aunque GitHub no dé más consultas. Falta publicarla.
+- [ ] Averiguar qué programa de la PC gasta las 60 consultas por hora de GitHub.
+
 **Pasar la ventana y el motor a C#** (pedido del 31/12; rama `claude/ventana-csharp`). Cada etapa se compara con la de siempre antes de reemplazarla, y la app actual sigue entera hasta el final:
 
 - [x] 1. Marco y Historial, solo lectura: 33 MB contra 214.
-- [ ] 2. Lo que falta del marco: guardar ajustes con el turno compartido, inglés, buscador, números del menú, letra al cambiar el tamaño.
-- [ ] 3. Cuarentena e Inicio.
+- [x] 2. Guardar ajustes con el turno compartido, letra al cambiar el tamaño, número de Cuarentena.
+- [ ] 2b. Inglés, buscador, «Compartir» y los otros números del menú.
+- [x] 3. Cuarentena: 38 MB con las dos páginas. Lo que toca el registro se restaura todavía desde la versión completa.
+- [ ] 3b. Inicio.
 - [ ] 4. Limpieza y Sugerencias, con todas las barreras y pruebas de borrado.
 - [ ] 5. Aplicaciones, Arranque y Disco.
 - [ ] 6. Optimizar y Diagnóstico.
@@ -25,7 +30,7 @@ en [`TRASPASO.md`](TRASPASO.md).
 - [ ] 8. Ajustes y Asistente, y las tareas de la bandeja que hoy abren la app completa.
 - [ ] 9. Reemplazar la ventana de siempre y sacar PowerShell.
 
-La **2.36.11** (PR 87, fusionada el 31/12; falta firmar) trae: si una actualización choca con el programa ocupado, el guardián reintenta en una hora y no en seis.
+La **2.36.11** se publicó el 31/12 (PR 87) y trae: si una actualización choca con el programa ocupado, el guardián reintenta en una hora y no en seis.
 
 La **2.36.10** (PR 86, rama `claude/motor-csharp-8`) está en marcha: los accesos directos del menú Inicio se recuerdan entre análisis. Falta pasar las pruebas en GitHub y publicar.
 

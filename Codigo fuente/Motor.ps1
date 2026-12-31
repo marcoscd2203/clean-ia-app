@@ -3409,7 +3409,19 @@ function Get-LatestRelease {
     $client = New-WebClient
     $client.Headers['Accept'] = 'application/vnd.github+json'
     $client.Encoding = [Text.Encoding]::UTF8
-    try { return ConvertFrom-Json $client.DownloadString($releasesApi) } finally { $client.Dispose() }
+    # GitHub contesta 60 preguntas por hora a cada conexión, sumando todos los programas. Sin cupo, se llega por la página.
+    try { return ConvertFrom-Json $client.DownloadString($releasesApi) } catch { return Get-DirectRelease ([ReleaseProbe]::Latest("$repoUrl/releases/latest").Result) } finally { $client.Dispose() }
+}
+
+# El mismo Release armado desde la página: qué archivos trae y su huella salen de la lista firmada por el autor.
+function Get-DirectRelease([string]$location) {
+    if ($location -notmatch '/releases/tag/(v(\d+\.\d+\.\d+))$') { throw 'GitHub no contesta. Probá de nuevo en un rato.' }
+    $tag = $Matches[1]; $version = $Matches[2]; $base = "$repoUrl/releases/download/$tag"
+    $release = [pscustomobject]@{ tag_name = $tag; draft = $false; prerelease = $false; body = ''
+        assets = @('firma.json', 'firma.sig' | ForEach-Object { [pscustomobject]@{ name = $_; browser_download_url = "$base/$_"; digest = '' } }) }
+    $files = (Get-ReleaseManifest $release $version).Archivos
+    $release.assets += @($files.Keys | ForEach-Object { [pscustomobject]@{ name = $_; browser_download_url = "$base/$_"; digest = "sha256:$($files[$_])" } })
+    return $release
 }
 
 function Get-ReleaseList {

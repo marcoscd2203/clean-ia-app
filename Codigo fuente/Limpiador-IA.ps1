@@ -8952,6 +8952,7 @@ function Invoke-UpdateTick {
         $UI.UpdateTimer.Interval = 60 * 1000
         if (Test-NewerRelease $location $known $settings.ActualizacionFallida ([string]$settings.VersionOmitida)) {
             if ($App.PendingUpdate) { $App.PendingUpdate = $null; Update-UpdateBanner }
+            $App.UpdateFound = $location -replace '^.*/v', ''
             Start-UpdateCheck $false
         }
         return
@@ -9017,6 +9018,8 @@ function Complete-UpdateCheck {
     if ($failure -or -not $result) {
         # Encontré la versión pero no la pude bajar: espero un poco más antes de volver a probar.
         $App.UpdateNext = (Get-Date).AddMinutes(15)
+        # Si mientras tanto vuelve el guardián, que pruebe en una hora y no en seis.
+        if ($App.UpdateFound) { $App.UpdateMiss = @{ Version = $App.UpdateFound; Fecha = Get-Date } }
         if ($failure -match '\((403|429)\)') { $failure = 'GitHub recibió demasiadas consultas desde tu conexión. Probá de nuevo en una hora.' }
         if ($check.Manual) { Set-Status "No pude buscar versiones nuevas: $failure" 'warn' }
         return

@@ -62,3 +62,38 @@ Describe 'Historial en C#' {
         (@($new | ForEach-Object { "$($_.Path) $($_.More) $($_.Now) $($_.New)" }) -join ';') | Should -Be (@($old | ForEach-Object { "$($_.Ruta) $($_.Creció) $($_.Tamaño) $($_.Nueva)" }) -join ';')
     }
 }
+
+Describe 'Cuarentena en C#' {
+    BeforeEach {
+        $box = Join-Path $place ([guid]::NewGuid().ToString('N')); $id = '20260101-101010-abcdef'; $slot = "$box\Cuarentena\$id\1"; $home_ = "$box\Casa"; $quarantineFile = "$box\cuarentena.json"; $dataFolder = $box
+        [void][IO.Directory]::CreateDirectory("$slot\Carpeta"); [IO.File]::WriteAllText("$slot\Carpeta\a.txt", 'hola'); $other = @{ Id = 'otro'; Nombre = 'Otro "más"'; Bytes = 9; Elementos = @(); Papelera = $false }
+        $one = @{ Id = $id; Nombre = 'Carpeta ñ'; Motivo = 'x'; Categoria = 'viejos'; Bytes = 4; Fecha = (Get-Date).ToString('o'); Vence = (Get-Date).AddDays(9).ToString('o'); Papelera = $false; Elementos = @(@{ Original = "$home_\Carpeta"; Guardado = "$slot\Carpeta" }) }
+        Write-Json $quarantineFile @($one, $other); $store = New-Object Quarantine $box
+    }
+    It 'restaura en su lugar y deja los demás' {
+        $store.Restore($id); [IO.File]::ReadAllText("$home_\Carpeta\a.txt") | Should -Be 'hola'; [IO.Directory]::Exists("$box\Cuarentena\$id") | Should -Be $false
+        $left = @(Get-Quarantine); $left.Count | Should -Be 1; $left[0].Nombre | Should -Be 'Otro "más"'
+        $history = Read-Json "$box\historial.json" @{}; @($history.Liberado).Count | Should -Be 1; @($history.Liberado)[0].Bytes | Should -Be -4
+        ([IO.File]::ReadAllText("$box\registro-limpieza.log") -match ' \| Restaurado \| Carpeta ñ \| 4 bytes \| ') | Should -BeTrue
+    }
+    It 'no pisa lo que ya existe' {
+        [void][IO.Directory]::CreateDirectory("$home_\Carpeta"); { $store.Restore($id) } | Should -Throw; [IO.File]::Exists("$slot\Carpeta\a.txt") | Should -BeTrue; @(Get-Quarantine).Count | Should -Be 2
+    }
+    It 'elimina solo lo suyo' {
+        $store.Remove($id); [IO.Directory]::Exists("$box\Cuarentena\$id") | Should -Be $false; [IO.Directory]::Exists("$box\Cuarentena") | Should -BeTrue; @(Get-Quarantine).Count | Should -Be 1; $store.Remove('no-existe'); @(Get-Quarantine).Count | Should -Be 1
+    }
+    It 'nunca borra una carpeta que no es de la cuarentena' {
+        foreach ($bad in "$box\Fotos\$id\1\x.txt", "$box\Cuarentena\otra\1\x.txt", "$box\Cuarentena\$id\..\..\Fotos\1\x.txt") {
+            $full = [IO.Path]::GetFullPath($bad); [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($full)); [IO.File]::WriteAllText($full, 'mio')
+            $one.Elementos = @(@{ Original = 'x'; Guardado = "$slot\Carpeta" }, @{ Original = 'x'; Guardado = $bad }); Write-Json $quarantineFile @($one, $other)
+            { $store.Remove($id) } | Should -Throw; [IO.File]::Exists($full) | Should -BeTrue; [IO.File]::Exists("$slot\Carpeta\a.txt") | Should -BeTrue; @(Get-Quarantine).Count | Should -Be 2
+        }
+    }
+    It 'con la lista dañada no toca nada' {
+        [IO.File]::WriteAllText($quarantineFile, '[{"Id": "2026'); foreach ($what in 'Restore', 'Remove') { { $store.$what($id) } | Should -Throw }
+        [IO.File]::ReadAllText($quarantineFile) | Should -Be '[{"Id": "2026'; [IO.File]::Exists("$slot\Carpeta\a.txt") | Should -BeTrue
+    }
+    It 'deja para la versión completa lo que toca el registro' {
+        $one.Registro = @(@{ Ruta = 'HKCU:\X' }); Write-Json $quarantineFile @($one, $other); { $store.Restore($id) } | Should -Throw; [IO.File]::Exists("$slot\Carpeta\a.txt") | Should -BeTrue
+    }
+}

@@ -372,14 +372,22 @@ usuarios. No hay forma de frenarlo después.
 - La espera la hace la versión instalada, no la nueva: el arreglo se nota recién en la actualización que sigue a la 2.10.1.
 - GitHub da 60 consultas por hora sin cuenta a cada conexión. Si se agotan, la app espera 15 minutos y vuelve a probar: pasó con la 2.10.1. Al probar, usar `gh` (con cuenta) y no `Invoke-RestMethod` a su API.
 
-### Ventana entera en C#: etapa 1 hecha (31/12)
+### 2.36.12: actualizarse sin cupo de GitHub (31/12)
+
+- **Qué pasó:** la PC del usuario no tomó la 2.36.9. La API de GitHub da 60 consultas anónimas por hora a cada conexión, sumando todos los programas, y estaba en cero: contestaba 403. La app no lo decía, volvía el guardián, y ese ya había marcado la versión hasta el siguiente tramo de seis horas.
+- **`Get-DirectRelease`:** si la API falla, arma el Release desde `releases/latest` (la redirección no gasta cupo) y la lista `firma.json`, comprobada con la clave del autor. Probado con el cupo en 0: bajó y verificó la 2.36.9 en 2,8 s. Por ese camino no hay notas de la versión.
+- **`$App.UpdateMiss`:** una descarga fallida deja el renglón `ocupada` para que el guardián pruebe en una hora.
+- **Para mirar el cupo:** `curl -s https://api.github.com/rate_limit` (no gasta).
+
+### Ventana entera en C#: etapas 1 a 3 (31/12)
 
 - **Pedido del usuario:** pasar todo a C# para bajar la memoria con la ventana abierta. Quedan unas 20.000 líneas de PowerShell; la ventana son 9.600.
 - **`Ventana.cs`:** marco completo (menú, temas, letra, guardián, ventana angosta) y la página Historial, con el registro y «Qué creció». Se abre con `--nativa [carpeta de datos] [imagen]`, solo lee y nadie llega a ella desde la app.
 - **Medido en copias aisladas, ventana abierta en calma:** 214 MB privados la de siempre, **33 MB la nueva** (56 residentes); a la vista en 150 ms y 0,4 s de procesador. PowerShell no se carga. Son 14 páginas menos y sin análisis: va a subir con cada una.
 - **Para no cargar PowerShell sin querer:** .NET lo trae al entrar a cualquier función que nombre `PSObject`. Por eso `Painter.Unwrap` va aparte. La prueba con imagen deja un `.txt` con lo que se cargó: ahí no tiene que estar `System.Management.Automation`.
 - **`Pruebas/Ventana.Tests.ps1`** compara cada dato con el que da el motor. Cada página nueva suma las suyas.
-- **Le falta a la etapa 1:** el buscador, los números del menú, «Compartir», el inglés y reacomodar la letra al cambiar el tamaño.
+- **Etapas 2 y 3:** `Data.Update` lee, cambia y guarda en un solo turno, y con el archivo dañado no escribe. `Quarantine` restaura y elimina como el motor; solo borra carpetas con el nombre del elemento adentro de una cuarentena. Con dos páginas, 38 MB.
+- **Falta del marco:** el buscador, los otros números del menú, «Compartir» y el inglés.
 - **Medido también:** las 15 páginas juntas ocupan 24 MB; cargarlas o soltarlas por separado en PowerShell no cambia el total.
 
 ### 2.36.11: el guardián reintenta en una hora

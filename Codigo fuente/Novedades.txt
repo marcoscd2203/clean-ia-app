@@ -1,4 +1,7 @@
 ﻿# Novedades de cada versión. La app las muestra después de actualizarse y salen en el Release de GitHub.
+## 2.36.12
+- Si GitHub no me deja preguntar por versiones nuevas porque tu conexión ya hizo muchas consultas, las bajo por otro camino, con la misma comprobación de firma.
+- Si una descarga falla, vuelvo a probar en una hora. Antes podía tardar hasta seis.
 ## 2.36.11
 - Si no pude actualizarme porque Windows tenía ocupado mi programa, vuelvo a probar en una hora también desde la bandeja. Antes podía tardar hasta seis.
 ## 2.36.10

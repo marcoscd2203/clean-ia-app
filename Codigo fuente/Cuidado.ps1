@@ -612,6 +612,7 @@ function Save-GuardState([string]$version, [hashtable]$extra, [DateTime]$now = (
     $add = { param($key, $values) foreach ($value in @($values)) { if ($null -ne $value -and "$value" -ne '') { $lines.Add("$key`t$(([string]$value) -replace '[\r\n]+', ' ')") } } }
     & $add 'version' $version; & $add 'sitio' "$repoUrl/releases/latest"
     $failed = $settings.ActualizacionFallida; if ($failed -and $failed.Ocupado) { try { & $add 'ocupada' "$($failed.Version)|$([DateTime]::Parse($failed.Fecha).AddHours(1).Ticks)" } catch { } }
+    elseif ($App.UpdateMiss) { & $add 'ocupada' "$($App.UpdateMiss.Version)|$($App.UpdateMiss.Fecha.AddHours(1).Ticks)" }
     & $add 'solo' (& $flag $settings.OptimizarSolo); & $add 'dormir' (& $flag $settings.DormirFondo); & $add 'cerrar' (& $flag ($settings.DormirFondo -and $settings.CerrarSinUso))
     & $add 'juegos' (& $flag $settings.ModoJuego); & $add 'nomolestar' (& $flag $settings.NoMolestar); & $add 'picos' (& $flag $settings.MirarPicos)
     & $add 'instalaciones' (& $flag $settings.VigilarInstalaciones); & $add 'atajo' (& $flag $settings.AtajoGlobal)
