@@ -17,7 +17,7 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 
 | Qué | Dónde |
 |---|---|
-| Código al día | `main` en GitHub, con la 2.36.7 publicada; la 2.36.8 está en la rama `claude/motor-csharp-6` |
+| Código al día | `main` en GitHub, con la 2.36.8 publicada |
 | Copias de trabajo | `D:\Clean App\.claude\worktrees\`: una por sesión. Antes de usar una vieja, compararla con `origin/main` |
 | Carpeta principal | `D:\Clean App`: rama `main`. El 29/12 estaba 139 commits atrás: antes de trabajar ahí, traer lo último de GitHub |
 | GitHub | `https://github.com/marcoscd2203/clean-ia-app` (**público**), rama principal `main` |
@@ -877,6 +877,7 @@ Todo está en `Cuidado.ps1` y se ve en Diagnóstico (`Get-CareDiagnosis`), Suger
 | 29/12/2026 | **2.34.0 (PR 69):** guardián de 24 MB en la bandeja en lugar de 203, uso medido de cada programa, cerrar lo que no se usa, aligerar ahora, Optimizar con más lugar para la lista, coolers girando en Rendimiento y hora con segundos en el juego |
 | 29/12/2026 | **2.35.0 (PR 72):** perfil por juego con ventiladores, métricas y monitor, optimizador que decide según la PC y pide ceder el paso, y limpieza automática que se corta y retoma lo pendiente |
 | 30/12/2026 | **2.36.0 (PR 74):** informe de la semana con lo que más cargó la PC, qué hace la app con cada programa y la comparación con la semana anterior |
+| 31/12/2026 | **2.36.8 (PR 84):** lista de lo que se puede limpiar un 20 % más rápida y cartel de carga más liviano |
 | 30/12/2026 | **2.36.7 (PR 83):** restos de programas en la mitad del tiempo, nombres e identidad de aplicaciones en C# |
 | 30/12/2026 | **2.36.6 (PR 82):** Ajustes se arma al entrar, la ventana abre antes y las barreras de la limpieza pasan a C# |
 | 30/12/2026 | **2.36.5:** piezas de la ventana en C#, preparación para jugar en la quinta parte del tiempo y lista de aplicaciones a pedido |

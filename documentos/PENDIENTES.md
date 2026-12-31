@@ -13,11 +13,11 @@ en [`TRASPASO.md`](TRASPASO.md).
 
 ## 1. Publicación
 
-La **2.36.8** (rama `claude/motor-csharp-6`) está en marcha: gastar menos procesador al abrir. Cómo está hecha y lo medido: TRASPASO, «2.36.8».
+La **2.36.8** (31/12, PR 84) está publicada y firmada, y la página web la ofrece: comprobada en vivo a la 01:15. Gasta menos procesador al abrir. Cómo está hecha y lo medido: TRASPASO, «2.36.8».
 
 - [x] El cartel de carga copia el logo ya armado en lugar de ajustarlo en cada cuadro: 63 cuadros comparados, iguales a la vista.
 - [x] Catálogo de cachés: las barreras de seguridad revisan la lista entera en una llamada, de 0,59 a 0,47 s con el mismo resultado.
-- [ ] Pasar las pruebas en GitHub y publicar.
+- [x] Pasar las pruebas en GitHub y publicar.
 - [ ] Armado de Inicio y Optimizar en C#: suman 0,6 s, se recupera solo una parte.
 
 La **2.36.7** (30/12, PR 83) está publicada y firmada, y la página web la ofrece: comprobada en vivo a las 23:44. Acelera el análisis. Cómo está hecha y lo medido: TRASPASO, «2.36.7».
