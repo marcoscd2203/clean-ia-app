@@ -1,4 +1,7 @@
 ﻿# Novedades de cada versión. La app las muestra después de actualizarse y salen en el Release de GitHub.
+## 2.36.7
+- Busco los restos de programas desinstalados en la mitad del tiempo, con las mismas reglas.
+- Armo antes la lista de aplicaciones.
 ## 2.36.6
 - Me abro casi medio segundo antes: la página Ajustes se arma recién cuando entrás.
 - Ajustes se reacomoda en menos de la mitad del tiempo al cambiar el tamaño de la ventana.

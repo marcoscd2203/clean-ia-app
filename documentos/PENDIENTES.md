@@ -13,7 +13,13 @@ en [`TRASPASO.md`](TRASPASO.md).
 
 ## 1. Publicación
 
-La **2.36.6** (rama `claude/motor-csharp-4`) está en marcha: acelera la apertura de la ventana. Cómo está hecha y lo medido: TRASPASO, «2.36.6».
+La **2.36.7** (rama `claude/motor-csharp-5`) está en marcha: acelera el análisis. Cómo está hecha y lo medido: TRASPASO, «2.36.7».
+
+- [x] Nombres, identidad de cada aplicación y programas desaparecidos en C#: 611 comparaciones, iguales.
+- [ ] Atajos del menú Inicio (0,14 s) y lista de aplicaciones de Windows (0,18 s): casi todo es espera de Windows.
+- [ ] Pasar las pruebas en GitHub y publicar.
+
+La **2.36.6** (PR 82) está fusionada y etiquetada: acelera la apertura de la ventana. Cómo está hecha y lo medido: TRASPASO, «2.36.6».
 
 - [x] Ajustes se arma recién al entrar o al usar el buscador: la ventana queda lista 0,4 s antes.
 - [x] El reacomodo de sus tarjetas en C#: 997 controles comparados, iguales.

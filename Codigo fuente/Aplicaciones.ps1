@@ -390,11 +390,7 @@ function ConvertTo-AppToken([string]$text) {
 }
 
 # «VLC media player 3.0.24 (64-bit)» -> «VLC media player».
-function Get-CleanAppName([string]$name) {
-    $clean = $name -replace '\([^)]*\)', ' ' -replace '(?i)\b(versi[oó]n|version|v)?\s*\d+(\.\d+)+\S*', ' ' -replace '(?i)\b(x64|x86|64-bit|32-bit)\b', ' '
-    $clean = ($clean -replace '\s+', ' ').Trim(' ', '-', '_')
-    if ($clean) { return $clean } else { return $name.Trim() }
-}
+function Get-CleanAppName([string]$name) { [Engine]::CleanName($name) }
 
 function Split-UninstallCommand([string]$command) {
     $command = [Environment]::ExpandEnvironmentVariables($command).Trim()
@@ -611,15 +607,17 @@ function Get-StoreApps {
         if ($package.IsFramework -or $package.NonRemovable -or $package.IsResourcePackage -or [string]$package.SignatureKind -eq 'System') { continue }
         $title = $names[$package.PackageFamilyName]
         if (-not $title) { continue }
+        # Windows la vuelve a buscar en cada lectura: se pide una sola vez.
+        $place = $package.InstallLocation
         $installed = $null
-        try { $installed = [IO.Directory]::GetCreationTime($package.InstallLocation) } catch { }
+        try { $installed = [IO.Directory]::GetCreationTime($place) } catch { }
         # El certificado suele traer un código en vez del nombre de la empresa: para mostrar se usa el del manifiesto.
         $company = ''
-        try { if ([IO.File]::ReadAllText("$($package.InstallLocation)\AppxManifest.xml") -match '<PublisherDisplayName>\s*([^<]+?)\s*<') { $company = [Net.WebUtility]::HtmlDecode($Matches[1]) } } catch { }
+        try { if ([IO.File]::ReadAllText("$place\AppxManifest.xml") -match '<PublisherDisplayName>\s*([^<]+?)\s*<') { $company = [Net.WebUtility]::HtmlDecode($Matches[1]) } } catch { }
         if ($company -like 'ms-resource:*') { $company = '' }
         [pscustomobject]@{
             Id = "Store\$($package.PackageFamilyName)"; Tipo = 'Store'; Nombre = $title; Corto = $title; Editor = (([string]$package.Publisher) -replace '^CN=([^,]+).*$', '$1'); Empresa = $company
-            Version = [string]$package.Version; Instalada = $installed; Carpeta = $package.InstallLocation; Programas = @(); Bytes = 0L
+            Version = [string]$package.Version; Instalada = $installed; Carpeta = $place; Programas = @(); Bytes = 0L
             Comando = $package.PackageFullName; Clave = $package.PackageFamilyName; SteamId = $null; Paquete = $package.PackageFamilyName
             # Las de Microsoft son parte de Windows para casi todo el mundo: se listan, pero no se recomienda quitarlas.
             Componente = ($package.Name -match '^(Microsoft\.(?!MinecraftUWP|Office)|MicrosoftWindows|MicrosoftCorporationII|NVIDIACorp|AppUp\.Intel|RealtekSemi|PythonSoftware|AD2F1837|DolbyLab)')
@@ -924,31 +922,13 @@ function Stop-FolderProcesses([string]$folder, $progress, [string]$name) {
 
 # ---------------------------------------------------------------- Restos
 
-function Get-PublisherToken([string]$publisher) {
-    return ConvertTo-AppToken ($publisher -replace '(?i)\b(inc|llc|ltd|limited|corp|corporation|co|gmbh|s\.?a\.?|s\.?r\.?l\.?|bv|ab|team|the|project|foundation|technologies|company)\b\.?', ' ')
-}
+function Get-PublisherToken([string]$publisher) { [Engine]::CompanyToken($publisher) }
 
 # Con qué nombres se reconoce lo que dejó una app.
 function Get-AppIdentity($app) {
-    $strong = @(ConvertTo-AppToken $app.Corto)
-    if ($app.Clave -notmatch '^\{' -and $app.Tipo -ne 'Store') { $strong += ConvertTo-AppToken (Get-CleanAppName ($app.Clave -replace '_is1$', '')) }
-    $weak = @(); $vendor = @(Get-PublisherToken $app.Editor)
-    if ($app.Carpeta -and $app.Tipo -ne 'Store') {
-        foreach ($root in @($env:ProgramFiles, ${env:ProgramFiles(x86)}, "$localAppData\Programs", $localAppData, $roamingAppData, $env:ProgramData)) {
-            if (-not $root -or -not $app.Carpeta.StartsWith("$root\", [StringComparison]::OrdinalIgnoreCase)) { continue }
-            $parts = @($app.Carpeta.Substring($root.Length + 1) -split '\\' | Where-Object { (ConvertTo-AppToken $_) -notin $genericTokens })
-            if ($parts.Count -ge 1) { $weak += ConvertTo-AppToken $parts[-1] }
-            if ($parts.Count -ge 2) { $vendor += ConvertTo-AppToken $parts[0] }
-            break
-        }
-    }
-    foreach ($program in $app.Programas) { $weak += ConvertTo-AppToken ([IO.Path]::GetFileNameWithoutExtension($program)) }
-    $valid = { param($list) @($list | Where-Object { $_ -and $_.Length -ge 3 -and $_ -notin $genericTokens -and $_ -notmatch '^(unins|uninst|setup|update)' } | Select-Object -Unique) }
-    $strong = & $valid $strong
-    return @{
-        Fuerte = $strong; Debil = @((& $valid $weak) | Where-Object { $_ -notin $strong })
-        Empresa = @($vendor | Where-Object { $_ -and $_.Length -ge 3 } | Select-Object -Unique)
-    }
+    $names = [Engine]::Identity($app.Corto, $app.Clave, ($app.Tipo -eq 'Store'), $app.Editor, $app.Carpeta, [string[]]@($app.Programas | Where-Object { $_ }),
+        [string[]]@($env:ProgramFiles, ${env:ProgramFiles(x86)}, "$localAppData\Programs", $localAppData, $roamingAppData, $env:ProgramData), [string[]]$genericTokens)
+    return @{ Fuerte = $names.Strong; Debil = $names.Weak; Empresa = $names.Company }
 }
 
 # Busca todo lo que quedó de una app que ya se desinstaló. Cada resto dice por qué creo que es suyo.
@@ -1375,17 +1355,21 @@ function Remove-AppLeftovers($app, $items, $progress, [bool]$force = $false) {
 
 # Programas que se abrieron alguna vez y cuyo archivo ya no existe. Clave: nombre reducido; valor: la prueba.
 function Get-GonePrograms {
-    $records = @((Get-UsageRecords).Datos | Where-Object { $_.Clave.Length -gt 3 -and $_.Clave[1] -eq ':' } | ForEach-Object { @{ Ruta = $_.Clave; Fecha = $_.Fecha } })
+    $paths = New-Object Collections.Generic.List[string]; $dates = New-Object Collections.Generic.List[long]
+    foreach ($record in (Get-UsageRecords).Datos) {
+        $path = [string]$record.Clave
+        if ($path.Length -gt 3 -and $path[1] -eq ':') { $paths.Add($path); $dates.Add($(if ($record.Fecha) { ([DateTime]$record.Fecha).Ticks } else { 0 })) }
+    }
     foreach ($entry in @(@('Software\Classes\Local Settings\Software\Microsoft\Windows\Shell\MuiCache', '\.(FriendlyAppName|ApplicationCompany)$'),
                          @('Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Compatibility Assistant\Store', '$^'))) {
         $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($entry[0])
         if (-not $key) { continue }
-        foreach ($name in $key.GetValueNames()) { if ($name -match '^[A-Za-z]:\\') { $records += @{ Ruta = ($name -replace $entry[1], ''); Fecha = $null } } }
+        foreach ($name in $key.GetValueNames()) { if ($name -match '^[A-Za-z]:\\') { $paths.Add(($name -replace $entry[1], '')); $dates.Add(0) } }
         $key.Dispose()
     }
     $gone = @{}
-    $found = [Engine]::Gone([string[]]@($records | ForEach-Object { $_.Ruta }), [long[]]@($records | ForEach-Object { if ($_.Fecha) { ([DateTime]$_.Fecha).Ticks } else { 0 } }), $windowsPrefix, [string[]]$genericTokens)
-    foreach ($token in $found.Keys) { $gone[$token] = $records[$found[$token]] }
+    $found = [Engine]::Gone($paths.ToArray(), $dates.ToArray(), $windowsPrefix, [string[]]$genericTokens)
+    foreach ($token in $found.Keys) { $at = $found[$token]; $gone[$token] = @{ Ruta = $paths[$at]; Fecha = $(if ($dates[$at]) { [DateTime]::new($dates[$at]) }) } }
     return $gone
 }
 

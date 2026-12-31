@@ -1,4 +1,7 @@
 ﻿# What changed in each version, for the app in English. The Spanish list is in Novedades.txt.
+## 2.36.7
+- I look for leftovers of uninstalled programs in half the time, with the same rules.
+- I build the list of apps sooner.
 ## 2.36.6
 - I open almost half a second sooner: the Settings page is built only when you go to it.
 - Settings rearranges in less than half the time when you resize the window.

@@ -372,6 +372,14 @@ usuarios. No hay forma de frenarlo después.
 - La espera la hace la versión instalada, no la nueva: el arreglo se nota recién en la actualización que sigue a la 2.10.1.
 - GitHub da 60 consultas por hora sin cuenta a cada conexión. Si se agotan, la app espera 15 minutos y vuelve a probar: pasó con la 2.10.1. Al probar, usar `gh` (con cuenta) y no `Invoke-RestMethod` a su API.
 
+### 2.36.7: el análisis en C#, otra parte
+
+- **`Engine.CleanName`**, **`Engine.CompanyToken`** y **`Engine.Identity`** reemplazan el interior de `Get-CleanAppName`, `Get-PublisherToken` y `Get-AppIdentity`. `Get-GonePrograms` junta los registros en listas con tipo.
+- **`Get-StoreApps`** pide `InstallLocation` una sola vez por aplicación: Windows la calcula en cada lectura.
+- **Medido en caliente, alternando versiones, con 104 aplicaciones:** búsqueda de restos de 0,28 a 0,15 s; inventario de 0,91 a 0,80 s.
+- **Comparado con lo anterior:** 611 nombres e identidades, 44 programas desaparecidos y la lista de la Tienda: iguales.
+- **Lo que queda del análisis:** `Engine.ModelsUsed` 0,29 s (lee workflows e imágenes), `Engine.StartEntries` 0,18, `Engine.Shortcuts` 0,14 y `Get-AppxPackage` 0,10. Ya es C# o Windows contestando.
+
 ### 2.36.6: la ventana abre antes
 
 - **`Build-SettingsPage`** arma las tarjetas de Ajustes la primera vez que se entra (`Switch-Page`) o que se abre el buscador, que lista sus casillas. Hasta entonces `Sync-SettingsPage` y `Update-Shape` no hacen
