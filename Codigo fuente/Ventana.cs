@@ -413,7 +413,7 @@ public sealed partial class MainWindow : Form
     private readonly string folder, version; private Hashtable settings; private double scale; private readonly double screenScale;
     private readonly ToolTip tips = new ToolTip(); private readonly List<Control> titles = new List<Control>(); private readonly System.Windows.Forms.Timer zoomTimer = new System.Windows.Forms.Timer { Interval = 80 }; private readonly Icon picture; private Dictionary<string, Font> fonts = new Dictionary<string, Font>();
     private Panel sidebar, brand, bottom, main, host, status, guard; private PictureBox mark; private TextLabel brandName, brandVersion, auto, statusText, freeTitle;
-    private NavButton theme; private PageInfo page; private Action<bool> homeShape; private bool homeNarrow, homeShaped; private ModernList kept, activity; private TextLabel heroCaption, heroValue, heroForecast; private UsageBar heroBar; private Panel drives; private readonly Dictionary<string, TextLabel[]> stats = new Dictionary<string, TextLabel[]>(); private ModernButton keptBack, keptDelete, keptEmpty; private bool working; private ModernList caches; private ModernButton cleanRun, cleanAgain, cleanDetail; private List<CacheRow> found; private Cleaner cleaner; private List<CacheResult> lastClean; private bool filling_; private ModernList ideas; private ModernButton ideaMove, ideaDrop, ideaWhy, ideaAgain; private List<Suggestion> thoughts; private ModernCombo drive, range; private HistoryChart freeChart, freedChart;
+    private NavButton theme; private PageInfo page; private Action<bool> homeShape; private bool homeNarrow, homeShaped; private ModernList kept, activity; private TextLabel heroCaption, heroValue, heroForecast; private UsageBar heroBar; private Panel drives; private readonly Dictionary<string, TextLabel[]> stats = new Dictionary<string, TextLabel[]>(); private ModernButton keptBack, keptDelete, keptEmpty; private bool working; private ModernList caches; private ModernButton cleanRun, cleanAgain, cleanDetail, cleanNow, deepRun; private ModernCombo deepDrive; private List<CacheRow> found; private Cleaner cleaner; private List<CacheResult> lastClean; private bool filling_; private ModernList ideas; private ModernButton ideaMove, ideaDrop, ideaWhy, ideaAgain; private List<Suggestion> thoughts; private ModernCombo drive, range; private HistoryChart freeChart, freedChart;
     private bool dark, filling, rail, dragging; private bool? titled; private int each; private Hashtable colors;
 
     private int S(double value) { return (int)Math.Round(value * scale); }
@@ -467,6 +467,7 @@ public sealed partial class MainWindow : Form
         Bounds = new Rectangle(at ?? new Point(area.X + (area.Width - size.Width) / 2, area.Y + (area.Height - size.Height) / 2), size); if (full) WindowState = FormWindowState.Maximized;
         SuspendLayout(); BuildSide(icon); BuildMain(); Maker.Stack(this, new Control[] { sidebar, main }); ResumeLayout(true);
         Paint_(); Open("Inicio"); Update_();
+        KeyDown += delegate(object sender, KeyEventArgs e) { if (e.KeyCode != Keys.F5) return; e.Handled = true; if (page != null && page.Name == "Disco") { if (diskScan.Enabled) ScanDisk(DiskRoot()); } else Analyze(null, null); };
         // Cerrar en medio de una mudanza de archivos los dejaría a medias.
         FormClosing += delegate(object sender, FormClosingEventArgs e) { if (working) { e.Cancel = true; statusText.Text = "Esperá a que termine lo que estoy haciendo."; } };
         // Mientras la arrastrás del borde no: la letra se adapta recién al soltarla.
@@ -512,13 +513,16 @@ public sealed partial class MainWindow : Form
             PageInfo here = page; page.Nav = new NavButton { Text = page.Name, Glyph = ((char)page.Glyph).ToString(), Name = page.Name, Hue = C(page.Hue), Font = Font_("Body"), GlyphFont = Font_("Icon"), Dock = DockStyle.Top, Height = S(29) };
             page.Nav.Click += delegate { Open(here.Name); }; stack.Add(page.Nav);
         }
-        bottom = Maker.Box(DockStyle.Bottom, 108, ""); bool pilot = settings["Bandeja"] is bool && (bool)settings["Bandeja"], cleans = !(settings["AutoLimpieza"] is bool) || (bool)settings["AutoLimpieza"]; string age = Data.Age(settings["UltimaAutoLimpieza"]);
-        auto = Maker.Label(!pilot ? "Piloto automático apagado" : (cleans ? "Piloto automático activo" : "Limpieza automática apagada") + "\nÚltima limpieza: " + age, Font_("Small"), "muted", false);
+        bottom = Maker.Box(DockStyle.Bottom, 108, "");
+        auto = Maker.Label(PilotText(), Font_("Small"), "muted", false);
         auto.Dock = DockStyle.Top; auto.Height = S(56); auto.Padding = Pad(12, 0, 8, 0);
         theme = new NavButton { Hue = C("#D99A1F"), Font = Font_("Body"), GlyphFont = Font_("Icon"), Dock = DockStyle.Bottom, Height = S(42) };
         theme.Click += delegate { this.dark = !this.dark; Data.Change(Path.Combine(this.folder, "ajustes.json"), "TemaOscuro", this.dark); var old = Dissolve.Take(this); try { Paint_(); } finally { if (old != null) old.Go(); } };
         Maker.Stack(bottom, new Control[] { auto, theme }); stack.Add(bottom); Maker.Stack(sidebar, stack.ToArray());
     }
+
+    private bool Cleans() { return !(settings["AutoLimpieza"] is bool) || (bool)settings["AutoLimpieza"]; }
+    private string PilotText() { return !On("Bandeja") ? "Piloto automático apagado" : (Cleans() ? "Piloto automático activo" : "Limpieza automática apagada") + "\nÚltima limpieza: " + Data.Age(settings["UltimaAutoLimpieza"]); }
 
     private void BuildMain()
     {
@@ -562,8 +566,8 @@ public sealed partial class MainWindow : Form
         }
 
         CardPanel hero = Maker.Card(24, ""); hero.Dock = DockStyle.Top; hero.Height = S(166); FlowLayoutPanel act = Maker.Flow(DockStyle.Right); act.FlowDirection = FlowDirection.TopDown; act.Padding = Pad(16, 7, 0, 0);
-        ModernButton clean = Maker.Button("Limpiar ahora", ((char)0xE74D).ToString(), true, Font_("Strong"), Font_("Icon")); clean.Padding = Pad(22, 10, 22, 10); clean.Size = clean.GetPreferredSize(Size.Empty); clean.Margin = Padding.Empty; clean.Click += delegate { Open("Limpieza"); };
-        TextLabel note = Maker.Label("Cachés, Papelera vieja y cuarentena vencida", Font_("Small"), "muted", true); note.Margin = Pad(0, 8, 0, 0); note.MaximumSize = new Size(S(190), 0); act.Controls.AddRange(new Control[] { clean, note });
+        ModernButton clean = cleanNow = Maker.Button("Limpiar ahora", ((char)0xE74D).ToString(), true, Font_("Strong"), Font_("Icon")); clean.Padding = Pad(22, 10, 22, 10); clean.Size = clean.GetPreferredSize(Size.Empty); clean.Margin = Padding.Empty; clean.Click += delegate { CleanNow(); };
+        TextLabel note = Maker.Label("Cachés, Papelera vieja y cuarentena vencida", Font_("Small"), "muted", true); note.Margin = Pad(0, 8, 0, 0); note.MaximumSize = new Size(S(190), 0); var peek = new LinkLabel { Text = Idioma.T("¿Qué limpiaría?"), AutoSize = true, Font = Font_("Small"), UseMnemonic = false, LinkBehavior = LinkBehavior.HoverUnderline, Margin = Pad(0, 6, 0, 0), AccessibleName = Idioma.T("Ver qué limpiaría, sin tocar nada") }; peek.LinkClicked += delegate { ShowAutoPreview(); }; act.Controls.AddRange(new Control[] { clean, note, peek });
         Panel text = Maker.Box(DockStyle.Fill, 0, ""); heroCaption = Maker.Label("Disco del sistema", Font_("Strong"), "muted", true); heroCaption.Location = Point.Empty; heroValue = Maker.Label("", Font_("Hero"), "", true); heroValue.Location = new Point(S(-3), S(22));
         heroBar = new UsageBar { Location = new Point(0, S(78)), Height = S(10) }; heroForecast = Maker.Label("", Font_("Body"), "muted", false); heroForecast.Location = new Point(0, S(92)); heroForecast.Height = S(24); heroForecast.AutoEllipsis = true;
         text.Controls.AddRange(new Control[] { heroCaption, heroValue, heroBar, heroForecast }); text.Resize += delegate { heroBar.Width = heroForecast.Width = text.Width; }; Maker.Stack(hero, new Control[] { act, text });
@@ -591,7 +595,7 @@ public sealed partial class MainWindow : Form
         homeShape = again =>
         {
             int room = host.ClientSize.Width - host.Padding.Horizontal; bool thin = room < S(650); if (room < 50 || (!again && homeShaped && thin == homeNarrow)) return; homeShaped = true; homeNarrow = thin;
-            Grid(quick, thin ? 2 : 4, 42, 25, 25, 25, 25); Grid(numbers, thin ? 2 : 4, 106, 25, 25, 25, 25); Grid(low, thin ? 1 : 2, 0, 42, 58); note.Visible = !thin;
+            Grid(quick, thin ? 2 : 4, 42, 25, 25, 25, 25); Grid(numbers, thin ? 2 : 4, 106, 25, 25, 25, 25); Grid(low, thin ? 1 : 2, 0, 42, 58); note.Visible = !thin; peek.Margin = thin ? Pad(14, 12, 0, 0) : Pad(0, 6, 0, 0);
             act.FlowDirection = thin ? FlowDirection.LeftToRight : FlowDirection.TopDown; act.Padding = thin ? Pad(0, 10, 0, 0) : Pad(16, 7, 0, 0); act.Dock = thin ? DockStyle.Bottom : DockStyle.Right; hero.Height = S(thin ? 218 : 166); info.Body.PerformLayout();
         };
         // Unidades y Actividad tienen al menos 170 de alto: si no entran, aparece la barra de desplazamiento.
@@ -613,7 +617,7 @@ public sealed partial class MainWindow : Form
 
     private void ShowHome()
     {
-        bool pilot = On("Bandeja"), cleans = !(settings["AutoLimpieza"] is bool) || On("AutoLimpieza"); string last = Data.Age(settings["UltimaAutoLimpieza"]); DateTime now = DateTime.Now; var history = new HistoryData(Data.Read(Path.Combine(folder, "historial.json")));
+        bool pilot = On("Bandeja"), cleans = Cleans(); string last = Data.Age(settings["UltimaAutoLimpieza"]); DateTime now = DateTime.Now; var history = new HistoryData(Data.Read(Path.Combine(folder, "historial.json")));
         Array.Find(all, p => p.Name == "Inicio").Header.Subtitle.Text = pilot && cleans ? "Modo autónomo activo · última limpieza automática: " + last : pilot ? "Modo autónomo activo, pero la limpieza automática está apagada en Ajustes." : "Modo autónomo apagado · última limpieza completa: " + last;
         string root = Path.GetPathRoot(Environment.SystemDirectory); var disk = new DriveInfo(root); long free = disk.AvailableFreeSpace, total = disk.TotalSize, least = settings["UmbralGB"] == null ? 20 : Data.Long(settings["UmbralGB"]), perDay; int? full; bool low = free < least * 1073741824, warn;
         heroCaption.Text = "Disco del sistema (" + root.TrimEnd('\\') + ")"; Flourish.Count(heroValue, free, Data.Size(free) + " libres de " + Data.Size(total), Data.Size(free)); heroBar.Tag = low ? "warn" : ""; heroBar.Value = 1 - free / (double)total;
@@ -652,7 +656,10 @@ public sealed partial class MainWindow : Form
         PageInfo info = Array.Find(all, p => p.Name == "Limpieza"); PageHeader top = Header_(info); cleanDetail = Button_("Detalle", 0xE8A5, ShowCleaned, 0); cleanDetail.Visible = lastClean != null; cleanAgain = Button_("Analizar", 0xE72C, delegate { Analyze(null, null); }, 8);
         cleanRun = Maker.Button("Limpiar seleccionado", ((char)0xE74D).ToString(), true, Font_("Strong"), Font_("Icon")); cleanRun.Margin = Pad(8, 0, 0, 0); cleanRun.Click += delegate { CleanChosen(); }; top.Actions.Controls.AddRange(new Control[] { cleanDetail, cleanAgain, cleanRun });
         caches = List_(new[] { "Origen", "Tamaño", "Archivos", "Estado" }, new[] { 260, 110, 100, 230 }, 1, 0, 8, 800); caches.Dock = DockStyle.Fill; caches.CheckBoxes = true; caches.Columns[2].TextAlign = HorizontalAlignment.Right; caches.Spare = new[] { 2 }; caches.EmptyText = "Analizando…"; caches.EmptyGlyph = info.Nav.Glyph;
-        caches.ItemChecked += delegate { if (!filling_) CleanSummary(); }; PathMenu(caches, one => ((CacheRow)one).Entry.Paths.ToArray(), row => { found.Remove((CacheRow)row.Tag); FillClean(); }); CardPanel card = Maker.Card(6, ""); card.Dock = DockStyle.Fill; card.Controls.Add(caches); Maker.Stack(info.Body, new Control[] { top.Panel, Maker.Box(DockStyle.Bottom, 12, ""), card });
+        caches.ItemChecked += delegate { if (!filling_) CleanSummary(); }; PathMenu(caches, one => ((CacheRow)one).Entry.Admin != null ? new string[0] : ((CacheRow)one).Entry.Paths.ToArray(), row => { found.Remove((CacheRow)row.Tag); FillClean(); }); CardPanel card = Maker.Card(6, ""); card.Dock = DockStyle.Fill; card.Controls.Add(caches);
+        deepDrive = Maker.Combo(72, Font_("Body")); deepDrive.AccessibleName = Idioma.T("Disco para limpiar a fondo"); deepDrive.Margin = Pad(0, 4, 8, 0); foreach (string one in DeepClean.Drives()) deepDrive.Items.Add(one.TrimEnd('\\')); deepDrive.SelectedIndex = 0; deepRun = Button_("Ver cuánto libero", 0xEDA2, FindDeep, 0);
+        Banner_ deep = Strip("fondo", "Limpieza a fondo", 0xE74D, "Junta todo lo que se puede liberar en un disco; en el de Windows, también lo que Windows guarda. Elegís antes de borrar.", deepRun, true, deepDrive.Items.Count > 1 ? deepDrive : null);
+        deepRun.Enabled = cleanRun.Enabled = cleanAgain.Enabled = !working; Maker.Stack(info.Body, new Control[] { top.Panel, deep.Card, deep.Gap, Maker.Box(DockStyle.Bottom, 12, ""), card }); PageScroll(info.Body, 260);
     }
 
     // El análisis va en otro hilo. Con only, mide de nuevo solo esos orígenes; done es el texto que queda al terminar.
@@ -661,7 +668,7 @@ public sealed partial class MainWindow : Form
         if (working) { statusText.Text = "Esperá a que termine lo que estoy haciendo."; return; } Busy(true); statusText.Text = "Mirando qué se puede limpiar…";
         System.Threading.Tasks.Task.Factory.StartNew(() =>
         {
-            Cleaner made = null; List<CacheRow> rows = null; string failed = null; try { made = new Cleaner(folder); rows = made.Measure(only ?? made.Catalog(null), Say); } catch (Exception fault) { failed = fault.Message; }
+            Cleaner made = null; List<CacheRow> rows = null; string failed = null; try { made = new Cleaner(folder); rows = made.Measure(only ?? made.All(null), Say); } catch (Exception fault) { failed = fault.Message; }
             Back(() =>
             {
                 Busy(false); if (failed != null) { statusText.Text = "No pude analizar: " + failed; return; } cleaner = made;
@@ -673,7 +680,7 @@ public sealed partial class MainWindow : Form
     private void Say(string text) { Back(() => statusText.Text = text); }
     // La ventana puede haberse cerrado mientras tanto.
     private void Back(Action work) { try { if (IsHandleCreated && !IsDisposed) BeginInvoke(work); } catch (InvalidOperationException) { } }
-    private void Busy(bool on) { working = on; foreach (ModernButton one in new[] { cleanRun, cleanAgain, ideaMove, ideaDrop, ideaAgain, keptBack, keptDelete, keptEmpty, appAgain, appForce, appRemove, appUpgrade, startAgain, startSwitch, startSpare }) if (one != null) one.Enabled = !on; if (appList != null) AppButtons(); if (diskScan != null) foreach (ModernButton one in DiskButtons()) one.Enabled = !on; }
+    private void Busy(bool on) { working = on; foreach (ModernButton one in new[] { cleanNow, deepRun, cleanRun, cleanAgain, ideaMove, ideaDrop, ideaAgain, keptBack, keptDelete, keptEmpty, appAgain, appForce, appRemove, appUpgrade, startAgain, startSwitch, startSpare }) if (one != null) one.Enabled = !on; if (appList != null) AppButtons(); if (diskScan != null) foreach (ModernButton one in DiskButtons()) one.Enabled = !on; }
 
     private void ShowReady()
     {
@@ -686,8 +693,8 @@ public sealed partial class MainWindow : Form
         if (found == null) return; filling_ = true; caches.BeginUpdate(); caches.Items.Clear(); caches.Groups.Clear(); var groups = new Dictionary<string, ListViewGroup>(); foreach (string[] one in Cleaner.Categories) { groups[one[0]] = new ListViewGroup(one[0], one[1]); caches.Groups.Add(groups[one[0]]); }
         foreach (CacheRow row in found)
         {
-            if (row.Bytes <= 0) continue; string level = cleaner.Level(row.Entry.Category); var item = new ListViewItem(row.Entry.Name) { UseItemStyleForSubItems = false, Group = groups[row.Entry.Category], Tag = row, ToolTipText = string.Join("\n", row.Entry.Paths.ToArray()) };
-            item.SubItems.Add(Data.Size(row.Bytes)).Tag = row.Bytes; item.SubItems.Add(row.Files.ToString("N0")).Tag = (long)row.Files; item.SubItems.Add(row.Open ? "Abierta · se omite" : level == "Automatico" ? "Automático" : level == "Sugerido" ? "Manual" : "Nunca").ForeColor = (Color)colors[row.Open ? "Warn" : level == "Automatico" ? "Accent" : "Muted"];
+            if (row.Bytes <= 0 && !row.Unmeasured) continue; string level = cleaner.Level(row.Entry.Category); var item = new ListViewItem(row.Entry.Name) { UseItemStyleForSubItems = false, Group = groups[row.Entry.Category], Tag = row, ToolTipText = string.Join("\n", row.Entry.Paths.ToArray()) };
+            item.SubItems.Add(row.Unmeasured ? "a medir" : Data.Size(row.Bytes)).Tag = row.Bytes; item.SubItems.Add(row.Unmeasured ? "" : row.Files.ToString("N0")).Tag = (long)row.Files; item.SubItems.Add(row.Open ? Cleaner.Closable(row.Entry) ? "Abierta · marcala y la cierro" : "Abierta · se omite" : row.Entry.Admin != null && level != "Nunca" ? "Pide permiso" : level == "Automatico" ? "Automático" : level == "Sugerido" ? "Manual" : "Nunca").ForeColor = (Color)colors[row.Open ? "Warn" : level == "Automatico" ? "Accent" : "Muted"];
             item.Checked = !row.Open && level != "Nunca" && !Cleaner.OnlyAsk(row.Entry.Category); caches.Items.Add(item);
         }
         caches.EmptyText = "No hay cachés para limpiar. Todo en orden."; caches.SortBy(1, true); caches.EndUpdate(); caches.FitColumns(); filling_ = false; CleanSummary();
@@ -696,29 +703,85 @@ public sealed partial class MainWindow : Form
     private void CleanSummary()
     {
         List<CacheRow> some = Marked(); long bytes = 0; foreach (CacheRow one in some) bytes += one.Bytes;
-        Array.Find(all, p => p.Name == "Limpieza").Header.Subtitle.Text = some.Count > 0 ? "Seleccionado: " + Data.Size(bytes) + " en " + some.Count + (some.Count == 1 ? " origen." : " orígenes.") : "Cachés que las apps vuelven a generar solas. Marcá lo que quieras limpiar.";
+        Array.Find(all, p => p.Name == "Limpieza").Header.Subtitle.Text = some.Count > 0 ? "Seleccionado: " + Data.Size(bytes) + " en " + some.Count + (some.Count == 1 ? " origen." : " orígenes.") + (some.Exists(one => one.Open && Cleaner.Closable(one.Entry)) ? " Lo que está abierto lo cierro, lo limpio y lo vuelvo a abrir." : "") : "Cachés que las apps vuelven a generar solas. Marcá lo que quieras limpiar.";
     }
     private void CleanChosen()
     {
         List<CacheRow> some = Marked(); if (some.Count == 0) { statusText.Text = "Marcá al menos un origen."; return; } if (working) { statusText.Text = "Esperá a que termine lo que estoy haciendo."; return; }
-        Busy(true); List<CacheEntry> entries = some.ConvertAll(one => one.Entry); Cleaner by = cleaner;
+        // Se mira de nuevo qué está abierto: puede haber cambiado desde el análisis.
+        List<CacheEntry> entries = some.ConvertAll(one => one.Entry), system = entries.FindAll(one => one.Admin != null); List<string> running = Cleaner.Running(), open = new List<string>(); foreach (CacheEntry one in entries) if (Cleaner.Closable(one) && Cleaner.IsOpen(one.Process, running) && !open.Contains(one.Name)) open.Add(one.Name);
+        if (open.Count > 0 && !Ask(open.Count == 1 ? "Cerrar " + open[0] + " para limpiarla" : "Cerrar " + open.Count + " apps para limpiarlas", "•  " + string.Join("\n•  ", open.ToArray()) + "\n\nGuardá lo que tengas a medio hacer. " + (open.Count == 1 ? "La cierro, la limpio y la vuelvo a abrir" : "Las cierro de a una, las limpio y las vuelvo a abrir") + ". Las descargas en curso y las ventanas de incógnito no se recuperan. Si una app pregunta algo al cerrarse, la dejo como está.", "Cerrar y limpiar", "Cancelar", null, 500)) return;
+        if (system.Count > 0 && !Ask("Limpiar Windows", string.Join("\n", system.ConvertAll(one => "•  " + one.Name + ". " + one.Paths[0]).ToArray()) + "\n\nEsto no pasa por la cuarentena: no se puede deshacer. Windows te va a pedir permiso." + (system.Exists(one => one.Admin == "componentes") ? " No apagues la compu hasta que termine." : ""), "Limpiar", "Cancelar", null, 520)) return;
+        if (working) { statusText.Text = "Esperá a que termine lo que estoy haciendo."; return; } Busy(true); Cleaner by = cleaner;
         System.Threading.Tasks.Task.Factory.StartNew(() =>
         {
-            List<CacheResult> results = null; string failed = null; try { results = by.Clean(entries, "Manual", Say); } catch (Exception fault) { failed = fault.Message; }
+            List<CacheResult> results = null; string failed = null; try
+            {
+                // Solo se cierra lo que se acaba de aceptar: si otra se abrió mientras tanto, se omite.
+                results = by.Clean(entries.FindAll(one => !open.Contains(one.Name)), "Manual", Say); if (open.Count > 0) results.AddRange(by.Clean(entries.FindAll(one => open.Contains(one.Name)), "Manual", Say, true, null));
+            }
+            catch (Exception fault) { failed = fault.Message; }
             Back(() =>
             {
-                Busy(false); if (failed != null) { statusText.Text = "No pude limpiar: " + failed; return; } lastClean = results; cleanDetail.Visible = true; long bytes = 0; int stuck = 0; var skipped = new List<string>();
-                foreach (CacheResult one in results) { bytes += one.Bytes; stuck += one.Failed; if (one.Skipped) skipped.Add(one.Name); }
-                Analyze(entries, "Liberé " + Data.Size(bytes) + "." + (skipped.Count > 0 ? " Omití " + string.Join(", ", skipped.ToArray()) + ": abierta." : "") + (stuck > 0 ? " " + stuck + " archivos estaban en uso y quedaron." : "") + (skipped.Count > 0 || stuck > 0 ? " Tocá «Detalle» para ver cada uno." : ""));
+                Busy(false); if (results != null) { lastClean = results; cleanDetail.Visible = true; }
+                // Aunque falle a mitad de camino, algo pudo cambiar: se mide de nuevo.
+                Analyze(entries, failed != null ? "No pude limpiar: " + failed : CleanedText(results));
             });
         });
     }
+    private static string CleanedText(List<CacheResult> results)
+    {
+        long bytes = 0; int left = 0, back = 0; bool skipped = false; var stuck = new List<string>(); foreach (CacheResult one in results) { bytes += one.Bytes; left += one.Failed; skipped |= one.Skipped; if (one.Stuck) stuck.Add(one.Name); else if (one.Closed) back++; }
+        return "Liberé " + Data.Size(bytes) + "." + (back > 0 ? " Cerré y volví a abrir " + back + (back == 1 ? " app." : " apps.") : "") + DeepClean.Skipped(results) + (stuck.Count > 0 ? " No pude volver a abrir " + string.Join(", ", stuck.ToArray()) + ": abrila vos." : "") + (left > 0 ? " " + left + " archivos estaban en uso y quedaron." : "") + (skipped || left > 0 ? " Tocá «Detalle» para ver cada uno." : "");
+    }
+
+    // ---- Limpiar ahora, «¿Qué limpiaría?» y la limpieza a fondo
+
+    // Un trabajo largo en otro hilo; done recibe lo que devolvió, ya en la ventana.
+    private void Work<T>(string says, string failed, Func<T> work, Action<T> done)
+    {
+        if (working) { statusText.Text = "Esperá a que termine lo que estoy haciendo."; return; } Busy(true); statusText.Text = says;
+        System.Threading.Tasks.Task.Factory.StartNew(() => { T made = default(T); string why = null; try { made = work(); } catch (Exception fault) { why = fault.Message; } Back(() => { Busy(false); if (why != null) { statusText.Text = failed + ": " + why; return; } statusText.Text = ""; done(made); }); });
+    }
+    private void CleanNow() { Work("Limpiando…", "No pude limpiar", () => new AutoClean(folder).Run("Manual", Say), done => { settings = Data.Read(Path.Combine(folder, "ajustes.json")); auto.Text = PilotText(); Analyze(null, AutoClean.Say(done)); }); }
+
+    private void ShowAutoPreview() { Work("Mirando qué limpiaría, sin tocar nada…", "No pude mirar", () => new AutoClean(folder).Preview(Say), PreviewDialog); }
+    private void PreviewDialog(List<AutoLine> lines)
+    {
+        if (lines.Count == 0) { Ask("Qué limpiaría", "Ahora mismo no hay nada para limpiar en automático.", "Entendido", "", null, 468); return; } long total = 0;
+        ModernList list = List_(new[] { "Qué", "Origen", "Tamaño", "Detalle" }, new[] { 150, 260, 90, 260 }, 2, 3, lines.Count, 800);
+        foreach (AutoLine one in lines) { total += one.Bytes; var item = new ListViewItem(one.Group) { ToolTipText = one.Name + ": " + one.Note }; item.SubItems.Add(one.Name); item.SubItems.Add(one.Bytes > 0 ? Data.Size(one.Bytes) : "—").Tag = one.Bytes; item.SubItems.Add(one.Note); list.Items.Add(item); }
+        if (Ask("Qué limpiaría", "Liberaría " + Data.Size(total) + ". No toqué nada. " + (Cleans() ? "La limpieza automática está activa: esto es lo que haría la próxima vez." : "La limpieza automática está apagada: esto es lo que haría «Limpiar ahora»."), "Limpiar ahora", "Cerrar", list, 850)) CleanNow();
+    }
+
+    private void FindDeep() { string root = deepDrive.SelectedItem + "\\"; Work("Buscando todo lo que se puede liberar…", "No pude buscar", () => DeepClean.Find(folder, root, Say), plan => ShowDeepClean(plan, root)); }
+    private static string DeepTotal(List<DeepItem> plan) { long bytes = 0; foreach (DeepItem one in plan) if (one.On) bytes += one.Bytes; return "Marcado: " + Data.Size(bytes) + (plan.Exists(one => one.On && one.Unmeasured) ? " y lo que Windows encuentre de más" : "") + "."; }
+    private void ShowDeepClean(List<DeepItem> plan, string root)
+    {
+        // Archivos tuyos que quizás sobran: no son caché, así que van por Sugerencias, con cuarentena.
+        string drive = root.TrimEnd('\\'); long loose = 0; if (thoughts != null) foreach (Suggestion one in thoughts) if (Array.Exists(one.Paths, path => path.StartsWith(root, StringComparison.OrdinalIgnoreCase))) loose += one.Bytes; string more = loose >= 100L * 1048576 ? " En Sugerencias hay " + Data.Size(loose) + " de este disco para revisar." : "";
+        if (!plan.Exists(one => one.Id != "abiertas")) { Ask("Limpieza a fondo", "No encontré nada para liberar en " + drive + ": está limpio." + more, "Entendido", "", null, 468); return; }
+        ModernList list = List_(new[] { "Qué", "Tamaño", "Mi consejo", "Qué pasa" }, new[] { 250, 85, 115, 450 }, 1, 0, Math.Min(8, plan.Count) + 2, 900); list.CheckBoxes = true; list.DetailColumn = 3; list.SmallImageList.ImageSize = new Size(1, S(42)); TextLabel note = Maker.Label(DeepTotal(plan), Font_("Strong"), "accent", true);
+        foreach (DeepItem one in plan)
+        {
+            string advice = DeepClean.Advice(one, one.On); var item = new ListViewItem(one.Name) { UseItemStyleForSubItems = false, ToolTipText = one.Name + ": " + one.Text, Tag = one, Checked = one.On }; if (one.Id == "abiertas") item.ForeColor = (Color)colors["Muted"];
+            item.SubItems.Add(one.Bytes > 0 ? Data.Size(one.Bytes) : one.Unmeasured ? "a medir" : "—").Tag = one.Bytes; item.SubItems.Add(advice).ForeColor = (Color)colors[advice == "Conviene" ? "Accent" : advice == "Elegís vos" ? "Warn" : "Muted"]; item.SubItems.Add(one.Text); list.Items.Add(item);
+        }
+        // Lo abierto se muestra para que se sepa, pero no se puede elegir.
+        list.ItemChecked += delegate(object sender, ItemCheckedEventArgs e) { var one = (DeepItem)e.Item.Tag; if (one.Id == "abiertas") { if (e.Item.Checked) e.Item.Checked = false; return; } one.On = e.Item.Checked; note.Text = DeepTotal(plan); };
+        Panel panel = Maker.Box(DockStyle.None, 0, ""); panel.Size = new Size(list.Width, list.Height + S(34)); list.Location = Point.Empty; note.Location = new Point(0, list.Height + S(12)); panel.Controls.AddRange(new Control[] { list, note });
+        string text = "Acá está solo lo que se puede borrar sin afectar a tus programas ni a Windows. Viene marcado lo que se vuelve a crear solo; lo demás lo elegís vos. Esto no pasa por la cuarentena." + (plan.Exists(one => one.Id.StartsWith("windows|") || one.Id.StartsWith("espacio|")) ? " Para lo de Windows hace falta permiso de administrador." : "");
+        if (!Ask("Limpieza a fondo de " + drive, text + more, "Limpiar lo marcado", "Cancelar", panel, 950)) return; List<DeepItem> chosen = plan.FindAll(one => one.On && one.Id != "abiertas"); if (chosen.Count == 0) { statusText.Text = "No marcaste nada."; return; }
+        if (chosen.Exists(one => one.Id == "espacio|anterior") && !Ask("Borrar la versión anterior de Windows", "Después de esto no vas a poder volver a la versión anterior de Windows desde Configuración. ¿Seguro?", "Borrar", "Cancelar", null, 468, true)) return;
+        Work("Limpiando a fondo…", "No pude limpiar", () => DeepClean.Run(folder, chosen, root, Say), done => { lastClean = done.Clean; cleanDetail.Visible = lastClean.Count > 0; Analyze(null, DeepClean.Say(done)); });
+    }
+
     private void ShowCleaned()
     {
         if (lastClean == null) return; ModernList list = List_(new[] { "Origen", "Liberado", "Resultado" }, new[] { 260, 100, 380 }, 1, 2, lastClean.Count, 780);
         foreach (CacheResult one in lastClean)
         {
-            string state = one.Skipped ? "No lo toqué: " + one.Reason : one.Failed > 0 ? "Quedaron " + one.Failed + " archivos en uso" + (one.Error != null ? " (" + one.Error + ")" : "") : one.Files > 0 ? "Listo: " + Cleaner.Count(one.Files) : "No había nada";
+            string state = one.Skipped ? "No lo toqué: " + one.Reason : one.Failed > 0 ? "Quedaron " + one.Failed + " archivos en uso" + (one.Error != null ? " (" + one.Error + ")" : "") : one.Files > 0 ? "Listo: " + Cleaner.Count(one.Files) + (one.Closed ? "; la cerré y la volví a abrir" : "") : "No había nada"; if (one.Stuck) state += ". No pude volver a abrirla";
             var item = new ListViewItem(one.Name) { ToolTipText = one.Name + ": " + state }; item.SubItems.Add(Data.Size(one.Bytes)).Tag = one.Bytes; item.SubItems.Add(state); list.Items.Add(item);
         }
         Ask("Detalle de la última limpieza", "Lo que quedó suele estar en uso: se limpia la próxima vez que el programa esté cerrado.", "Cerrar", "", list, 830);
@@ -885,8 +948,8 @@ public sealed partial class MainWindow : Form
     {
         if (Array.IndexOf(ready, name) < 0) { statusText.Text = "«" + name + "» todavía está en la versión completa: esta prueba trae " + string.Join(", ", ready) + "."; return; }
         PageInfo next = Array.Find(all, p => p.Name == name); if (!working) statusText.Text = "";
-        // Cada página se arma la primera vez que se abre.
-        if (next.Body == null) { next.Body = Maker.Box(DockStyle.Fill, 0, "page"); next.Body.Visible = false; if (name == "Inicio") BuildHome(); else if (name == "Limpieza") BuildClean(); else if (name == "Sugerencias") BuildIdeas(); else if (name == "Historial") BuildHistory(); else if (name == "Aplicaciones") BuildApps(); else if (name == "Arranque") BuildStarts(); else if (name == "Disco") BuildDisk(); else BuildQuarantine(); host.Controls.Add(next.Body); Painter.Paint(next.Body, colors, dark, null, ""); }
+        // Cada página se arma la primera vez que se abre, ya con su tamaño: si no, las tarjetas empiezan angostas y quedan mal acomodadas.
+        if (next.Body == null) { next.Body = Maker.Box(DockStyle.Fill, 0, "page"); next.Body.Visible = false; if (host.Width > 100) next.Body.Size = host.DisplayRectangle.Size; if (name == "Inicio") BuildHome(); else if (name == "Limpieza") BuildClean(); else if (name == "Sugerencias") BuildIdeas(); else if (name == "Historial") BuildHistory(); else if (name == "Aplicaciones") BuildApps(); else if (name == "Arranque") BuildStarts(); else if (name == "Disco") BuildDisk(); else BuildQuarantine(); host.Controls.Add(next.Body); Painter.Paint(next.Body, colors, dark, null, ""); }
         if (name == "Inicio") homeShape(false); if (page != null && page != next) { page.Body.Visible = false; page.Nav.Selected = false; } page = next; next.Nav.Selected = true; next.Body.Visible = true; if (name == "Inicio") ShowHome(); else if (name == "Limpieza") FillClean(); else if (name == "Sugerencias") FillIdeas(); else if (name == "Historial") ShowHistory(); else if (name == "Aplicaciones") FillApps(); else if (name == "Arranque") FillStarts(); else if (name == "Disco") ShowDisk(); else ShowQuarantine(); RoomForActions(next.Header);
     }
 

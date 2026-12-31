@@ -20,9 +20,9 @@ public sealed partial class MainWindow
         if (!quiet.Add(name)) return; var by = new Thread(() => { try { Frugal.BeginBackground(); } catch (Exception) { } T made = default(T); bool ok = false; try { made = work(); ok = true; } catch (Exception) { } Back(() => { quiet.Remove(name); if (ok) done(made); }); }) { IsBackground = true, Priority = ThreadPriority.BelowNormal }; by.SetApartmentState(ApartmentState.MTA); by.Start();
     }
 
-    private Banner_ Strip(string id, string title, int glyph, string text, ModernButton button, bool shown)
+    private Banner_ Strip(string id, string title, int glyph, string text, ModernButton button, bool shown, Control before = null)
     {
-        CardPanel card = Maker.Card(16, ""); card.Dock = DockStyle.Top; card.Height = S(76); var made = new Banner_ { Card = card, Gap = Maker.Box(DockStyle.Top, 12, ""), Text = Maker.Label(text, Font_("Small"), "muted", true) }; FlowLayoutPanel side = Maker.Flow(DockStyle.Right); side.Controls.Add(button); button.Margin = Padding.Empty;
+        CardPanel card = Maker.Card(16, ""); card.Dock = DockStyle.Top; card.Height = S(76); var made = new Banner_ { Card = card, Gap = Maker.Box(DockStyle.Top, 12, ""), Text = Maker.Label(text, Font_("Small"), "muted", true) }; FlowLayoutPanel side = Maker.Flow(DockStyle.Right); if (before != null) side.Controls.Add(before); side.Controls.Add(button); button.Margin = Padding.Empty;
         Maker.Banner(card, ((char)glyph).ToString(), Font_("IconBig"), Maker.Label(title, Font_("Strong"), "", true), made.Text, side); card.Visible = made.Gap.Visible = shown; banners[id] = made; return made;
     }
     private void Show_(string id, bool on) { Maker.Show(banners[id].Card, on); Maker.Show(banners[id].Gap, on); }
@@ -73,7 +73,7 @@ public sealed partial class MainWindow
         {
             menu.Items.Add("-"); Item(menu, "No tocar nunca", () =>
             {
-                ListViewItem row = one(); if (row == null) return; string[] some = paths(row.Tag);
+                ListViewItem row = one(); if (row == null) return; string[] some = paths(row.Tag); if (some.Length == 0) { statusText.Text = "Eso es de Windows y siempre te pregunto antes: si no querés que lo toque, no lo marques."; return; }
                 try { Data.Update(Path.Combine(folder, "ajustes.json"), old => { var saved = old as Hashtable ?? new Hashtable(StringComparer.CurrentCultureIgnoreCase); var closed = new List<object>(Data.Many(saved["Exclusiones"])); foreach (string path in some) if (!closed.Contains(path)) closed.Add(path); saved["Exclusiones"] = closed.ToArray(); return saved; }); settings = Data.Read(Path.Combine(folder, "ajustes.json")); }
                 catch (Exception fault) { statusText.Text = "No pude guardarlo: " + fault.Message; return; }
                 never(row); statusText.Text = "Listo: no lo voy a tocar más. Lo podés quitar en Ajustes.";
