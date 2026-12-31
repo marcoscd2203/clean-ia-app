@@ -17,7 +17,7 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 
 | Qué | Dónde |
 |---|---|
-| Código al día | `main` en GitHub, con la 2.36.6 publicada; la 2.36.7 está en el PR 83 y la 2.36.8 en la rama `claude/motor-csharp-6` |
+| Código al día | `main` en GitHub, con la 2.36.6 publicada; la 2.36.7 (PR 83) está fusionada y etiquetada, y la 2.36.8 en la rama `claude/motor-csharp-6` |
 | Copias de trabajo | `D:\Clean App\.claude\worktrees\`: una por sesión. Antes de usar una vieja, compararla con `origin/main` |
 | Carpeta principal | `D:\Clean App`: rama `main`. El 29/12 estaba 139 commits atrás: antes de trabajar ahí, traer lo último de GitHub |
 | GitHub | `https://github.com/marcoscd2203/clean-ia-app` (**público**), rama principal `main` |
@@ -381,6 +381,8 @@ usuarios. No hay forma de frenarlo después.
 - **Probado y descartado:** dibujar cada cuadro en una imagen propia y copiarla. Se ve idéntico, pero suma 0,3 ms por cuadro.
 - **Probado y descartado:** recorrer carpetas con `FindFirstFileEx` (sin nombres cortos y en tandas grandes) en lugar de `GetFileSystemInfos`. Gana entre 10 y 20 %, casi todo el tiempo es Windows, y no
   justifica tocar el código que decide qué se borra.
+- **Probado y descartado:** no congelar ni reacomodar la ventana al poner el tema en la apertura. Tarda lo mismo (0,61 s la sección «Inicio de la app»): el primer acomodo hace falta y solo cambia de lugar.
+- **El armado de la ventana, sentencia por sentencia** (2,2 s): fuera del tema (0,18) y la primera página (0,15), ninguna pasa de 0,1 s. Bajarlo pide pasar páginas enteras a C#.
 
 ### 2.36.7: el análisis en C#, otra parte
 
