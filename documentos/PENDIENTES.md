@@ -13,7 +13,8 @@ en [`TRASPASO.md`](TRASPASO.md).
 
 ## 1. Publicación
 
-- [ ] **2.36.12** (rama `claude/actualizar-sin-cupo`): actualizarse aunque GitHub no dé más consultas. Falta publicarla.
+- [ ] **2.36.13** (rama `claude/analisis-una-vez`): el análisis de fondo, una vez por día como mucho. Falta publicarla.
+- [x] **2.36.12** (rama `claude/actualizar-sin-cupo`): actualizarse aunque GitHub no dé más consultas. Publicada y firmada el 31/12 (PR 89), con la web al día.
 - [ ] Averiguar qué programa de la PC gasta las 60 consultas por hora de GitHub.
 
 La **2.36.11** (rama `claude/motor-csharp-9`, PR 87 fusionado) está en marcha: si una actualización choca con el programa ocupado, el guardián reintenta en una hora y no en seis.

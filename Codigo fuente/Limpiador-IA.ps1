@@ -2936,6 +2936,12 @@ function Fill-QuarantineList {
 
 # ---------------------------------------------------------------- Acciones
 
+# El análisis que nadie pidió. Con la ventana cerrada solo sirve para avisar: si no toca, lo que había queda viejo y se rehace al abrir.
+function Start-IdleRefresh {
+    if ($form.Visible -or (Test-SuggestionDue (Get-Settings))) { Start-Refresh $true; return }
+    $App.Loaded = $false; Request-Trim
+}
+
 function Start-Refresh([bool]$notify = $false) {
     $App.NotifyAfterRefresh = $notify
     $early = $App.EarlyJob; $App.EarlyJob = $null
@@ -2946,7 +2952,7 @@ function Start-Refresh([bool]$notify = $false) {
         $App.Suggestions = @(@($data.Sugerencias) + (Get-KnownSimilar $data.Sugerencias) | Where-Object { $_ })
         $App.Startup = @($data.Arranque | Where-Object { $_ })
         $App.Apps = @($data.Apps); $App.AppsSince = $data.Desde
-        $App.Loaded = $true
+        $App.Loaded = $true; Update-Setting 'UltimoAnalisis' (Get-Date).ToString('o')
         Update-Views
         Start-FirstAnalysis
         Update-Diagnosis
@@ -8460,7 +8466,7 @@ function Invoke-AutonomyTick {
             $total = [long]$summary.Caches + [long]$summary.Papelera + [long]$summary.Cuarentena
             if ($total -ge 50MB) { Show-Balloon 'Limpieza automática' $text 'Inicio' }
             $App.AfterRefreshStatus = $text
-            Start-Refresh $true
+            Start-IdleRefresh
         })
         return
     }
@@ -8470,7 +8476,7 @@ function Invoke-AutonomyTick {
             param($r)
             $summary = $r | Select-Object -Last 1; if (-not $summary.Caches) { return }
             $text = Format-AutoSummary $summary; if ([long]$summary.Caches -ge 200MB) { Show-Balloon 'Limpieza automática' $text 'Inicio' }
-            $App.AfterRefreshStatus = $text; Start-Refresh $true
+            $App.AfterRefreshStatus = $text; Start-IdleRefresh
         })
         return
     }
@@ -8478,8 +8484,7 @@ function Invoke-AutonomyTick {
     try { $battery = [string][Windows.Forms.SystemInformation]::PowerStatus.PowerLineStatus -eq 'Offline' } catch { }
     if (Test-OptimizeDue $settings $idle $battery) { Start-AutoOptimize }
     if (-not $form.Visible) {
-        $last = $settings.UltimoAvisoSugerencias
-        if (-not $last -or ((Get-Date) - [DateTime]::Parse($last)).TotalDays -ge 7) { Start-Refresh $true }
+        if (Test-SuggestionDue $settings) { Start-Refresh $true }
         Request-Trim
     } else {
         Update-Home
