@@ -1196,7 +1196,7 @@ $UI.HeroCaption.Location = New-Object Drawing.Point(0, 0)
 $UI.HeroValue = New-Label '' $Fonts.Hero
 $UI.HeroValue.Location = New-Object Drawing.Point((S -3), (S 22))
 $UI.HeroBar = New-Object UsageBar
-$UI.HeroBar.Location = New-Object Drawing.Point(0, (S 76))
+$UI.HeroBar.Location = New-Object Drawing.Point(0, (S 78))
 $UI.HeroBar.Height = S 10
 $UI.HeroBar.Anchor = 'Top, Left, Right'
 $UI.HeroForecast = New-Label '' $Fonts.Body 'muted' $false
@@ -1590,7 +1590,7 @@ $tuneCard = New-Card 12
 $tuneCard.Dock = 'Top'; $tuneCard.Height = S 112; $tuneCard.Padding = Pad 16 8 16 8
 $ringBox = New-Box 'Left' 0; $ringBox.Width = S 90
 $UI.TuneRing = New-Object ScoreRing
-$UI.TuneRing.Font = $Fonts.Title; $UI.TuneRing.Size = New-Object Drawing.Size((S 76), (S 76)); $UI.TuneRing.Location = New-Object Drawing.Point(0, (S 10))
+$UI.TuneRing.Font = $Fonts.Title; $UI.TuneRing.Size = New-Object Drawing.Size((S 76), (S 76)); $UI.TuneRing.Location = New-Object Drawing.Point(0, (S 6))
 $ringBox.Controls.Add($UI.TuneRing)
 $tuneSide = New-Box 'Right' 0
 $UI.TweakTune = New-Button 'Optimizar ahora' $G.Bolt $true
@@ -1979,6 +1979,8 @@ $UI.AskSend = New-Button 'Preguntar' $G.Send $true $false
 $UI.AskSend.Margin = Pad 0
 $UI.AskSend.Add_Click({ if ($App.Assist.Job) { Stop-Assistant } else { Send-Question $UI.AskText.Text } })
 $askSide.Width = $UI.AskSend.Width + (S 10)
+# Con otro tamaño de letra el botón no crece justo lo mismo que su lugar.
+$UI.AskSend.Add_Resize({ $need = $this.Width + (S 10); if ($this.Parent -and $this.Parent.Width -ne $need -and -not $App.Assist.Job) { $this.Parent.Width = $need } })
 $askSide.Controls.Add($UI.AskSend)
 $UI.AskSend.Location = New-Object Drawing.Point((S 10), (S 12))
 Add-Stack $askBar @($askSide, $askField)

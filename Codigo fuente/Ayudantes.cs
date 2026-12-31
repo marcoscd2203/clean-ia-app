@@ -7731,7 +7731,8 @@ public static class Maker
         }
         body.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
         // Con poco ancho el texto ocupa más renglones: el cartel crece lo que haga falta.
-        body.Tag = card.Height;
+        // El alto de siempre se guarda sin escala: con la letra más grande tiene que crecer también.
+        double low = card.Height / Scale;
         body.Layout += delegate
         {
             Control parent = body.Parent;
@@ -7739,7 +7740,7 @@ public static class Maker
             int need = parent.Padding.Vertical;
             foreach (Control label in body.Controls)
                 need += (label.Name == "Fino" && !label.AutoSize ? label.Height : label.GetPreferredSize(new Size(body.Width, 0)).Height) + label.Margin.Vertical;
-            need = Math.Max((int)body.Tag, need);
+            need = Math.Max(S(low), need);
             if (side.Dock == DockStyle.Bottom) need += side.Height;
             // El cartel de versión nueva llena su lugar: el que cambia de alto es el lugar, y después de acomodar.
             if (parent.Dock == DockStyle.Fill) { if (UpdateRoom != null) UpdateRoom(need); }

@@ -20,6 +20,7 @@ La **2.36.5** (PR 81, rama `claude/motor-csharp-3`) está terminada y falta publ
 - [x] Piezas de la ventana en C# (`Maker`), comparadas control por control con la versión anterior: iguales.
 - [x] El MSI comprueba Windows, .NET y PowerShell antes de instalar; probado sin instalar, con una PC al día y con cada cosa faltante.
 - [x] Las capturas ya no se cortan en Juegos con tema oscuro.
+- [x] Con la letra más grande no se corta ningún botón: Gemini en Optimizar, «Preguntar» y la barra del disco.
 - [ ] Pasar las pruebas en GitHub, firmar, publicar y ver la página web en vivo.
 - [ ] Seguir con la ventana: `Update-Home`, los encabezados de página y las tarjetas de Ajustes.
 
@@ -69,7 +70,8 @@ La **2.34.0** (29/12, PR 69) está publicada y firmada, la PC del usuario se act
 - [ ] Ver en la PC del usuario el texto de la refrigeración («Ventilador 2 gira a … rpm») y el reloj con segundos durante una partida.
 - [ ] Que el usuario active «Cerrar lo que no uso» y ver qué cierra: necesita siete días de uso medido, así que empieza cerca del 1/1/2027.
 - [ ] Abrir un juego de verdad con el guardián en la bandeja y ver que el modo juego se active.
-- [ ] Reiniciar la PC y ver que arranque el guardián solo, con el tiempo de arranque anotado en Diagnóstico.
+- [x] Que el tiempo de arranque quede anotado al reiniciar: el 30/12 a las 15:11, 35 s y 15 programas.
+- [ ] Ver que después de reiniciar arranque el guardián solo.
 
 La **2.33.1** (29/12, PR 65) está publicada y firmada, y la PC del usuario se actualizó sola a las 07:43. La página web ya la ofrece. A pedido del usuario, ofrece la versión nueva también a quien apagó «Actualizarme sola». Cómo está hecha: TRASPASO, «2.33.1».
 
@@ -92,7 +94,7 @@ La **2.32.0** (29/12, PR 59) está publicada y firmada, y la PC del usuario se a
 
 - [x] Jugar una partida de verdad: ver que cuenta los FPS sola, que la comparación automática termina y que los tres servicios vuelven al salir. _Probado por el usuario (29/12)._
 - [x] Ver con un juego lento qué corrige y si en la partida siguiente cambia algo. _Probado por el usuario (29/12)._
-- [ ] Mirar a los tres días si `carga.json` encontró programas que cargan siempre, y si el límite que propone tiene sentido.
+- [ ] Mirar a los tres días si `carga.json` encontró programas que cargan siempre, y si el límite que propone tiene sentido. El 30/12 llevaba dos días: todavía no propone nada, y a los programas de IA los deja trabajar.
 - [x] Ver «Programas abiertos» con ventanas de verdad: probado con datos armados. _Probado por el usuario (29/12)._
 - [x] Menú lateral renovado, más estilo, letra a elección y tamaño que se adapta a la ventana y a la pantalla.
 - [x] Cambiar la resolución de Windows con la app abierta: el aviso está conectado, falta verlo en una pantalla de verdad. _Probado por el usuario (29/12)._
@@ -318,7 +320,7 @@ Lo nuevo de la 2.9.0. Las pruebas automáticas aplican y deshacen en una clave d
   ese permiso. Probado sin permisos, incluida la forma de abrir desde el escritorio. _Probado por el usuario (29/12)._
 - [x] «Actualizarme sin pedir permiso» (2.5.1): desde la 2.22.0 GitHub la prueba con el instalador real en cada PR.
 - [ ] La misma mudanza en una PC donde Windows muestre la pregunta, diciendo que sí y diciendo que no.
-- [ ] Interfaz con otras escalas de pantalla (100 %, 150 %): las capturas se hicieron en la escala de esta PC.
+- [x] Interfaz con otras escalas de pantalla (100 % y 150 %): recorrido completo el 30/12, unas 330 imágenes en cada una, con todos los diálogos.
 - [x] Comparador de duplicados con videos reales (con fotos se probó entero). _Probado por el usuario (29/12)._
 - [x] Arranque: apagar algo de «Todos los usuarios» (pide permiso) y una app de la Store. Lo del usuario está probado en la app. _Probado por el usuario (29/12)._
 - [x] Copia de datos de una app real de la Store y su restauración. Está probada con una carpeta de mentira. _Probado por el usuario (29/12)._
@@ -490,7 +492,7 @@ Prioridad: 🔴 primero, 🟡 conviene, ⚪ cuando haya tiempo.
 - [x] 🟡 **Pester 5 en esta PC** _Hecho: en la carpeta temporal de la sesión._, para correr las 171 pruebas sin esperar al PR.
 - [ ] 🟡 **Separar `Limpiador-IA.ps1`** (unas 9.500 líneas al 29/12) en un archivo por página.
 - [ ] 🟡 **Prueba de capturas** en GitHub: comparar las 12 páginas entre versiones.
-- [ ] ⚪ **Pruebas con otras escalas de pantalla** (100 %, 150 %).
+- [x] ⚪ **Pruebas con otras escalas de pantalla** (100 %, 150 %): hechas a mano con `--captura --escala` el 30/12; no corren en GitHub.
 
 ## 6. Terminado
 

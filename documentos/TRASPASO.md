@@ -383,6 +383,8 @@ usuarios. No hay forma de frenarlo después.
 - **`Fill-AppList`** no arma nada con otra página a la vista: deja `$App.AppsStale` y `Switch-Page` la llena al entrar. Al sacar capturas se arma siempre.
 - **Medido y dejado como está:** medir todas las cachés tarda 0,4 s; armar el catálogo, 0,7 s, en buena parte por `Test-SafePath` y `Test-PersonalPath`, que son las barreras de seguridad y no se tocan.
   Los restos de programas ya comparten la lista de aplicaciones con el análisis: pedirla más tarde no ahorra nada.
+- **Cortes con la letra más grande** (ya estaban en la 2.36.4): el alto mínimo de un cartel se guarda ahora sin escala en `Maker.Banner`; el lugar de «Preguntar» sigue al ancho del botón; la barra del disco y
+  el aro de Optimizar se corrieron 2 y 4 píxeles. `--captura carpeta --parte zoom`, al 100 % y al 125 %: sin cortes. En Juegos dos botones vuelven con hasta 4 píxeles de diferencia, por redondeo.
 - **Requisitos del MSI:** `AppSearch` lee del registro de 64 bits Windows 10, .NET 4.6 y PowerShell 5.1, y `LaunchCondition` frena si falta algo; `Installed OR …` deja desinstalar siempre. La tabla
   `Signature` tiene que existir aunque esté vacía: sin ella `AppSearch` falla y el MSI rechazaría a todas las PC. Lo cuida `Pruebas\Instalador.Tests.ps1`, que arma un MSI y evalúa sus condiciones sin instalar.
 - **`--captura` se cortaba en Juegos con tema oscuro** (también en la 2.36.4): el juego de ejemplo no tenía `Ruta`. `Get-GameProfile` sin ruta devuelve ahora el perfil común. `Get-GameFolder` no se tocó:

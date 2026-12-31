@@ -566,6 +566,16 @@ Describe 'Las piezas de la ventana en C#' {
             "$($card.Controls['Botones'].Dock)" | Should -Be 'Bottom'; $card.Height | Should -BeGreaterThan $wide
         } finally { $form.Dispose() }
     }
+    It 'con la letra más grande, el alto mínimo del cartel crece también' {
+        $form = New-Object Windows.Forms.Form; $card = [Maker]::Card(20, ''); $flow = [Maker]::Flow('None'); $scale = [Maker]::Scale
+        try {
+            $card.Size = New-Object Drawing.Size(1000, 90); $form.Controls.Add($card)
+            [Maker]::Banner($card, 'x', $font, $null, [Maker]::Label('Corto', $font, 'muted', $true), $flow); $card.PerformLayout()
+            $card.Height | Should -Be 90; [Maker]::Scale = $scale * 1.5
+            foreach ($one in @($card.Controls | Where-Object { $_ -is [Windows.Forms.TableLayoutPanel] })) { $one.PerformLayout() }
+            $card.Height | Should -Be 135
+        } finally { [Maker]::Scale = $scale; $form.Dispose() }
+    }
     It 'al mostrar un bloque, los demás no cambian de lugar' {
         $form = New-Object Windows.Forms.Form
         try {
