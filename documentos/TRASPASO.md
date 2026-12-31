@@ -372,6 +372,21 @@ usuarios. No hay forma de frenarlo después.
 - La espera la hace la versión instalada, no la nueva: el arreglo se nota recién en la actualización que sigue a la 2.10.1.
 - GitHub da 60 consultas por hora sin cuenta a cada conexión. Si se agotan, la app espera 15 minutos y vuelve a probar: pasó con la 2.10.1. Al probar, usar `gh` (con cuenta) y no `Invoke-RestMethod` a su API.
 
+### 2.36.9: actualización que reintenta y optimizador que no lee dos veces
+
+- **Falla vista en la PC del usuario (31/12, 01:20, de 2.36.7 a 2.36.8):** el instalador terminó con el código 5. A la misma hora, el Administrador de reinicio de Windows intentó cerrar el «Servicio de inventario y
+  compatibilidad de proveedores», que tenía abierto `CleanIAApp.exe`. La app lo anotó en `ActualizacionFallida` y no volvía a probar por tres días.
+- **`Wait-Free`** (en `$updaterScript`) espera a que el programa quede libre antes de instalar. **`Invoke-Setup`** repite ante el código 5: cuatro intentos, o uno solo si cada intento haría que Windows pida permiso.
+- **`Test-FailedUpdate`** decide el descanso: una hora si estaba ocupado (`Ocupado`), tres días lo demás. El guardián pregunta por la misma versión una vez cada seis horas, así que desde la bandeja tarda hasta eso.
+- **La primera actualización que lo aprovecha es la que sigue a la 2.36.9:** instala el guion de la versión que ya está puesta.
+- **`Get-SystemAnalysis`** revisa los ajustes mientras corre la muestra de medio segundo del procesador; antes los revisaba después. `Get-SystemFacts` acepta el perfil y el reloj ya leídos.
+- **Los discos se leen una vez:** `Get-PcProfile` los devuelve en `Discos` y `Get-LimitFacts` se los pasa a `Get-DriveHealth`. No se guardan ni se envían.
+- **`Get-CardFacts`:** en NVIDIA la ventana de memoria la dice la placa; las dos consultas largas a Windows quedan para AMD, Intel o si la placa no contesta.
+- **Medido, alternando versiones:** de 0,83 a 0,62 s. Plan, consejos, límites y puntajes: iguales. El camino de AMD e Intel es el mismo código de antes, sin probar en una PC así.
+- **Lo que queda es espera de Windows:** servicios 0,2 s, tienda 0,1, modo de energía 0,08. Los 3 s de «procesos» son una muestra a propósito.
+- **Cobertura del limpiador** (revisada en la PC del usuario el 31/12): lo que no cubre suma poco. `ProgramData\Package Cache` (487 MB) no se toca: hace falta para reparar o desinstalar programas. Los `ScriptCache` de los navegadores
+  tampoco: van atados a una base de datos.
+
 ### 2.36.8: catálogo de cachés y cartel de carga
 
 - **`FileTools.CleanPaths`** pasa la lista entera de cada entrada por las tres barreras (`SafePath`, `PersonalPath` y «Nunca tocar») en una sola llamada. Usa las mismas funciones; solo recuerda, dentro de esa

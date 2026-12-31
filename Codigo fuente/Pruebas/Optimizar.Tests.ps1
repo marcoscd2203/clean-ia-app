@@ -428,6 +428,18 @@ Describe 'Frenos ocultos' {
     }
 }
 
+Describe 'Datos de la PC para el análisis' {
+    It 'lee los discos una sola vez y usa lo que ya le dieron' {
+        Mock Get-FixedDrives { [pscustomobject]@{ Letra = $systemRoot.Substring(0, 1); Nombre = 'Prueba'; Tipo = 'SSD'; Bytes = 100GB; Libre = 50GB; Salud = 0; Volumen = '' } }
+        $facts = Get-SystemFacts @()
+        Should -Invoke Get-FixedDrives -Times 1 -Exactly
+        $facts.Disco | Should -Be 'SSD'
+        @($facts.Limites | Where-Object { $_.Id -eq 'discos' }).Count | Should -Be 1
+        [void](Get-SystemFacts @() $facts.Pc)
+        Should -Invoke Get-FixedDrives -Times 1 -Exactly
+    }
+}
+
 Describe 'Análisis del sistema' {
     BeforeEach {
         $script:facts = @{ Pc = $desktop; Windows = 'Windows 11 25H2'; Insider = $false; Ram = 8GB; RamLibre = 1GB; Nucleos = 4; Procesador = 10; Disco = 'SSD'; DiscoLibre = 40; Encendida = 1; Arranque = 4; Xbox = $false; Outlook = $false; Usos = @(); EdgePrincipal = $false }

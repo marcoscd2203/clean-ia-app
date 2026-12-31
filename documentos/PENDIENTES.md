@@ -13,6 +13,13 @@ en [`TRASPASO.md`](TRASPASO.md).
 
 ## 1. Publicación
 
+La **2.36.9** (rama `claude/motor-csharp-7`) está en marcha: el análisis del optimizador tarda menos. Cómo está hecha y lo medido: TRASPASO, «2.36.9».
+
+- [x] Discos leídos una sola vez, placa NVIDIA sin consultas de más y ajustes revisados durante la muestra del procesador: de 0,83 a 0,62 s, con el mismo resultado.
+- [x] Si Windows tiene ocupado el programa al actualizar, espera y reintenta en lugar de dejarlo para dentro de tres días. Pasó en la PC del usuario con la 2.36.8.
+- [ ] Pasar las pruebas en GitHub y publicar.
+- [ ] Ver que la PC del usuario se actualice a la 2.36.9: la 2.36.8 no entró.
+
 La **2.36.8** (31/12, PR 84) está publicada y firmada, y la página web la ofrece: comprobada en vivo a la 01:15. Gasta menos procesador al abrir. Cómo está hecha y lo medido: TRASPASO, «2.36.8».
 
 - [x] El cartel de carga copia el logo ya armado en lugar de ajustarlo en cada cuadro: 63 cuadros comparados, iguales a la vista.

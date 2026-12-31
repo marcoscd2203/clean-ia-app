@@ -3432,7 +3432,12 @@ function Test-NewerRelease([string]$location, [string]$version, $failed, [string
     $text = $Matches[1]
     if (-not [version]::TryParse($version, [ref]$current) -or [version]$text -le $current) { return $false }
     if (Test-SkippedVersion $text $skipped) { return $false }
-    return -not ($failed -and $failed.Version -eq $text -and ((Get-Date) - [DateTime]::Parse($failed.Fecha)).TotalDays -lt 3)
+    return -not (Test-FailedUpdate $failed $text)
+}
+
+# Una versión que falló descansa tres días. Si solo encontró el programa ocupado, una hora: eso se pasa solo.
+function Test-FailedUpdate($failed, [string]$version) {
+    [bool]($failed -and $failed.Version -eq $version -and ((Get-Date) - [DateTime]::Parse($failed.Fecha)).TotalHours -lt $(if ($failed.Ocupado) { 1 } else { 72 }))
 }
 
 function Test-SkippedVersion([string]$version, [string]$skipped) {
@@ -3583,9 +3588,7 @@ function Find-Update($request) {
     }
     $text = $Matches[1]
     if ([version]$text -lt $current -or ([version]$text -eq $current -and -not $request.Mudar)) { return @{ Estado = 'AlDia'; Version = $text } }
-    $failed = $request.Fallida
-    if (-not $request.Forzar -and $failed -and $failed.Version -eq $text -and
-        ((Get-Date) - [DateTime]::Parse($failed.Fecha)).TotalDays -lt 3) {
+    if (-not $request.Forzar -and (Test-FailedUpdate $request.Fallida $text)) {
         return @{ Estado = 'Omitida'; Version = $text }
     }
     if (-not $request.Forzar -and (Test-SkippedVersion $text ([string]$request.Omitida))) { return @{ Estado = 'Omitida'; Version = $text } }
@@ -3639,6 +3642,23 @@ $ErrorActionPreference = 'Stop'
 $result = @{ Version = __VERSION__; Ok = $false; Mensaje = '' }
 $exe = __EXE__
 $held = $null
+# Windows y el antivirus abren un programa nuevo para revisarlo: con el archivo tomado, el instalador no lo puede cambiar.
+function Wait-Free([string]$path, [int]$seconds) {
+    $limit = [DateTime]::UtcNow.AddSeconds($seconds)
+    while ([IO.File]::Exists($path)) {
+        try { [IO.File]::Open($path, 'Open', 'Read', 'None').Dispose(); return } catch { if ([DateTime]::UtcNow -gt $limit) { return } }
+        Start-Sleep -Milliseconds 250
+    }
+}
+# Código 5: el archivo estaba ocupado y el instalador dejó todo como estaba. Se repite, salvo que cada vez Windows te pida permiso.
+function Invoke-Setup([hashtable]$run, [int]$tries) {
+    while ($true) {
+        Wait-Free $exe 30
+        $done = Start-Process @run -Wait -PassThru
+        if ($done.ExitCode -ne 5 -or --$tries -le 0) { return $done }
+        Start-Sleep -Seconds 5
+    }
+}
 function Get-Setup([string]$hive) { Get-ItemProperty -LiteralPath "${hive}:\Software\Microsoft\Windows\CurrentVersion\Uninstall\__KEY__" -ErrorAction SilentlyContinue }
 try {
     # Se pregunta hasta que no esté: Wait-Process vuelve antes de tiempo si la app ya se estaba cerrando.
@@ -3671,10 +3691,13 @@ try {
                 }
                 $process = $null
             } elseif (__ALL__) {
-                $process = Start-Process -FilePath __FILE__ -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOCANCEL /ALLUSERS' -Verb RunAs -Wait -PassThru
+                $policy = Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System' -ErrorAction SilentlyContinue
+                $silent = $policy.EnableLUA -eq 0 -or $policy.ConsentPromptBehaviorAdmin -eq 0
+                $process = Invoke-Setup @{ FilePath = __FILE__; ArgumentList = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOCANCEL /ALLUSERS'; Verb = 'RunAs' } $(if ($silent) { 4 } else { 1 })
             } else {
-                $process = Start-Process -FilePath __FILE__ -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOCANCEL /CURRENTUSER' -Wait -PassThru
+                $process = Invoke-Setup @{ FilePath = __FILE__; ArgumentList = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOCANCEL /CURRENTUSER' } 4
             }
+            if ($process -and $process.ExitCode -eq 5) { $result.Ocupado = $true; throw 'Windows tenía ocupado el programa.' }
             if ($process -and $process.ExitCode -ne 0) { throw "El instalador terminó con el código $($process.ExitCode)." }
         }
         'Msi' {

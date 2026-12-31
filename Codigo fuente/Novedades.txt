@@ -1,4 +1,7 @@
 ﻿# Novedades de cada versión. La app las muestra después de actualizarse y salen en el Release de GitHub.
+## 2.36.9
+- Analizo tu PC en Optimizar un 25 % más rápido, con las mismas recomendaciones.
+- Si Windows está revisando mi programa justo cuando me actualizo, espero y vuelvo a probar en lugar de dejarlo para dentro de tres días.
 ## 2.36.8
 - Preparo la lista de lo que se puede limpiar un 20 % más rápido, con las mismas reglas de seguridad.
 - El cartel de carga usa menos procesador mientras me abro.

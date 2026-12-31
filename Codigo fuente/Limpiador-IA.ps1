@@ -9562,10 +9562,11 @@ if ($outcome) {
         $App.AfterRefreshStatus = "Me actualicé a la versión $appVersion."
         Send-UpdateNote (Get-UpdateNote $newsText $appVersion ([bool](Get-Settings).VersionOmitida))
     } else {
-        Update-Setting 'ActualizacionFallida' @{ Version = $outcome.Version; Fecha = (Get-Date).ToString('o') }
-        $text = "No pude instalar la versión $($outcome.Version): $($outcome.Mensaje) Vuelvo a probar en 3 días."
+        Update-Setting 'ActualizacionFallida' @{ Version = $outcome.Version; Fecha = (Get-Date).ToString('o'); Ocupado = [bool]$outcome.Ocupado }
+        $text = if ($outcome.Ocupado) { "No pude instalar la versión $($outcome.Version): $($outcome.Mensaje) Vuelvo a probar más tarde." }
+                else { "No pude instalar la versión $($outcome.Version): $($outcome.Mensaje) Vuelvo a probar en 3 días." }
         $App.AfterRefreshStatus = $text
-        Send-UpdateNote @{ Titulo = "No pude instalar la versión $($outcome.Version)"; Texto = "$($outcome.Mensaje) Sigo en la $appVersion y vuelvo a probar en 3 días." }
+        Send-UpdateNote @{ Titulo = "No pude instalar la versión $($outcome.Version)"; Texto = $(if ($outcome.Ocupado) { "$($outcome.Mensaje) Sigo en la $appVersion y vuelvo a probar más tarde." } else { "$($outcome.Mensaje) Sigo en la $appVersion y vuelvo a probar en 3 días." }) }
     }
 }
 $UI.UpdateTimer.Start()
