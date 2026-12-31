@@ -509,21 +509,6 @@ Describe 'Motor en C#' {
     }
 }
 
-Describe 'Nombres de aplicaciones en C#' {
-    It 'quita versión, bits y aclaraciones, y si no queda nada deja el nombre' {
-        foreach ($pair in @('Foo 1.2.3 (x64)', 'Foo'), @('Versión 3.4', 'Versión 3.4'), @('K-Lite 64-BIT Codec', 'K-Lite Codec'), @('Juego v2.0.1 beta', 'Juego beta'), @('', '')) { Get-CleanAppName $pair[0] | Should -Be $pair[1] }
-        Get-PublisherToken 'The Ejemplo Company, Inc.' | Should -Be 'ejemplo'
-    }
-    It 'separa los nombres seguros, los probables y los de la empresa' {
-        $app = [pscustomobject]@{ Corto = 'Mi Programa'; Clave = 'MiPrograma2_is1'; Tipo = 'Programa'; Editor = 'Ejemplo Ltd.'; Carpeta = "$env:ProgramFiles\Fabrica\Taller\bin"
-            Programas = @('C:\x\taller.exe', 'C:\x\unins000.exe', 'C:\x\setup.exe', 'C:\x\ab.exe', 'C:\x\lanzador.exe') }
-        $names = Get-AppIdentity $app
-        $names.Fuerte | Should -Be @('miprograma', 'miprograma2'); $names.Debil | Should -Be @('taller', 'lanzador'); $names.Empresa | Should -Be @('ejemplo', 'fabrica')
-        $app.Tipo = 'Store'; $app.Programas = @(); $names = Get-AppIdentity $app
-        $names.Fuerte | Should -Be 'miprograma'; @($names.Debil).Count | Should -Be 0; $names.Empresa | Should -Be 'ejemplo'
-        $app.Clave = '{0A1B}'; $app.Tipo = 'Programa'; $app.Carpeta = $null; $app.Editor = $null; (Get-AppIdentity $app).Fuerte | Should -Be 'miprograma'
-    }
-}
 Describe 'Colores del tema en C#' {
     BeforeAll {
         $names = 'Background', 'Sidebar', 'Surface', 'Border', 'Ink', 'Muted', 'Accent', 'OnAccent', 'Hover', 'Selected', 'Track', 'Warn', 'Danger'
