@@ -7,7 +7,7 @@ public static class Options
 {
     // Lo que no está acá vale nada, no o una lista vacía.
     private static readonly object[] usual = {
-        "AutoLimpieza", true, "UmbralGB", 20, "DiasCuarentena", 14, "DiasPapelera", 30, "DiasSinUso", 90, "ActualizarSolo", true, "AtajoGlobal", true, "NoMolestar", true, "VistaAplicaciones", "Lista", "VistaDisco", "Lista", "VistaOptimizar", "Facil", "OrdenAplicaciones", "Uso", "Animaciones", true,
+        "AutoLimpieza", true, "UmbralGB", 20, "DiasCuarentena", 14, "DiasPapelera", 30, "DiasSinUso", 90, "ActualizarSolo", true, "ContarVersion", true, "AtajoGlobal", true, "NoMolestar", true, "VistaAplicaciones", "Lista", "VistaDisco", "Lista", "VistaOptimizar", "Facil", "OrdenAplicaciones", "Uso", "Animaciones", true,
         "MedirFps", true, "Letra", "Mediana", "PuntoRestauracion", true, "VigilarInstalaciones", true, "MirarPicos", true, "AltoDetalle", 0, "AltoResumen", 0, "AsistentePermiso", 0, "GeminiAyuda", true, "VentTodos", "", "VentUno", "", "PanelEsquina", "arriba-derecha", "PanelTamano", 1, "PanelColor", 0, "PanelFondo", 0,
         // Ctrl+Shift+F9, F10 y F11, como los guarda Windows.
         "TeclaActivar", 196728, "TeclaMostrar", 196729, "TeclaEsquina", 196730, "Idioma", "auto" };

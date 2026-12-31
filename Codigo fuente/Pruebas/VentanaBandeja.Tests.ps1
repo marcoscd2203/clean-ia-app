@@ -108,6 +108,18 @@ Context 'El instalador aparte' {
     It 'sabe cómo está instalada, igual que el motor' { foreach ($exe in (Join-Path $TestDrive 'CleanIAApp.exe'), (Join-Path $env:ProgramFiles 'Clean IA App\CleanIAApp.exe')) { $new = [Updates]::Installed($exe); $old = Get-InstallKind $exe; "$($new.Kind)|$($new.All)" | Should -Be "$($old.Tipo)|$([bool]$old.Todos)" }; [Updates]::OnlyUser() | Should -Be ([bool](Test-OnlyUser)) }
 }
 
+Context 'Cuántas PC tienen cada versión' {
+    It 'avisa una vez por día y al cambiar de versión, siempre con el mismo código y nada más' {
+        $by = [Updates]::new($dataFolder); $sent = New-Object 'Collections.Generic.List[string]'; $by.Tell = [Action[string, string]] { param($url, $text) $sent.Add("$url|$text") }.GetNewClosure(); $now = Get-Date
+        $by.CountDue('dev', $now) | Should -BeFalse; $by.CountDue('2.0.0', $now) | Should -BeTrue; $by.Count('2.0.0', $now); $by.CountDue('2.0.0', $now) | Should -BeFalse; $by.CountDue('2.0.1', $now) | Should -BeTrue; $by.CountDue('2.0.0', $now.AddDays(1)) | Should -BeTrue; $by.Count('2.0.1', $now)
+        $one, $two = @($sent | ForEach-Object { $url, $text = $_ -split '\|', 2; $url | Should -Be ([Assistant]::Server + '/v1/version'); ConvertFrom-Json $text }); $one.codigo | Should -Match '^[0-9a-f]{32}$'; $two.codigo | Should -Be $one.codigo; $two.version | Should -Be '2.0.1'; @($one.PSObject.Properties.Name | Sort-Object) | Should -Be @('codigo', 'version')
+    }
+    It 'si no llega, vuelve a probar, y no viaja con los ajustes' {
+        $by = [Updates]::new($dataFolder); $by.Tell = [Action[string, string]] { throw 'sin internet' }; { $by.Count('2.0.0', (Get-Date)) } | Should -Throw; $by.CountDue('2.0.0', (Get-Date)) | Should -BeTrue; [Options]::Read($dataFolder)['ContarVersion'] | Should -BeTrue
+        $by.Tell = [Action[string, string]] { }; $by.Count('2.0.0', (Get-Date)); $out = Join-Path $TestDrive 'exp.json'; [Preferences]::Export($dataFolder, $out); [IO.File]::ReadAllText($out) | Should -Not -Match 'Codigo'
+    }
+}
+
 Context 'Los avisos' {
     It 'el de Windows es el mismo' { foreach ($opens in $true, $false) { foreach ($text in 'Dice "hola"', '', "A & B <c> 'd'") { ([xml][Toast]::Xml('A & B <c>', $text, $opens)).OuterXml | Should -Be ([xml](Get-ToastXml 'A & B <c>' $text $opens)).OuterXml } } }
     It 'el del final cuenta lo primero que cambió' {

@@ -25,7 +25,7 @@ Describe 'Buscador' {
     AfterAll { $window.Dispose(); $icon.Dispose() }
     It 'tiene todas las herramientas y las acciones de la versión completa, en el mismo orden' {
         $old.Count | Should -BeGreaterThan 30
-        @($index | Select-Object -Skip 15 | ForEach-Object { "$($_.Name)|$($_.Where)|$($_.Words)" }) -join "`n" | Should -Be (@(@($tools) + @($old | ForEach-Object { $_ -join '|' }) + $checks) -join "`n")
+        @($index | Select-Object -Skip 15 | ForEach-Object { "$($_.Name)|$($_.Where)|$($_.Words)" }) -join "`n" | Should -Be (@(@($tools) + @($old | ForEach-Object { $_ -join '|' }) + $checks + 'Contar esta PC entre las que usan cada versión|Ajustes|') -join "`n")
         @($index | Where-Object { -not $_.Do }).Count | Should -Be 0
     }
     It 'encuentra lo mismo que el motor: <_>' -ForEach '', '  ', 'mem', 'MEMÓRIA', 'que usa', 'disco', 'fan', 'a', 'limpi', 'video', 'windows update', 'papelera basura', 'zzz', 'fps juego', '¿por qué?' {

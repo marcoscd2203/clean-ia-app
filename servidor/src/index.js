@@ -170,10 +170,42 @@ async function preguntar(request, env, version) {
   return estado === 429 ? error(429, 'limite_google') : error(502, estado >= 500 ? 'saturado' : 'google');
 }
 
+// Cuántas PC usan cada versión. De cada una se guarda un código al azar que inventó la app, su versión y el último día que avisó: ni la dirección, ni el nombre, ni nada de la PC.
+const AVISOS = { cuerpo: 200, filas: 20000, dias: 30, borrar: 90 };
+const hace = (dias) => new Date(Date.now() - dias * 86400000).toISOString().slice(0, 10);
+const TABLA_VERSIONES = 'CREATE TABLE IF NOT EXISTS versiones (codigo TEXT PRIMARY KEY, version TEXT, dia TEXT)';
+
+async function avisarVersion(request, env) {
+  const texto = await request.text();
+  if (texto.length > AVISOS.cuerpo) return error(413, 'pedido');
+  let aviso;
+  try { aviso = JSON.parse(texto); } catch { return error(400, 'pedido'); }
+  const { codigo, version } = aviso ?? {};
+  if (typeof codigo !== 'string' || typeof version !== 'string' || !/^[0-9a-f]{32}$/.test(codigo) || !/^\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(version)) return error(400, 'pedido');
+  const db = env.USO;
+  await db.prepare(TABLA_VERSIONES).run();
+  await db.prepare('DELETE FROM versiones WHERE dia < ?1').bind(hace(AVISOS.borrar)).run();
+  // Con el tope, nadie puede llenar la base inventando códigos: los que ya están siguen avisando.
+  await db.prepare('INSERT INTO versiones (codigo, version, dia) SELECT ?1, ?2, ?3 WHERE (SELECT COUNT(*) FROM versiones) < ?4 OR EXISTS (SELECT 1 FROM versiones WHERE codigo = ?1) ON CONFLICT (codigo) DO UPDATE SET version = excluded.version, dia = excluded.dia')
+    .bind(codigo, version, hace(0), AVISOS.filas).run();
+  return json(200, { listo: true });
+}
+
+// Solo cantidades: los códigos no salen de la base.
+async function verVersiones(env) {
+  await env.USO.prepare(TABLA_VERSIONES).run();
+  const { results } = await env.USO.prepare('SELECT version, COUNT(*) AS pc, MAX(dia) AS ultimo FROM versiones WHERE dia >= ?1 GROUP BY version').bind(hace(AVISOS.dias)).all();
+  const orden = (v) => v.split('.').reduce((n, x) => n * 1000 + Number(x), 0);
+  const versiones = results.sort((a, b) => orden(b.version) - orden(a.version));
+  return json(200, { dias: AVISOS.dias, pc: versiones.reduce((n, x) => n + x.pc, 0), versiones });
+}
+
 export default {
   async fetch(request, env) {
     const { pathname } = new URL(request.url);
     if (pathname === '/v1/estado' && request.method === 'GET') return json(200, { listo: Boolean(env.GEMINI_API_KEY) });
+    if (pathname === '/v1/version' && request.method === 'POST') { try { return await avisarVersion(request, env); } catch { return error(500, 'servidor'); } }
+    if (pathname === '/v1/versiones' && request.method === 'GET') { try { return await verVersiones(env); } catch { return error(500, 'servidor'); } }
     const version = { '/v1/preguntar': 1, '/v2/preguntar': 2 }[pathname];
     if (!version) return error(404, 'no_existe');
     if (request.method !== 'POST') return error(405, 'pedido');

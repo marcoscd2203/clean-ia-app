@@ -12911,3 +12911,1775 @@ igual> a la vista en {0} ms
 igual> Pruebas
 igual> Con
 igual> Sin
+
+es> Punto
+en> =
+
+es> Parar
+en> =
+
+es> Windows no la pudo instalar.
+en> Windows couldn't install it.
+
+es> Existia
+en> =
+
+es> SELECT PCSystemType FROM Win32_ComputerSystem
+en> =
+
+es> {0} (código {1}).
+en> {0} (code {1}).
+
+es> Windows no dejó cambiar el plan de energía
+en> Windows didn't allow changing the power plan
+
+es> Windows no dejó cambiar el tope del procesador
+en> Windows didn't allow changing the processor limit
+
+es> int tcp set global autotuninglevel={0}
+en> =
+
+es> Windows no dejó cambiar la red
+en> Windows didn't allow changing the network
+
+es> SELECT AutoTuningLevelLocal FROM MSFT_NetTCPSetting WHERE SettingName='Internet'
+en> =
+
+es> Get
+en> =
+
+es> SELECT SequenceNumber FROM SystemRestore
+en> =
+
+es> Cambios
+en> =
+
+es> Valores
+en> =
+
+es> Faltan 
+en> Missing: 
+
+es> Falta 
+en> Missing: 
+
+es> Core
+en> =
+
+es> El paquete mensual de seguridad se instala solo. Te quedás en la versión {0}, sin controladores ni versiones nuevas, hasta que Microsoft deje de darle soporte. Ese paquete también trae correcciones: Microsoft no las separa.
+en> The monthly security package installs itself. You stay on version {0}, with no new drivers or versions, until Microsoft stops supporting it. That package also brings fixes: Microsoft doesn't separate them.
+
+es> {0} está abierto y usa {1} de la memoria de la placa de video. No lo cierro, pero así los juegos no van a andar de manera óptima.
+en> {0} is open and uses {1} of the graphics card's memory. I won't close it, but games won't run at their best this way.
+
+es> {0}|si
+en> =
+
+es> {0}|no
+en> =
+
+es> {0}|{1}|si
+en> =
+
+es> {0}|{1}|no
+en> =
+
+es>  vez
+en>  time
+
+es>  veces
+en>  times
+
+es> No lo necesitaste {0} de {1}
+en> You didn't need it {0} out of {1}
+
+es> Semana
+en> Week
+
+es> Titulo
+en> =
+
+es> Mio
+en> =
+
+es>  día
+en>  day
+
+es>  días
+en>  days
+
+es> , con la memoria al {0} %
+en> , with memory at {0}%
+
+es> Miré la carga {0} veces en {1}. Los programas de fondo usaron en promedio el {2} % del procesador{3}.
+en> I checked the load {0} times in {1}. Background programs used {2}% of the processor on average{3}.
+
+es>  y la memoria estuvo al {0} %
+en>  and memory was at {0}%
+
+es>  La semana anterior fue {0} %{1}. También influye para qué usaste la PC.
+en>  The week before it was {0}%{1}. What you used the PC for also matters.
+
+es> dormían {0} procesos
+en> {0} processes were asleep
+
+es>  En promedio {0}.
+en>  On average {0}.
+
+es>  Recuperé {0} de memoria de lo que no estabas usando, sumando todas las veces.
+en>  I recovered {0} of memory from things you weren't using, adding up every time.
+
+es> {0} programas que no usabas
+en> {0} programs you weren't using
+
+es>  Cerré {0}.
+en>  I closed {0}.
+
+es> Cerrados
+en> =
+
+es> Hoy
+en> =
+
+es> hace {0} días que no lo usabas; ocupaba {1}
+en> you hadn't used it for {0} days; it took up {1}
+
+es> Windows no dejó cambiar el servicio (código {0}).
+en> Windows didn't allow changing the service (code {0}).
+
+es> SELECT Name, DisplayName, PathName, StartMode, State, ProcessId, DelayedAutoStart FROM Win32_Service
+en> =
+
+es> Actualizador de {0}
+en> {0} updater
+
+es> Costo
+en> =
+
+es> Aviso
+en> =
+
+es> Tu PC ya estaba liviana: no había mucho más para sacar.
+en> Your PC was already light: there wasn't much more to trim.
+
+es> liberé {0} de memoria
+en> I freed {0} of memory
+
+es> bajé el procesador de {0} a {1} %
+en> I lowered the processor from {0} to {1}%
+
+es> Midiendo cómo está la PC…
+en> Measuring how the PC is doing…
+
+es> Todavía se puede un poco más…
+en> There's still a bit more to do…
+
+es> Aligeradas
+en> =
+
+es> Sola
+en> =
+
+es> Durmieron
+en> =
+
+es> Antecedent
+en> =
+
+es> Dependent
+en> =
+
+es> SELECT StartingAddress, EndingAddress FROM Win32_DeviceMemoryAddress
+en> =
+
+es> SELECT Name, PNPDeviceID FROM Win32_VideoController
+en> =
+
+es> Capacity
+en> =
+
+es> Speed
+en> =
+
+es> Tu memoria trabaja a {0} y puede llegar a {1}.
+en> Your memory runs at {0} and can reach {1}.
+
+es> Trabaja a {0}, su velocidad completa.
+en> It runs at {0}, its full speed.
+
+es> Windows no puede usar {0} de los {1} que tenés.
+en> Windows can't use {0} of the {1} you have.
+
+es> Usa los {0} que tenés.
+en> It uses the {0} you have.
+
+es> Windows arranca limitado: usa {0} de los {1} hilos de tu procesador.
+en> Windows starts limited: it uses {0} of your processor's {1} threads.
+
+es> Windows usa los {0} hilos.
+en> Windows uses all {0} threads.
+
+es> El procesador ve la memoria de tu {0} de a 256 MB, y puede verla entera. Activarlo beneficia a los juegos nuevos: las texturas llegan más directo, con algunos FPS más y menos tirones. En unos pocos juegos suma hasta un 10 %, y en otros no cambia nada.
+en> The processor sees your {0}'s memory in 256 MB chunks, and it could see all of it. Turning this on benefits new games: textures arrive more directly, with a few more FPS and less stutter. In a handful of games it adds up to 10%, and in others it changes nothing.
+
+es> Tu placa de video usa {0} líneas de las {1} que tiene: los datos le llegan más despacio.
+en> Your graphics card uses {0} lanes out of the {1} it has: data reaches it more slowly.
+
+es> Usa {0} líneas.
+en> It uses {0} lanes.
+
+es> Está abierta todo el tiempo y usa {0} de memoria. Con los filtros de juego encendidos puede restar hasta un 10 % de los FPS.
+en> It's open all the time and uses {0} of memory. With game filters on it can take away up to 10% of your FPS.
+
+es> Monitor {0}
+en> =
+
+es> Está a {0} Hz y puede mostrar {1} Hz: todo se vería más fluido.
+en> It's at {0} Hz and can show {1} Hz: everything would look smoother.
+
+es> Está a {0} Hz, lo más alto que permite con esta resolución.
+en> It's at {0} Hz, the highest it allows at this resolution.
+
+es> le queda {0} % de memoria libre
+en> {0}% of memory is free
+
+es> el procesador está al {0} %
+en> the processor is at {0}%
+
+es> al disco le queda {0} % libre
+en> {0}% of the disk is free
+
+es> {0} programas se abren solos
+en> {0} programs open on their own
+
+es> Limitar {0}
+en> Limit {0}
+
+es> usa {0} % del procesador
+en> uses {0}% of the processor
+
+es> De fondo {0} casi todos los días. Sigue andando, pero cede el paso. Se saca en Herramientas, «Límite por programa».
+en> In the background it {0} almost every day. It keeps running, but gives way. You can remove this in Tools, “Limit per program”.
+
+es> Que {0} no se abra solo
+en> Stop {0} from opening on its own
+
+es> Reiniciá la compu para que se noten estos cambios: {0}.
+en> Restart the computer for these changes to take effect: {0}.
+
+es> Reiniciá la compu: hace {0} días que no se apaga del todo.
+en> Restart the computer: it hasn't fully shut down for {0} days.
+
+es> {0} ocupa {1} de memoria aunque no lo uses. Si no lo necesitás, cerralo o quitalo de los que se abren solos.
+en> {0} takes up {1} of memory even when you don't use it. If you don't need it, close it or remove it from the ones that open on their own.
+
+es> {0} usa el disco sin parar cuando no estás. Si no lo dejás trabajando a propósito, fijate si lo necesitás.
+en> {0} uses the disk nonstop when you're away. If you don't leave it working on purpose, check whether you need it.
+
+es> {0} usa {1} % del procesador cuando no estás. Si no lo dejás trabajando a propósito, fijate si lo necesitás.
+en> {0} uses {1}% of the processor when you're away. If you don't leave it working on purpose, check whether you need it.
+
+es> Su programa ya no existe
+en> Its program no longer exists
+
+es> Puntaje
+en> =
+
+es> Ultimos
+en> =
+
+es> Esperan
+en> =
+
+es> Quitadas
+en> =
+
+es> Paquete
+en> =
+
+es> Familia
+en> =
+
+es> Quitando {0}…
+en> Removing {0}…
+
+es> Volviendo a instalar {0}…
+en> Reinstalling {0}…
+
+es> Picos
+en> =
+
+es> Recién prendida, usa {0} menos de memoria.
+en> Right after startup, it uses {0} less memory.
+
+es> Recién prendida, usa {0} más de memoria.
+en> Right after startup, it uses {0} more memory.
+
+es> El procesador en reposo pasó de {0} % a {1} %.
+en> The idle processor went from {0}% to {1}%.
+
+es> Suma
+en> =
+
+es> Max
+en> =
+
+es> Quedan {0} libres
+en> {0} left free
+
+es> Tu DNS no contestó y {0} sí: cambialo en la configuración de red de Windows o del módem.
+en> Your DNS didn't answer and {0} did: change it in the network settings of Windows or your modem.
+
+es> {0} ({1}) responde {2} ms antes que el tuyo: las páginas empezarían a abrir un poco antes.
+en> {0} ({1}) answers {2} ms faster than yours: pages would start opening a little sooner.
+
+es> Wireless
+en> =
+
+es> El problema está en {0}: tarda {1} ms en llegar al módem
+en> The problem is in {0}: it takes {1} ms to reach the modem
+
+es> Se pierde el {0} % de los datos: avisale a tu proveedor
+en> {0}% of the data is lost: tell your provider
+
+es> Responde lento: {0} ms, con saltos de {1} ms
+en> Slow to answer: {0} ms, with jumps of {1} ms
+
+es> , con {0} en 7 días
+en> , with {0} in 7 days
+
+es> Responde en {0} ms, sin perder datos{1}
+en> Answers in {0} ms, without losing data{1}
+
+es> *[System[{0}({1}) and TimeCreated[timediff(@SystemTime) <= {2}]]]
+en> =
+
+es> SELECT Name, PNPDeviceID, DriverVersion, DriverDate FROM Win32_VideoController
+en> =
+
+es> basic|básic|VGA
+en> =
+
+es> Código 0x{0}
+en> Code 0x{0}
+
+es> SELECT Name FROM Win32_Battery
+en> =
+
+es> {0}: {1} FPS sin modo juego y {2} con él. En los peores momentos, {3} y {4}.{5}
+en> {0}: {1} FPS without game mode and {2} with it. At the worst moments, {3} and {4}.{5}
+
+es> {0} Probé tres veces y no insisto: medilo desde Diagnóstico, «FPS antes y después».
+en> {0} I tried three times and won't insist: measure it from Diagnostics, “FPS before and after”.
+
+es> {0} La próxima vez que lo juegues lo mido otra vez.
+en> {0} Next time you play it I'll measure it again.
+
+es> subió de {0} a {1} FPS
+en> went up from {0} to {1} FPS
+
+es> bajó de {0} a {1} FPS
+en> dropped from {0} to {1} FPS
+
+es> calienta {0} °C más que antes
+en> runs {0} °C hotter than before
+
+es> Distintos
+en> =
+
+es> Compilacion
+en> =
+
+es> Ryzen {0} {1}
+en> =
+
+es> Core Ultra {0} {1}
+en> =
+
+es> SELECT Name FROM Win32_Processor
+en> =
+
+es> SELECT Capacity FROM Win32_PhysicalMemory
+en> =
+
+es> SELECT MemoryDevices FROM Win32_PhysicalMemoryArray
+en> =
+
+es>  Según Windows, quedan {0} ranuras libres.
+en>  According to Windows, {0} slots are free.
+
+es> Al disco de Windows le queda {0} % libre. Antes de comprar, probá con Limpieza.
+en> The Windows disk has {0}% free. Before buying, try Cleanup.
+
+es> {0}. Le queda {1} % libre.
+en> {0}. It has {1}% free.
+
+es> Tenés {0} GB y ahora se usa el {1} %. Con poca memoria, Windows usa el disco y todo se frena.{2}
+en> You have {0} GB and {1}% is in use now. With little memory, Windows uses the disk and everything slows down.{2}
+
+es> Sumar memoria a los {0} GB que tenés
+en> Add memory to the {0} GB you have
+
+es> Estuvo casi llena {0} en 7 días. Fijate antes en «¿Por qué anda lenta?» si es un solo programa.{1}
+en> It was almost full {0} in 7 days. First check “Why is it slow?” to see if it's a single program.{1}
+
+es> Tenés {0} GB y ahora se usa el {1} %.
+en> You have {0} GB and {1}% is in use now.
+
+es> {0} te anda a {1} FPS.
+en> {0} runs at {1} FPS for you.
+
+es> {0} te anda a {1} FPS. Antes de comprar, probá bajar sombras y resolución.
+en> {0} runs at {1} FPS for you. Before buying, try lowering shadows and resolution.
+
+es> {0} alcanza para juegos livianos o de hace años.
+en> {0} is enough for light games or ones from years ago.
+
+es> {0} corre casi todo en 1080p.
+en> {0} runs almost everything at 1080p.
+
+es>  Tenés {0}.
+en>  You have {0}.
+
+es> {0} ya tiene varios años. Casi siempre obliga a cambiar también la placa madre y la memoria: dejalo para el final.
+en> {0} is several years old. It almost always means changing the motherboard and memory too: leave it for last.
+
+es> Estuvo al límite {0} en 7 días. En «¿Por qué anda lenta?» ves qué programa fue: suele alcanzar con quitarlo.
+en> It was maxed out {0} in 7 days. “Why is it slow?” shows which program it was: removing it is usually enough.
+
+es> {0} no pasa mucho tiempo al límite.
+en> {0} doesn't spend much time maxed out.
+
+es> SELECT Name, DeviceID, ConfigManagerErrorCode FROM Win32_PnPEntity WHERE ConfigManagerErrorCode <> 0
+en> =
+
+es> SELECT Manufacturer FROM Win32_ComputerSystem
+en> =
+
+es> Manufacturer
+en> =
+
+es> Windows avisa que no anda bien (código {0}).
+en> Windows says it isn't working properly (code {0}).
+
+es> SELECT DeviceID, VolumeName, VolumeSerialNumber, FreeSpace, Size, DriveType FROM Win32_LogicalDisk
+en> =
+
+es> Serie
+en> =
+
+es> Cada
+en> =
+
+es> "{0}" "{1}" /E /COPY:DAT /DCOPY:T /XJ /XA:O /FFT /R:1 /W:1 /NFL /NDL /NP /NJH /NJS
+en> =
+
+es> Mirando qué cambió en {0}…
+en> Checking what changed in {0}…
+
+es> En {0} no hay lugar: hacen falta {1} y quedan {2}. No copié nada.
+en> There's no room on {0}: it needs {1} and {2} is left. I didn't copy anything.
+
+es> Copiando {0}…
+en> Copying {0}…
+
+es> {0} sin copiar, por ejemplo {1}: puede estar en uso
+en> {0} not copied, for example {1}: it may be in use
+
+es> no pude leer {0} carpetas
+en> I couldn't read {0} folders
+
+es> Copié {0} archivos ({1}).
+en> I copied {0} files ({1}).
+
+es>  {0} están solo en la nube y no los bajé.
+en>  {0} are only in the cloud and I didn't download them.
+
+es> Package Cache
+en> =
+
+es> Common Files
+en> =
+
+es> Classes
+en> =
+
+es> Policies
+en> =
+
+es> Clients
+en> =
+
+es> Comms
+en> =
+
+es> Recientes
+en> =
+
+es> Varios
+en> =
+
+es> Informe de la PC, hecho con NitroSweep {0}
+en> PC report, made with NitroSweep {0}
+
+es> Windows: {0}
+en> =
+
+es> Procesador: {0}
+en> Processor: {0}
+
+es> Placa de video: {0}
+en> Graphics card: {0}
+
+es> Memoria: {0} GB
+en> Memory: {0} GB
+
+es> Disco {0} {1} libres de {2}
+en> Disk {0} {1} free of {2}
+
+es> {0} llevó {1} al límite
+en> {0} maxed out {1}
+
+es> En los últimos 7 días, {0} tuvo {1} al límite {2} en total, en {3}. Solo cuento mientras estoy abierto.
+en> In the last 7 days, {0} maxed out {1} for {2} in total, over {3}. I only count while I'm open.
+
+es>  El que más trabajó fue {0}, con {1} s de procesador.
+en>  The one that worked the most was {0}, with {1} s of processor time.
+
+es> La última vez, Windows quedó tranquilo {0} segundos después de mostrar el escritorio.{1}
+en> Last time, Windows settled down {0} seconds after showing the desktop.{1}
+
+es>  Los primeros arranques que medí tardaban {0} s y los últimos, {1} s.
+en>  The first startups I measured took {0} s and the latest ones, {1} s.
+
+es> Tranquila en {0} s
+en> Settled in {0} s
+
+es> el cambio «{0}»
+en> the change “{0}”
+
+es> los {0} cambios
+en> the {0} changes
+
+es> Comparé los arranques de antes y de después de {0}. 
+en> I compared the startups before and after {0}. 
+
+es> El arranque bajó de {0} a {1} s
+en> Startup went down from {0} to {1} s
+
+es> {0}En esos días pudieron cambiar otras cosas, como una actualización de Windows.
+en> {0}Other things may have changed in those days, such as a Windows update.
+
+es> El arranque subió de {0} a {1} s
+en> Startup went up from {0} to {1} s
+
+es> {0}Puede ser por eso o por algo que instalaste en esos días: mirá qué demora en «Arranque».
+en> {0}It may be because of that or something you installed in those days: see what slows it down in “Startup”.
+
+es> El arranque tarda lo mismo: {0} s
+en> Startup takes the same: {0} s
+
+es> {0}La diferencia es tan chica que no se nota. Un cambio también puede servir para otra cosa, como la memoria o los juegos.
+en> {0}The difference is so small you won't notice it. A change can also help with something else, like memory or games.
+
+es> Te lo digo en {0} más
+en> I'll tell you after {0} more
+
+es> Usa {0} menos de memoria
+en> It uses {0} less memory
+
+es> {0}El arranque tarda lo mismo: {1} s.
+en> {0}Startup takes the same: {1} s.
+
+es> No pude medir {0}
+en> I couldn't measure {0}
+
+es> Al módem: {0} ms. Afuera: {1} ms. {2}
+en> To the modem: {0} ms. Outside: {1} ms. {2}
+
+es> Al jugar calienta {0} °C más que antes
+en> It runs {0} °C hotter than before when gaming
+
+es> Placa de video a {0} °C
+en> Graphics card at {0} °C
+
+es> Procesador frenado al {0} %
+en> Processor held back to {0}%
+
+es> Ahora Windows deja el procesador al {0} % de su velocidad: puede ser calor, batería o el plan de energía. 
+en> Windows is now keeping the processor at {0}% of its speed: it may be heat, the battery or the power plan. 
+
+es> La placa de video pasó los 88 °C {0} en 7 días: limpiá los ventiladores y dejale aire. 
+en> The graphics card went over 88 °C {0} in 7 days: clean the fans and give it some air. 
+
+es> {0}Los grados del procesador se ven en Rendimiento, «Ventiladores», instalando su lector.
+en> {0}Processor temperatures are shown in Performance, “Fans”, once you install its reader.
+
+es> Tiene {0} meses
+en> It's {0} months old
+
+es> {0}, versión {1}. Bajá el nuevo de la página oficial de {2}: suele mejorar juegos y arreglar cuelgues.
+en> {0}, version {1}. Download the new one from {2}'s official page: it usually improves games and fixes crashes.
+
+es> Al día: tiene {0} días
+en> Up to date: it's {0} days old
+
+es> {0}, versión {1}.
+en> {0}, version {1}.
+
+es>  pantalla azul
+en>  blue screen
+
+es>  pantallas azules
+en>  blue screens
+
+es> Se apagó de golpe {0}
+en> It shut down suddenly {0}
+
+es> {0} se cerró {1} veces
+en> {0} closed {1} times
+
+es> Lo más importante de los últimos 30 días: {0}. {1}
+en> The most important things from the last 30 days: {0}. {1}
+
+es> Guarda el {0} % de cuando era nueva
+en> It holds {0}% of what it did when new
+
+es> Tuvo {0} cargas completas. 
+en> It had {0} full charges. 
+
+es> {0}Lo que más la gasta es el brillo y los programas que trabajan de fondo.
+en> {0}What drains it most is brightness and programs working in the background.
+
+es> Windows cambió {0} ajustes tuyos
+en> Windows changed {0} of your settings
+
+es> Después de la última actualización, esto ya no está como lo dejé: {0}.
+en> After the last update, this is no longer how I left it: {0}.
+
+es> {0} ya usa {1}
+en> {0} is now using {1}
+
+es> Hace {0} horas usaba {1} y no paró de crecer. Reiniciarlo la libera; actualizarlo suele arreglarlo.
+en> {0} hours ago it was using {1} and it hasn't stopped growing. Restarting it frees the memory; updating it usually fixes it.
+
+es> SELECT displayName, productState FROM AntivirusProduct
+en> =
+
+es> Te cuida {0}
+en> {0} is protecting you
+
+es> {0} no anda bien
+en> {0} isn't working properly
+
+es> {0} dispositivos no andan bien
+en> {0} devices aren't working properly
+
+es> La última es de hace {0} días
+en> The last one is from {0} days ago
+
+es> {0} activas; {1} ven todas las páginas
+en> {0} active; {1} can see every page
+
+es> {0} programas anotados
+en> {0} programs recorded
+
+es> {0} anda peor que antes
+en> {0} runs worse than before
+
+es> {0}: {1}. Puede ser una actualización del juego, el controlador de video, calor o que subiste la calidad.
+en> {0}: {1}. It may be a game update, the video driver, heat, or that you raised the quality.
+
+es> No pude copiar {0}
+en> I couldn't copy {0}
+
+es> La última es de {0}
+en> The last one is from {0}
+
+es> Dejar
+en> =
+
+es>  programa
+en>  program
+
+es>  programas
+en>  programs
+
+es> Frené {0}
+en> I held back {0}
+
+es> : usaban {0} % del procesador y ahora {1} %
+en> : they were using {0}% of the processor and now {1}%
+
+es>  Liberé {0} de memoria.
+en>  I freed {0} of memory.
+
+es>  Liberé {0} de la memoria de la placa de video.
+en>  I freed {0} of the graphics card's memory.
+
+es>  {0} ocupa {1} de la memoria de la placa: si lo cerrás, el juego anda mejor.
+en>  {0} takes up {1} of the card's memory: if you close it, the game runs better.
+
+es>  El monitor va a {0} Hz.
+en>  The monitor runs at {0} Hz.
+
+es> {0} Al salir vuelve todo a como estaba.
+en> {0} When you exit, everything goes back to how it was.
+
+es> SELECT BatteryStatus FROM Win32_Battery
+en> =
+
+es> Windows no pudo (código {0}).
+en> Windows couldn't do it (code {0}).
+
+es> Vaciado
+en> =
+
+es> Hz
+en> =
+
+es> Entero
+en> =
+
+es> Exigente
+en> =
+
+es> SELECT Name, State FROM Win32_Service WHERE Name='WSearch' OR Name='SysMain' OR Name='DiagTrack'
+en> =
+
+es> Servicios
+en> =
+
+es> Prioridad
+en> =
+
+es> Tienda
+en> =
+
+es> Nucleos
+en> =
+
+es> {0} anda mejor
+en> {0} runs better
+
+es> Pasó de {0} a {1} FPS desde lo que corregí en la partida anterior.
+en> It went from {0} to {1} FPS since what I fixed in the previous session.
+
+es> Mejoró de {0} a {1} FPS, pero todavía le falta.
+en> It improved from {0} to {1} FPS, but it still has room to go.
+
+es> La causa: {0}.
+en> The cause: {0}.
+
+es> Para la próxima partida corregí: {0}.
+en> For the next session I fixed: {0}.
+
+es> Avisado
+en> =
+
+es> Hechos
+en> =
+
+es> Causas
+en> =
+
+es> {0} Cerralo vos antes de jugar.
+en> {0} Close it yourself before playing.
+
+es>  Pasó de {0} a {1} FPS desde lo que corregí.
+en>  It went from {0} to {1} FPS since what I fixed.
+
+es> Ahora anda bien: {0} FPS.{1}
+en> It runs well now: {0} FPS.{1}
+
+es> {0} FPS la última vez.{1} {2}
+en> {0} FPS last time.{1} {2}
+
+es> start {0} -p {ca11c036-0102-4a2d-a6ad-f03cfed5d3c9} 0x2 5 -o "{1}" -bs 128 -nb 16 64 -max 400 -ets
+en> =
+
+es> Windows no dejó medir ({0}).
+en> Windows didn't allow measuring ({0}).
+
+es> directx|shader model
+en> =
+
+es> {0} GB
+en> =
+
+es> {0} libres
+en> {0} free
+
+es> No llega al mínimo. Lo que falta: {0}.
+en> It doesn't meet the minimum. What's missing: {0}.
+
+es> Lo demás alcanza, pero esto no lo pude comparar: {0}.
+en> The rest is enough, but I couldn't compare this: {0}.
+
+es> Midiendo hasta {0}…
+en> Measuring to {0}…
+
+es> Ahora mismo {0} parece estar usando la conexión ({1} por segundo): cerralo o pausalo antes de jugar.
+en> Right now {0} seems to be using the connection ({1} per second): close or pause it before playing.
+
+es> Algo está usando la conexión ({0} por segundo). Puede ser una actualización de Windows.
+en> Something is using the connection ({0} per second). It may be a Windows update.
+
+es> El procesador está a {0} °C con {1} % de uso. 
+en> The processor is at {0} °C with {1}% usage. 
+
+es> La bomba gira a 
+en> The pump is spinning at 
+
+es> Su ventilador gira a 
+en> Its fan is spinning at 
+
+es> {0} gira a {1} rpm: es el único que informa tu placa madre.
+en> {0} is spinning at {1} rpm: it's the only one your motherboard reports.
+
+es> Veo {0} ventiladores girando, a {1} rpm. Tu placa madre no dice cuál es el del procesador.
+en> I see {0} fans spinning, at {1} rpm. Your motherboard doesn't say which one is the processor's.
+
+es> no hay lugar en {0}
+en> there's no room on {0}
+
+es> Copiando las partidas de {0}…
+en> Copying {0}'s saves…
+
+es> No pude guardar antes las partidas de ahora ({0}). Cerrá el juego y probá de nuevo; no cambié nada.
+en> I couldn't back up the current saves first ({0}). Close the game and try again; I didn't change anything.
+
+es> Volviendo a las partidas de {0}…
+en> Going back to {0}'s saves…
+
+es> Quedaron {0} archivos sin restaurar: el juego puede estar abierto. Cerralo y probá de nuevo.
+en> {0} files weren't restored: the game may be open. Close it and try again.
+
+es> Bateria
+en> =
+
+es> {0} GB/s
+en> =
+
+es> {0} MB/s
+en> =
+
+es> Nombres
+en> =
+
+es> Avisos
+en> =
+
+es> SELECT DeviceName, DeviceID, DeviceClass, DriverDate, DriverVersion, DriverProviderName FROM Win32_PnPSignedDriver
+en> =
+
+es> {0}: su controlador es del {1}, versión {2}. Si anda bien, no hace falta cambiarlo.
+en> {0}: its driver is from {1}, version {2}. If it works well, there's no need to change it.
+
+es> Borrando {0}…
+en> Deleting {0}…
+
+es> Ordenes
+en> =
+
+es> Ordenando {0}…
+en> Organizing {0}…
+
+es> Creada
+en> =
+
+es> <div class=bar><span>{0}</span><i style="width:{1}%"></i><b>{2}</b></div>
+en> =
+
+es> El último arranque medido fue el {0}: la PC quedó tranquila en {1} segundos.
+en> The last startup measured was on {0}: the PC settled down in {1} seconds.
+
+es>  Los primeros que medí tardaban {0} s y los últimos, {1} s.
+en>  The first ones I measured took {0} s and the latest ones, {1} s.
+
+es> <!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>{0}</title><style>
+en> =
+
+es> th{text-align:left;font-weight:600;color:#667}th,td{padding:5px 8px 5px 0;border-bottom:1px solid #eef1f5}.bar{display:flex;align-items:center;gap:10px;margin:5px 0}.bar span{width:150px}
+en> =
+
+es> Nivel desconocido.
+en> Unknown level.
+
+es> Formato
+en> =
+
+es> Aprendizaje
+en> =
+
+es> PC: {0}, {1} de memoria ({2} libres), procesador de {3} hilos al {4} %, Windows en {5}.
+en> =
+
+es> Encendida hace {0} días sin reiniciar.
+en> =
+
+es> ; lo único para revisar es que {0}
+en> =
+
+es> Carga: {0}.
+en> =
+
+es> Frenos del equipo que no arregla un ajuste: {0}.
+en> =
+
+es> ; a este ritmo se llena en {0} días
+en> =
+
+es> Disco {0}: {1} libres de {2} ({3} % libre){4}.
+en> =
+
+es> Salud del disco {0} ({1}): {2}.
+en> =
+
+es> AVISO, solo si preguntan por los discos: el {0} puede fallar. Hay que copiar lo importante que está en {1} a otro disco, y no guardar nada nuevo en {2}.
+en> =
+
+es> . Los que más ocupan: {0}
+en> =
+
+es> Limpieza: {0} en cachés y temporales{1}.
+en> =
+
+es> , {0} de confianza alta{1}
+en> =
+
+es> {0}: {1} en {2} elementos{3}
+en> =
+
+es>  que ocupan {0} en total
+en> =
+
+es>  y {0} más
+en> =
+
+es> Programas que no se usan: {0}.
+en> =
+
+es> . Conviene apagar: {0}
+en> =
+
+es> Arranque: {0} programas se abren solos{1}.
+en> =
+
+es> Puntaje en Optimizar: {0} de 100. Baja por lo que pesa en la PC y por lo que falta ajustar.
+en> =
+
+es>  (última vez {0})
+en> =
+
+es> Juegos: {0}: {1}.
+en> =
+
+es> Defender: {0}. Actualizaciones de Windows: {1}.
+en> =
+
+es> Cuarentena: {0} elementos, {1}.
+en> =
+
+es>  Los primeros que medí tardaban {0} segundos y los últimos, {1}.
+en> =
+
+es> Último arranque medido: Windows quedó tranquilo a los {0} segundos de mostrar el escritorio.{1}
+en> =
+
+es> usa {0} segundos de procesador al prender
+en> =
+
+es> . FPS en promedio: {0}; en los peores momentos: {1}
+en> =
+
+es> . Frené {0} programas de fondo mientras jugaba
+en> =
+
+es> Partida recién terminada: {0}, {1} minutos con el modo juego{2}. Procesador en promedio al {3} %, memoria hasta el {4} %{5}.
+en> =
+
+es> Equipo para jugar: procesador {0}, placa de video {1}, {2} GB de memoria en {3} módulos{4}.
+en> =
+
+es> FPS medidos con y sin modo juego: {0}
+en> =
+
+es> Lo anterior de la charla:\n{0}\n\nPregunta de ahora: {1}
+en> =
+
+es> Ojo: Windows dice que el disco {0} puede fallar. Copiá lo importante a otro disco y no guardes nada nuevo ahí.
+en> Watch out: Windows says disk {0} may fail. Copy what matters to another disk and don't save anything new there.
+
+es> Ojo: Windows dice que los discos {0} pueden fallar. Copiá lo importante a otro y no guardes nada nuevo ahí.
+en> Watch out: Windows says disks {0} may fail. Copy what matters to another one and don't save anything new there.
+
+es> gb
+en> =
+
+es> mb
+en> =
+
+es> \n\nTu respuesta anterior fue: {0}\nEstas cifras no están en los DATOS: {1}. Contestá de nuevo la misma pregunta usando solo cifras copiadas de los DATOS, sin mencionar esta corrección.
+en> =
+
+es> Revisando los ajustes…
+en> Checking the settings…
+
+es> Liberé {0}.
+en> I freed {0}.
+
+es> Moví {0} a la cuarentena ({1}).
+en> I moved {0} to quarantine ({1}).
+
+es> Unifiqué {0} repetidos.
+en> I merged {0} duplicates.
+
+es> Hice {0} en Windows y la app.
+en> I made {0} in Windows and the app.
+
+es> Salté {0}: estaba en uso.
+en> I skipped {0}: it was in use.
+
+es> No pude con {0}.
+en> I couldn't handle {0}.
+
+es> Ocupado
+en> =
+
+es> La versión {0} no está firmada por el autor; no la instalo.
+en> Version {0} isn't signed by the author; I won't install it.
+
+es> La firma de la versión {0} no es válida; no la instalo.
+en> The signature of version {0} isn't valid; I won't install it.
+
+es> La firma no corresponde a la versión {0}; no la instalo.
+en> The signature doesn't match version {0}; I won't install it.
+
+es> La versión {0} no tiene un archivo verificable para esta instalación.
+en> Version {0} has no verifiable file for this installation.
+
+es> El archivo de la versión {0} no es el que firmó el autor; no lo instalo.
+en> The file for version {0} isn't the one the author signed; I won't install it.
+
+es> Volví a la versión {0}
+en> I went back to version {0}
+
+es> Me actualicé a la versión {0}
+en> I updated to version {0}
+
+es> Tocá para ver qué cambió.
+en> Tap to see what changed.
+
+es> -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -EncodedCommand {0}
+en> =
+
+es> versión {0}
+en> version {0}
+
+es> instalador {0} iniciado{1}
+en> {0} installer started{1}
+
+es> Mensaje
+en> =
+
+es> falló: {0}
+en> failed: {0}
+
+es> Resumen de {0}
+en> Summary of {0}
+
+es> Liberé {0} en {1}. Tocá para ver los últimos meses.
+en> I freed {0} in {1}. Tap to see the last few months.
+
+es> El disco {0} se llena en {1} días
+en> Disk {0} will be full in {1} days
+
+es> Viene perdiendo {0} por día. Tocá para ver qué creció y qué se puede liberar.
+en> It has been losing {0} per day. Tap to see what grew and what can be freed.
+
+es> Lo que más cargó de fondo: {0}.
+en> Heaviest in the background: {0}.
+
+es> A este ritmo {0} se llena en {1} días.
+en> At this rate {0} will be full in {1} days.
+
+es> Lo que más creció: {0} (+{1}).
+en> What grew the most: {0} (+{1}).
+
+es> guardián: {0}
+en> guard: {0}
+
+es> momentos lentos
+en> slow moments
+
+es> libre
+en> free
+
+es> ><visual><binding template="ToastGeneric">
+en> =
+
+es> Tag
+en> =
+
+es> Group
+en> =
+
+es> Show
+en> =
+
+es> History
+en> =
+
+es> Remove
+en> =
+
+es> Texto
+en> =
+
+es> Lo que más creció {0}, en total {1}. Elegí una y tocá «Ver en Disco» para mirar adentro.
+en> What grew the most {0}, {1} in total. Pick one and tap “See in Disk” to look inside.
+
+es> Gemini: conviene apagarla. {0}
+en> Gemini: better to turn it off. {0}
+
+es> Gemini: conviene apagarla. Al prender usa {0} s de procesador.
+en> Gemini: better to turn it off. At startup it uses {0} s of processor time.
+
+es> No pude abrirlo.
+en> I couldn't open it.
+
+es> Tipo de ajuste
+en> Setting type
+
+es> Tu PC está {0}: {1} para hacer
+en> Your PC is {0}: {1} to do
+
+es> Tu PC está {0} y bien ajustada
+en> Your PC is {0} and well tuned
+
+es> Trabajé sola {0}: {1}.
+en> I worked on my own {0}: {1}.
+
+es> 1 programa duerme.
+en> 1 program is asleep.
+
+es> {0} programas duermen.
+en> {0} programs are asleep.
+
+es> 1 trabaja fuerte y te cede el paso.
+en> 1 is working hard and gives way to you.
+
+es> {0} trabajan fuerte y te ceden el paso.
+en> {0} are working hard and give way to you.
+
+es> Procesador {0} % · Disco {1} · {2}
+en> Processor {0}% · Disk {1} · {2}
+
+es> Te conviene cambiar {0} ajustes
+en> You should change {0} settings
+
+es> {0}; {1} de {2} ya están bien. Cambio solo lo que marques.
+en> {0}; {1} of {2} are already fine. I only change what you check.
+
+es> Lo cambié yo {0}.
+en> I changed it {0}.
+
+es> {0}\n\nLo cierro y no se vuelve a abrir solo hasta que vos quieras. No lo desinstalo: queda en esta misma lista para volver a activarlo.{1}
+en> {0}\n\nI'll close it and it won't open on its own until you want it to. I don't uninstall it: it stays in this same list so you can turn it back on.{1}
+
+es> Listo: {0} 1 ajuste.
+en> Done: {0} 1 setting.
+
+es> Listo: {0} {1} ajustes.
+en> Done: {0} {1} settings.
+
+es> Mirá qué se pierde con cada uno.
+en> See what you lose with each one.
+
+es> Windows te pide permiso una sola vez.
+en> Windows asks for your permission only once.
+
+es> Cambiar {0} ajustes
+en> Change {0} settings
+
+es> {0} de memoria
+en> {0} of memory
+
+es> Windows en {0} con {1} % libre.
+en> Windows on {0} with {1}% free.
+
+es> Tu PC está {0}.
+en> Your PC is {0}.
+
+es> Los ajustes que convienen ya están hechos. Igual puedo aligerar lo que está andando ahora.
+en> The recommended settings are already in place. I can still lighten what's running now.
+
+es> Marqué lo que te conviene. No toco la Microsoft Store, tus programas, Defender ni las actualizaciones. Todo se puede deshacer.
+en> I checked what's best for you. I don't touch the Microsoft Store, your programs, Defender or updates. Everything can be undone.
+
+es> La IA ya tuvo en cuenta lo que elegiste antes.
+en> The AI already took into account what you chose before.
+
+es> La IA aprende de lo que dejes marcado.
+en> The AI learns from what you leave checked.
+
+es> Si instalás la IA local en Ajustes, aprende de lo que elijas.
+en> If you install the local AI in Settings, it learns from what you choose.
+
+es> Encontré {0} mejoras para tu PC
+en> I found {0} improvements for your PC
+
+es> Listo: dormí {0} que no estabas usando. Se despiertan al abrirlos.
+en> Done: I put {0} you weren't using to sleep. They wake up when you open them.
+
+es> Listo: sigo midiendo qué usás. En {0} empiezo a cerrar lo que no.
+en> Done: I'm still measuring what you use. In {0} I'll start closing what you don't.
+
+es> También activo el piloto automático: me quedo en la bandeja y limpio lo seguro.
+en> I also turn on autopilot: I stay in the tray and clean what's safe.
+
+es> , {0} más
+en> , {0} more
+
+es> Memoria disponible: de {0} a {1}.
+en> Available memory: from {0} to {1}.
+
+es> Procesador: de {0} a {1} %.
+en> Processor: from {0} to {1}%.
+
+es> Duermen {0} y se despiertan al abrirlos.
+en> {0} are asleep and wake up when you open them.
+
+es> Cerré {0}, que no usabas hace días.
+en> I closed {0}, which you hadn't used for days.
+
+es> Al abrir el juego, el modo juego frena el resto y le da prioridad.
+en> When you open the game, game mode holds back the rest and gives it priority.
+
+es> conviene dormirlo: {0} de 100
+en> better to put it to sleep: {0} out of 100
+
+es> Hay {0} programas en marcha y ninguno se puede dormir: los necesita Windows o trabajan a propósito.
+en> There are {0} programs running and none can be put to sleep: Windows needs them or they're working on purpose.
+
+es> Windows usa {0} % del procesador y {1} de memoria. Tus programas, {2} % y {3}. Quedan {4} disponibles.
+en> Windows uses {0}% of the processor and {1} of memory. Your programs, {2}% and {3}. {4} is available.
+
+es> : ahora duermen {0}
+en> : {0} are asleep now
+
+es> Marcados, los que conviene dormir cuando no los usás{0}.
+en> Checked are the ones best put to sleep when you don't use them{0}.
+
+es> Si cambiás uno, se respeta tu elección. Los de Windows y los que trabajan a propósito (descargas, copias, llamadas) no se tocan.
+en> If you change one, your choice is respected. Windows ones and those working on purpose (downloads, copies, calls) aren't touched.
+
+es> Duermen {0}. Procesador: de {1} a {2} %. Memoria disponible: de {3} a {4}.
+en> {0} are asleep. Processor: from {1} to {2}%. Available memory: from {3} to {4}.
+
+es>  y liberé {0} de memoria
+en>  and I freed {0} of memory
+
+es> Quité {0}.
+en> I removed {0}.
+
+es> {0}: sigue abierto hasta que lo cierres o reinicies.
+en> {0}: stays open until you close it or restart.
+
+es> Volví a activar {0}. Si no abre ahora, abre al reiniciar.
+en> I turned {0} back on. If it doesn't open now, it will after a restart.
+
+es> Tus programas ocupan {0}; los de Windows, {1}. Otros {2} son del núcleo de Windows, los controladores y lo que comparten entre ellos.
+en> Your programs take up {0}; Windows ones, {1}. Another {2} belongs to the Windows kernel, the drivers and what they share.
+
+es> Hay {0} libres de {1}.
+en> {0} free of {1}.
+
+es> No «libero RAM»: vaciarla a la fuerza hace que todo vuelva a cargarse más lento.
+en> I don't “free up RAM”: forcing it empty makes everything load again more slowly.
+
+es> Volvió {0}.
+en> {0} is back.
+
+es> Abrí la Microsoft Store para que instales {0}.
+en> I opened the Microsoft Store so you can install {0}.
+
+es> No pude con {0}: Windows no lo permitió.
+en> I couldn't handle {0}: Windows didn't allow it.
+
+es> ms-windows-store://pdp/?ProductId={0}
+en> =
+
+es> Tenés otro antivirus a cargo: por eso Defender descansa.
+en> You have another antivirus in charge: that's why Defender is resting.
+
+es> Otro programa apagó el servicio de actualizaciones, y eso también frena la Microsoft Store: al cambiar esta opción lo vuelvo a habilitar.
+en> Another program turned off the update service, and that also holds back the Microsoft Store: when you change this option I turn it back on.
+
+es> Tu Windows es Home: Microsoft garantiza las opciones de actualizaciones solo en Pro, así que puede no respetarlas.
+en> Your Windows is Home: Microsoft only guarantees the update options on Pro, so it may not respect them.
+
+es> Lo podés volver atrás desde acá cuando quieras.
+en> You can reverse it from here whenever you want.
+
+es> Listo.
+en> Done.
+
+es> Windows pide que la agregues vos. Te copio la ruta y te abro la pantalla:
+en> Windows wants you to add it yourself. I'll copy the path and open the screen for you:
+
+es> 1.  Bajá hasta «Exclusiones» y tocá «Agregar o quitar exclusiones».\n2.  Tocá «Agregar exclusión» y elegí «Carpeta» o «Archivo».\n3.  Pegá la ruta con Ctrl+V.\n\nDefender no va a revisar nada de lo que haya ahí. Hacelo solo si bajaste el programa de su página oficial. Si ya lo mandó a su cuarentena, restauralo desde «Historial de protección».
+en> 1.  Scroll down to “Exclusions” and tap “Add or remove exclusions”.\n2.  Tap “Add an exclusion” and choose “Folder” or “File”.\n3.  Paste the path with Ctrl+V.\n\nDefender won't check anything in there. Only do it if you downloaded the program from its official page. If it already sent it to its quarantine, restore it from “Protection history”.
+
+es> Probá de nuevo en un rato.
+en> Try again in a while.
+
+es> Encontré {0} cosas para mirar
+en> I found {0} things to look at
+
+es> {0} de 100
+en> {0} out of 100
+
+es> El {0} a las {1} la PC quedó tranquila {2} segundos después de mostrar el escritorio. Los que más trabajaron en ese rato son los que más la demoran.
+en> On {0} at {1} the PC settled down {2} seconds after showing the desktop. The ones that worked the most in that time are the ones that slow it down the most.
+
+es> Antes, la PC quedaba tranquila en {0} segundos; ahora, en {1}. Es el valor del medio de hasta cinco arranques de cada lado.
+en> Before, the PC settled down in {0} seconds; now, in {1}. It's the middle value of up to five startups on each side.
+
+es> Cualquiera se puede deshacer desde Optimizar o Arranque.
+en> Any of them can be undone from Optimize or Startup.
+
+es> En las últimas dos semanas calienta {0} °C más que hace unos meses. Suele ser polvo en los ventiladores o pasta térmica gastada. También sube si jugás a algo más pesado.
+en> In the last two weeks it has run {0} °C hotter than a few months ago. It's usually dust in the fans or worn thermal paste. It also goes up if you play something heavier.
+
+es> {0} ms hasta el módem
+en> {0} ms to the modem
+
+es> Respuesta: {0} y {1} ms hasta internet. Se perdieron {2} de {3} pruebas.
+en> Response: {0} and {1} ms to the internet. {2} of {3} tests were lost.
+
+es> DNS (traduce los nombres de las páginas): {0}.
+en> DNS (translates page names): {0}.
+
+es> Cortes en 7 días: {0}.
+en> Dropouts in 7 days: {0}.
+
+es> En las últimas 24 horas los programas movieron {0}:
+en> In the last 24 hours programs moved {0}:
+
+es> Reinicié {0}.
+en> I restarted {0}.
+
+es> Después de la última actualización de Windows, del {0}, estos ajustes ya no están como los dejé.
+en> After the last Windows update, on {0}, these settings are no longer how I left them.
+
+es> Después de la última actualización de Windows estos ajustes ya no están como los dejé.
+en> After the last Windows update these settings are no longer how I left them.
+
+es> Para ponerlos otra vez, Windows te pide permiso una sola vez.
+en> To set them again, Windows asks for your permission only once.
+
+es> Si los cambiaste vos, cerrá esta ventana y no los toco.
+en> If you changed them yourself, close this window and I won't touch them.
+
+es> Mirando tus discos…
+en> Checking your disks…
+
+es> No puedo copiar esa carpeta: {0}.
+en> I can't copy that folder: {0}.
+
+es> Mirando qué cambié en Windows…
+en> Checking what I changed in Windows…
+
+es> Deshago todo esto, también lo que cambiaste en «Seguridad». Windows puede pedirte permiso hasta tres veces.
+en> I'll undo all this, including what you changed in “Security”. Windows may ask for your permission up to three times.
+
+es> No vuelven los archivos que limpiaste ni los programas que desinstalaste: lo que esté en la cuarentena lo recuperás desde ahí.
+en> Files you cleaned and programs you uninstalled don't come back: whatever is in quarantine can be recovered from there.
+
+es> Volví casi todo.{0}
+en> I put almost everything back.{0}
+
+es> Llegó a {0} °C. Limpiá los ventiladores y dejale aire.
+en> It reached {0} °C. Clean the fans and give it some air.
+
+es> {0} ya usa {1}. Tocá para ver qué hacer.
+en> {0} is now using {1}. Tap to see what to do.
+
+es> Preparé Windows para jugar: {0}. Se deshace desde Optimizar.
+en> I prepared Windows for gaming: {0}. You can undo it from Optimize.
+
+es> Cuando abras un juego, sea de Steam, Epic, Xbox o cualquier otro:\n\n•  Los demás programas, incluidos los ayudantes de Windows, trabajan al mínimo y ceden el procesador y la memoria: el juego pasa siempre primero. También esperan su turno en el disco y la placa de video, y usan unos pocos núcleos aparte.\n•  Si la memoria se está por llenar, les pido la que no usan.\n•  Si ComfyUI u Ollama dejaron un modelo cargado en la placa de video y no están trabajando, les pido que lo suelten. Lo cargan de nuevo cuando los uses.\n•  Cierro los programas que elijas en «Cerrar al jugar», si elegís alguno.\n•  Windows pasa a Alto rendimiento, si estaba en un plan más lento y la compu está enchufada.\n•  Yo no limpio ni analizo nada. Solo te aviso si hay un programa de IA abierto, porque ocupa la placa de video. No lo cierro.\n\nNo toco el juego, así que no molesta a los antitrampas. Discord, OBS, Spotify y los programas de tu placa, sonido y periféricos siguen igual. Al salir vuelve todo a como estaba.
+en> When you open a game, whether from Steam, Epic, Xbox or anywhere else:\n\n•  Other programs, including Windows helpers, work at a minimum and give up the processor and memory: the game always goes first. They also wait their turn for the disk and the graphics card, and use just a few separate cores.\n•  If memory is about to fill up, I ask them for what they don't use.\n•  If ComfyUI or Ollama left a model loaded on the graphics card and aren't working, I ask them to let it go. They load it again when you use them.\n•  I close the programs you choose in “Close when gaming”, if you choose any.\n•  Windows switches to High performance, if it was on a slower plan and the computer is plugged in.\n•  I don't clean or analyze anything. I only tell you if an AI program is open, because it takes up the graphics card. I don't close it.\n\nI don't touch the game, so it doesn't bother anti-cheats. Discord, OBS, Spotify and your card, sound and peripheral programs stay the same. When you exit, everything goes back to how it was.
+
+es> Terminó {0}: dejé todo como estaba.
+en> {0} ended: I left everything how it was.
+
+es> {0} no va a andar de manera óptima
+en> {0} won't run at its best
+
+es> {0}. Tocá para ver el historial.
+en> {0}. Tap to see the history.
+
+es> Ya estoy midiendo: abrí el juego y jugá normal.
+en> I'm already measuring: open the game and play normally.
+
+es> 1.  Tocá «Empezar» y aceptá el permiso de Windows: hace falta para contar las imágenes.\n2.  Abrí el juego y entrá a una partida.\n3.  Jugá normal unos tres minutos, sin cambiar de ventana.\n\nMientras tanto prendo y apago el modo juego dos veces, y comparo. Cuando salgas del juego te aviso cómo dio. No cierro ningún programa.
+en> 1.  Tap “Start” and accept the Windows permission: it's needed to count the frames.\n2.  Open the game and enter a match.\n3.  Play normally for about three minutes, without switching windows.\n\nMeanwhile I turn game mode on and off twice, and compare. When you exit the game I'll tell you how it went. I don't close any program.
+
+es> Tus mediciones:
+en> Your measurements:
+
+es> No diste el permiso de Windows, así que no medí nada.
+en> You didn't give the Windows permission, so I didn't measure anything.
+
+es> Probé tres veces: podés medirlo desde Diagnóstico.
+en> I tried three times: you can measure it from Diagnostics.
+
+es> Está {0}. Con el modo juego puesto, en cada partida:\n\n•  Cuento los FPS y miro la placa, la memoria y lo que trabaja de fondo.\n•  Si el juego va lento o da tirones, aprieto más ahí mismo. Al salir todo vuelve a como estaba.\n•  Al cerrarlo corrijo lo que falte en Windows, y en la partida siguiente compruebo si sirvió. Si anduvo peor, lo deshago.\n•  La primera vez en cada juego comparo los FPS con y sin modo juego. Son unos cuatro minutos y se repite una vez por mes.\n\nSolo lo hago si Windows no necesita mostrarte su cartel de permiso en medio de la partida.
+en> It's {0}. With game mode on, in every session:\n\n•  I count the FPS and watch the card, the memory and what works in the background.\n•  If the game runs slow or stutters, I tighten things right there. When you exit everything goes back to how it was.\n•  When you close it I fix what's missing in Windows, and in the next session I check whether it helped. If it ran worse, I undo it.\n•  The first time in each game I compare the FPS with and without game mode. It takes about four minutes and repeats once a month.\n\nI only do it if Windows doesn't need to show you its permission prompt in the middle of the game.
+
+es> Listo: cierro {0} programas cuando juegues.
+en> Done: I close {0} programs when you play.
+
+es> Quité {0} de la lista. Sigue instalado, y lo recuperás en «Más», «Juegos quitados».
+en> I removed {0} from the list. It's still installed, and you can get it back in “More”, “Removed games”.
+
+es> {0} volvió a la lista.
+en> {0} is back on the list.
+
+es> Volvieron {0} juegos a la lista.
+en> {0} games are back on the list.
+
+es> Listo: guardé el perfil de {0}.
+en> Done: I saved {0}'s profile.
+
+es> Listo: {0} usa lo mismo que los demás juegos.
+en> Done: {0} uses the same as the other games.
+
+es> Es una comparación aproximada con lo que publica el juego en Steam.
+en> It's an approximate comparison with what the game publishes on Steam.
+
+es> Elegí en el juego la región con menos ping. Medí contra centros de datos de Amazon en cada zona: el servidor de tu juego puede dar un poco distinto.
+en> In the game, choose the region with the lowest ping. I measured against Amazon data centers in each area: your game's server may give slightly different results.
+
+es> =Placa de video
+en> =Graphics card
+
+es> =Memoria RAM
+en> =RAM
+
+es> Otro programa ya usa {0}: elegí otra tecla.
+en> Another program already uses {0}: choose another key.
+
+es> {0} las muestra u oculta.
+en> {0} shows or hides them.
+
+es> Libre en {0}
+en> Free on {0}
+
+es> {0} módulos
+en> {0} modules
+
+es> Listo: {0} programas van con prioridad baja.
+en> Done: {0} programs run with low priority.
+
+es> {0}, la última copia es de {1}
+en> {0}, the last copy is from {1}
+
+es> Activo: {0} programas frenados
+en> On: {0} programs held back
+
+es> {0} programas limitados
+en> {0} programs limited
+
+es> {0} días medidos
+en> {0} days measured
+
+es> {0}, el {1} a las {2}
+en> {0}, on {1} at {2}
+
+es> La última vez fue {0}
+en> The last time was {0}
+
+es> {0} (mínimo {1})
+en> {0} (minimum {1})
+
+es> Sin comparar todavía: {0}.
+en> Not compared yet: {0}.
+
+es> Copié las partidas de {0} ({1}).
+en> I copied the saves of {0} ({1}).
+
+es> Copié las partidas de {0}.
+en> I copied the saves of {0}.
+
+es> Listo: {0} volvió a la partida elegida.
+en> Done: {0} went back to the chosen save.
+
+es> Modo trabajo: frené {0} programas{1}. Lo terminás desde Herramientas.
+en> Work mode: I held back {0} programs{1}. You end it from Tools.
+
+es> No pude deshacer el modo trabajo: {0}
+en> I couldn't undo work mode: {0}
+
+es> Vuelven a poder usarlo todos los programas de escritorio ({0}).
+en> All desktop programs can use it again ({0}).
+
+es> Ningún programa de escritorio va a poder usarlo ({0}): tampoco el navegador, ni los de videollamadas o de voz de los juegos. Se devuelve desde acá mismo.
+en> No desktop program will be able to use it ({0}): not the browser either, nor video call or in-game voice programs. You give it back from right here.
+
+es> Listo: devolví el acceso ({0}).
+en> Done: I gave access back ({0}).
+
+es> Listo: quité el acceso ({0}). Si el programa está abierto, cerralo y abrilo de nuevo.
+en> Done: I removed access ({0}). If the program is open, close it and open it again.
+
+es> No puedo borrar «{0}»: {1}.
+en> I can't delete “{0}”: {1}.
+
+es> Voy a borrar {0} ({1}) y no se van a poder recuperar.{2}
+en> I'm going to delete {0} ({1}) and they can't be recovered.{2}
+
+es> Borré {0} ({1}).
+en> I deleted {0} ({1}).
+
+es>  Quedaron {0} sin borrar: {1}, {2}.
+en>  {0} weren't deleted: {1}, {2}.
+
+es>  {0} ya no estaban.
+en>  {0} were already gone.
+
+es>  {0} están en uso: probá de nuevo.
+en>  {0} are in use: try again.
+
+es> Listo: {0} archivos volvieron a su lugar.{1}
+en> Done: {0} files went back to their place.{1}
+
+es> Son {0} de {1}. Desmarcá lo que quieras dejar. Se deshace desde acá mismo.
+en> There are {0} of {1}. Uncheck what you want to leave. You can undo it from right here.
+
+es>  {0} están en uso y quedaron donde estaban.
+en>  {0} are in use and stayed where they were.
+
+es> Listo: ordené {0} archivos.{1}
+en> Done: I organized {0} files.{1}
+
+es> Hay {0} para mirar: {1}. Tocá para ver el detalle.
+en> There are {0} to look at: {1}. Tap to see the details.
+
+es> Explorador
+en> =
+
+es> NitroSweep {0} · los datos se guardan en {1}
+en> NitroSweep {0} · data is stored in {1}
+
+es> Tenés la versión {0}. Las versiones nuevas se publican en GitHub.
+en> You have version {0}. New versions are published on GitHub.
+
+es> Activa: aprendió de {0} decisiones tuyas.
+en> On: it learned from {0} of your decisions.
+
+es> Instalada, aprendiendo: le faltan {0} decisiones tuyas para empezar a opinar.
+en> Installed, learning: it needs {0} more of your decisions before it starts giving opinions.
+
+es> Ordena las sugerencias, se adelanta si el disco se va a llenar y limpia cuando no usás la compu. Ocupa {0}.
+en> It sorts the suggestions, gets ahead if the disk is going to fill up and cleans when you're not using the computer. It takes up {0}.
+
+es> Novedades de la versión {0}
+en> What's new in version {0}
+
+es> Con cada pregunta mando lo que escribas, lo último de la charla y el resumen de tu PC que está en «Qué ve»: discos, memoria, ajustes, y nombres de programas y de juegos. Nada de archivos, rutas ni tu usuario.\n\nTambién le pido consejo solo, con ese mismo resumen y el de tu equipo para jugar: al analizar en Optimizar, al abrir Arranque o Juegos y al terminar una partida, con lo que midió. Lo apagás en Ajustes.\n\nPuede prepararte un plan para limpiar, optimizar o jugar. No cambia nada hasta que lo revises y lo confirmes.\n\nVa al servidor de NitroSweep, que se lo pasa a Gemini, de Google. El servidor no guarda lo que preguntás: solo cuenta cuántas hacés por día, con un código que cambia todos los días en lugar de tu dirección de internet.\n\nGoogle puede usarlo para mejorar sus productos y lo pueden leer personas: no escribas datos personales. También pide ser mayor de 18 años.
+en> With each question I send what you write, the latest part of the chat and the summary of your PC shown in “What it sees”: disks, memory, settings, and names of programs and games. No files, paths or your username.\n\nI also ask it for advice on its own, with that same summary and the one of your gaming hardware: when analyzing in Optimize, when opening Startup or Games and when a session ends, with what it measured. You turn it off in Settings.\n\nIt can prepare a plan to clean, optimize or play. It changes nothing until you review and confirm it.\n\nIt goes to the NitroSweep server, which passes it to Gemini, by Google. The server doesn't store what you ask: it only counts how many questions you ask per day, with a code that changes every day instead of your internet address.\n\nGoogle may use it to improve its products and people may read it: don't write personal data. It also requires you to be over 18.
+
+es> ¿Qué querés saber de tu PC?
+en> What do you want to know about your PC?
+
+es> Miro el espacio, la memoria, los discos, el arranque y las mejoras pendientes, y te contesto con eso. Puedo equivocarme: los datos exactos están en cada página.
+en> I look at the space, the memory, the disks, startup and pending improvements, and answer with that. I can be wrong: the exact data is on each page.
+
+es> Pedime que limpie, que optimice o que prepare la PC para jugar: te armo el plan y no cambio nada hasta que lo confirmes. La charla no se guarda en esta PC.
+en> Ask me to clean, to optimize or to get the PC ready for gaming: I put the plan together and change nothing until you confirm it. The chat isn't saved on this PC.
+
+es> Gemini está revisando tu partida de {0}…
+en> Gemini is reviewing your {0} session…
+
+es> Gemini no pudo revisar: {0}
+en> Gemini couldn't review: {0}
+
+es> Gemini revisó tu partida de {0}
+en> Gemini reviewed your {0} session
+
+es> {0}. Lo ves en {1}.
+en> {0}. You can see it in {1}.
+
+es> La limpieza no se puede deshacer, pero los programas vuelven a crear eso solos.
+en> The cleanup can't be undone, but programs create all that again on their own.
+
+es> Lo que va a la cuarentena lo podés restaurar durante {0} días.
+en> What goes to quarantine can be restored for {0} days.
+
+es> Los cambios de Windows y del arranque se pueden deshacer.
+en> Windows and startup changes can be undone.
+
+es> Windows te puede pedir permiso.
+en> Windows may ask for your permission.
+
+es> Plan hecho. {0}
+en> Plan done. {0}
+
+es> lo que hago sola
+en> what I do on my own
+
+es> Encontré {0} en la cuarentena que no figuraban en la lista. Ya los podés restaurar.
+en> I found {0} in quarantine that weren't on the list. You can restore them now.
+
+es> actualización
+en> update
+
+es> guardián
+en> guard
+
+es>  hora
+en>  hour
+
+es>  horas
+en>  hours
+
+es> Lo apagaste hace {0} y la PC está sin antivirus. Tocá para encenderlo.
+en> You turned it off {0} ago and the PC has no antivirus. Tap to turn it on.
+
+es> {0}. Para quitarlo otra vez, entrá a Optimizar, «Quitar procesos».
+en> {0}. To remove it again, go to Optimize, “Remove processes”.
+
+es> {0} quiso volver a abrirse solo.
+en> {0} tried to open on its own again.
+
+es> Fueron {0}. Tocá para verlos y dejarlos como estaban.
+en> There were {0}. Tap to see them and put them back how they were.
+
+es> La última copia es de hace {0} días. Tocá para hacer una nueva.
+en> The last copy is from {0} days ago. Tap to make a new one.
+
+es> Hice {0} mejoras
+en> I made {0} improvements
+
+es> {0}: {1}. Tocá para verlas o deshacerlas.
+en> {0}: {1}. Tap to see or undo them.
+
+es> Son {0}. Tocá para revisarlas.
+en> There are {0}. Tap to review them.
+
+es> Encontré {0} en cosas que probablemente no uses. Tocá para revisarlo.
+en> I found {0} in things you probably don't use. Tap to review it.
+
+es> Un programa de IA tenía un modelo cargado sin usar. Le pedí que lo soltara y quedaron {0} más de memoria.
+en> An AI program had an unused model loaded. I asked it to let it go and there's {0} more memory available.
+
+es> {0}. Ocupaban {1}. Si querés que alguno quede abierto, desmarcalo en «Qué trabaja de fondo».
+en> {0}. They were taking up {1}. If you want one to stay open, uncheck it in “What works in the background”.
+
+es> Avance
+en> =
+
+es> Rapido
+en> =
+
+es> guardar el lugar
+en> save the position
+
+es> llamar al guardián
+en> call the guard
+
+es> Avisados
+en> =
+
+es> Pista
+en> =
+
+es>  Última guardia: {0}.
+en>  Last watch: {0}.
+
+es> Está trabajando. Al cerrar la ventana queda en la bandeja ocupando muy poca memoria, y se encarga de: {0}.{1}
+en> It's working. When you close the window it stays in the tray using very little memory, and takes care of: {0}.{1}
+
+es> cada minuto
+en> every minute
+
+es> Me actualicé a la versión {0}.
+en> I updated to version {0}.
+
+es> más tarde.
+en> later.
+
+es> en 3 días.
+en> in 3 days.
+
+es> No pude instalar la versión {0}: {1} Vuelvo a probar {2}
+en> I couldn't install version {0}: {1} I'll try again {2}
+
+es> No pude instalar la versión {0}
+en> I couldn't install version {0}
+
+es> {0} Sigo en la {1} y vuelvo a probar {2}
+en> {0} I'm staying on {1} and will try again {2}
+
+es> No pude buscar versiones nuevas: {0}
+en> I couldn't look for new versions: {0}
+
+es> Vuelvo a la versión {0}…
+en> Going back to version {0}…
+
+es> Tenés la última versión ({0}).
+en> You have the latest version ({0}).
+
+es> Bajo la versión anterior a la {0}, compruebo que la haya firmado el autor, me cierro, la instalo y vuelvo.\n\nTus ajustes y la cuarentena quedan igual. No vuelvo a instalar sola la {1}: solo una versión más nueva que ella.
+en> I download the version before {0}, check that the author signed it, close, install it and come back.\n\nYour settings and quarantine stay the same. I won't install {1} on my own again: only a version newer than it.
+
+es>  Windows te pide permiso por última vez: después me actualizo sola.
+en>  Windows asks for your permission one last time: after that I update on my own.
+
+es> La versión {0} está lista. Tocá para ver qué trae e instalarla.{1}
+en> Version {0} is ready. Tap to see what it brings and install it.{1}
+
+es> Volviendo a la versión 
+en> Going back to version 
+
+es> Actualizando a la versión 
+en> Updating to version 
+
+es> No pude instalar la versión {0}: {1}
+en> I couldn't install version {0}: {1}
+
+es> Instalar la versión {0}
+en> Install version {0}
+
+es> Está lista la versión {0}
+en> Version {0} is ready
+
+es> Windows te pide permiso por última vez: después me actualizo sola.
+en> Windows asks for your permission one last time: after that I update on my own.
+
+es> Tarda unos segundos.
+en> It takes a few seconds.
+
+es> Me cierro, la instalo y vuelvo. {0}
+en> I'll close, install it and come back. {0}
+
+es> Empiezo en {0} s. {1}
+en> I'll start in {0} s. {1}
+
+es> Apenas dejes de usarme la instalo sola. {0}
+en> As soon as you stop using me I'll install it on my own. {0}
+
+es> Qué trae la versión {0}
+en> What version {0} brings
+
+es> Contar esta PC entre las que usan cada versión
+en> Count this PC among those using each version
+
+es> Una vez por día mando mi número de versión y un código al azar, para saber cuántas PC están al día. No mando nada tuyo ni de tu PC.
+en> Once a day I send my version number and a random code, to know how many PCs are up to date. I don't send anything about you or your PC.
+
+igual> Codigo

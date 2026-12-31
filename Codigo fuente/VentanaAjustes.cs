@@ -28,7 +28,8 @@ public sealed partial class MainWindow
         { "Animaciones", "Animaciones de la interfaz" },
         { "PuntoRestauracion", "Crear un punto de restauración de Windows antes de varios cambios que piden permiso" },
         { "VigilarInstalaciones", "Anotar qué deja cada programa que instalo, para quitarlo completo" },
-        { "ActualizarSolo", "Actualizarme sola cuando salga una versión nueva" } };
+        { "ActualizarSolo", "Actualizarme sola cuando salga una versión nueva" },
+        { "ContarVersion", "Contar esta PC entre las que usan cada versión" } };
 
     private CardPanel SetCard(string title, string subtitle, double height)
     {
@@ -98,16 +99,17 @@ public sealed partial class MainWindow
         setAi = SetCard("IA local", "Opcional. Aprende qué sugerencias aceptás y elige el mejor momento para limpiar. Funciona sin internet.", 196); aiState = SetText("", "Body", "", 22, 84); aiDetail = SetText("", "Small", "muted", 22, 108); setAi.Controls.Add(aiState); setAi.Controls.Add(aiDetail);
         aiOn = Main_("Instalar la IA", 0xE99A, () => Learn(true)); aiOn.Margin = Pad(8, 0, 0, 0); aiOff = Button_("Desinstalar la IA", 0xE738, () => { if (Ask("Desinstalar la IA", "Borro el modelo y todo lo que aprendió. Las sugerencias vuelven a ordenarse solo con reglas y la limpieza automática pasa a ser una vez por semana.", "Desinstalar", "Cancelar", null, 468)) Learn(false); }, 8); SetFlow(setAi, 147, aiOn, aiOff);
 
-        setUpdate = SetCard("Actualizaciones", "Tenés la versión " + version + ". Las versiones nuevas se publican en GitHub.", 250); SetCheck(setUpdate, "ActualizarSolo", 80, on => Put("ActualizarSolo", on));
+        setUpdate = SetCard("Actualizaciones", "Tenés la versión " + version + ". Las versiones nuevas se publican en GitHub.", 306); SetCheck(setUpdate, "ActualizarSolo", 80, on => Put("ActualizarSolo", on));
         setUpdate.Controls.Add(SetText("Me fijo al abrirme y cada 5 minutos. Espero a quedar libre y la instalo sola. Si lo apagás, te aviso igual y la instalás vos.", "Small", "muted", 42, 106));
+        SetCheck(setUpdate, "ContarVersion", 136, on => Put("ContarVersion", on)); setUpdate.Controls.Add(SetText("Una vez por día mando mi número de versión y un código al azar, para saber cuántas PC están al día. No mando nada tuyo ni de tu PC.", "Small", "muted", 42, 162));
         var link = new LinkLabel { Text = Preferences.Site.Substring(8), AutoSize = true, Font = Font_("Body"), UseMnemonic = false, LinkBehavior = LinkBehavior.HoverUnderline, Margin = Pad(14, 9, 0, 0) }; link.LinkClicked += delegate { Launch(Preferences.Site); };
-        SetFlow(setUpdate, 152, Button_("Buscar ahora", 0xE72C, () => { if (Launcher.Length == 0) statusText.Text = "Las actualizaciones funcionan solo desde el programa compilado."; else LookForUpdate(true, false, false); }, 8), Button_("Novedades", 0xE946, () => ShowNews(""), 8), link);
-        FlowLayoutPanel move = SetFlow(setUpdate, 196, Button_("Volver a la anterior", 0xE7A7, GoBack, 8)); if (ForAll()) move.Controls.Add(Button_("Actualizarme sin pedir permiso", 0xE945, MoveInstall, 8));
+        SetFlow(setUpdate, 208, Button_("Buscar ahora", 0xE72C, () => { if (Launcher.Length == 0) statusText.Text = "Las actualizaciones funcionan solo desde el programa compilado."; else LookForUpdate(true, false, false); }, 8), Button_("Novedades", 0xE946, () => ShowNews(""), 8), link);
+        FlowLayoutPanel move = SetFlow(setUpdate, 252, Button_("Volver a la anterior", 0xE7A7, GoBack, 8)); if (ForAll()) move.Controls.Add(Button_("Actualizarme sin pedir permiso", 0xE945, MoveInstall, 8));
 
         Maker.Stack(setScroll, new Control[] { setAuto, Maker.Box(DockStyle.Top, 14, ""), setAi, Maker.Box(DockStyle.Top, 14, ""), setLevels, Maker.Box(DockStyle.Top, 14, ""), setFolders, Maker.Box(DockStyle.Top, 14, ""), setUpdate, Maker.Box(DockStyle.Top, 14, ""), setData }); Maker.Stack(info.Body, new Control[] { top.Panel, setScroll }); setAuto.SizeChanged += delegate { if (!setFlowing) { setFlowing = true; try { SetRoom(false); } finally { setFlowing = false; } } };
     }
     private static readonly string[] languages = { "auto", "es", "en" }, letters = { "Pequena", "Mediana", "Grande" };
-    private void Launch2(string what, string with) { try { using (System.Diagnostics.Process.Start(what, with)) { } } catch (Exception) { statusText.Text = "No pude abrirlo."; } }
+    private Action<string, string> starter = null; private void Launch2(string what, string with) { try { if (starter != null) { starter(what, with); return; } using (System.Diagnostics.Process.Start(what, with)) { } } catch (Exception) { statusText.Text = "No pude abrirlo."; } }
 
     // ---- Carpetas: una lista al lado de la otra o, si la tarjeta es angosta, una debajo de la otra.
 

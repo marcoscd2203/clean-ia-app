@@ -566,7 +566,7 @@ public sealed partial class MainWindow : Form
         PageInfo info = Array.Find(all, p => p.Name == "Inicio"); PageHeader top = Header_(info); bool pilot = On("Bandeja"); var parts = new List<Control> { top.Panel }; BuildScore(top);
         if (!pilot)
         {
-            CardPanel invite = Maker.Card(18, "accent"); invite.Dock = DockStyle.Top; invite.Height = S(80); FlowLayoutPanel side = Maker.Flow(DockStyle.Right); ModernButton go = Maker.Button("Activar", ((char)0xE945).ToString(), true, Font_("Strong"), Font_("Icon")); go.Click += delegate { Open("Ajustes"); }; side.Controls.Add(go);
+            CardPanel invite = Maker.Card(18, "accent"); invite.Dock = DockStyle.Top; invite.Height = S(80); FlowLayoutPanel side = Maker.Flow(DockStyle.Right); ModernButton go = Maker.Button("Activar", ((char)0xE945).ToString(), true, Font_("Strong"), Font_("Icon")); go.Click += delegate { SetAutonomy(true); }; side.Controls.Add(go);
             Maker.Banner(invite, ((char)0xE99A).ToString(), Font_("IconBig"), Maker.Label("Dejalo en piloto automático", Font_("Section"), "", true), Maker.Label("Me quedo en la bandeja y limpio solo lo seguro. Lo demás te lo sugiero.", Font_("Body"), "muted", true), side); parts.Add(invite); parts.Add(Maker.Box(DockStyle.Top, 14, ""));
         }
         BuildTuneBanner(parts);
@@ -812,7 +812,7 @@ public sealed partial class MainWindow : Form
         System.Threading.Tasks.Task.Factory.StartNew(() =>
         {
             List<Suggestion> some = null; string failed = null; try { some = new Suggester(folder).Find(Say); } catch (Exception fault) { failed = fault.Message; }
-            Back(() => { Busy(false); if (failed != null) { statusText.Text = "No pude buscar sugerencias: " + failed; Opened(); return; } Progress_(0.88); thoughts = some; thoughts.AddRange(Known(some)); statusText.Text = before; IdeasChanged(); if (apps == null) { afterScan = before; ScanApps(); } else if (startsAgain) ScanStarts(() => before, "Mirando qué arranca con Windows…"); startsAgain = false; if (Loaded && !working) Scanned(); });
+            Back(() => { Busy(false); if (failed != null) { statusText.Text = "No pude buscar sugerencias: " + failed; Opened(); return; } Progress_(0.88); thoughts = some; thoughts.AddRange(Known(some)); Put("UltimoAnalisis", DateTime.Now.ToString("o")); statusText.Text = before; IdeasChanged(); if (apps == null) { afterScan = before; ScanApps(); } else if (startsAgain) ScanStarts(() => before, "Mirando qué arranca con Windows…"); startsAgain = false; if (Loaded && !working) Scanned(); });
         });
     }
     private void IdeasChanged() { if (ideas != null) FillIdeas(); if (heroValue != null) ShowHome(); if (kept != null) ShowQuarantine(); else Badges(); }

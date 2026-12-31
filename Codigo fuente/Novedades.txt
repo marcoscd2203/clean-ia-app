@@ -1,8 +1,11 @@
 ﻿# Novedades de cada versión. La app las muestra después de actualizarse y salen en el Release de GitHub.
-## 2.36.13
+## 3.0.0
+- Me rehice por dentro para ser mucho más liviana: abierta uso cerca de un tercio de la memoria que usaba, y abro más rápido. Me ves igual y hago todo lo de siempre.
+- Con la ventana cerrada queda solo un guardián chico, de unos 25 MB, que vigila y te avisa.
+- Optimizar vuelve a poder agrupar los servicios de Windows: antes fallaba siempre.
+- Una vez por día mando mi número de versión y un código al azar, para saber cuántas PC están al día. No mando nada tuyo ni de tu PC, y lo apagás en Ajustes › Actualizaciones.
 - Con la ventana cerrada busco sugerencias una vez por día como mucho. Antes, si no encontraba 1 GB para avisarte, repetía el análisis completo cada pocas horas.
 - Después de una limpieza automática ya no vuelvo a analizar toda la PC si no tenés la ventana abierta: menos disco y menos procesador.
-
 ## 2.36.12
 - Si GitHub no me deja preguntar por versiones nuevas porque tu conexión ya hizo muchas consultas, las bajo por otro camino, con la misma comprobación de firma.
 - Si una descarga falla, vuelvo a probar en una hora. Antes podía tardar hasta seis.

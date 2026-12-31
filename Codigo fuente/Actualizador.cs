@@ -268,6 +268,22 @@ if (__REOPEN__) { Start-Process -FilePath $exe -ArgumentList __REOPEN__ } else {
         using (Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"), "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -EncodedCommand " + code) { UseShellExecute = true, WindowStyle = ProcessWindowStyle.Hidden })) { }
         Records.Log(folder, "Actualización", "versión " + update.Version, 0, "instalador " + update.Kind + " iniciado" + (asked ? " a pedido" : ", sola"));
     }
+    // ---- Cuántas PC tienen cada versión
+
+    // Una vez por día, y al cambiar de versión, le dice al servidor de la app un código al azar y la versión. Nada más: ni el nombre de la PC, ni qué tiene. Va en un archivo aparte de los ajustes, que se pueden llevar a otra PC.
+    public Action<string, string> Tell = Post; private string CountFile { get { return Path.Combine(folder, "version-avisada.json"); } }
+    public bool CountDue(string version, DateTime now) { Version made; if (!System.Version.TryParse(version, out made)) return false; Hashtable last = Data.Read(CountFile); return last["Version"] as string != version || Read_.When(last["Fecha"]).Date != now.Date; }
+    public void Count(string version, DateTime now)
+    {
+        string code = Data.Read(CountFile)["Codigo"] as string ?? ""; if (!Regex.IsMatch(code, "^[0-9a-f]{32}$")) code = Guid.NewGuid().ToString("N");
+        Tell(Assistant.Server + "/v1/version", Data.Write(new Hashtable { { "codigo", code }, { "version", version } })); Data.Update(CountFile, old => new Hashtable { { "Codigo", code }, { "Version", version }, { "Fecha", now.ToString("o") } });
+    }
+    private static void Post(string url, string text)
+    {
+        ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12; var made = (HttpWebRequest)WebRequest.Create(url); made.AllowAutoRedirect = false; made.Timeout = made.ReadWriteTimeout = 15000; byte[] bytes = Encoding.UTF8.GetBytes(text); made.Method = "POST"; made.ContentType = "application/json"; made.ContentLength = bytes.Length;
+        using (Stream to = made.GetRequestStream()) to.Write(bytes, 0, bytes.Length); using (made.GetResponse()) { }
+    }
+
     // Lo que dejó la última actualización; se lee una sola vez.
     public UpdateEnd Outcome()
     {

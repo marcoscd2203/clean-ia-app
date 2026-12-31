@@ -3,6 +3,7 @@ using System;
 using System.Collections;
 using System.Diagnostics;
 using System.Drawing;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
@@ -32,8 +33,16 @@ public sealed partial class MainWindow
         else if (end != null) { Put("ActualizacionFallida", new Hashtable { { "Version", end.Version }, { "Fecha", DateTime.Now.ToString("o") }, { "Ocupado", end.Busy } }); string when = end.Busy ? "más tarde." : "en 3 días."; afterText = "No pude instalar la versión " + end.Version + ": " + end.Message + " Vuelvo a probar " + when; SendNote("No pude instalar la versión " + end.Version, end.Message + " Sigo en la " + version + " y vuelvo a probar " + when); }
         updateTimer.Start(); UpdateTick();
     }
+    private DateTime countNext;
+    // Si no hay internet o el servidor no contesta, prueba más tarde sin decir nada.
+    private void CountMe()
+    {
+        if (!Live || Launcher.Length == 0 || exiting || DateTime.Now < countNext) return; countNext = DateTime.Now.AddHours(1); Fresh(); if (!On("ContarVersion")) return; var by = new Updates(folder); if (!by.CountDue(version, DateTime.Now)) return;
+        string mine = version; ThreadPool.QueueUserWorkItem(delegate { try { by.Count(mine, DateTime.Now); } catch (Exception) { } });
+    }
     private void UpdateTick()
     {
+        CountMe();
         if (finding != null) { Found(); return; } if (update != null) { InstallUpdate(false); if (update == null || updateAt != DateTime.MinValue || updateAsked) return; }
         // Con «Actualizarme sola» apagado también miro: la ofrezco, y la instala quien usa la PC. Si una queda esperando y sale otra, vale la última.
         if (Launcher.Length == 0 || exiting) return; string known = update != null ? update.Version : version;

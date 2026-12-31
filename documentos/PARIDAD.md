@@ -1,6 +1,6 @@
 # Que no se pierda nada
 
-Lo que tiene la versión completa y si ya está en la ventana en C#: **465 de 548**. La lista la hace `Paridad.ps1` desde el código; acá se marca con una x, a mano y después de probarlo.
+Lo que tiene la versión completa y si ya está en la ventana en C#: **549 de 549**. La lista la hace `Paridad.ps1` desde el código; acá se marca con una x, a mano y después de probarlo.
 
 La versión completa no se saca hasta que esté todo marcado: lo controla `Pruebas/Paridad.Tests.ps1`.
 
@@ -14,18 +14,18 @@ La versión completa no se saca hasta que esté todo marcado: lo controla `Prueb
 
 - [x] Botón: Gemini
 
-## Marco (0 de 3)
+## Marco (3 de 3)
 
-- [ ] Botón: Qué trae
-- [ ] Botón: Más tarde
-- [ ] Botón: Actualizar ahora
+- [x] Botón: Qué trae
+- [x] Botón: Más tarde
+- [x] Botón: Actualizar ahora
 
-## Inicio (5 de 8)
+## Inicio (8 de 8)
 
 - [x] Pestaña: Inicio
-- [ ] Botón: Activar
-- [ ] Botón: Más tarde
-- [ ] Botón: Ver mejoras
+- [x] Botón: Activar
+- [x] Botón: Más tarde
+- [x] Botón: Ver mejoras
 - [x] Botón: Limpiar ahora
 - [x] Columna: Qué
 - [x] Columna: Cuánto
@@ -226,10 +226,10 @@ La versión completa no se saca hasta que esté todo marcado: lo controla `Prueb
 - [x] Columna: Archivos
 - [x] Columna: Tipo
 
-## Cuarentena (8 de 9)
+## Cuarentena (9 de 9)
 
 - [x] Pestaña: Cuarentena
-- [ ] Botón: Restaurar
+- [x] Botón: Restaurar
 - [x] Botón: Eliminar ahora
 - [x] Botón: Vaciar cuarentena
 - [x] Columna: Nombre
@@ -249,25 +249,25 @@ La versión completa no se saca hasta que esté todo marcado: lo controla `Prueb
 
 - [x] Pestaña: Ajustes
 
-## Ventana New-FolderBox (1 de 2)
+## Ventana New-FolderBox (2 de 2)
 
-- [ ] Botón: Agregar
+- [x] Botón: Agregar
 - [x] Botón: Quitar
 
-## Ventana Build-SettingsPage (27 de 36)
+## Ventana Build-SettingsPage (36 de 36)
 
 - [x] Tarjeta: Modo autónomo
 - [x] Casilla: Limpiar solo lo que está en nivel Automático, sin preguntar
-- [ ] Casilla: Quedarme en la bandeja y arrancar con Windows
+- [x] Casilla: Quedarme en la bandeja y arrancar con Windows
 - [x] Número: Limpiar también cuando queden menos de
 - [x] Número: Vaciar de la Papelera lo que tenga más de
 - [x] Número: Borrar definitivamente de la cuarentena después de
 - [x] Número: Sugerir archivos que no usás hace más de
 - [x] Casilla: No molestar mientras jugás, presentás o usás algo en pantalla completa
-- [ ] Casilla: Abrirme con Ctrl+Alt+L desde cualquier lado
-- [ ] Casilla: Abrirme siempre como administrador
+- [x] Casilla: Abrirme con Ctrl+Alt+L desde cualquier lado
+- [x] Casilla: Abrirme siempre como administrador
 - [x] Casilla: Mandarme un resumen cada semana: lo que liberé, cómo viene el disco y qué creció
-- [ ] Casilla: Agregar «Analizar con NitroSweep» al clic derecho de las carpetas
+- [x] Casilla: Agregar «Analizar con NitroSweep» al clic derecho de las carpetas
 - [x] Casilla: Que Gemini me ayude solo: al analizar, al abrir Arranque o Juegos y al terminar una partida
 - [x] Casilla: Animaciones de la interfaz
 - [x] Casilla: Crear un punto de restauración de Windows antes de varios cambios que piden permiso
@@ -277,8 +277,8 @@ La versión completa no se saca hasta que esté todo marcado: lo controla `Prueb
 - [x] Lista: Carpetas vigiladas
 - [x] Lista: Nunca tocar
 - [x] Tarjeta: Datos y registro
-- [ ] Botón: Abrir registro
-- [ ] Botón: Abrir carpeta de datos
+- [x] Botón: Abrir registro
+- [x] Botón: Abrir carpeta de datos
 - [x] Botón: Olvidar lo aprendido
 - [x] Botón: Ver el historial
 - [x] Botón: Exportar ajustes
@@ -288,10 +288,10 @@ La versión completa no se saca hasta que esté todo marcado: lo controla `Prueb
 - [x] Botón: Desinstalar la IA
 - [x] Tarjeta: Actualizaciones
 - [x] Casilla: Actualizarme sola cuando salga una versión nueva
-- [ ] Botón: Buscar ahora
+- [x] Botón: Buscar ahora
 - [x] Botón: Novedades
-- [ ] Botón: Volver a la anterior
-- [ ] Botón: Actualizarme sin pedir permiso
+- [x] Botón: Volver a la anterior
+- [x] Botón: Actualizarme sin pedir permiso
 
 ## Ventana Show-MovedFolders (3 de 3)
 
@@ -342,7 +342,7 @@ La versión completa no se saca hasta que esté todo marcado: lo controla `Prueb
 - [x] Casilla: Mostrarlas cuando juego
 - [x] Casilla: Usar las teclas
 
-## Ventanas y avisos (110 de 117)
+## Ventanas y avisos (117 de 117)
 
 - [x] Función: Show-Dialog
 - [x] Función: Show-Error
@@ -454,25 +454,25 @@ La versión completa no se saca hasta que esté todo marcado: lo controla `Prueb
 - [x] Función: Show-GameCheck
 - [x] Función: Show-PanelDialog
 - [x] Función: Show-News
-- [ ] Función: Show-NewsIfUpdated
-- [ ] Función: Show-Balloon
-- [ ] Función: Open-Window
-- [ ] Función: Show-Ready
-- [ ] Función: Show-Main
-- [ ] Función: Show-GuardState
-- [ ] Función: Show-PendingNotes
+- [x] Función: Show-NewsIfUpdated
+- [x] Función: Show-Balloon
+- [x] Función: Open-Window
+- [x] Función: Show-Ready
+- [x] Función: Show-Main
+- [x] Función: Show-GuardState
+- [x] Función: Show-PendingNotes
 
-## Teclado (2 de 4)
+## Teclado (4 de 4)
 
-- [ ] Tecla: Delete
-- [ ] Tecla: Enter
+- [x] Tecla: Delete
+- [x] Tecla: Enter
 - [x] Tecla: K
 - [x] Tecla: F5
 
-## Ajustes guardados (23 de 80)
+## Ajustes guardados (81 de 81)
 
 - [x] Ajuste: AutoLimpieza
-- [ ] Ajuste: Bandeja
+- [x] Ajuste: Bandeja
 - [x] Ajuste: UmbralGB
 - [x] Ajuste: DiasCuarentena
 - [x] Ajuste: DiasPapelera
@@ -481,56 +481,57 @@ La versión completa no se saca hasta que esté todo marcado: lo controla `Prueb
 - [x] Ajuste: Exclusiones
 - [x] Ajuste: CarpetasVigiladas
 - [x] Ajuste: UltimaAutoLimpieza
-- [ ] Ajuste: UltimoAvisoSugerencias
-- [ ] Ajuste: UltimoAnalisis
-- [ ] Ajuste: TemaOscuro
-- [ ] Ajuste: ActualizarSolo
-- [ ] Ajuste: UltimaBusquedaActualizacion
-- [ ] Ajuste: ActualizacionFallida
-- [ ] Ajuste: InstalacionesIA
-- [ ] Ajuste: AtajoGlobal
-- [ ] Ajuste: Administrador
-- [ ] Ajuste: NoMolestar
-- [ ] Ajuste: UltimoResumenMensual
-- [ ] Ajuste: AppsIgnoradas
+- [x] Ajuste: UltimoAvisoSugerencias
+- [x] Ajuste: UltimoAnalisis
+- [x] Ajuste: TemaOscuro
+- [x] Ajuste: ActualizarSolo
+- [x] Ajuste: ContarVersion
+- [x] Ajuste: UltimaBusquedaActualizacion
+- [x] Ajuste: ActualizacionFallida
+- [x] Ajuste: InstalacionesIA
+- [x] Ajuste: AtajoGlobal
+- [x] Ajuste: Administrador
+- [x] Ajuste: NoMolestar
+- [x] Ajuste: UltimoResumenMensual
+- [x] Ajuste: AppsIgnoradas
 - [x] Ajuste: VistaAplicaciones
 - [x] Ajuste: VistaDisco
-- [ ] Ajuste: VistaOptimizar
+- [x] Ajuste: VistaOptimizar
 - [x] Ajuste: OrdenAplicaciones
-- [ ] Ajuste: UltimaVersionVista
-- [ ] Ajuste: VersionOmitida
-- [ ] Ajuste: UltimoAvisoDisco
-- [ ] Ajuste: ResumenSemanal
+- [x] Ajuste: UltimaVersionVista
+- [x] Ajuste: VersionOmitida
+- [x] Ajuste: UltimoAvisoDisco
+- [x] Ajuste: ResumenSemanal
 - [x] Ajuste: Animaciones
-- [ ] Ajuste: UltimoResumenSemanal
-- [ ] Ajuste: AnalisisVisto
-- [ ] Ajuste: OptimizarSolo
-- [ ] Ajuste: Usos
-- [ ] Ajuste: ModoJuego
-- [ ] Ajuste: MedirFps
+- [x] Ajuste: UltimoResumenSemanal
+- [x] Ajuste: AnalisisVisto
+- [x] Ajuste: OptimizarSolo
+- [x] Ajuste: Usos
+- [x] Ajuste: ModoJuego
+- [x] Ajuste: MedirFps
 - [x] Ajuste: Letra
-- [ ] Ajuste: PuntoRestauracion
-- [ ] Ajuste: VigilarInstalaciones
-- [ ] Ajuste: DormirFondo
-- [ ] Ajuste: CerrarSinUso
-- [ ] Ajuste: DormirSi
-- [ ] Ajuste: DormirNo
-- [ ] Ajuste: JuegosSi
-- [ ] Ajuste: JuegosNo
-- [ ] Ajuste: JuegosOcultos
-- [ ] Ajuste: CerrarAlJugar
-- [ ] Ajuste: PerfilesJuego
-- [ ] Ajuste: ArranqueApagado
+- [x] Ajuste: PuntoRestauracion
+- [x] Ajuste: VigilarInstalaciones
+- [x] Ajuste: DormirFondo
+- [x] Ajuste: CerrarSinUso
+- [x] Ajuste: DormirSi
+- [x] Ajuste: DormirNo
+- [x] Ajuste: JuegosSi
+- [x] Ajuste: JuegosNo
+- [x] Ajuste: JuegosOcultos
+- [x] Ajuste: CerrarAlJugar
+- [x] Ajuste: PerfilesJuego
+- [x] Ajuste: ArranqueApagado
 - [x] Ajuste: Limitados
-- [ ] Ajuste: Tareas
-- [ ] Ajuste: MirarPicos
-- [ ] Ajuste: UltimoAvisoCalor
-- [ ] Ajuste: UltimoAvisoOptimizar
-- [ ] Ajuste: UltimoAvisoCierre
-- [ ] Ajuste: AltoDetalle
-- [ ] Ajuste: AltoResumen
-- [ ] Ajuste: UltimoAvisoDefender
-- [ ] Ajuste: UltimoAvisoBar
+- [x] Ajuste: Tareas
+- [x] Ajuste: MirarPicos
+- [x] Ajuste: UltimoAvisoCalor
+- [x] Ajuste: UltimoAvisoOptimizar
+- [x] Ajuste: UltimoAvisoCierre
+- [x] Ajuste: AltoDetalle
+- [x] Ajuste: AltoResumen
+- [x] Ajuste: UltimoAvisoDefender
+- [x] Ajuste: UltimoAvisoBar
 - [x] Ajuste: AsistenteAcepto
 - [x] Ajuste: AsistentePermiso
 - [x] Ajuste: GeminiAyuda
@@ -538,18 +539,18 @@ La versión completa no se saca hasta que esté todo marcado: lo controla `Prueb
 - [x] Ajuste: VentTodos
 - [x] Ajuste: VentUno
 - [x] Ajuste: VentPrestado
-- [ ] Ajuste: PanelJuego
-- [ ] Ajuste: PanelEsquina
-- [ ] Ajuste: PanelDatos
-- [ ] Ajuste: PanelBarra
-- [ ] Ajuste: PanelTamano
-- [ ] Ajuste: PanelColor
-- [ ] Ajuste: PanelFondo
-- [ ] Ajuste: PanelTeclas
-- [ ] Ajuste: PanelVisto
-- [ ] Ajuste: TeclaActivar
-- [ ] Ajuste: TeclaMostrar
-- [ ] Ajuste: TeclaEsquina
+- [x] Ajuste: PanelJuego
+- [x] Ajuste: PanelEsquina
+- [x] Ajuste: PanelDatos
+- [x] Ajuste: PanelBarra
+- [x] Ajuste: PanelTamano
+- [x] Ajuste: PanelColor
+- [x] Ajuste: PanelFondo
+- [x] Ajuste: PanelTeclas
+- [x] Ajuste: PanelVisto
+- [x] Ajuste: TeclaActivar
+- [x] Ajuste: TeclaMostrar
+- [x] Ajuste: TeclaEsquina
 - [x] Ajuste: Idioma
 
 ## Mejoras (75 de 75)

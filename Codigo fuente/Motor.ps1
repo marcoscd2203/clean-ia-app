@@ -215,6 +215,7 @@ function Read-Settings {
         UltimoAnalisis = $null
         TemaOscuro = $null
         ActualizarSolo = $true
+        ContarVersion = $true
         UltimaBusquedaActualizacion = $null
         ActualizacionFallida = $null
         InstalacionesIA = $null
