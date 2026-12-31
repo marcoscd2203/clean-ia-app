@@ -31,7 +31,7 @@
 
 🇬🇧 **NitroSweep is also in English.** A free PC cleaner and optimizer for Windows 10 and 11, with game mode. The app and the installer follow your Windows language, and you can change it in Settings. [Download the latest version](../../releases/latest).
 
-*Antes se llamaba «Clean IA App» y «Limpiador de IA». Las capturas usan datos de ejemplo y todavía muestran el nombre anterior.*
+*Antes se llamaba «Clean IA App» y «Limpiador de IA». Las capturas usan datos de ejemplo.*
 
 ---
 
