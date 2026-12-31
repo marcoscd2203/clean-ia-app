@@ -3,7 +3,7 @@
 BeforeAll {
     $source = Split-Path -Parent $PSScriptRoot
     if (-not ('MainWindow' -as [type])) {
-        Add-Type -Path (@('Ayudantes.cs', 'Diagnostico.cs', 'Herramientas.cs', 'Guardia.cs', 'Limpieza.cs', 'Ventana.cs') | ForEach-Object { Join-Path $source $_ }) -ReferencedAssemblies System.Windows.Forms, System.Drawing
+        Add-Type -Path (@('Ayudantes.cs', 'Diagnostico.cs', 'Herramientas.cs', 'Guardia.cs', 'Limpieza.cs', 'Sugerencias.cs', 'Ventana.cs') | ForEach-Object { Join-Path $source $_ }) -ReferencedAssemblies System.Windows.Forms, System.Drawing
     }
     . (Join-Path $source 'Motor.ps1')
     $place = Join-Path ([IO.Path]::GetTempPath()) ('ventana-' + [guid]::NewGuid().ToString('N')); [void][IO.Directory]::CreateDirectory($place)
@@ -140,5 +140,48 @@ Describe 'Limpieza en C#' {
     It 'de a una limpieza por vez' {
         $ready = Join-Path $box 'listo'; $other = [powershell]::Create().AddScript({ param($ready) $made = $false; $turn = New-Object Threading.Mutex($false, 'Local\LimpiadorIA.Limpieza', [ref]$made); [void]$turn.WaitOne(5000); [IO.File]::WriteAllText($ready, ''); Start-Sleep -Seconds 2; $turn.ReleaseMutex(); $turn.Dispose() }).AddArgument($ready)
         $run = $other.BeginInvoke(); while (-not [IO.File]::Exists($ready)) { Start-Sleep -Milliseconds 50 }; { $cleaner.Clean($list, 'Manual', $null) } | Should -Throw; [IO.File]::Exists("$cache\Viejo\a.bin") | Should -BeTrue; $other.EndInvoke($run); $other.Dispose()
+    }
+}
+
+Describe 'Sugerencias en C#' {
+    BeforeEach {
+        $box = Join-Path $place ([guid]::NewGuid().ToString('N')); $dataFolder = $box; $settingsFile = "$box\ajustes.json"; $quarantineFile = "$box\cuarentena.json"; $learningFile = "$box\aprendizaje.json"; $aiFolder = "$box\ia"; $aiModelFile = "$aiFolder\modelo.json"; $look = "$box\Vigilada"
+        [void][IO.Directory]::CreateDirectory("$look\paquete"); [void][IO.Directory]::CreateDirectory("$look\Cuidado")
+        $make = { param($name, [long]$size, $days, $seed) $data = New-Object byte[] $size; (New-Object Random $seed).NextBytes($data); [IO.File]::WriteAllBytes("$look\$name", $data); $when = (Get-Date).AddDays(-$days); [IO.File]::SetCreationTime("$look\$name", $when); [IO.File]::SetLastWriteTime("$look\$name", $when); [IO.File]::SetLastAccessTime("$look\$name", $when) }
+        & $make 'foto.jpg' 2MB 60 1; & $make 'foto - copia.jpg' 2MB 21 1; & $make 'otra.jpg' 2MB 40 2; & $make 'paquete.zip' 11MB 80 3; & $make 'paquete\dentro.bin' 11MB 80 4; & $make 'Cuidado\foto.jpg' 2MB 30 1
+        $off = @{}; foreach ($one in 'modelos', 'modelos-dup', 'modelos-comfy', 'entornos', 'proyectos', 'capturas', 'emuladores', 'instaladores', 'restos') { $off[$one] = 'Nunca' }
+        $settings = @{ InstalacionesIA = @{ Fecha = (Get-Date).ToString('o'); Lista = @() }; Exclusiones = @("$look\Cuidado"); CarpetasVigiladas = @($look); Niveles = $off; DiasSinUso = 30; DiasCuarentena = 9 }; Write-Json $settingsFile $settings
+        $line = { param($a, $b, $c, $d, $e, $f, $g) "$a|$b|$c|$d|$e|$f|$g" }
+        $mine = { @((New-Object Suggester $box).Find($null) | ForEach-Object { & $line $_.Id $_.Category $_.Bytes $_.Days $_.Score $_.Confidence $_.Reason } | Sort-Object) -join "`n" }
+        $theirs = { @(Get-Suggestions (Get-Settings) $null | ForEach-Object { & $line $_.Id $_.Categoria $_.Bytes $_.Dias $_.Puntaje $_.Confianza $_.Motivo } | Sort-Object) -join "`n" }
+        $copy = @((New-Object Suggester $box).Find($null) | Where-Object { $_.Category -eq 'duplicados' })
+    }
+    It 'sugiere lo mismo que el motor y respeta «Nunca tocar»' { $copy.Count | Should -Be 1; $copy[0].Paths[0] | Should -Be "$look\foto - copia.jpg"; (& $mine) | Should -Be (& $theirs) }
+    It 'aprende igual que el motor' {
+        [void][IO.Directory]::CreateDirectory($aiFolder); Write-Json $aiModelFile @{ Pesos = @{}; Ejemplos = 0 }
+        $old = @(Get-Suggestions (Get-Settings) $null); $new = New-Object 'Collections.Generic.List[Suggestion]'; foreach ($one in $old) { $new.Add(@((New-Object Suggester $box).Find($null) | Where-Object { $_.Id -eq $one.Id })[0]) }
+        foreach ($i in 1..5) { Register-Decision $old $true }; Register-Decision @($old[0]) $false; $a = Read-Json $aiModelFile @{}; $said = [string](& $theirs); $learnt = Read-Json $learningFile @{}
+        Remove-Item -LiteralPath $learningFile; Write-Json $aiModelFile @{ Pesos = @{}; Ejemplos = 0 }; foreach ($i in 1..5) { [Suggester]::Decide($box, $new, $true) }; $one = New-Object 'Collections.Generic.List[Suggestion]'; $one.Add($new[0]); [Suggester]::Decide($box, $one, $false); $b = Read-Json $aiModelFile @{}
+        [int]$b.Ejemplos | Should -Be ([int]$a.Ejemplos); foreach ($key in $a.Pesos.Keys) { [Math]::Round([double]$b.Pesos[$key], 4) | Should -Be ([Math]::Round([double]$a.Pesos[$key], 4)) }; (& $mine) | Should -Be $said; ($said -match 'la IA estima') | Should -BeTrue
+        [int](Read-Json $learningFile @{}).Aceptaciones['duplicados'] | Should -Be ([int]$learnt.Aceptaciones['duplicados'])
+    }
+    It 'mueve a la cuarentena y se puede restaurar desde el motor' {
+        (New-Object Suggester $box).Apply($copy[0], 'Manual') | Should -Be 2MB; [IO.File]::Exists("$look\foto - copia.jpg") | Should -Be $false; [IO.File]::Exists("$look\foto.jpg") | Should -BeTrue
+        $item = @(Get-Quarantine)[0]; $item.Nombre | Should -Be 'foto - copia.jpg'; [Math]::Round(([DateTime]::Parse($item.Vence) - (Get-Date)).TotalDays) | Should -Be 9; (New-Object Quarantine $box).Restore($item.Id); [IO.File]::Exists("$look\foto - copia.jpg") | Should -BeTrue; @(Get-Quarantine).Count | Should -Be 0
+    }
+    It 'no mueve nada si cambió, si falta el original o si está en «Nunca tocar»' {
+        $by = New-Object Suggester $box; & $make 'foto - copia.jpg' 2MB 40 9; { $by.Apply($copy[0], 'Manual') } | Should -Throw; & $make 'foto - copia.jpg' 2MB 40 1; [IO.File]::Move("$look\foto.jpg", "$look\f.jpg"); { $by.Apply($copy[0], 'Manual') } | Should -Throw; [IO.File]::Move("$look\f.jpg", "$look\foto.jpg")
+        $settings.Exclusiones = @($look); Write-Json $settingsFile $settings; { $by.Apply($copy[0], 'Manual') } | Should -Throw; [IO.File]::Exists("$look\foto - copia.jpg") | Should -BeTrue; [IO.File]::Exists($quarantineFile) | Should -Be $false
+    }
+    It 'si no puede anotarlo en la lista, lo devuelve a su lugar' {
+        [IO.File]::WriteAllText($quarantineFile, '[{"Id": '); { (New-Object Suggester $box).Apply($copy[0], 'Manual') } | Should -Throw; [IO.File]::Exists("$look\foto - copia.jpg") | Should -BeTrue; [IO.File]::ReadAllText($quarantineFile) | Should -Be '[{"Id": '
+    }
+    It 'si una parte está en uso, devuelve las que ya movió' {
+        $two = New-Object Suggestion -Property @{ Id = 'x'; Category = 'grandes'; Name = 'Dos'; Reason = 'prueba'; Paths = [string[]]@("$look\otra.jpg", "$look\paquete.zip") }; $held = [IO.File]::Open("$look\paquete.zip", 'Open', 'Read', 'None')
+        try { { (New-Object Suggester $box).Apply($two, 'Manual') } | Should -Throw } finally { $held.Dispose() }; [IO.File]::Exists("$look\otra.jpg") | Should -BeTrue; [IO.File]::Exists("$look\paquete.zip") | Should -BeTrue
+    }
+    It 'unifica un modelo repetido sin perder ninguna de las dos rutas' {
+        $twin = New-Object Suggestion -Property @{ Id = 'y'; Category = 'modelos-dup'; Name = 'Modelo'; Reason = 'prueba'; Paths = [string[]]@("$look\foto - copia.jpg"); Original = "$look\foto.jpg"; Unify = $true }
+        (New-Object Suggester $box).Apply($twin, 'Manual') | Should -Be 2MB; [FileTools]::SameFile("$look\foto.jpg", "$look\foto - copia.jpg") | Should -BeTrue; [IO.File]::Exists($quarantineFile) | Should -Be $false
     }
 }

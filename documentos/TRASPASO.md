@@ -390,6 +390,7 @@ usuarios. No hay forma de frenarlo después.
 - **Inicio:** el pronóstico, lo liberado en el mes, las unidades y la actividad dan lo mismo que el motor. Con tres páginas, 42 MB.
 - **Pruebas:** todos los archivos cargan los mismos `.cs`, `Ventana.cs` incluido. En GitHub corren en un solo proceso: el primero que carga los ayudantes los fija para el resto.
 - **`Limpieza.cs`:** catálogo, medición y limpieza. Comparado en la PC del usuario: 22 orígenes idénticos y el mismo total byte por byte; mide en 0,46 s contra 1,2. Antes de borrar relee los ajustes y vuelve a pasar cada ruta por las tres barreras; con los ajustes dañados no borra. Lo abierto se omite.
+- **`Sugerencias.cs`:** búsqueda, puntaje, aprendizaje y paso a la cuarentena. Comparado en la PC del usuario campo por campo: 50 sugerencias iguales. Antes de mover vuelve a comprobar todo, y si no puede anotar algo en la lista de la cuarentena lo devuelve a su lugar.
 - **Falta del marco:** el buscador, los otros números del menú, «Compartir» y el inglés.
 - **Medido también:** las 15 páginas juntas ocupan 24 MB; cargarlas o soltarlas por separado en PowerShell no cambia el total.
 

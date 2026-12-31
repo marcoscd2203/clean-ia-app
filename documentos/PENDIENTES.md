@@ -13,7 +13,7 @@ en [`TRASPASO.md`](TRASPASO.md).
 
 ## 1. Publicación
 
-- [ ] **2.36.12** (rama `claude/actualizar-sin-cupo`): actualizarse aunque GitHub no dé más consultas. PR 89 fusionado, etiquetado y armado (borrador con 6 archivos). Falta firmarla y cambiar la versión en la web.
+- [x] **2.36.12** (rama `claude/actualizar-sin-cupo`): actualizarse aunque GitHub no dé más consultas. Publicada y firmada el 31/12 (PR 89), con la web al día.
 - [ ] Averiguar qué programa de la PC gasta las 60 consultas por hora de GitHub.
 
 **Pasar la ventana y el motor a C#** (pedido del 31/12; rama `claude/ventana-csharp`). Cada etapa se compara con la de siempre antes de reemplazarla, y la app actual sigue entera hasta el final:
@@ -25,7 +25,8 @@ en [`TRASPASO.md`](TRASPASO.md).
 - [x] 3b. Inicio: 42 MB con las tres páginas. Quedan en «—» lo listo para limpiar, las sugerencias y la nota de la PC, hasta pasar Limpieza y Diagnóstico.
 - [x] 4. Limpieza: mismo catálogo y mismos tamaños que el motor; 43 MB con las cuatro páginas y el análisis hecho.
 - [ ] 4b. De Limpieza falta: lo de Windows (pide permiso), cerrar un programa para limpiarlo, «Limpieza a fondo», «¿Qué limpiaría?» y la limpieza automática.
-- [ ] 4c. Sugerencias.
+- [x] 4c. Sugerencias: mismas reglas, puntajes y aprendizaje que el motor; 0,6 s contra 1,8 con el disco ya leído.
+- [ ] 4d. De Sugerencias falta: restos de programas desinstalados (necesita la lista de Aplicaciones, etapa 5), fotos parecidas, videos repetidos, comparar dos archivos lado a lado y ofrecer volver automática una categoría.
 - [ ] 5. Aplicaciones, Arranque y Disco.
 - [ ] 6. Optimizar y Diagnóstico.
 - [ ] 7. Juegos, Rendimiento y Herramientas.

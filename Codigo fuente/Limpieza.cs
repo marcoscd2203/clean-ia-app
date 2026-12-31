@@ -45,7 +45,7 @@ public sealed class Cleaner
     public static bool OnlyAsk(string category) { return category == "compilado" || category == "paquetes"; }
 
     private static readonly string[] cacheNames = { "Cache", "Code Cache", "GPUCache", "GPUPersistentCache", "GrShaderCache", "ShaderCache", "DawnGraphiteCache", "DawnWebGPUCache" };
-    private static readonly string[] searchSkip = { "Windows", "Program Files", "Program Files (x86)", "ProgramData", "$RECYCLE.BIN", "System Volume Information", "Recovery", "PerfLogs", "AppData", "node_modules", ".git", "site-packages", "LimpiadorIA.Cuarentena", "steamapps", "WindowsApps", ".cache", "__pycache__", "Lib", "include", "Scripts" };
+    internal static readonly string[] searchSkip = { "Windows", "Program Files", "Program Files (x86)", "ProgramData", "$RECYCLE.BIN", "System Volume Information", "Recovery", "PerfLogs", "AppData", "node_modules", ".git", "site-packages", "LimpiadorIA.Cuarentena", "steamapps", "WindowsApps", ".cache", "__pycache__", "Lib", "include", "Scripts" };
     private static readonly string[] profileSkip = { "Packages", "Temp", "Google", "BraveSoftware", "Mozilla", "Vivaldi", "Opera Software", "Programs", "torch_extensions", "D3DSCache", "NVIDIA", "AMD", "pip", "uv", "npm-cache", "Yarn", "NuGet", "LimpiadorIA", "node_modules", ".git", "Extensions", "IndexedDB", "Local Storage", "Session Storage", "databases", "blob_storage", "User Data" };
     // ComfyUI puede estar a mitad de una imagen, y los servicios de juegos son de Windows: esos no se cierran nunca.
     private static readonly string[] neverClose = { "^python", "^(gamingservices|xboxpcapp)" };
@@ -66,7 +66,7 @@ public sealed class Cleaner
         add("photos", "Fotos de Windows", "apps", "^photos"); add("steam", "Steam", "apps", "^steam"); add("signal", "Signal", "apps", "^signal"); add("telegramdesktop", "Telegram", "apps", "^telegram"); return all;
     }
 
-    private readonly string folder, local, roaming, profile, windows, root, downloads; private readonly string[] drives; private Hashtable settings; private string[] excluded;
+    internal readonly string folder, local, roaming, profile, windows, root, downloads; internal readonly string[] drives; internal Hashtable settings; internal string[] excluded;
     public Cleaner(string folder)
     {
         this.folder = folder; local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData); roaming = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData); profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
@@ -74,7 +74,7 @@ public sealed class Cleaner
         var ready = new List<string>(); foreach (DriveInfo one in DriveInfo.GetDrives()) if (one.IsReady && (one.DriveType == DriveType.Fixed || one.DriveType == DriveType.Removable)) ready.Add(one.Name); drives = ready.ToArray(); Load();
     }
     // Con los ajustes dañados u ocupados falla: seguir sin la lista de «Nunca tocar» limpiaría lo que pediste cuidar.
-    private void Load()
+    internal void Load()
     {
         string text = Data.Shared(Path.Combine(folder, "ajustes.json")); settings = text.Trim().Length == 0 ? new Hashtable(StringComparer.CurrentCultureIgnoreCase) : (Hashtable)Data.Parse(text);
         var never = new List<string>(); foreach (object one in Data.Many(settings["Exclusiones"])) if (!string.IsNullOrEmpty(one as string)) never.Add((string)one); excluded = never.ToArray();
@@ -99,10 +99,10 @@ public sealed class Cleaner
         CacheEntry entry = Entry(id); if (entry == null) table.Add(entry = new CacheEntry { Id = id, Name = name, Category = category, Process = process, Age = age });
         if ((Directory.Exists(path) || File.Exists(path)) && !entry.Paths.Contains(path)) entry.Paths.Add(path); return entry;
     }
-    private static string[] Folders(string path) { try { return Directory.Exists(path) ? Directory.GetDirectories(path) : new string[0]; } catch (Exception) { return new string[0]; } }
-    private static string Leaf(string path) { return Path.GetFileName(path.TrimEnd('\\')); }
-    private static bool Like(string text, string pattern) { return Regex.IsMatch(text, pattern, RegexOptions.IgnoreCase); }
-    private static string Setting(string name, string usual) { string value = Environment.GetEnvironmentVariable(name); return string.IsNullOrEmpty(value) ? usual : value; }
+    internal static string[] Folders(string path) { try { return Directory.Exists(path) ? Directory.GetDirectories(path) : new string[0]; } catch (Exception) { return new string[0]; } }
+    internal static string Leaf(string path) { return Path.GetFileName(path.TrimEnd('\\')); }
+    internal static bool Like(string text, string pattern) { return Regex.IsMatch(text, pattern, RegexOptions.IgnoreCase); }
+    internal static string Setting(string name, string usual) { string value = Environment.GetEnvironmentVariable(name); return string.IsNullOrEmpty(value) ? usual : value; }
 
     // «OpenAI.Codex_2p2nqsd0c76g0» → «codex»; «Claude-Data» → «claudedata».
     public static string AppKey(string name)
@@ -111,7 +111,7 @@ public sealed class Cleaner
     }
 
     // ComfyUI y Stable Diffusion WebUI pueden estar en cualquier unidad: se buscan una vez por semana.
-    private List<string[]> Installs()
+    internal List<string[]> Installs()
     {
         var saved = settings["InstalacionesIA"] as Hashtable; var found = new List<string[]>(); DateTime when;
         if (saved != null && DateTime.TryParse(saved["Fecha"] as string, out when) && (DateTime.Now - when).TotalDays < 7)
@@ -122,7 +122,7 @@ public sealed class Cleaner
         foreach (string place in places) foreach (string hit in FileTools.FindAIInstalls(place, 4, searchSkip)) { string[] part = hit.Split(new[] { '|' }, 2); if (!found.Exists(one => string.Equals(one[1], part[1], StringComparison.OrdinalIgnoreCase))) found.Add(part); }
         Data.Change(Path.Combine(folder, "ajustes.json"), "InstalacionesIA", new Hashtable { { "Fecha", DateTime.Now.ToString("o") }, { "Lista", found.ConvertAll(one => (object)new Hashtable { { "Tipo", one[0] }, { "Ruta", one[1] } }).ToArray() } }); return found;
     }
-    private static string InstallName(string path)
+    internal static string InstallName(string path)
     {
         string leaf = Leaf(path), parent = Leaf(Path.GetDirectoryName(path.TrimEnd('\\')) ?? ""); return "ComfyUI (" + (Like(leaf, "^(ComfyUI|stable-diffusion-webui.*|webui)$") && parent.Length > 0 ? parent : leaf) + ")";
     }
