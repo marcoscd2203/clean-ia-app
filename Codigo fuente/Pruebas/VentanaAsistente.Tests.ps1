@@ -58,6 +58,17 @@ Describe 'Qué ve, en C#' {
         $old = Get-AssistantContext $both.Old $facts @{ Nombre = $load.Name; Motivos = @($load.Reasons) } $oldMemory $oldIdle; $new = [Assistant]::Context($dataFolder, $both.New, $f, $load, $m, $idle); $new | Should -Be $old; $new | Should -Not -Match 'Perez|\\'
         if ($Codes) { @($both.New.Codes.Keys | Sort-Object | ForEach-Object { "$_=$($both.New.Codes[$_].Kind)|$($both.New.Codes[$_].Key)" }) | Should -Be @($both.Old.Codigos.Keys | Sort-Object | ForEach-Object { "$_=$($both.Old.Codigos[$_].Tipo)|$($both.Old.Codigos[$_].Clave)" }) }
     }
+    It 'en inglés se muestra todo traducido, y a Gemini le sigue llegando en español' {
+        . "$source\Traducir.ps1"; $place = Join-Path $TestDrive 'ingles'; [void][IO.Directory]::CreateDirectory($place); New-EnglishTexts $place; $both = New-Both $true $false; $f.Limits[0].What = 'x'; $both.New.Tweaks.Clear(); $both.New.Health[0].Notes.Clear()
+        $load = New-Object SystemLoad; $load.Level = 2; $load.Reasons.Add('tiene la memoria justa')
+        try {
+            $plain = [Assistant]::Context($dataFolder, $both.New, $f, $load, $m, $idle); [Assistant]::Shown($plain) -join "`n" | Should -BeExactly $plain
+            [Idioma]::Load([IO.File]::ReadAllText("$place\en-palabras.txt")); $both = New-Both $true $false; $both.New.Tweaks.Clear(); $both.New.Health[0].Notes.Clear(); [Assistant]::Context($dataFolder, $both.New, $f, $load, $m, $idle) | Should -BeExactly $plain
+            $shown = [Assistant]::Shown($plain); $shown.Count | Should -Be ($plain -split "`n").Count; $shown -join "`n" | Should -Not -MatchExactly '\b(de|que|libres?|en|está|elementos|memoria|confianza|programas?|días|disco|ninguna?|para jugar|ruta|usuario|equipo|correo)\b(?! \((user|computer|email)\))'
+            [Assistant]::Shown('Lo que más memoria usa ahora: Servicios de Windows 277 MB, Steam 1,2 GB.') | Should -Be 'What uses the most memory now: Windows services 277 MB, Steam 1,2 GB.'
+            $shown | Should -Contain 'Health of disk C (SSD): Attention.'; ($shown -like 'Suggestions:*') | Should -BeLike '*in 2 items, 1 with high confidence `[s1`]; Old screenshots:*in 1 items.'
+        } finally { [Idioma]::Load(''); $f.Limits[0].What = 'La memoria anda lenta.' }
+    }
     It 'a medio analizar dice lo mismo' { [Assistant]::Context($dataFolder, (New-Object AskData), $null, $null, $null, $null) | Should -Be (Get-AssistantContext @{ Unidades = @(); Salud = @(); Cuarentena = @{} } $null $null $null) }
     It 'con arranques medidos dice lo mismo' { Write-Json $bootFile @{ Arranques = @(1..8 | ForEach-Object { @{ Fecha = "2026-12-0$($_)T08:00:00"; Segundos = 80 - 5 * $_; Programas = @() } }) }; try { $both = New-Both $true $true; [Assistant]::Context($dataFolder, $both.New, $null, $null, $null, $null) | Should -Be (Get-AssistantContext $both.Old $null $null $null) } finally { [IO.File]::Delete($bootFile) } }
     It 'junta los datos reales de esta PC sin rutas' { $t = [Assistant]::Fresh($dataFolder, (New-Both).New); $t | Should -Match 'PC: Windows'; $t | Should -Match 'Lo que más memoria usa ahora'; $t | Should -Not -Match '[A-Z]:\\' }

@@ -116,7 +116,7 @@ public sealed partial class MainWindow
     {
         AskData data = AskFacts(); Assist("datos", "Juntando lo que ve el asistente…", job => Assistant.Fresh(folder, data), (text, why) =>
         {
-            if (why.Length > 0) { Tell("No salió", why); return; } var box = new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Font = Font_("Body"), TabStop = false, Text = text.Replace("\r", "").Replace("\n", "\r\n\r\n") }; CardPanel field = Field_(box, 12, 10); field.Size = new Size(S(652), S(330));
+            if (why.Length > 0) { Tell("No salió", why); return; } var box = new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Font = Font_("Body"), TabStop = false, Text = string.Join("\r\n\r\n", Assistant.Shown(text)) }; CardPanel field = Field_(box, 12, 10); field.Size = new Size(S(652), S(330));
             Ask("Qué ve el asistente", "Con cada pregunta mando este resumen, lo que escribiste y lo último de la charla al servidor de la app, que se lo pasa a Gemini. No lleva rutas, nombres de tus archivos ni tu usuario.", "Entendido", "", field, 700);
         });
     }
