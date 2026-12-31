@@ -45,7 +45,8 @@ en [`TRASPASO.md`](TRASPASO.md).
 - [x] Bandeja, relevo con el guardián, actualizaciones y registro de versiones en C#. El programa compilado ya no carga PowerShell; solo lo usa el reemplazo del archivo al actualizarse.
 - [x] Ensayo del salto 2.36.12 a 3.0.0 con copias aisladas, con ventana y desde la bandeja, y de la 3.0.0 buscando, bajando, comprobando la firma e instalando sola.
 - [x] Servidor nuevo en la otra cuenta de Cloudflare (31/12): Worker `clean-ia-app` y base `clean-ia-app-uso`, sin registros. `GET /v1/versiones` ya responde.
-- [ ] **Lo hace el usuario, antes de publicar la 3.0.0:** pegar la clave de Gemini en el Worker nuevo, como secreto `GEMINI_API_KEY`. Sin eso el asistente no contesta. Se comprueba con `/v1/estado`: `listo:true`.
+- [x] Clave de Gemini puesta por el usuario en el Worker nuevo (31/12) y probada con dos preguntas de ejemplo.
+- [ ] Antes de publicar: vaciar la tabla `versiones` de la base nueva. Tiene una fila de una prueba de GitHub; desde ahora las pruebas no cuentan (`CI=true`).
 - [ ] No borrar el Worker de la cuenta anterior mientras queden PC con la 2.36.12 o antes.
 - [ ] Publicar la 3.0.0: PR 88 a `main`, etiqueta `v3.0.0`, firma del usuario, página web, versión de su PC, descargas y `/v1/versiones`.
 - [ ] Después: sacar la ventana y el motor en PowerShell del repositorio. Hoy no van en el programa, pero las pruebas comparan contra ellos y el Release usa `Motor.ps1`.

@@ -37,7 +37,7 @@ public sealed partial class MainWindow
     // Si no hay internet o el servidor no contesta, prueba más tarde sin decir nada.
     private void CountMe()
     {
-        if (!Live || Launcher.Length == 0 || exiting || DateTime.Now < countNext) return; countNext = DateTime.Now.AddHours(1); Fresh(); if (!On("ContarVersion")) return; var by = new Updates(folder); if (!by.CountDue(version, DateTime.Now)) return;
+        if (!Live || Updates.Testing || Launcher.Length == 0 || exiting || DateTime.Now < countNext) return; countNext = DateTime.Now.AddHours(1); Fresh(); if (!On("ContarVersion")) return; var by = new Updates(folder); if (!by.CountDue(version, DateTime.Now)) return;
         string mine = version; ThreadPool.QueueUserWorkItem(delegate { try { by.Count(mine, DateTime.Now); } catch (Exception) { } });
     }
     private void UpdateTick()

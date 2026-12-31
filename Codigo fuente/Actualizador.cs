@@ -272,6 +272,8 @@ if (__REOPEN__) { Start-Process -FilePath $exe -ArgumentList __REOPEN__ } else {
 
     // Una vez por día, y al cambiar de versión, le dice al servidor de la app un código al azar y la versión. Nada más: ni el nombre de la PC, ni qué tiene. Va en un archivo aparte de los ajustes, que se pueden llevar a otra PC.
     public Action<string, string> Tell = Post; private string CountFile { get { return Path.Combine(folder, "version-avisada.json"); } }
+    // Las pruebas abren el programa de verdad y cada una parecería otra PC: GitHub pone CI, y Ejecutar-Pruebas.ps1 también.
+    public static bool Testing { get { return Environment.GetEnvironmentVariable("CI") == "true"; } }
     public bool CountDue(string version, DateTime now) { Version made; if (!System.Version.TryParse(version, out made)) return false; Hashtable last = Data.Read(CountFile); return last["Version"] as string != version || Read_.When(last["Fecha"]).Date != now.Date; }
     public void Count(string version, DateTime now)
     {
