@@ -7,7 +7,6 @@ using System.Text.RegularExpressions;
 using System.Threading;
 
 // Qué cachés se pueden limpiar y su limpieza, sin PowerShell: las mismas reglas que Get-CacheCatalog, Measure-Catalog e Invoke-CacheClean del motor.
-// Todavía es de la versión completa: lo de Windows, que pide permiso, y cerrar un programa para limpiarlo.
 
 // ---------------------------------------------------------------- Lo que queda anotado
 
@@ -27,22 +26,39 @@ public static class Records
         }
         catch (Exception) { }
     }
+
+    // El espacio libre de cada unidad, como mucho una vez por hora. seen: lo que midió el guardián de la bandeja; sin eso, mide ahora.
+    public static void Free(string folder, List<KeyValuePair<DateTime, Hashtable>> seen)
+    {
+        string file = Path.Combine(folder, "historial.json"); DateTime now = DateTime.Now; Func<object, DateTime> when = one => { DateTime date; var table = one as Hashtable; return table != null && DateTime.TryParse(table["Fecha"] as string, out date) ? date : DateTime.MinValue; };
+        object[] before = Data.Many(Data.Read(file)["Muestras"]); DateTime from = before.Length == 0 ? DateTime.MinValue : when(before[before.Length - 1]); var fresh = new List<object>();
+        if (seen != null && seen.Count > 0) { foreach (var one in seen) if ((one.Key - from).TotalMinutes >= 55) { from = one.Key; fresh.Add(new Hashtable { { "Fecha", from.ToString("o") }, { "Libre", one.Value } }); } }
+        else if ((now - from).TotalMinutes >= 55) { var free = new Hashtable(); foreach (DriveInfo one in DriveInfo.GetDrives()) if (one.IsReady && one.DriveType == DriveType.Fixed) free[one.Name] = one.AvailableFreeSpace; fresh.Add(new Hashtable { { "Fecha", now.ToString("o") }, { "Libre", free } }); }
+        if (fresh.Count == 0) return;
+        Data.Update(file, old =>
+        {
+            // Los últimos 90 días quedan completos; de ahí hasta un año, una medición por día para el gráfico.
+            Hashtable all = old as Hashtable ?? new Hashtable(StringComparer.CurrentCultureIgnoreCase); var kept = new List<object>(); var days = new HashSet<DateTime>();
+            foreach (object one in Data.Many(all["Muestras"])) { DateTime date = when(one); if (date > now.AddDays(-90)) kept.Add(one); else if (date >= now.AddDays(-365) && days.Add(date.Date)) kept.Add(one); }
+            kept.AddRange(fresh); all["Muestras"] = kept.ToArray(); if (all["Liberado"] == null) all["Liberado"] = new object[0]; return all;
+        });
+    }
 }
 
 public sealed class CacheEntry
 {
-    public string Id, Name, Category, Process, Key; public List<string> Paths = new List<string>(); public int Age, Idle; public string[] Skip = new string[0], Groups = new string[0];
+    public string Id, Name, Category, Process, Key, Admin; public List<string> Paths = new List<string>(); public int Age, Idle; public string[] Skip = new string[0], Groups = new string[0]; public CacheEntry Copy() { return (CacheEntry)MemberwiseClone(); }
 }
-public sealed class CacheRow { public CacheEntry Entry; public long Bytes; public int Files; public bool Open; }
-public sealed class CacheResult { public string Name, Reason, Error; public long Bytes; public int Files, Failed; public bool Skipped; }
+public sealed class CacheRow { public CacheEntry Entry; public long Bytes; public int Files; public bool Open, Unmeasured; }
+public sealed class CacheResult { public string Name, Reason, Error; public long Bytes; public int Files, Failed; public bool Skipped, Closed, Stuck; }
 
 public sealed class Cleaner
 {
     // Categoría, nombre y nivel de fábrica. Las de «solo preguntar» nunca pasan a Automático.
     public static readonly string[][] Categories = {
         new[] { "apps-ia", "Apps de IA", "Automatico" }, new[] { "navegadores", "Navegadores", "Automatico" }, new[] { "apps", "Otros programas", "Automatico" }, new[] { "sistema", "Sombreadores y Windows", "Automatico" },
-        new[] { "desarrollo", "Herramientas de desarrollo", "Automatico" }, new[] { "compilado", "Compilaciones guardadas", "Sugerido" }, new[] { "paquetes", "Paquetes para actualizar", "Sugerido" }, new[] { "temporales", "Archivos temporales", "Automatico" } };
-    public static bool OnlyAsk(string category) { return category == "compilado" || category == "paquetes"; }
+        new[] { "desarrollo", "Herramientas de desarrollo", "Automatico" }, new[] { "compilado", "Compilaciones guardadas", "Sugerido" }, new[] { "paquetes", "Paquetes para actualizar", "Sugerido" }, new[] { "temporales", "Archivos temporales", "Automatico" }, new[] { "windows", "Windows (pide permiso)", "Sugerido" } };
+    public static bool OnlyAsk(string category) { return category == "compilado" || category == "paquetes" || category == "windows"; }
 
     private static readonly string[] cacheNames = { "Cache", "Code Cache", "GPUCache", "GPUPersistentCache", "GrShaderCache", "ShaderCache", "DawnGraphiteCache", "DawnWebGPUCache" };
     internal static readonly string[] searchSkip = { "Windows", "Program Files", "Program Files (x86)", "ProgramData", "$RECYCLE.BIN", "System Volume Information", "Recovery", "PerfLogs", "AppData", "node_modules", ".git", "site-packages", "LimpiadorIA.Cuarentena", "steamapps", "WindowsApps", ".cache", "__pycache__", "Lib", "include", "Scripts" };
@@ -127,10 +143,21 @@ public sealed class Cleaner
         string leaf = Leaf(path), parent = Leaf(Path.GetDirectoryName(path.TrimEnd('\\')) ?? ""); return "ComfyUI (" + (Like(leaf, "^(ComfyUI|stable-diffusion-webui.*|webui)$") && parent.Length > 0 ? parent : leaf) + ")";
     }
 
+    public bool Low(DriveInfo disk) { return disk.AvailableFreeSpace < Math.Max((settings["UmbralGB"] == null ? 20 : Data.Long(settings["UmbralGB"])) * 1073741824L, (long)(0.1 * disk.TotalSize)); }
+    // Las cachés y, al final, lo de Windows que pide permiso.
+    public List<CacheEntry> All(bool? low) { List<CacheEntry> all = Catalog(low); all.AddRange(WindowsParts.Catalog()); return all; }
+    // Lo que hay en un disco, más su carpeta Temp si la hay. Una entrada con carpetas en dos discos queda solo con las de este.
+    public List<CacheEntry> Only(List<CacheEntry> all, string drive)
+    {
+        var some = new List<CacheEntry>(); bool system = drive.Equals(root, StringComparison.OrdinalIgnoreCase);
+        foreach (CacheEntry one in all) { if (one.Admin != null) { if (system) some.Add(one); continue; } List<string> here = one.Paths.FindAll(path => path.StartsWith(drive, StringComparison.OrdinalIgnoreCase)); if (here.Count > 0) { CacheEntry copy = one.Copy(); copy.Paths = here; some.Add(copy); } }
+        var temp = new CacheEntry { Id = "tmp:raiz", Name = "Carpeta Temp del disco", Category = "temporales", Idle = 7 }; foreach (string path in new[] { drive + "Temp", drive + "tmp" }) if (Directory.Exists(path)) temp.Paths.Add(path); Guarded(temp); if (temp.Paths.Count > 0) some.Add(temp); return some;
+    }
+
     // low: con poco lugar, lo que se guarda por las dudas dura menos. Los sombreadores no: rehacerlos traba los juegos.
     public List<CacheEntry> Catalog(bool? low)
     {
-        table.Clear(); if (!low.HasValue) try { var disk = new DriveInfo(root); low = disk.AvailableFreeSpace < Math.Max((settings["UmbralGB"] == null ? 20 : Data.Long(settings["UmbralGB"])) * 1073741824L, (long)(0.1 * disk.TotalSize)); } catch (Exception) { low = false; }
+        table.Clear(); if (!low.HasValue) try { low = Low(new DriveInfo(root)); } catch (Exception) { low = false; }
 
         // Apps de IA locales: temporales de ComfyUI y kernels que se vuelven a compilar.
         foreach (string[] one in Installs()) if (one[0] == "comfyui") Add("ia:comfyui:" + one[1].ToLowerInvariant(), InstallName(one[1]) + " · temporales", "apps-ia", "^python", Path.Combine(one[1], "temp"), 0);
@@ -244,17 +271,21 @@ public sealed class Cleaner
         var rows = new List<CacheRow>(); List<string> running = Running();
         foreach (CacheEntry one in entries)
         {
-            if (says != null) says("Midiendo " + one.Name + "…"); var row = new CacheRow { Entry = one, Open = IsOpen(one.Process, running) };
+            if (says != null) says("Midiendo " + one.Name + "…"); var row = new CacheRow { Entry = one, Open = IsOpen(one.Process, running), Unmeasured = one.Admin == "componentes" };
             // Si una parte no se puede medir, queda con lo que se llegó a sumar y las demás siguen.
+            if (one.Admin != null) { try { if (one.Admin == "controladores") foreach (WindowsParts.Driver old in WindowsParts.Old(WindowsParts.Windows, null)) { row.Bytes += old.Bytes; row.Files++; } else if (!row.Unmeasured) foreach (FileInfo file in WindowsParts.Files(WindowsParts.Windows, one.Admin)) { row.Bytes += file.Length; row.Files++; } } catch (Exception) { } rows.Add(row); continue; }
             try { foreach (string path in one.Paths) { FileTools.SizeInfo size = one.Idle > 0 ? FileTools.MeasureUnits(path, one.Idle, one.Age, one.Groups, one.Skip) : FileTools.Measure(path, one.Age); row.Bytes += size.Bytes; row.Files += size.Files; } } catch (Exception) { }
             rows.Add(row);
         }
         return rows;
     }
 
-    public List<CacheResult> Clean(List<CacheEntry> entries, string origin, Action<string> says)
+    public List<CacheResult> Clean(List<CacheEntry> entries, string origin, Action<string> says) { return Clean(entries, origin, says, false, null); }
+    // go: se pregunta antes de cada una; si dice que no, las que faltan quedan para después.
+    // close: lo abierto se cierra, se limpia y se vuelve a abrir. Sin eso (siempre en la limpieza automática), se omite.
+    public List<CacheResult> Clean(List<CacheEntry> entries, string origin, Action<string> says, bool close, Func<bool> go)
     {
-        var results = new List<CacheResult>(); Load();
+        var results = new List<CacheResult>(); var admin = new List<string>(); var asked = new List<CacheResult>(); bool stopped = false; Load();
         using (var turn = Lock())
         {
             bool mine; try { mine = turn.WaitOne(0); } catch (AbandonedMutexException) { mine = true; } if (!mine) throw new InvalidOperationException("Ya hay una limpieza en curso.");
@@ -262,16 +293,36 @@ public sealed class Cleaner
             {
                 foreach (CacheEntry one in entries)
                 {
-                    if (says != null) says("Limpiando " + one.Name + "…"); var result = new CacheResult { Name = one.Name }; results.Add(result);
+                    if (says != null) says("Limpiando " + one.Name + "…"); var result = new CacheResult { Name = one.Name }; results.Add(result); AppDoor door = null;
+                    if (go != null && !stopped) stopped = !go(); if (stopped) { result.Skipped = true; result.Reason = "después"; continue; }
+                    // Lo de Windows va al final, con un solo pedido de permiso.
+                    if (one.Admin != null) { admin.Add(one.Admin); asked.Add(result); continue; }
                     // Se mira de nuevo antes de cada una: puede haberse abierto desde el análisis.
-                    if (IsOpen(one.Process, Running())) { result.Skipped = true; result.Reason = "abierta"; continue; }
+                    try
+                    {
+                        if (IsOpen(one.Process, Running()))
+                        {
+                            if (close) door = AppDoor.Close(one, says); if (door == null || !door.Closed) { result.Skipped = true; result.Reason = door == null ? "abierta" : door.Why; continue; } result.Closed = door.Back.Count > 0; if (says != null) says("Limpiando " + one.Name + "…");
+                        }
                     Guarded(one);
                     foreach (string path in one.Paths)
                     {
                         FileTools.DeleteResult done = one.Idle > 0 ? FileTools.DeleteUnits(path, one.Idle, one.Age, one.Groups, one.Skip) : FileTools.DeleteFiles(path, one.Age, one.Skip);
                         result.Bytes += done.Bytes; result.Files += done.Files; result.Failed += done.Failed; if (result.Error == null) result.Error = done.FirstError;
                     }
-                    if (result.Files > 0) Records.Log(folder, "Caché (" + origin + ")", one.Name, result.Bytes, Count(result.Files));
+                    if (result.Files > 0) Records.Log(folder, "Caché (" + origin + ")", one.Name, result.Bytes, Count(result.Files) + (result.Closed ? ", cerrada y vuelta a abrir" : ""));
+                    }
+                    // Pase lo que pase con la limpieza, lo que cerré se vuelve a abrir.
+                    finally { if (door != null) result.Stuck = !door.Open(says); }
+                }
+                if (admin.Count > 0)
+                {
+                    Dictionary<string, WindowsParts.Done> answers = WindowsParts.Ask(folder, admin, says);
+                    for (int i = 0; i < admin.Count; i++)
+                    {
+                        CacheResult result = asked[i]; if (answers == null) { result.Skipped = true; result.Reason = "no diste permiso"; continue; } WindowsParts.Done said = answers[admin[i]]; result.Bytes = said.Bytes; result.Files = said.Files; result.Failed = said.Failed;
+                        if (said.Why.Length > 0) { result.Skipped = true; result.Reason = said.Why; } if (result.Bytes > 0) Records.Log(folder, "Windows (" + origin + ")", result.Name, result.Bytes, Count(result.Files));
+                    }
                 }
             }
             finally { turn.ReleaseMutex(); }

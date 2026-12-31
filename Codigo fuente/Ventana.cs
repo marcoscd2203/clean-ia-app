@@ -360,6 +360,40 @@ public sealed class Quarantine
         foreach (string root in folders) if (Directory.Exists(root)) { string failed = FileTools.DeleteTree(root); if (!string.IsNullOrEmpty(failed)) throw new IOException(failed); }
     }
 
+    // Borra lo que ya venció. Lo que no se deja queda para la próxima.
+    public int Expire() { int count = 0; DateTime until; foreach (Hashtable one in Items()) if (DateTime.TryParse(one["Vence"] as string, out until) && until < DateTime.Now) try { Remove((string)one["Id"]); count++; } catch (Exception) { } return count; }
+
+    // Fuera de la unidad del sistema, la carpeta de cuarentena es la misma para todos los usuarios de la PC.
+    private static bool Foreign(string path) { try { string owner = Directory.GetAccessControl(path, System.Security.AccessControl.AccessControlSections.Owner).GetOwner(typeof(System.Security.Principal.SecurityIdentifier)).Value; using (var me = System.Security.Principal.WindowsIdentity.GetCurrent()) return owner.StartsWith("S-1-5-21-", StringComparison.Ordinal) && owner != me.User.Value; } catch (Exception) { return false; } }
+    // De dónde salió un archivo de la cuarentena, según el registro. Si no figura, una carpeta de recuperados.
+    private string Origin(string stored, DateTime date)
+    {
+        string name = Path.GetFileName(stored), root = Path.GetPathRoot(stored);
+        foreach (string line in Data.Shared(Path.Combine(folder, "registro-limpieza.log")).Split('\n'))
+        {
+            var m = System.Text.RegularExpressions.Regex.Match(line, @"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) \S+ \| (Cuarentena|Quarantine) \("); if (!m.Success) continue; DateTime when = DateTime.ParseExact(m.Groups[1].Value, "yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture); if (when < date || when > date.AddMinutes(10)) continue;
+            string[] parts = line.TrimEnd('\r').Split(new[] { " | " }, 5, StringSplitOptions.None); if (parts.Length == 5) foreach (string path in parts[4].Split(new[] { "; " }, StringSplitOptions.None)) try { if (string.Equals(Path.GetFileName(path), name, StringComparison.OrdinalIgnoreCase) && string.Equals(Path.GetPathRoot(path), root, StringComparison.OrdinalIgnoreCase)) return path; } catch (ArgumentException) { }
+        }
+        return Path.Combine(string.Equals(root, Path.GetPathRoot(Environment.SystemDirectory), StringComparison.OrdinalIgnoreCase) ? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) : root, "Recuperado de la cuarentena", name);
+    }
+    // Deja la lista de acuerdo con lo que hay en disco: vuelve a anotar lo que quedó afuera y quita lo que ya no existe. Lo recuperado vence a partir de hoy, para que haya tiempo de revisarlo.
+    public int Repair(string[] places)
+    {
+        if (places == null) { var some = new List<string>(); foreach (DriveInfo one in DriveInfo.GetDrives()) if (one.IsReady && (one.DriveType == DriveType.Fixed || one.DriveType == DriveType.Removable)) some.Add(string.Equals(one.Name, Path.GetPathRoot(Environment.SystemDirectory), StringComparison.OrdinalIgnoreCase) ? Path.Combine(folder, "Cuarentena") : Path.Combine(one.Name, "LimpiadorIA.Cuarentena")); places = some.ToArray(); }
+        List<Hashtable> items = Items(), made = new List<Hashtable>(); var gone = new List<string>(); object days = Data.Read(Path.Combine(folder, "ajustes.json"))["DiasCuarentena"];
+        // Con la unidad desconectada no se sabe si están: se conservan. Y hay desinstalaciones que solo tocaron el registro.
+        foreach (Hashtable one in items) { List<Hashtable> stored = Tables(one["Elementos"]).FindAll(x => !string.IsNullOrEmpty(x["Guardado"] as string)); if (stored.Count == 0 ? !HasRegistry(one) : !stored.Exists(x => Exists((string)x["Guardado"]) || !Directory.Exists(Path.GetPathRoot((string)x["Guardado"])))) gone.Add((string)one["Id"]); }
+        foreach (string place in places) foreach (string entry in Cleaner.Folders(place))
+        {
+            string id = Path.GetFileName(entry); DateTime date; if (!System.Text.RegularExpressions.Regex.IsMatch(id, @"^\d{8}-\d{6}-[0-9a-f]{6}$", System.Text.RegularExpressions.RegexOptions.IgnoreCase) || items.Exists(one => string.Equals(one["Id"] as string, id, StringComparison.OrdinalIgnoreCase)) || !DateTime.TryParseExact(id.Substring(0, 15), "yyyyMMdd-HHmmss", CultureInfo.InvariantCulture, DateTimeStyles.None, out date)) continue;
+            // Lo recién movido puede ser de una limpieza en curso que todavía no lo anotó.
+            if (date > DateTime.Now.AddMinutes(-10) || Foreign(entry)) continue; var parts = new List<object>(); long bytes = 0; string first = null;
+            foreach (string slot in Cleaner.Folders(entry)) foreach (string path in Directory.GetFileSystemEntries(slot)) { first = first ?? Path.GetFileName(path); parts.Add(new Hashtable { { "Original", Origin(path, date) }, { "Guardado", path } }); bytes += FileTools.Measure(path, 0).Bytes; }
+            if (first != null) made.Add(new Hashtable { { "Id", id }, { "Nombre", first }, { "Motivo", "Recuperado: no figuraba en la lista" }, { "Categoria", "" }, { "Bytes", bytes }, { "Fecha", date.ToString("o") }, { "Vence", DateTime.Now.AddDays(days == null ? 14 : Data.Long(days)).ToString("o") }, { "Elementos", parts.ToArray() }, { "Papelera", false } });
+        }
+        if (made.Count == 0 && gone.Count == 0) return 0; Data.Update(list, old => { List<Hashtable> all = From(old); all.RemoveAll(one => gone.Contains(one["Id"] as string)); all.AddRange(made); return all.ToArray(); }); foreach (Hashtable one in made) Log("Recuperado en la cuarentena", one); return made.Count;
+    }
+
     private void Log(string action, Hashtable item) { Records.Log(folder, action, item["Nombre"] as string, Data.Long(item["Bytes"]), ""); }
 }
 

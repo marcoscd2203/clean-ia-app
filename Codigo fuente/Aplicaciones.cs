@@ -498,32 +498,34 @@ public static class Raised
 
     public static string[] Ask(string folder, string action, object[] items) { long[] bytes; return Ask(folder, action, items, out bytes); }
     // Por cada pedido, el motivo si no salió (vacío: bien) y los bytes que liberó.
-    public static string[] Ask(string folder, string action, object[] items, out long[] bytes_)
+    public static string[] Ask(string folder, string action, object[] items, out long[] bytes_) { Hashtable said = Send(folder, action, items); bytes_ = Array.ConvertAll(Data.Many(said["Bytes"]), one => Data.Long(one)); return Array.ConvertAll(Data.Many(said["Errores"]), one => one as string ?? ""); }
+    internal static Hashtable Send(string folder, string action, object[] items)
     {
         string place = Path.Combine(folder, "permiso"), list = Path.Combine(place, "lista.json"), result = Path.Combine(place, "resultado.json"); Directory.CreateDirectory(place); File.Delete(result); byte[] bytes = new UTF8Encoding(false).GetBytes(Data.Write(new Hashtable { { "Lista", items }, { "Usuario", System.Security.Principal.WindowsIdentity.GetCurrent().User.Value } })); File.WriteAllBytes(list, bytes);
         try
         {
             var start = new ProcessStartInfo(Assembly.GetEntryAssembly().Location, "--permiso " + action + " \"" + place + "\" " + Hash(bytes)) { Verb = "runas", UseShellExecute = true, WindowStyle = ProcessWindowStyle.Hidden }; using (Process one = Process.Start(start)) one.WaitForExit();
-            if (!File.Exists(result)) throw new InvalidOperationException("No terminó el trabajo con permisos de administrador."); Hashtable said = Data.Read(result); bytes_ = Array.ConvertAll(Data.Many(said["Bytes"]), one => Data.Long(one)); return Array.ConvertAll(Data.Many(said["Errores"]), one => one as string ?? "");
+            if (!File.Exists(result)) throw new InvalidOperationException("No terminó el trabajo con permisos de administrador."); return Data.Read(result);
         }
         finally { foreach (string file in new[] { list, result }) try { File.Delete(file); } catch (Exception) { } }
     }
 
     public static int Run(string[] args)
     {
-        if (args.Length != 4) return 2; byte[] bytes = File.ReadAllBytes(Path.Combine(args[2], "lista.json")); if (Hash(bytes) != args[3]) return 5; var errors = new List<object>(); var freed = new List<object>(); var broken = new HashSet<long>(); var order = (Hashtable)Data.Parse(Encoding.UTF8.GetString(bytes)); string owner = order["Usuario"] as string ?? "";
+        if (args.Length != 4) return 2; byte[] bytes = File.ReadAllBytes(Path.Combine(args[2], "lista.json")); if (Hash(bytes) != args[3]) return 5; var errors = new List<object>(); List<object> freed = new List<object>(), files = new List<object>(), stuck = new List<object>(); var broken = new HashSet<long>(); var order = (Hashtable)Data.Parse(Encoding.UTF8.GetString(bytes)); string owner = order["Usuario"] as string ?? "";
         foreach (object raw in Data.Many(order["Lista"]))
         {
-            string failed = ""; long bytes_ = 0; var one = (Hashtable)raw;
+            string failed = ""; long bytes_ = 0; int files_ = 0, stuck_ = 0; var one = (Hashtable)raw;
             try
             {
                 if (Array.Exists(Data.Many(one["Tras"]), x => broken.Contains(Data.Long(x)))) throw new InvalidOperationException("La dejo hasta que se pueda quitar su carpeta.");
                 if (args[1] == "arranque") Startup.Set(one["Tipo"] as string, one["Ruta"] as string, one["Valor"] as string, one["Encender"] is bool && (bool)one["Encender"]); else if (args[1] == "quitar") AppRules.Remove(one, owner); else if (args[1] == "restaurar") AppRules.Restore(one, owner); else if (args[1] == "optimizar") Disks.Optimize(one["Letra"] as string); else if (args[1] == "windows") bytes_ = WindowsSpace.Clear(one["Parte"] as string, out failed);
+                else if (args[1] == "limpiar") { WindowsParts.Done done = WindowsParts.Clear(WindowsParts.Windows, one["Parte"] as string, true); failed = done.Why; bytes_ = done.Bytes; files_ = done.Files; stuck_ = done.Failed; }
                 else if (args[1] == "compactar") VirtualDisks.Shrink(Array.ConvertAll(Data.Many(one["Rutas"]), x => (string)x)); else throw new InvalidOperationException("Pedido desconocido.");
             }
             catch (Exception fault) { failed = fault.Message; if (one["Indice"] != null) broken.Add(Data.Long(one["Indice"])); }
-            errors.Add(failed); freed.Add(bytes_);
+            errors.Add(failed); freed.Add(bytes_); files.Add(files_); stuck.Add(stuck_);
         }
-        File.WriteAllText(Path.Combine(args[2], "resultado.json"), Data.Write(new Hashtable { { "Errores", errors.ToArray() }, { "Bytes", freed.ToArray() } }), new UTF8Encoding(false)); return 0;
+        File.WriteAllText(Path.Combine(args[2], "resultado.json"), Data.Write(new Hashtable { { "Errores", errors.ToArray() }, { "Bytes", freed.ToArray() }, { "Archivos", files.ToArray() }, { "Fallidos", stuck.ToArray() } }), new UTF8Encoding(false)); return 0;
     }
 }

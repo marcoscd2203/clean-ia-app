@@ -1,6 +1,6 @@
 ﻿# Traspaso del proyecto NitroSweep PC Optimizer (antes «Clean IA App» y «Limpiador de IA»)
 
-Estado al **30/12/2026**, con la 2.36.2 publicada. Documento para seguir el trabajo desde otra cuenta u otra sesión de Claude sin perder
+Estado al **31/12/2026**, con la 2.36.12 publicada y la mudanza a C# en marcha (rama `claude/ventana-csharp`, PR 88): **para seguir, empezá por la sección 0 de `PENDIENTES.md`**. Documento para seguir el trabajo desde otra cuenta u otra sesión de Claude sin perder
 nada. Leelo entero antes de tocar algo; después, [`PENDIENTES.md`](PENDIENTES.md) (bugs, pruebas sin hacer y plan)
 y [`README.md`](../README.md) (qué hace la app, para el usuario final).
 
@@ -17,7 +17,7 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 
 | Qué | Dónde |
 |---|---|
-| Código al día | `main` en GitHub, con la 2.36.8 publicada |
+| Código al día | `main` en GitHub, con la 2.36.12 publicada |
 | Copias de trabajo | `D:\Clean App\.claude\worktrees\`: una por sesión. Antes de usar una vieja, compararla con `origin/main` |
 | Carpeta principal | `D:\Clean App`: rama `main`. El 29/12 estaba 139 commits atrás: antes de trabajar ahí, traer lo último de GitHub |
 | GitHub | `https://github.com/marcoscd2203/clean-ia-app` (**público**), rama principal `main` |
@@ -401,6 +401,7 @@ usuarios. No hay forma de frenarlo después.
 - **Que no se pierda nada (pedido del usuario, 31/12):** `documentos/PARIDAD.md` lista las 547 cosas de la versión completa (botones, columnas, ventanas, ajustes, mejoras, herramientas), sacadas del código por `Paridad.ps1`. Se marca con una x solo lo completo y probado. `Pruebas/Paridad.Tests.ps1` falla si algo no está en la lista, si algo marcado no está en C# o si se saca la versión completa con algo sin marcar.
 - **`Aplicaciones.cs`, `Desinstalar.cs`, `Winget.cs` y `VentanaApps.cs` (etapa 5a):** lista de programas y de la Store, arranque, desinstalador, restos y winget. Lo que pide administrador lo hace el mismo programa: se abre con `--permiso <quitar|restaurar|arranque> <carpeta> <SHA256 de la lista>`, comprueba la huella y hace solo eso (`Raised`); ya no hace falta un PowerShell aparte. La cuarentena guarda los mismos campos que el motor, así que lo quitado con una versión se restaura con la otra. Buscar restos: 9,9 s contra 31 en 11 programas, con los 268 renglones iguales.
 - **`Disco.cs` y `VentanaDisco.cs` (etapa 5b):** `WinQuery` le pregunta a Windows (WMI) por objetos COM, sin cargar `System.Management`; se lee con la opción 0, porque con la 48 .NET recibe solo la primera fila. `Disks`, `WindowsSpace`, `VirtualDisks`, `Mover` y `PathGuide` dan lo mismo que el motor: 5 discos, 4 unidades y 237 rutas sin diferencias. Lo que pide permiso va por `Raised` (`optimizar`, `windows`, `compactar`). `Quiet` corre lo de fondo de la ventana con prioridad baja.
+- **`Fondo.cs` (etapa 4b, a medias):** Windows con permiso, cerrar y reabrir programas, limpieza a fondo y automática. Compila; falta probarlo, compararlo y conectarlo: sección 0 de `PENDIENTES.md`.
 - **`Fuentes.ps1`:** la lista de los `.cs`, en un solo lugar para `Compilar.ps1` y las pruebas. Un archivo nuevo se suma ahí.
 - **Falta del marco:** el buscador, los otros números del menú, «Compartir» y el inglés.
 - **Medido también:** las 15 páginas juntas ocupan 24 MB; cargarlas o soltarlas por separado en PowerShell no cambia el total.

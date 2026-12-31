@@ -11,6 +11,29 @@ en [`TRASPASO.md`](TRASPASO.md).
 - **Lo que necesita tiempo:** los límites de `carga.json` (desde el 1/1/2027), `limpiador.json` y la historia de temperaturas.
 - **Tareas:** capturas nuevas del README, respaldo de la clave, certificado y las mejoras de la sección 5.
 
+## 0. RETOMAR ACÁ (corte del 31/12/2026, por cambio de cuenta)
+
+**Pedido vigente del usuario:** terminar toda la mudanza a C# (ventana y motor, sin PowerShell) en una sola tanda y recién entonces publicar **una única actualización grande**. No perder ninguna función ni la interfaz: se controla con `PARIDAD.md` (103 de 548). La 2.36.13 no sale suelta. La versión publicada sigue siendo la 2.36.12.
+
+**Dónde está todo:** rama `claude/ventana-csharp`, PR 88 en borrador. Copia de trabajo `D:\Clean App\.claude\worktrees\strange-bassi-d83c71`. La carpeta `.codex/` es ajena: no se toca ni se sube.
+
+**Listo y probado:** Inicio, Limpieza, Sugerencias, Aplicaciones, Disco, Cuarentena, Arranque e Historial. Disco: 123 comprobaciones bien y los mismos resultados que el motor en 5 discos, 4 unidades y 237 rutas; 59 MB con las ocho páginas.
+
+**A medias (etapa 4b): `Fondo.cs`.** Compila y las 186 comprobaciones anteriores de la ventana siguen bien, pero **lo nuevo no tiene pruebas, no se comparó con el motor y no está conectado a ningún botón**:
+- `WindowsParts` (lo de Windows con permiso), `Plain` (abrir sin permisos de administrador), `AppDoor` (cerrar un programa y volver a abrirlo), `DeepClean` (limpieza a fondo) y `AutoClean` (automática, vista previa, pendientes, cuándo toca).
+- También se cambió `Limpieza.cs` (`All`, `Only`, `Low`, `Clean` con cierre de programas y corte, `Records.Free`), `Raised` en `Aplicaciones.cs` (acción `limpiar`, con `Archivos` y `Fallidos`) y `Quarantine` en `Ventana.cs` (`Expire`, `Repair`).
+
+**Próximos pasos, en orden:**
+- [ ] Comparar con el motor, solo lectura: `WindowsParts.Files/Old` con `Get-WindowsLeftFiles/Get-OldDriverPackages`; `AppDoor.Arguments` con `Get-ReopenArguments`; `DeepClean.Plan` con `Get-DeepCleanPlan`; `AutoClean.Busy`, `Due` y `Preview` con `Select-BusyCaches`, `Test-CleanupDue` y `Get-AutoCleanupPreview`; `Quarantine.Repair` con `Repair-Quarantine` (en una carpeta de prueba).
+- [ ] Escribir `Pruebas/Fondo.Tests.ps1`. Cerrar y reabrir se prueba con un programa propio, nunca con uno del usuario.
+- [ ] Conectar la página Limpieza: `Analyze` con `All` en lugar de `Catalog`; textos «a medir», «Abierta · marcala y la cierro» y «Pide permiso»; preguntas antes de cerrar programas y antes de limpiar Windows; tarjeta «Limpieza a fondo» con su lista de discos y su ventana; `PageScroll` de 260.
+- [ ] Conectar Inicio: «Limpiar ahora» tiene que limpiar (hoy solo abre la página Limpieza) y sumar «¿Qué limpiaría?».
+- [ ] Marcar en `PARIDAD.md`: Show-AutoPreview, Show-DeepClean y los ajustes AutoLimpieza y UltimaAutoLimpieza. F5 (analiza Disco o refresca).
+- [ ] Seguir con 4d, 2b, 6, 7, 8 y 9 (abajo). En 8 van las tareas de la bandeja, que usan `AutoClean`.
+- [ ] Al final: publicación única firmada, página web, comprobar la PC del usuario, documentos y memoria. La firma necesita que el usuario la apruebe para esa versión.
+
+**Contarle al usuario en el cierre** qué sirvió del análisis externo que pegó: se corrigió el análisis completo repetido (2.36.13); el agente en C#, liberar la interfaz al cerrar, las señales en lugar del reloj y la pausa al jugar ya estaban; se descartaron los 3-8 MB en la bandeja (.NET solo ya ocupa más) y el modo de eficiencia (ganancia sin comprobar).
+
 ## 1. Publicación
 
 - [ ] **2.36.13** (rama `claude/analisis-una-vez`): el análisis de fondo, una vez por día como mucho. No sale suelta: el usuario pidió una sola actualización grande con el motor nuevo (31/12). Ya está unida a `claude/ventana-csharp`.
@@ -25,7 +48,7 @@ en [`TRASPASO.md`](TRASPASO.md).
 - [x] 3. Cuarentena: 38 MB con las dos páginas. Desde la etapa 5 restaura también el registro, los datos de la Store y lo que pide permiso.
 - [x] 3b. Inicio: 42 MB con las tres páginas. Quedan en «—» lo listo para limpiar, las sugerencias y la nota de la PC, hasta pasar Limpieza y Diagnóstico.
 - [x] 4. Limpieza: mismo catálogo y mismos tamaños que el motor; 43 MB con las cuatro páginas y el análisis hecho.
-- [ ] 4b. De Limpieza falta: lo de Windows (pide permiso), cerrar un programa para limpiarlo, «Limpieza a fondo», «¿Qué limpiaría?» y la limpieza automática.
+- [ ] 4b (motor escrito en `Fondo.cs`, sin probar ni conectar). De Limpieza falta: lo de Windows (pide permiso), cerrar un programa para limpiarlo, «Limpieza a fondo», «¿Qué limpiaría?» y la limpieza automática.
 - [x] 4c. Sugerencias: mismas reglas, puntajes y aprendizaje que el motor; 0,6 s contra 1,8 con el disco ya leído.
 - [ ] 4d. De Sugerencias falta: restos de programas desinstalados (necesita la lista de Aplicaciones, etapa 5), fotos parecidas, videos repetidos, comparar dos archivos lado a lado y ofrecer volver automática una categoría.
 - [x] 5a. Aplicaciones y Arranque, con desinstalar, forzar, restos, winget y volver a instalar: 55 MB con las siete páginas. En la PC del usuario, las 104 aplicaciones, los 14 del arranque y los restos de 11 programas dan lo mismo que el motor.
