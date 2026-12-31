@@ -372,6 +372,13 @@ usuarios. No hay forma de frenarlo después.
 - La espera la hace la versión instalada, no la nueva: el arreglo se nota recién en la actualización que sigue a la 2.10.1.
 - GitHub da 60 consultas por hora sin cuenta a cada conexión. Si se agotan, la app espera 15 minutos y vuelve a probar: pasó con la 2.10.1. Al probar, usar `gh` (con cuenta) y no `Invoke-RestMethod` a su API.
 
+### 2.36.12: actualizarse sin cupo de GitHub (31/12)
+
+- **Qué pasó:** la PC del usuario no tomó la 2.36.9. La API de GitHub da 60 consultas anónimas por hora a cada conexión, sumando todos los programas, y estaba en cero: contestaba 403. La app no lo decía, volvía el guardián, y ese ya había marcado la versión hasta el siguiente tramo de seis horas.
+- **`Get-DirectRelease`:** si la API falla, arma el Release desde `releases/latest` (la redirección no gasta cupo) y la lista `firma.json`, comprobada con la clave del autor. Probado con el cupo en 0: bajó y verificó la 2.36.9 en 2,8 s. Por ese camino no hay notas de la versión.
+- **`$App.UpdateMiss`:** una descarga fallida deja el renglón `ocupada` para que el guardián pruebe en una hora.
+- **Para mirar el cupo:** `curl -s https://api.github.com/rate_limit` (no gasta).
+
 ### 2.36.11: el guardián reintenta en una hora
 
 - `Save-GuardState` agrega el renglón `ocupada` (`versión|ticks`) cuando la última instalación encontró el programa ocupado. `Guard.AskMark` lo lee: esa versión puede abrir la app desde una hora después del choque, y de ahí en más cada hora. Las demás siguen cada seis.

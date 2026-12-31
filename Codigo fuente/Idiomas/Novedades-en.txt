@@ -1,4 +1,7 @@
 ﻿# What changed in each version, for the app in English. The Spanish list is in Novedades.txt.
+## 2.36.12
+- If GitHub won't let me ask about new versions because your connection already made many requests, I download them another way, with the same signature check.
+- If a download fails, I try again in an hour. Before, it could take up to six.
 ## 2.36.11
 - If I couldn't update because Windows was using my program, I try again in an hour from the tray too. Before, it could take up to six.
 ## 2.36.10

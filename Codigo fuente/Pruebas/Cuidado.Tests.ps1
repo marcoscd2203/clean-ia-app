@@ -375,6 +375,7 @@ Describe 'Guardián de la bandeja' {
         function New-Rule([string]$text) { New-Object Text.RegularExpressions.Regex($text, 'IgnoreCase') }
     }
     It 'lee lo que le deja la app completa' {
+        $App = @{ UpdateMiss = @{ Version = '9.9.10'; Fecha = [DateTime]'2026-01-01' } }; Save-GuardState '9.9.9' @{}; [GuardFile]::Read($guardFile)['ocupada'][0] | Should -Be "9.9.10|$(([DateTime]'2026-01-01 01:00').Ticks)"; $App = @{}
         Save-GuardState '9.9.9' @{ control = 5; visto = @('a', "b`nc"); aviso = "Listo`tMe actualicé." }
         $data = [GuardFile]::Read($guardFile); $data['aviso'][0] | Should -Be "Listo`tMe actualicé."; $data['version'][0] | Should -Be '9.9.9'; $data['control'][0] | Should -Be '5'; @($data['visto']) | Should -Be @('a', 'b c')
         # Lo que el guardián compila tiene que ser una expresión válida, y conocer las impresoras.
