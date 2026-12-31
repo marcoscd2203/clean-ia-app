@@ -63,7 +63,7 @@ public static class Assistant
 
     // ---- Servidor: un Worker de Cloudflare con la clave de Gemini, las instrucciones y los límites. Las pruebas ponen uno de mentira.
 
-    public static string Server = "https://clean-ia-app.davidconde36.workers.dev";
+    public static string Server = "https://clean-ia-app.david-conde2203.workers.dev";
     public static string Limit(string text, int most) { return text.Length <= most ? text : text.Substring(0, most - 1) + "…"; }
     private static HttpWebRequest Request(string context, string said, int timeout = 90000)
     {

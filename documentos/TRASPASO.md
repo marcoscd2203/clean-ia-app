@@ -348,8 +348,8 @@ usuarios. No hay forma de frenarlo después.
   (Sugerencias, carpetas de IA) es otra cosa y sigue.
 - **API:** Interactions (`POST /v1beta/interactions`, `Api-Revision: 2026-05-20`), la que recomienda Google ahora. Siempre con `store=false`: si no, guarda la charla en la
   cuenta. Por eso lo anterior viaja como texto en `input`. Los modelos actuales ignoran `temperature`; se regula con `thinking_level`.
-- **Servidor** (pedido por el usuario el 19/12, para que nadie tenga que poner una clave): Worker `clean-ia-app`, en `https://clean-ia-app.davidconde36.workers.dev`, en la cuenta de
-  Cloudflare que el usuario eligió. Esa cuenta tiene otros dos Workers ajenos a este proyecto: no tocarlos. Comparten el tope diario gratis (100.000 pedidos).
+- **Servidor** (pedido por el usuario el 19/12, para que nadie tenga que poner una clave): Worker `clean-ia-app`, en `https://clean-ia-app.david-conde2203.workers.dev`, en la cuenta de
+  Cloudflare que el usuario eligió. La cuenta anterior tiene otros dos Workers ajenos a este proyecto: no tocarlos. Tope diario gratis: 100.000 pedidos.
 - **La clave** está solo en el Worker, como secreto `GEMINI_API_KEY`. La pega el usuario en el panel de Cloudflare. Nunca en la app, el repo ni el chat. Meterla en el programa la dejaría a la vista de cualquiera.
 - **Límites:** 8 preguntas por minuto y 40 por día por persona, y 400 por día en total. Se cambian con variables del Worker (`POR_PERSONA_AL_MINUTO`, `POR_PERSONA_AL_DIA`, `TOTAL_AL_DIA`), sin sacar otra versión.
   Los cuenta la base D1 `clean-ia-app-uso` (conexión `USO`). `CLAVE_PAGA=si` habilita Europa, Suiza y Reino Unido: solo con facturación activada en Google.
@@ -380,6 +380,8 @@ usuarios. No hay forma de frenarlo después.
 - **Registro de versiones:** `Updates.Count` manda una vez por día `{codigo, version}` a `/v1/version`; el código es al azar y vive en `version-avisada.json`, fuera de los ajustes que se exportan. `GET /v1/versiones` da cuántas PC tiene cada versión en los últimos 30 días. El servidor no guarda direcciones y olvida a los 90 días. Se apaga con `ContarVersion`. Las anteriores a la 3.0.0 no se cuentan.
 - **Para no abrir ni instalar nada en las pruebas** se reemplazan los campos `installer`, `starter` y `power` de la ventana.
 - **`UltimoAnalisis`** se anota al terminar cada análisis: si falta, con la ventana cerrada se repite cada media hora.
+- **El `.msi` salía cortado** desde que el programa comprimido pasó de 1,44 MB: `makecab` parte el gabinete como para disquetes si no se le pone `MaxDiskSize=0`. `Compilar-Instalador.ps1` ahora lo desarma y lo compara antes de seguir. La 2.36.12 lo tiene roto; llega bien con la 3.0.0.
+- **El servidor se mudó de cuenta de Cloudflare el 31/12** (pedido del usuario: la otra cuenta es de otro proyecto). La 3.0.0 usa la dirección nueva. Hasta la 2.36.12 se usa `clean-ia-app.davidconde36.workers.dev`: no borrar ese Worker mientras queden PC sin actualizar. En la cuenta nueva la clave `GEMINI_API_KEY` la pega el usuario.
 - **«Pantalla de carga … se cierra enseguida» falla en esta PC** (2,3 s en el escritorio oculto), también con la 2.36.12. En GitHub pasa.
 
 ### 2.36.13: el análisis de fondo, una vez por día (31/12)

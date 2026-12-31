@@ -28,7 +28,7 @@ BeforeAll {
 }
 
 Describe 'Con quién habla' {
-    It 'solo con el servidor de la app, cifrado, y no sigue redirecciones' { $assistantServer | Should -Be 'https://clean-ia-app.davidconde36.workers.dev'; (Get-Content (Join-Path $source 'Asistente.ps1') -Raw) | Should -Match 'AllowAutoRedirect = \$false' }
+    It 'solo con el servidor de la app, cifrado, y no sigue redirecciones' { $assistantServer | Should -Be 'https://clean-ia-app.david-conde2203.workers.dev'; (Get-Content (Join-Path $source 'Asistente.ps1') -Raw) | Should -Match 'AllowAutoRedirect = \$false' }
     It 'no lleva ninguna clave' { foreach ($file in (Get-ChildItem $source -Filter *.ps1) + (Get-ChildItem (Join-Path $source '..\servidor') -Recurse -File)) { [IO.File]::ReadAllText($file.FullName) | Should -Not -Match 'AIza[\w-]{30}|AQ\.[\w-]{30}' } }
     It 'el servidor conoce las mismas acciones, con la misma explicación' {
         $code = [IO.File]::ReadAllText((Join-Path $source '..\servidor\src\index.js')); $block = [regex]::Match($code, '(?s)const ACCIONES_2 = \{(.*?)\n\};').Groups[1].Value + [regex]::Match($code, '(?s)const ACCIONES = \{(.*?)\n\};').Groups[1].Value

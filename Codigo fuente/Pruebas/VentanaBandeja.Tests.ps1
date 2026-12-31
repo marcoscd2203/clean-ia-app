@@ -114,6 +114,10 @@ Context 'Cuántas PC tienen cada versión' {
         $by.CountDue('dev', $now) | Should -BeFalse; $by.CountDue('2.0.0', $now) | Should -BeTrue; $by.Count('2.0.0', $now); $by.CountDue('2.0.0', $now) | Should -BeFalse; $by.CountDue('2.0.1', $now) | Should -BeTrue; $by.CountDue('2.0.0', $now.AddDays(1)) | Should -BeTrue; $by.Count('2.0.1', $now)
         $one, $two = @($sent | ForEach-Object { $url, $text = $_ -split '\|', 2; $url | Should -Be ([Assistant]::Server + '/v1/version'); ConvertFrom-Json $text }); $one.codigo | Should -Match '^[0-9a-f]{32}$'; $two.codigo | Should -Be $one.codigo; $two.version | Should -Be '2.0.1'; @($one.PSObject.Properties.Name | Sort-Object) | Should -Be @('codigo', 'version')
     }
+    It 'las máquinas de prueba no cuentan como una PC' {
+        $before = $env:CI; try { $env:CI = 'true'; [Updates]::Testing | Should -BeTrue; $env:CI = $null; [Updates]::Testing | Should -BeFalse } finally { $env:CI = $before }
+        Get-Content (Join-Path (Split-Path -Parent $PSScriptRoot) 'VentanaActualizar.cs') -Raw | Should -Match '!Live \|\| Updates\.Testing'
+    }
     It 'si no llega, vuelve a probar, y no viaja con los ajustes' {
         $by = [Updates]::new($dataFolder); $by.Tell = [Action[string, string]] { throw 'sin internet' }; { $by.Count('2.0.0', (Get-Date)) } | Should -Throw; $by.CountDue('2.0.0', (Get-Date)) | Should -BeTrue; [Options]::Read($dataFolder)['ContarVersion'] | Should -BeTrue
         $by.Tell = [Action[string, string]] { }; $by.Count('2.0.0', (Get-Date)); $out = Join-Path $TestDrive 'exp.json'; [Preferences]::Export($dataFolder, $out); [IO.File]::ReadAllText($out) | Should -Not -Match 'Codigo'

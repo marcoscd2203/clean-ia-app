@@ -3,6 +3,7 @@
 - Me rehice por dentro para ser mucho más liviana: abierta uso cerca de un tercio de la memoria que usaba, y abro más rápido. Me ves igual y hago todo lo de siempre.
 - Con la ventana cerrada queda solo un guardián chico, de unos 25 MB, que vigila y te avisa.
 - Optimizar vuelve a poder agrupar los servicios de Windows: antes fallaba siempre.
+- El instalador .msi vuelve a andar: salía con el programa cortado por la mitad.
 - Una vez por día mando mi número de versión y un código al azar, para saber cuántas PC están al día. No mando nada tuyo ni de tu PC, y lo apagás en Ajustes › Actualizaciones.
 - Con la ventana cerrada busco sugerencias una vez por día como mucho. Antes, si no encontraba 1 GB para avisarte, repetía el análisis completo cada pocas horas.
 - Después de una limpieza automática ya no vuelvo a analizar toda la PC si no tenés la ventana abierta: menos disco y menos procesador.
