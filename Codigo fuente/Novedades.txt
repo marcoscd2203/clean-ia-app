@@ -1,4 +1,10 @@
 ﻿# Novedades de cada versión. La app las muestra después de actualizarse y salen en el Release de GitHub.
+## 2.36.5
+- Me abro con menos procesador: los botones, tarjetas y carteles de la ventana los arma ahora el motor más liviano.
+- Preparar la PC para jugar responde en la quinta parte del tiempo: reviso solo los ajustes que les importan a los juegos.
+- La lista de Aplicaciones se arma recién cuando entrás a verla.
+- Con la letra más grande ya no se cortan los botones de la tarjeta de Gemini en Optimizar ni el de «Preguntar» en Asistente.
+- El instalador MSI comprueba antes de instalar que la PC tenga lo que necesito, como ya hacía el instalador recomendado.
 ## 2.36.4
 - «Analizar mi PC» tarda la tercera parte: dejé de esperar a que Windows contestara cosas que puedo leer directo. También abre antes la sección que dice qué PC tenés.
 - Diagnóstico responde más rápido: leo mis archivos de datos con el motor más liviano.

@@ -1,6 +1,6 @@
 ﻿# Pendientes de NitroSweep PC Optimizer (antes Clean IA App)
 
-Actualizado el **30/12/2026**. Versión publicada: **2.36.3**. El contexto general está
+Actualizado el **30/12/2026**. Versión publicada: **2.36.4**. El contexto general está
 en [`TRASPASO.md`](TRASPASO.md).
 
 **Pruebas (29/12):** el usuario confirmó que ya probó todas las funciones de las versiones anteriores a la 2.33.0. Esas casillas están marcadas
@@ -13,16 +13,28 @@ en [`TRASPASO.md`](TRASPASO.md).
 
 ## 1. Publicación
 
-La **2.36.4** (30/12) está terminada y falta publicarla. Acelera el optimizador, suma tres limpiezas y pinta la ventana en C#, a pedido del usuario. Cómo está hecha y lo medido: TRASPASO, «2.36.4».
+La **2.36.5** (PR 81, rama `claude/motor-csharp-3`) está terminada y falta publicarla. Cómo está hecha y lo medido: TRASPASO, «2.36.5».
+
+- [x] Preparar la PC para jugar revisa solo sus nueve ajustes: de 0,95 a 0,19 s, con los mismos resultados.
+- [x] La lista de Aplicaciones se arma al entrar a su página.
+- [x] Piezas de la ventana en C# (`Maker`), comparadas control por control con la versión anterior: iguales.
+- [x] El MSI comprueba Windows, .NET y PowerShell antes de instalar; probado sin instalar, con una PC al día y con cada cosa faltante.
+- [x] Las capturas ya no se cortan en Juegos con tema oscuro.
+- [x] Con la letra más grande no se corta ningún botón: Gemini en Optimizar, «Preguntar» y la barra del disco.
+- [ ] Pasar las pruebas en GitHub, firmar, publicar y ver la página web en vivo.
+- [ ] Seguir con la ventana: `Update-Home`, los encabezados de página y las tarjetas de Ajustes.
+
+La **2.36.4** (30/12, PR 80) está publicada y firmada. Acelera el optimizador, suma tres limpiezas y pinta la ventana en C#, a pedido del usuario. Cómo está hecha y lo medido: TRASPASO, «2.36.4».
 
 - [x] Comparar plan, puntaje, tareas, programas de arranque y colores con la versión anterior: iguales.
-- [ ] Pasar las pruebas en GitHub, firmar, publicar y actualizar la página web.
+- [x] Pasar las pruebas en GitHub, firmar y publicar.
+- [x] Ver la 2.36.4 en la página web: comprobada en vivo a las 20:29 del 30/12. Un incidente de GitHub la tuvo más de tres horas en cola.
+- [x] Ver que la PC del usuario se actualice sola: a las 17:17, con el guardián solo y 35 MB.
 - [x] Comprobar lo de Brave: su `chrome.7z` no es un resto, lo usa para actualizarse. Ya no se limpia solo; se ofrece aparte y sin marcar.
 - [ ] Limpiar de verdad los sombreadores de `LocalLow\NVIDIA` (175 MB medidos).
 - [ ] Si el usuario borra el paquete de Brave (549 MB), ver que la próxima actualización entre bien: su código no muestra el reintento, que lo decide el servidor.
-- [ ] Seguir con armar la ventana y con el modo juego.
 
-La **2.36.3** (30/12, PR 79) está publicada y firmada, y la página web ya la ofrece. Pasa a C# la primera parte del motor. Cómo está hecha y lo medido: TRASPASO, «2.36.3».
+La **2.36.3** (30/12, PR 79) está publicada y firmada; la página web no llegó a ofrecerla. Pasa a C# la primera parte del motor. Cómo está hecha y lo medido: TRASPASO, «2.36.3».
 
 - [x] Comparar los resultados con el motor anterior en la PC del usuario: iguales, salvo programas abiertos que antes no se veían.
 - [x] Ver en la PC del usuario que, después de actualizarse sola, quede solo el guardián: visto el 30/12 a las 16:31, con 33 MB.
@@ -58,7 +70,8 @@ La **2.34.0** (29/12, PR 69) está publicada y firmada, la PC del usuario se act
 - [ ] Ver en la PC del usuario el texto de la refrigeración («Ventilador 2 gira a … rpm») y el reloj con segundos durante una partida.
 - [ ] Que el usuario active «Cerrar lo que no uso» y ver qué cierra: necesita siete días de uso medido, así que empieza cerca del 1/1/2027.
 - [ ] Abrir un juego de verdad con el guardián en la bandeja y ver que el modo juego se active.
-- [ ] Reiniciar la PC y ver que arranque el guardián solo, con el tiempo de arranque anotado en Diagnóstico.
+- [x] Que el tiempo de arranque quede anotado al reiniciar: el 30/12 a las 15:11, 35 s y 15 programas.
+- [ ] Ver que después de reiniciar arranque el guardián solo.
 
 La **2.33.1** (29/12, PR 65) está publicada y firmada, y la PC del usuario se actualizó sola a las 07:43. La página web ya la ofrece. A pedido del usuario, ofrece la versión nueva también a quien apagó «Actualizarme sola». Cómo está hecha: TRASPASO, «2.33.1».
 
@@ -81,7 +94,7 @@ La **2.32.0** (29/12, PR 59) está publicada y firmada, y la PC del usuario se a
 
 - [x] Jugar una partida de verdad: ver que cuenta los FPS sola, que la comparación automática termina y que los tres servicios vuelven al salir. _Probado por el usuario (29/12)._
 - [x] Ver con un juego lento qué corrige y si en la partida siguiente cambia algo. _Probado por el usuario (29/12)._
-- [ ] Mirar a los tres días si `carga.json` encontró programas que cargan siempre, y si el límite que propone tiene sentido.
+- [ ] Mirar a los tres días si `carga.json` encontró programas que cargan siempre, y si el límite que propone tiene sentido. El 30/12 llevaba dos días: todavía no propone nada, y a los programas de IA los deja trabajar.
 - [x] Ver «Programas abiertos» con ventanas de verdad: probado con datos armados. _Probado por el usuario (29/12)._
 - [x] Menú lateral renovado, más estilo, letra a elección y tamaño que se adapta a la ventana y a la pantalla.
 - [x] Cambiar la resolución de Windows con la app abierta: el aviso está conectado, falta verlo en una pantalla de verdad. _Probado por el usuario (29/12)._
@@ -149,7 +162,7 @@ La **2.16.0** (21/12, PR 34) está publicada y firmada. Suma la app y el instala
 - [x] Arreglado en esa revisión: si la copia que cuenta los FPS no arrancaba, la tarjeta de Juegos lo daba por bueno para siempre; con la configuración abierta durante una partida, los FPS quedaban en 0; y un error en los renglones nuevos de Diagnóstico tiraba abajo toda la revisión.
 - [x] **2.17.0, por ver en la PC del usuario:** que se actualice sola, que el cartel de carga se cierre, los íconos de Aplicaciones y cuánta memoria usa después de una hora en la bandeja (la 2.16.0 usaba 218 MB privados y 122 MB en uso). _Probado por el usuario (29/12)._
 - [x] **2.17.0, sin probar de verdad:** crear un punto de restauración (pide permiso), copiar a un disco externo real, un programa instalado con la vigilancia encendida, elegir placa en una PC con dos, y que el instalador baje .NET o instale los códecs en una PC que no los tenga. _Probado por el usuario (29/12)._ Queda ver, en otros equipos, la elección de placa con dos y el instalador en una PC sin .NET ni códecs.
-- [ ] El MSI no comprueba los requisitos; el instalador `.exe`, sí.
+- [x] El MSI comprueba los requisitos, como el instalador `.exe`: 2.36.5.
 - [x] Bajar más la memoria en la bandeja: 2.17.1, con el relevo (de 255 a 123 MB). Destruir la ventana, que era la idea, no devolvía nada.
 - [x] Revisión de errores de la 2.17 (23/12): copia de carpetas con el disco desconectado, videos sin leer, vigilancia durante el relevo, cartel de versión nueva cortado y globitos en español en la app en inglés. Va en la 2.17.2.
 - [x] Probar la copia de carpetas con un disco externo real, desconectándolo antes de abrir el diálogo. _Probado por el usuario (29/12)._
@@ -307,7 +320,7 @@ Lo nuevo de la 2.9.0. Las pruebas automáticas aplican y deshacen en una clave d
   ese permiso. Probado sin permisos, incluida la forma de abrir desde el escritorio. _Probado por el usuario (29/12)._
 - [x] «Actualizarme sin pedir permiso» (2.5.1): desde la 2.22.0 GitHub la prueba con el instalador real en cada PR.
 - [ ] La misma mudanza en una PC donde Windows muestre la pregunta, diciendo que sí y diciendo que no.
-- [ ] Interfaz con otras escalas de pantalla (100 %, 150 %): las capturas se hicieron en la escala de esta PC.
+- [x] Interfaz con otras escalas de pantalla (100 % y 150 %): recorrido completo el 30/12, unas 330 imágenes en cada una, con todos los diálogos.
 - [x] Comparador de duplicados con videos reales (con fotos se probó entero). _Probado por el usuario (29/12)._
 - [x] Arranque: apagar algo de «Todos los usuarios» (pide permiso) y una app de la Store. Lo del usuario está probado en la app. _Probado por el usuario (29/12)._
 - [x] Copia de datos de una app real de la Store y su restauración. Está probada con una carpeta de mentira. _Probado por el usuario (29/12)._
@@ -479,7 +492,7 @@ Prioridad: 🔴 primero, 🟡 conviene, ⚪ cuando haya tiempo.
 - [x] 🟡 **Pester 5 en esta PC** _Hecho: en la carpeta temporal de la sesión._, para correr las 171 pruebas sin esperar al PR.
 - [ ] 🟡 **Separar `Limpiador-IA.ps1`** (unas 9.500 líneas al 29/12) en un archivo por página.
 - [ ] 🟡 **Prueba de capturas** en GitHub: comparar las 12 páginas entre versiones.
-- [ ] ⚪ **Pruebas con otras escalas de pantalla** (100 %, 150 %).
+- [x] ⚪ **Pruebas con otras escalas de pantalla** (100 %, 150 %): hechas a mano con `--captura --escala` el 30/12; no corren en GitHub.
 
 ## 6. Terminado
 

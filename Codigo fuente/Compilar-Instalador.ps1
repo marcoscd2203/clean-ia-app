@@ -76,6 +76,9 @@ CREATE TABLE ``AdminExecuteSequence`` (``Action`` CHAR(72) NOT NULL, ``Condition
 CREATE TABLE ``InstallUISequence`` (``Action`` CHAR(72) NOT NULL, ``Condition`` CHAR(255), ``Sequence`` SHORT PRIMARY KEY ``Action``)
 CREATE TABLE ``Upgrade`` (``UpgradeCode`` CHAR(38) NOT NULL, ``VersionMin`` CHAR(20), ``VersionMax`` CHAR(20), ``Language`` CHAR(255), ``Attributes`` LONG NOT NULL, ``Remove`` CHAR(255), ``ActionProperty`` CHAR(72) NOT NULL PRIMARY KEY ``UpgradeCode``, ``VersionMin``, ``VersionMax``, ``Language``, ``Attributes``)
 CREATE TABLE ``LaunchCondition`` (``Condition`` CHAR(255) NOT NULL, ``Description`` CHAR(255) NOT NULL LOCALIZABLE PRIMARY KEY ``Condition``)
+CREATE TABLE ``AppSearch`` (``Property`` CHAR(72) NOT NULL, ``Signature_`` CHAR(72) NOT NULL PRIMARY KEY ``Property``, ``Signature_``)
+CREATE TABLE ``Signature`` (``Signature`` CHAR(72) NOT NULL, ``FileName`` CHAR(255) NOT NULL, ``MinVersion`` CHAR(20), ``MaxVersion`` CHAR(20), ``MinSize`` LONG, ``MaxSize`` LONG, ``MinDate`` LONG, ``MaxDate`` LONG, ``Languages`` CHAR(255) PRIMARY KEY ``Signature``)
+CREATE TABLE ``RegLocator`` (``Signature_`` CHAR(72) NOT NULL, ``Root`` SHORT NOT NULL, ``Key`` CHAR(255) NOT NULL, ``Name`` CHAR(255), ``Type`` SHORT PRIMARY KEY ``Signature_``)
 "@
     foreach ($definition in ($schema -split '\r?\n')) { Invoke-Sql $definition $null }
 
@@ -118,6 +121,17 @@ CREATE TABLE ``LaunchCondition`` (``Condition`` CHAR(255) NOT NULL, ``Descriptio
     Add-Row 'Upgrade' $upgradeColumns @($upgradeCode,$version,$null,2,'NEWERVERSIONDETECTED')
     Add-Row 'LaunchCondition' @('Condition','Description') @(
         'NOT NEWERVERSIONDETECTED','Ya hay instalada una versión más nueva de NitroSweep.')
+    # Lo mismo que mira el instalador .exe. «Installed» delante: sin eso, faltando algo tampoco se podría desinstalar.
+    # Un número del registro llega como «#393295», y así se compara como texto: por eso .NET lleva los seis dígitos.
+    # Tipo 18: el valor tal cual, en el registro de 64 bits.
+    foreach ($need in @(
+        @('WINDOWSMAJOR','SOFTWARE\Microsoft\Windows NT\CurrentVersion','CurrentMajorVersionNumber','Installed OR WINDOWSMAJOR','NitroSweep necesita Windows 10 u 11.'),
+        @('NETRELEASE','SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full','Release','Installed OR NETRELEASE >= "#393295"','Falta .NET Framework 4.6 o posterior. El instalador Setup-NitroSweep .exe lo descarga solo.'),
+        @('POWERSHELLVERSION','SOFTWARE\Microsoft\PowerShell\3\PowerShellEngine','PowerShellVersion','Installed OR POWERSHELLVERSION >< "5.1"','Falta Windows PowerShell 5.1, que viene con Windows 10 y 11.'))) {
+        Add-Row 'AppSearch' @('Property','Signature_') @($need[0],"Busca$($need[0])")
+        Add-Row 'RegLocator' @('Signature_','Root','Key','Name','Type') @("Busca$($need[0])",2,$need[1],$need[2],18)
+        Add-Row 'LaunchCondition' @('Condition','Description') @($need[3],$need[4])
+    }
     Add-Row 'Media' @('DiskId','LastSequence','Cabinet') @(1,1,'#payload.cab')
     Add-Row '_Streams' @('Name','Data') @('payload.cab',(Get-Item -LiteralPath $cab))
     Add-Row 'Icon' @('Name','Data') @('Limpiador.ico',(Get-Item -LiteralPath $icon))
@@ -126,7 +140,7 @@ CREATE TABLE ``LaunchCondition`` (``Condition`` CHAR(255) NOT NULL, ``Descriptio
         'Revisa y limpia archivos del disco','Limpiador.ico',0,1,'INSTALLFOLDER')
 
     $execute = [ordered]@{
-        FindRelatedProducts=25; LaunchConditions=100
+        FindRelatedProducts=25; AppSearch=50; LaunchConditions=100
         CostInitialize=800; FileCost=900; CostFinalize=1000; MigrateFeatureStates=1200; InstallValidate=1400
         RemoveExistingProducts=1450; InstallInitialize=1500; ProcessComponents=1600; UnpublishFeatures=1800
         RemoveShortcuts=3200; RemoveFiles=3500; InstallFiles=4000; CreateShortcuts=4500
@@ -142,7 +156,7 @@ CREATE TABLE ``LaunchCondition`` (``Condition`` CHAR(255) NOT NULL, ``Descriptio
     foreach ($action in $admin.GetEnumerator()) {
         Add-Row 'AdminExecuteSequence' @('Action','Sequence') @($action.Key,$action.Value)
     }
-    foreach ($action in ([ordered]@{FindRelatedProducts=25;LaunchConditions=100;CostInitialize=800;FileCost=900;CostFinalize=1000;MigrateFeatureStates=1200;ExecuteAction=1300}).GetEnumerator()) {
+    foreach ($action in ([ordered]@{FindRelatedProducts=25;AppSearch=50;LaunchConditions=100;CostInitialize=800;FileCost=900;CostFinalize=1000;MigrateFeatureStates=1200;ExecuteAction=1300}).GetEnumerator()) {
         Add-Row 'InstallUISequence' @('Action','Sequence') @($action.Key,$action.Value)
     }
 

@@ -1,4 +1,10 @@
 ﻿# What changed in each version, for the app in English. The Spanish list is in Novedades.txt.
+## 2.36.5
+- I open using less processor: the window's buttons, cards and banners are now built by the lighter engine.
+- Getting the PC ready to play takes a fifth of the time: I only check the settings that matter to games.
+- The Apps list is built only when you go to see it.
+- With larger text, the buttons on the Gemini card in Optimize and the "Ask" button in Assistant are no longer cut off.
+- Before installing, the MSI installer checks that your PC has what I need, as the recommended installer already did.
 ## 2.36.4
 - "Analyze my PC" takes a third of the time: I stopped waiting for Windows to answer things I can read directly. The section that tells you which PC you have also opens sooner.
 - Diagnostics responds faster: I read my data files with the lighter engine.

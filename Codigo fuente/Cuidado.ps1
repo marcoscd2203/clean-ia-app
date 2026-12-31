@@ -464,7 +464,7 @@ function Test-TwoCards($cards = $null) {
 function Get-ImportedTweaks([string]$path) {
     $package = try { ConvertTo-Hashtable (ConvertFrom-Json ([IO.File]::ReadAllText($path))) } catch { $null }
     $ids = @($package.Optimizar | Where-Object { $_ -is [string] })
-    if ($ids.Count) { @(Get-Tweaks | Where-Object { $_.Id -in $ids -and @($_.Pendientes).Count }) }
+    if ($ids.Count) { @(Get-Tweaks $null $ids | Where-Object { $_.Id -in $ids -and @($_.Pendientes).Count }) }
 }
 
 # ---------------------------------------------------------------- Informe para pedir ayuda

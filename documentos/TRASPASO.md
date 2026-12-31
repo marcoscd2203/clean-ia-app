@@ -17,7 +17,7 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 
 | Qué | Dónde |
 |---|---|
-| Código al día | `main` en GitHub, con la 2.36.3; la 2.36.4 está en la rama `claude/motor-csharp-2` |
+| Código al día | `main` en GitHub, con la 2.36.4; la 2.36.5 está en la rama `claude/motor-csharp-3` |
 | Copias de trabajo | `D:\Clean App\.claude\worktrees\`: una por sesión. Antes de usar una vieja, compararla con `origin/main` |
 | Carpeta principal | `D:\Clean App`: rama `main`. El 29/12 estaba 139 commits atrás: antes de trabajar ahí, traer lo último de GitHub |
 | GitHub | `https://github.com/marcoscd2203/clean-ia-app` (**público**), rama principal `main` |
@@ -371,6 +371,24 @@ usuarios. No hay forma de frenarlo después.
   esa versión quedaba en pausa 3 días. Ahora pregunta con `Get-Process` hasta que no esté, con un tope de 60 segundos. No volver a `Wait-Process`.
 - La espera la hace la versión instalada, no la nueva: el arreglo se nota recién en la actualización que sigue a la 2.10.1.
 - GitHub da 60 consultas por hora sin cuenta a cada conexión. Si se agotan, la app espera 15 minutos y vuelve a probar: pasó con la 2.10.1. Al probar, usar `gh` (con cuenta) y no `Invoke-RestMethod` a su API.
+
+### 2.36.5: las piezas de la ventana en C#
+
+- **`Maker`, al final de `Ayudantes.cs`:** crea etiquetas, botones, tarjetas, cajas, barras y desplegables, y trae los eventos que se disparan al acomodar (`Compact`, `Banner`). Las funciones de
+  `Limpiador-IA.ps1` conservan nombre y parámetros y solo lo llaman. `Maker.Scale` se pone junto con `$App.Scale` (al arrancar y en `Set-UiZoom`): si se cambia una, va la otra.
+- **Comparado con la 2.36.4 en copias aisladas:** 2.960 controles en 4 tamaños de ventana y 891 con zoom 1,3, zoom 1 y carteles mostrados y ocultos. Mismo lugar, texto, letra y márgenes.
+- **Medido:** el hilo de la ventana al abrir, en tres pares: 8,2→7,8, 4,9→4,7 y 5,6→4,5 s. Unos 4 MB menos.
+- **`Get-Tweaks $pc $only`:** con una lista revisa solo esos ajustes. Una lista vacía o `@($null)` no devuelve ninguno; `$null` a secas significa todos, así que `Invoke-Tweaks` pasa `@($ids)`.
+- **`Get-GamePreparation`** ya no llama a `Get-SystemFacts`: usaba dos datos de ahí. De 0,95 a 0,19 s en la PC del usuario.
+- **`Fill-AppList`** no arma nada con otra página a la vista: deja `$App.AppsStale` y `Switch-Page` la llena al entrar. Al sacar capturas se arma siempre.
+- **Medido y dejado como está:** medir todas las cachés tarda 0,4 s; armar el catálogo, 0,7 s, en buena parte por `Test-SafePath` y `Test-PersonalPath`, que son las barreras de seguridad y no se tocan.
+  Los restos de programas ya comparten la lista de aplicaciones con el análisis: pedirla más tarde no ahorra nada.
+- **Cortes con la letra más grande** (ya estaban en la 2.36.4): el alto mínimo de un cartel se guarda ahora sin escala en `Maker.Banner`; el lugar de «Preguntar» sigue al ancho del botón; la barra del disco y
+  el aro de Optimizar se corrieron 2 y 4 píxeles. `--captura carpeta --parte zoom`, al 100 % y al 125 %: sin cortes. En Juegos dos botones vuelven con hasta 4 píxeles de diferencia, por redondeo.
+- **Requisitos del MSI:** `AppSearch` lee del registro de 64 bits Windows 10, .NET 4.6 y PowerShell 5.1, y `LaunchCondition` frena si falta algo; `Installed OR …` deja desinstalar siempre. La tabla
+  `Signature` tiene que existir aunque esté vacía: sin ella `AppSearch` falla y el MSI rechazaría a todas las PC. Lo cuida `Pruebas\Instalador.Tests.ps1`, que arma un MSI y evalúa sus condiciones sin instalar.
+- **`--captura` se cortaba en Juegos con tema oscuro** (también en la 2.36.4): el juego de ejemplo no tenía `Ruta`. `Get-GameProfile` sin ruta devuelve ahora el perfil común. `Get-GameFolder` no se tocó:
+  si devolviera una carpeta vacía, `StartsWith` daría por parte del juego a cualquier programa.
 
 ### 2.36.4: optimizador, limpiador y colores de la ventana
 
@@ -796,7 +814,7 @@ Todo está en `Cuidado.ps1` y se ve en Diagnóstico (`Get-CareDiagnosis`), Suger
 - **Novedades:** van en `Novedades.txt` y en `Idiomas\Novedades-en.txt`, con la misma cantidad de renglones. El Release lleva las dos partes y cada app lee la suya.
 - **Asistente:** con la app en inglés se agrega a la pregunta que conteste en inglés. El Worker no cambió.
 - `--captura <carpeta> --idioma en` saca las capturas en inglés, y `problemas.txt` anota lo que quedó en español.
-- **Instalador:** Inno Setup tiene los dos idiomas y toma el de Windows. El MSI sigue en español.
+- **Instalador:** Inno Setup tiene los dos idiomas y toma el de Windows. El MSI sigue en español y desde la 2.36.5 comprueba los requisitos.
 - Ojo: en `Limpiador-IA.ps1` ninguna variable puede llamarse `$app`, porque tapa a `$App`. Y una lista de listas necesita coma entre renglones: sin coma, PowerShell la aplana.
 
 ## 6. Historia
@@ -820,6 +838,7 @@ Todo está en `Cuidado.ps1` y se ve en Diagnóstico (`Get-CareDiagnosis`), Suger
 | 29/12/2026 | **2.34.0 (PR 69):** guardián de 24 MB en la bandeja en lugar de 203, uso medido de cada programa, cerrar lo que no se usa, aligerar ahora, Optimizar con más lugar para la lista, coolers girando en Rendimiento y hora con segundos en el juego |
 | 29/12/2026 | **2.35.0 (PR 72):** perfil por juego con ventiladores, métricas y monitor, optimizador que decide según la PC y pide ceder el paso, y limpieza automática que se corta y retoma lo pendiente |
 | 30/12/2026 | **2.36.0 (PR 74):** informe de la semana con lo que más cargó la PC, qué hace la app con cada programa y la comparación con la semana anterior |
+| 30/12/2026 | **2.36.5:** piezas de la ventana en C#, preparación para jugar en la quinta parte del tiempo y lista de aplicaciones a pedido |
 | 30/12/2026 | **2.36.4:** «Analizar mi PC» en un tercio del tiempo, colores de la ventana en C# y tres limpiezas nuevas |
 | 30/12/2026 | **2.36.3:** primera parte del motor en C#: sugerencias, modelos, proyectos y programas borrados. El guardián ya no espera a que se vea el aviso de actualización |
 | 30/12/2026 | **2.36.2 (PR 78):** la app gasta menos memoria y procesador, y el guardián ya no queda esperando por una revisión de Gemini |

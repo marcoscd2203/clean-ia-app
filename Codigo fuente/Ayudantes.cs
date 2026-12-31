@@ -7540,3 +7540,212 @@ public static class PcLook
         return found;
     }
 }
+
+// ---------------------------------------------------------------- Las piezas de la ventana
+
+// La ventana arma cientos de piezas al abrir. Acá se crean y se acomodan; qué va en cada página lo sigue diciendo Limpiador-IA.ps1.
+public static class Maker
+{
+    // La escala de ahora: la de Windows por el tamaño propio. La pone la ventana cada vez que cambia.
+    public static double Scale = 1;
+    public static ToolTip Tips;
+    // Lo que un cartel le pide a la ventana: más lugar para el de versión nueva, y acomodar la página de nuevo.
+    public static Action<int> UpdateRoom;
+    public static Action PageLayout;
+    private static bool compacting;
+
+    public static int S(double value) { return (int)Math.Round(value * Scale); }
+    private static Padding Pad(double left, double top, double right, double bottom) { return Painter.Pad(Scale, left, top, right, bottom); }
+
+    public static TextLabel Label(string text, Font font, string role, bool auto)
+    {
+        var label = new TextLabel();
+        label.AutoSize = auto;
+        label.Font = font;
+        label.Text = text;
+        label.Tag = role;
+        label.UseMnemonic = false;
+        label.BackColor = Color.Transparent;
+        return label;
+    }
+
+    public static ModernButton Button(string text, string glyph, bool accent, Font font, Font icons)
+    {
+        var button = new ModernButton();
+        button.Font = font;
+        button.GlyphFont = icons;
+        button.Glyph = glyph;
+        button.Accent = accent;
+        button.Radius = S(8);
+        button.Padding = Pad(14, 7, 14, 7);
+        button.Margin = Pad(8, 0, 0, 0);
+        button.Text = text;
+        button.Size = button.GetPreferredSize(Size.Empty);
+        return button;
+    }
+
+    public static CardPanel Card(double padding, string role)
+    {
+        var card = new CardPanel();
+        card.Radius = S(13);
+        card.Padding = Pad(padding, padding, padding, padding);
+        card.Tag = role;
+        return card;
+    }
+
+    public static Panel Box(DockStyle dock, double height, string role)
+    {
+        var panel = new Panel();
+        panel.Dock = dock;
+        if (height != 0) panel.Height = S(height);
+        panel.Tag = role;
+        return panel;
+    }
+
+    public static FlowLayoutPanel Flow(DockStyle dock)
+    {
+        var flow = new FlowLayoutPanel();
+        flow.Dock = dock;
+        flow.AutoSize = true;
+        flow.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        flow.WrapContents = false;
+        flow.Margin = new Padding(0);
+        return flow;
+    }
+
+    public static ModernCombo Combo(double width, Font font)
+    {
+        var combo = new ModernCombo();
+        combo.Font = font;
+        combo.ItemHeight = S(24);
+        combo.Width = S(width);
+        return combo;
+    }
+
+    // De a uno y al frente: Windows Forms acomoda los acoplados en ese orden.
+    public static void Stack(Control parent, Control[] controls)
+    {
+        foreach (Control control in controls) { parent.Controls.Add(control); control.BringToFront(); }
+    }
+
+    // Muestra u oculta un bloque acoplado sin que cambie de lugar: al aparecer por primera vez, Windows Forms lo reordena.
+    public static void Show(Control control, bool visible)
+    {
+        Control.ControlCollection siblings = control.Parent.Controls;
+        var order = new Control[siblings.Count];
+        siblings.CopyTo(order, 0);
+        control.Visible = visible;
+        for (int i = 0; i < order.Length; i++) if (siblings.GetChildIndex(order[i]) != i) siblings.SetChildIndex(order[i], i);
+    }
+
+    private static int Room(Control flow)
+    {
+        int wide = 0;
+        foreach (Control control in flow.Controls) wide += control.Width + control.Margin.Horizontal;
+        return wide;
+    }
+
+    private static void Hint(ModernButton button)
+    {
+        if (Tips != null && string.IsNullOrEmpty(Tips.GetToolTip(button))) Tips.SetToolTip(button, button.Text);
+    }
+
+    // Si los botones de una barra no entran, los secundarios quedan solo con su ícono (y el texto al pasar el mouse).
+    // Con all, si aun así no entran, el principal también.
+    public static void Compact(Control flow, int room, bool all)
+    {
+        if (flow == null || compacting) return;
+        var buttons = new List<ModernButton>(); var main = new List<ModernButton>();
+        foreach (Control control in flow.Controls)
+        {
+            var button = control as ModernButton;
+            if (button != null && !string.IsNullOrEmpty(button.Glyph)) (button.Accent ? main : buttons).Add(button);
+        }
+        if (buttons.Count == 0) return;
+        compacting = true;
+        try
+        {
+            int wide = 0;
+            var there = new Control[flow.Controls.Count];
+            flow.Controls.CopyTo(there, 0);
+            foreach (Control control in there)
+            {
+                var button = control as ModernButton;
+                bool was = button != null && button.Compact;
+                if (was) button.Compact = false;
+                wide += control.Width + control.Margin.Horizontal;
+                if (was) button.Compact = true;
+            }
+            bool tight = wide > room;
+            foreach (ModernButton button in buttons) { if (button.Compact != tight) button.Compact = tight; Hint(button); }
+            if (!all) return;
+            foreach (ModernButton button in main) if (button.Compact) button.Compact = false;
+            if (Room(flow) > room) foreach (ModernButton button in main) { button.Compact = true; Hint(button); }
+        }
+        finally { compacting = false; }
+    }
+
+    // Contenido de un aviso o una tarjeta baja: ícono, título, texto y botones. El texto se acomoda al lugar que dejan los botones.
+    public static void Banner(Control card, string glyph, Font icons, Control title, Control text, Control flow)
+    {
+        card.Padding = Pad(18, 10, 16, 10);
+        TextLabel icon = Label(glyph, icons, "accent", false);
+        icon.Dock = DockStyle.Left; icon.Width = S(44); icon.TextAlign = ContentAlignment.MiddleLeft;
+        Panel side = Box(DockStyle.Right, 0, "");
+        flow.Dock = DockStyle.None; flow.Padding = new Padding(0);
+        side.Controls.Add(flow);
+        side.Width = flow.PreferredSize.Width + S(8);
+        side.Resize += delegate
+        {
+            if (side.Dock == DockStyle.Bottom) return;
+            Control inner = side.Controls[0];
+            inner.Location = new Point(S(8), Math.Max(0, (int)Math.Round((side.Height - inner.Height) / 2.0)));
+        };
+        flow.SizeChanged += delegate { if (flow.Parent.Dock != DockStyle.Bottom) flow.Parent.Width = flow.Width + S(8); };
+        side.Name = "Botones";
+        // Al texto le quedan al menos 340. Si ni con los botones chicos llega a 250, los botones pasan abajo.
+        card.Resize += delegate
+        {
+            Control buttons = side.Controls[0];
+            Compact(buttons, card.Width - S(426), false);
+            bool below = card.Width - S(86) - buttons.PreferredSize.Width < S(250) && card.Width < S(560);
+            if (below) { Compact(buttons, card.Width - S(86), false); side.Height = buttons.PreferredSize.Height + S(8); }
+            DockStyle wanted = below ? DockStyle.Bottom : DockStyle.Right;
+            if (side.Dock != wanted) { side.Dock = wanted; if (!below) side.Width = buttons.Width + S(8); }
+            if (below) buttons.Location = new Point(S(40), S(8));
+        };
+        var body = new TableLayoutPanel();
+        body.Dock = DockStyle.Fill; body.ColumnCount = 1;
+        body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        var labels = new List<Control>();
+        if (title != null) labels.Add(title);
+        if (text != null) labels.Add(text);
+        // Renglones vacíos arriba y abajo: el texto queda centrado a lo alto.
+        body.RowCount = labels.Count + 2;
+        body.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
+        for (int i = 0; i < labels.Count; i++)
+        {
+            body.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            labels[i].AutoSize = true; labels[i].Anchor = AnchorStyles.Left | AnchorStyles.Right; labels[i].Margin = Pad(0, 1, 0, 1);
+            body.Controls.Add(labels[i], 0, i + 1);
+        }
+        body.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
+        // Con poco ancho el texto ocupa más renglones: el cartel crece lo que haga falta.
+        // El alto de siempre se guarda sin escala: con la letra más grande tiene que crecer también.
+        double low = card.Height / Scale;
+        body.Layout += delegate
+        {
+            Control parent = body.Parent;
+            if (parent == null || body.Width < 50) return;
+            int need = parent.Padding.Vertical;
+            foreach (Control label in body.Controls)
+                need += (label.Name == "Fino" && !label.AutoSize ? label.Height : label.GetPreferredSize(new Size(body.Width, 0)).Height) + label.Margin.Vertical;
+            need = Math.Max(S(low), need);
+            if (side.Dock == DockStyle.Bottom) need += side.Height;
+            // El cartel de versión nueva llena su lugar: el que cambia de alto es el lugar, y después de acomodar.
+            if (parent.Dock == DockStyle.Fill) { if (UpdateRoom != null) UpdateRoom(need); }
+            else if (parent.Height != need) { parent.Height = need; if (PageLayout != null) PageLayout(); }
+        };
+        Stack(card, new Control[] { side, icon, body });
+    }
+}
