@@ -220,7 +220,7 @@ Los dos instaladores actualizan cualquier versión anterior. Para desinstalarla,
 |---|---|
 | **Sistema** | Windows 10 u Windows 11, de 64 bits |
 | **Componentes** | .NET Framework 4.6 o posterior y, solo para actualizarse, PowerShell 5.1: ya vienen con Windows. El instalador `.exe` lo comprueba y ofrece agregar lo opcional que falte (fotos WebP y HEIC, winget) |
-| **Espacio** | Unos 6 MB en el disco |
+| **Espacio** | Unos 10 MB en el disco |
 | **Equipo** | Cualquier PC que mueva Windows 10. No necesita placa de video |
 | **Permisos** | Los de tu usuario. Solo pide permiso de administrador para lo de Windows (por ejemplo, componentes viejos o algunos ajustes de Optimizar), y siempre te pregunta antes |
 | **Internet** | Para buscar actualizaciones y contar las PC de cada versión. Lo opcional que la usa: actualizar programas con winget y el Asistente |
