@@ -39,6 +39,14 @@ Describe 'Historial en C#' {
         foreach ($bytes in 0, 1, 1023, 1024, 1536, 104857600, 123456789, 5368709120, 1234567890123, -4096) { [Data]::Size($bytes) | Should -Be (Format-Size $bytes) }
         foreach ($days in 0, 0.4, 1, 1.5, 2.5, 30, 61, 400, 800) { $date = (Get-Date).AddDays(-$days); [Data]::Age($date.ToString('o')) | Should -Be (Format-Age $date) }
     }
+    It 'guarda un ajuste sin perder los demás, y el motor lo lee igual' {
+        $file = "$place\ajustes.json"; $all = @{ Letra = 'Grande'; Exclusiones = @('C:\Mis "cosas"\ñandú', "dos`nrenglones"); Vacia = @(); Una = @(5); Niveles = @{ temporales = 'Nunca' }; Ventana = @{ Ancho = 1300; X = -8 }; Nada = $null; Numero = 1.5; Largo = 5368709120; TemaOscuro = $false }
+        Write-Json $file $all; [Data]::Change($file, 'TemaOscuro', $true) | Should -BeTrue; $read = Read-Json $file @{}
+        $read.TemaOscuro | Should -BeTrue; $read.Count | Should -Be $all.Count; $all.TemaOscuro = $true
+        foreach ($key in $all.Keys) { (ConvertTo-Json $read[$key] -Compress -Depth 5) | Should -Be (ConvertTo-Json $all[$key] -Compress -Depth 5) }
+        [IO.File]::WriteAllText($file, '{"Letra": "Gra'); [Data]::Change($file, 'TemaOscuro', $true) | Should -Be $false; [IO.File]::ReadAllText($file) | Should -Be '{"Letra": "Gra'
+        @([IO.Directory]::GetFiles($place, '*.tmp')).Count | Should -Be 0
+    }
     It 'elige el mismo tamaño de letra' {
         foreach ($size in 'Pequena', 'Mediana', 'Grande') { foreach ($room in @(640, 520, 700), @(1180, 760, 1040), @(1920, 1040, 1040), @(3840, 2100, 2100)) { [MainWindow]::TextZoom($size, $room[0], $room[1], $room[2]) | Should -Be (Get-TextZoom $size $room[0] $room[1] $room[2]) } }
     }

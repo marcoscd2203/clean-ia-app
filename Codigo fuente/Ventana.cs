@@ -8,7 +8,7 @@ using System.Text;
 using System.Threading;
 using System.Windows.Forms;
 
-// Prueba de la ventana entera en C#, sin cargar PowerShell: el marco de siempre y la página Historial. Se abre con --nativa y solo lee.
+// Prueba de la ventana entera en C#, sin cargar PowerShell: el marco de siempre y la página Historial. Se abre con --nativa. Lo único que guarda es el tema elegido.
 
 // ---------------------------------------------------------------- Los archivos de datos
 
@@ -72,25 +72,60 @@ public static class Data
         throw new FormatException("Texto sin cerrar");
     }
 
-    // Ocupado o dañado: vacío. Esta ventana no escribe, así que no puede pisar nada.
+    // Ocupado o dañado: vacío. Para guardar se usa Change, que ante la duda no escribe.
     public static Hashtable Read(string path)
     {
         try { string text = Shared(path); return (text.Trim().Length > 0 ? Parse(text) as Hashtable : null) ?? new Hashtable(StringComparer.CurrentCultureIgnoreCase); }
         catch (Exception) { return new Hashtable(StringComparer.CurrentCultureIgnoreCase); }
     }
+    // El mismo turno que toma el motor con cada archivo: de a uno, y pasados tres segundos se sigue sin turno. El mismo hilo puede pedirlo dos veces.
+    private static T Turn<T>(string path, Func<T> work)
+    {
+        using (var turn = new Mutex(false, "Local\\LimpiadorIA-datos-" + path.ToLowerInvariant().Replace('\\', '_').Replace('/', '_').Replace(':', '_')))
+        {
+            bool mine; try { mine = turn.WaitOne(3000); } catch (AbandonedMutexException) { mine = true; }
+            try { return work(); } finally { if (mine) turn.ReleaseMutex(); }
+        }
+    }
+    private static T Again<T>(Func<T> work) { for (int i = 0; ; i++) try { return work(); } catch (IOException) { if (i >= 25) throw; Thread.Sleep(40); } }
     public static string Shared(string path)
     {
         if (!File.Exists(path)) return "";
-        Mutex turn = null; bool mine = false;
+        return Turn(path, () => Again(() => { using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) using (var reader = new StreamReader(stream, Encoding.UTF8)) return reader.ReadToEnd(); }));
+    }
+
+    public static string Write(object value) { var made = new StringBuilder(); Put(made, value, 0); return made.ToString(); }
+    private static void Put(StringBuilder made, object value, int deep)
+    {
+        var table = value as IDictionary; var list = value as Array; string line = "\r\n" + new string(' ', 2 * deep + 2), last = "\r\n" + new string(' ', 2 * deep); bool first = true;
+        if (value == null) made.Append("null");
+        else if (value is bool) made.Append((bool)value ? "true" : "false");
+        else if (table != null) { made.Append('{'); foreach (DictionaryEntry one in table) { made.Append(first ? line : "," + line); first = false; Quote(made, (string)one.Key); made.Append(": "); Put(made, one.Value, deep + 1); } made.Append(first ? "}" : last + "}"); }
+        else if (list != null) { made.Append('['); foreach (object one in list) { made.Append(first ? line : "," + line); first = false; Put(made, one, deep + 1); } made.Append(first ? "]" : last + "]"); }
+        else if (value is double) made.Append(((double)value).ToString("R", CultureInfo.InvariantCulture));
+        else if (value is int || value is long) made.Append(Convert.ToString(value, CultureInfo.InvariantCulture));
+        else if (value is string) Quote(made, (string)value);
+        else throw new ArgumentException("No sé guardar " + value.GetType().Name);
+    }
+    private static void Quote(StringBuilder made, string text)
+    {
+        made.Append('"');
+        foreach (char c in text) if (c == '"' || c == '\\') made.Append('\\').Append(c); else if (c < ' ') made.Append("\\u").Append(((int)c).ToString("x4")); else made.Append(c);
+        made.Append('"');
+    }
+    // Cambia un solo ajuste sobre lo que haya en el archivo en ese momento. Si no se puede leer, no escribe: perdería todos los demás.
+    public static bool Change(string path, string key, object value)
+    {
         try
         {
-            turn = new Mutex(false, "Local\\LimpiadorIA-datos-" + path.ToLowerInvariant().Replace('\\', '_').Replace('/', '_').Replace(':', '_'));
-            try { mine = turn.WaitOne(3000); } catch (AbandonedMutexException) { mine = true; }
-            for (int i = 0; ; i++)
-                try { using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) using (var reader = new StreamReader(stream, Encoding.UTF8)) return reader.ReadToEnd(); }
-                catch (IOException) { if (i >= 25) throw; Thread.Sleep(40); }
+            return Turn(path, () =>
+            {
+                string text = Shared(path); Hashtable all = text.Trim().Length == 0 ? new Hashtable(StringComparer.CurrentCultureIgnoreCase) : Parse(text) as Hashtable; if (all == null) return false;
+                all[key] = value; Directory.CreateDirectory(Path.GetDirectoryName(path)); string temp = path + "." + System.Diagnostics.Process.GetCurrentProcess().Id + "-v.tmp"; File.WriteAllText(temp, Write(all), new UTF8Encoding(false));
+                try { return Again(() => { if (File.Exists(path)) File.Replace(temp, path, null); else File.Move(temp, path); return true; }); } finally { if (File.Exists(temp)) File.Delete(temp); }
+            });
         }
-        finally { if (turn != null) { if (mine) turn.ReleaseMutex(); turn.Dispose(); } }
+        catch (Exception) { return false; }
     }
 
     public static object[] Many(object value) { var list = value as object[]; return list ?? (value == null ? new object[0] : new[] { value }); }
@@ -210,11 +245,11 @@ public sealed class MainWindow : Form
         P("Historial", 0xE81C, "#6E86A8", "La app"), P("Ajustes", 0xE713, "#7C8A92") };
     private static PageInfo P(string name, int glyph, string hue, string group = null) { return new PageInfo { Name = name, Glyph = glyph, Hue = hue, Group = group }; }
 
-    private readonly string folder, version; private readonly Hashtable settings; private readonly double scale; private readonly double screenScale;
-    private readonly ToolTip tips = new ToolTip(); private readonly List<Control> titles = new List<Control>(); private readonly Dictionary<string, Font> fonts = new Dictionary<string, Font>();
+    private readonly string folder, version; private readonly Hashtable settings; private double scale; private readonly double screenScale;
+    private readonly ToolTip tips = new ToolTip(); private readonly List<Control> titles = new List<Control>(); private readonly System.Windows.Forms.Timer zoomTimer = new System.Windows.Forms.Timer { Interval = 80 }; private readonly Icon picture; private Dictionary<string, Font> fonts = new Dictionary<string, Font>();
     private Panel sidebar, brand, bottom, main, host, status, header, row, guard; private PictureBox mark; private TextLabel brandName, brandVersion, auto, statusText, title, subtitle, freeTitle;
     private HeaderTile tile; private FlowLayoutPanel actions; private NavButton theme; private ModernCombo drive, range; private HistoryChart freeChart, freedChart;
-    private bool dark, filling, rail; private bool? titled; private int each, subWide; private Hashtable colors;
+    private bool dark, filling, rail, dragging; private bool? titled; private int each, subWide; private Hashtable colors;
 
     private int S(double value) { return (int)Math.Round(value * scale); }
     private Padding Pad(double l, double t, double r, double b) { return Painter.Pad(scale, l, t, r, b); }
@@ -249,7 +284,7 @@ public sealed class MainWindow : Form
 
     public MainWindow(string folder, string version, bool dark, Icon icon)
     {
-        this.folder = folder; this.version = version; this.dark = dark; settings = Data.Read(Path.Combine(folder, "ajustes.json"));
+        picture = icon; this.folder = folder; this.version = version; this.dark = dark; settings = Data.Read(Path.Combine(folder, "ajustes.json"));
         using (Graphics g = Graphics.FromHwnd(IntPtr.Zero)) screenScale = g.DpiX / 96.0;
         Rectangle area = Screen.PrimaryScreen.WorkingArea; Size size = UiZoom.Usual(area.Size, (float)screenScale); var last = settings["Ventana"] as Hashtable; Point? at = null; bool full = false;
         if (last != null && Data.Long(last["Ancho"]) > 0 && Data.Long(last["Alto"]) > 0)
@@ -267,7 +302,27 @@ public sealed class MainWindow : Form
         Bounds = new Rectangle(at ?? new Point(area.X + (area.Width - size.Width) / 2, area.Y + (area.Height - size.Height) / 2), size); if (full) WindowState = FormWindowState.Maximized;
         SuspendLayout(); BuildSide(icon); BuildMain(); Maker.Stack(this, new Control[] { sidebar, main }); BuildHistory(); ResumeLayout(true);
         Paint_(); ShowHistory(); Update_();
-        ClientSizeChanged += delegate { Update_(); };
+        // Mientras la arrastrás del borde no: la letra se adapta recién al soltarla.
+        zoomTimer.Tick += delegate { if (dragging) return; foreach (Form one in Application.OpenForms) if (one.Modal) return; zoomTimer.Stop(); Zoom_(); };
+        ResizeBegin += delegate { dragging = true; }; ResizeEnd += delegate { dragging = false; zoomTimer.Stop(); zoomTimer.Start(); };
+        ClientSizeChanged += delegate { if (WindowState == FormWindowState.Minimized) return; Update_(); if (!dragging) { zoomTimer.Stop(); zoomTimer.Start(); } };
+    }
+
+    // Lo mismo que Set-UiZoom: letra, botones y tarjetas crecen juntos con la ventana.
+    private void Zoom_()
+    {
+        if (WindowState == FormWindowState.Minimized || Width < 100) return; double next = screenScale * TextZoom(settings["Letra"] as string, Width / screenScale, Height / screenScale, Screen.FromControl(this).WorkingArea.Height / screenScale), was = scale; if (Math.Abs(next - was) < 0.01) return;
+        Dictionary<string, Font> old = fonts; fonts = new Dictionary<string, Font>(); scale = next; Maker.Scale = next; var swap = new Dictionary<Font, Font>(); foreach (var one in old) swap[one.Value] = Font_(one.Key);
+        if (Visible) WindowAppearance.HoldPainting(Handle);
+        try { UiZoom.Apply(new Control[] { sidebar, main }, (float)was, (float)next, swap); Font = Font_("Body"); mark.Image = Picture(picture, S(32)); subWide = 0; each = 0; titled = null; guard.Width = TextRenderer.MeasureText(guard.Name, guard.Font).Width + S(26); Update_(); RoomForSubtitle(); RoomForActions(); }
+        finally { if (Visible) { WindowAppearance.ReleasePainting(Handle); Refresh(); } }
+        foreach (Font one in old.Values) if (!fonts.ContainsValue(one)) one.Dispose();
+    }
+    protected override void OnShown(EventArgs e) { base.OnShown(e); Badges(); }
+    private void Badges()
+    {
+        object kept = null; try { string text = Data.Shared(Path.Combine(folder, "cuarentena.json")); if (text.Trim().Length > 0) kept = Data.Parse(text); } catch (Exception) { }
+        int count = Data.Many(kept).Length; Array.Find(all, p => p.Name == "Cuarentena").Nav.Badge = count > 0 ? count.ToString() : "";
     }
 
     private void BuildSide(Icon icon)
@@ -293,7 +348,7 @@ public sealed class MainWindow : Form
         auto = Maker.Label(!pilot ? "Piloto automático apagado" : (cleans ? "Piloto automático activo" : "Limpieza automática apagada") + "\nÚltima limpieza: " + age, Font_("Small"), "muted", false);
         auto.Dock = DockStyle.Top; auto.Height = S(56); auto.Padding = Pad(12, 0, 8, 0);
         theme = new NavButton { Hue = C("#D99A1F"), Font = Font_("Body"), GlyphFont = Font_("Icon"), Dock = DockStyle.Bottom, Height = S(42) };
-        theme.Click += delegate { this.dark = !this.dark; var old = Dissolve.Take(this); try { Paint_(); } finally { if (old != null) old.Go(); } };
+        theme.Click += delegate { this.dark = !this.dark; Data.Change(Path.Combine(this.folder, "ajustes.json"), "TemaOscuro", this.dark); var old = Dissolve.Take(this); try { Paint_(); } finally { if (old != null) old.Go(); } };
         Maker.Stack(bottom, new Control[] { auto, theme }); stack.Add(bottom); Maker.Stack(sidebar, stack.ToArray());
     }
 
@@ -302,7 +357,7 @@ public sealed class MainWindow : Form
         main = Maker.Box(DockStyle.Fill, 0, "page"); status = Maker.Box(DockStyle.Bottom, 46, "page"); status.Padding = Pad(32, 8, 32, 10);
         statusText = Maker.Label("", Font_("Small"), "muted", false); statusText.Dock = DockStyle.Fill; statusText.TextAlign = ContentAlignment.MiddleLeft; statusText.AutoEllipsis = true;
         bool on = settings["Bandeja"] is bool && (bool)settings["Bandeja"]; string says = Idioma.T(on ? "Guardián activo" : "Guardián apagado");
-        guard = Maker.Box(DockStyle.Right, 0, ""); guard.Font = Font_("Small"); guard.Width = TextRenderer.MeasureText(says, guard.Font).Width + S(26); guard.AccessibleName = "Guardián";
+        guard = Maker.Box(DockStyle.Right, 0, ""); guard.Font = Font_("Small"); guard.Width = TextRenderer.MeasureText(says, guard.Font).Width + S(26); guard.AccessibleName = "Guardián"; guard.Name = says;
         guard.Paint += delegate(object sender, PaintEventArgs e)
         {
             e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias; int side = S(10); Size size = TextRenderer.MeasureText(says, guard.Font); Color tone = C(on ? (dark ? "#3DDC84" : "#1E9E57") : (dark ? "#FF6B5E" : "#D13425")); int left = guard.Width - size.Width - side - S(4);
@@ -469,6 +524,8 @@ public sealed class MainWindow : Form
         using (var one = new Icon(icon, size, size)) return one.ToBitmap();
     }
 
+    private static void Photo(Form window, string file) { using (var made = new Bitmap(window.Width, window.Height)) { window.DrawToBitmap(made, new Rectangle(Point.Empty, window.Size)); made.Save(file, System.Drawing.Imaging.ImageFormat.Png); } }
+
     // Abre la ventana. Con shot, guarda una imagen, anota lo que ocupa y se cierra: así se compara con la de siempre.
     public static int Run(string folder, string version, bool dark, Icon icon, string shot)
     {
@@ -482,7 +539,9 @@ public sealed class MainWindow : Form
                 {
                     seconds++; using (var me = System.Diagnostics.Process.GetCurrentProcess())
                         if (seconds == 3 || seconds == 12) text.AppendLine(seconds + " s: privada " + me.PrivateMemorySize64 / 1048576 + " MB, activa " + me.WorkingSet64 / 1048576 + " MB, administrada " + GC.GetTotalMemory(false) / 1048576 + " MB, procesador " + me.TotalProcessorTime.TotalSeconds.ToString("0.00") + " s");
-                    if (seconds == 4) using (var picture = new Bitmap(window.Width, window.Height)) { window.DrawToBitmap(picture, new Rectangle(Point.Empty, window.Size)); picture.Save(shot, System.Drawing.Imaging.ImageFormat.Png); }
+                    if (seconds == 4) Photo(window, shot);
+                    // Los otros tamaños: la letra y el menú tienen que acomodarse.
+                    if (seconds == 5) window.Size = new Size(700, 600); if (seconds == 7) { Photo(window, shot.Replace(".png", "-chica.png")); window.Size = new Size(1700, 1000); } if (seconds == 9) Photo(window, shot.Replace(".png", "-grande.png"));
                     if (seconds < 12) return;
                     foreach (var part in AppDomain.CurrentDomain.GetAssemblies()) text.AppendLine("  " + part.GetName().Name); File.WriteAllText(shot + ".txt", text.ToString()); clock.Stop(); window.Close();
                 };

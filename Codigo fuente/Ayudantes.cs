@@ -6038,7 +6038,8 @@ public class HistoryChart : Control
             double room = Math.Max((top - low) * 0.15, top * 0.02);
             low = Math.Max(0, low - room); top += room;
         }
-        double step = NiceStep(top - low, 4);
+        // En un gráfico bajo entran menos renglones: si no, los números del eje se pisan.
+        double step = NiceStep(top - low, Math.Max(1, Math.Min(4, (int)(plot.Height / (small.Height * 1.5f)) - 1)));
         low = Math.Floor(low / step) * step;
         top = Math.Ceiling(top / step) * step;
         using (var grid = new Pen(LineColor, 1))
