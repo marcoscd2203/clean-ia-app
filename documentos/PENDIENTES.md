@@ -13,7 +13,7 @@ en [`TRASPASO.md`](TRASPASO.md).
 
 ## 0. RETOMAR ACÁ (corte del 31/12/2026, por cambio de cuenta)
 
-**Pedido vigente del usuario:** terminar toda la mudanza a C# (ventana y motor, sin PowerShell) en una sola tanda y recién entonces publicar **una única actualización grande**. No perder ninguna función ni la interfaz: se controla con `PARIDAD.md` (111 de 548). La 2.36.13 no sale suelta. La versión publicada sigue siendo la 2.36.12.
+**Pedido vigente del usuario:** terminar toda la mudanza a C# (ventana y motor, sin PowerShell) en una sola tanda y recién entonces publicar **una única actualización grande**. No perder ninguna función ni la interfaz: se controla con `PARIDAD.md` (121 de 548). La 2.36.13 no sale suelta. La versión publicada sigue siendo la 2.36.12.
 
 **Dónde está todo:** rama `claude/ventana-csharp`, PR 88 en borrador. Copia de trabajo `D:\Clean App\.claude\worktrees\strange-bassi-d83c71`. La carpeta `.codex/` es ajena: no se toca ni se sube.
 
@@ -21,10 +21,12 @@ en [`TRASPASO.md`](TRASPASO.md).
 
 **Etapa 4b, lista y probada (31/12, más tarde): `Fondo.cs`.** Limpieza cierra y vuelve a abrir programas, limpia lo de Windows con permiso y tiene «Limpieza a fondo»; Inicio limpia de verdad y muestra «¿Qué limpiaría?»; F5 anda. En la PC del usuario dio lo mismo que el motor en todo: 5 discos, 264 líneas de comandos, 960 casos de cachés que se vuelven a llenar y 673 de «¿toca limpiar?». Pruebas: `Pruebas/Fondo.Tests.ps1` (20).
 
+**Etapa 4d, lista y probada (31/12): `VentanaPares.cs` y lo nuevo de `Sugerencias.cs`.** Restos de programas que ya no están, fotos parecidas, videos repetidos, comparar lado a lado y ofrecer que una categoría se maneje sola. En la PC del usuario dio lo mismo que el motor: 44 programas que ya no están, 2 restos, 117 fotos (5 parecidas) y 4 videos (ninguno repetido). Pruebas: `Pruebas/Pares.Tests.ps1` (57). De paso se arregló que la lista perdía las tildes al cambiar el tamaño de la letra; le pasaba también a la versión publicada.
+
 **Sin probar de verdad**, porque borra o pide permiso: limpiar lo de Windows (descargas, controladores, componentes) y «Limpiar lo marcado» de la limpieza a fondo sobre el disco real.
 
 **Próximos pasos, en orden:**
-- [ ] Seguir con 4d, 2b, 6, 7, 8 y 9 (abajo). En 8 van las tareas de la bandeja, que usan `AutoClean`.
+- [ ] Seguir con 2b, 6, 7, 8 y 9 (abajo). En 8 van las tareas de la bandeja, que usan `AutoClean`.
 - [ ] Al final: publicación única firmada, página web, comprobar la PC del usuario, documentos y memoria. La firma necesita que el usuario la apruebe para esa versión.
 
 **Contarle al usuario en el cierre** qué sirvió del análisis externo que pegó: se corrigió el análisis completo repetido (2.36.13); el agente en C#, liberar la interfaz al cerrar, las señales en lugar del reloj y la pausa al jugar ya estaban; se descartaron los 3-8 MB en la bandeja (.NET solo ya ocupa más) y el modo de eficiencia (ganancia sin comprobar).
@@ -45,7 +47,7 @@ en [`TRASPASO.md`](TRASPASO.md).
 - [x] 4. Limpieza: mismo catálogo y mismos tamaños que el motor; 43 MB con las cuatro páginas y el análisis hecho.
 - [x] 4b. Lo de Windows (pide permiso), cerrar un programa para limpiarlo, «Limpieza a fondo», «¿Qué limpiaría?» y la limpieza automática. Falta que la bandeja la llame sola: va con la etapa 8.
 - [x] 4c. Sugerencias: mismas reglas, puntajes y aprendizaje que el motor; 0,6 s contra 1,8 con el disco ya leído.
-- [ ] 4d. De Sugerencias falta: restos de programas desinstalados (necesita la lista de Aplicaciones, etapa 5), fotos parecidas, videos repetidos, comparar dos archivos lado a lado y ofrecer volver automática una categoría.
+- [x] 4d. Restos de programas desinstalados, fotos parecidas, videos repetidos, comparar dos archivos lado a lado y ofrecer volver automática una categoría. De Sugerencias queda solo el botón de Gemini, que va con el Asistente (etapa 8).
 - [x] 5a. Aplicaciones y Arranque, con desinstalar, forzar, restos, winget y volver a instalar: 55 MB con las siete páginas. En la PC del usuario, las 104 aplicaciones, los 14 del arranque y los restos de 11 programas dan lo mismo que el motor.
 - [x] 5b. Disco: lista, mapa, papelera, salud, optimizar discos, archivos grandes, espacio de Windows, WSL y Docker, llevar a otra unidad y «¿Qué es esto?». 59 MB con las ocho páginas.
 - [ ] 6. Optimizar y Diagnóstico.

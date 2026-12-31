@@ -413,7 +413,7 @@ public sealed partial class MainWindow : Form
     private readonly string folder, version; private Hashtable settings; private double scale; private readonly double screenScale;
     private readonly ToolTip tips = new ToolTip(); private readonly List<Control> titles = new List<Control>(); private readonly System.Windows.Forms.Timer zoomTimer = new System.Windows.Forms.Timer { Interval = 80 }; private readonly Icon picture; private Dictionary<string, Font> fonts = new Dictionary<string, Font>();
     private Panel sidebar, brand, bottom, main, host, status, guard; private PictureBox mark; private TextLabel brandName, brandVersion, auto, statusText, freeTitle;
-    private NavButton theme; private PageInfo page; private Action<bool> homeShape; private bool homeNarrow, homeShaped; private ModernList kept, activity; private TextLabel heroCaption, heroValue, heroForecast; private UsageBar heroBar; private Panel drives; private readonly Dictionary<string, TextLabel[]> stats = new Dictionary<string, TextLabel[]>(); private ModernButton keptBack, keptDelete, keptEmpty; private bool working; private ModernList caches; private ModernButton cleanRun, cleanAgain, cleanDetail, cleanNow, deepRun; private ModernCombo deepDrive; private List<CacheRow> found; private Cleaner cleaner; private List<CacheResult> lastClean; private bool filling_; private ModernList ideas; private ModernButton ideaMove, ideaDrop, ideaWhy, ideaAgain; private List<Suggestion> thoughts; private ModernCombo drive, range; private HistoryChart freeChart, freedChart;
+    private NavButton theme; private PageInfo page; private Action<bool> homeShape; private bool homeNarrow, homeShaped; private ModernList kept, activity; private TextLabel heroCaption, heroValue, heroForecast; private UsageBar heroBar; private Panel drives; private readonly Dictionary<string, TextLabel[]> stats = new Dictionary<string, TextLabel[]>(); private ModernButton keptBack, keptDelete, keptEmpty; private bool working; private ModernList caches; private ModernButton cleanRun, cleanAgain, cleanDetail, cleanNow, deepRun; private ModernCombo deepDrive; private List<CacheRow> found; private Cleaner cleaner; private List<CacheResult> lastClean; private bool filling_; private ModernList ideas; private ModernButton ideaMove, ideaDrop, ideaWhy, ideaAgain, ideaPhotos, ideaVideos; private List<Suggestion> thoughts; private ModernCombo drive, range; private HistoryChart freeChart, freedChart;
     private bool dark, filling, rail, dragging; private bool? titled; private int each; private Hashtable colors;
 
     private int S(double value) { return (int)Math.Round(value * scale); }
@@ -680,7 +680,7 @@ public sealed partial class MainWindow : Form
     private void Say(string text) { Back(() => statusText.Text = text); }
     // La ventana puede haberse cerrado mientras tanto.
     private void Back(Action work) { try { if (IsHandleCreated && !IsDisposed) BeginInvoke(work); } catch (InvalidOperationException) { } }
-    private void Busy(bool on) { working = on; foreach (ModernButton one in new[] { cleanNow, deepRun, cleanRun, cleanAgain, ideaMove, ideaDrop, ideaAgain, keptBack, keptDelete, keptEmpty, appAgain, appForce, appRemove, appUpgrade, startAgain, startSwitch, startSpare }) if (one != null) one.Enabled = !on; if (appList != null) AppButtons(); if (diskScan != null) foreach (ModernButton one in DiskButtons()) one.Enabled = !on; }
+    private void Busy(bool on) { working = on; foreach (ModernButton one in new[] { cleanNow, deepRun, cleanRun, cleanAgain, ideaMove, ideaDrop, ideaAgain, ideaPhotos, ideaVideos, keptBack, keptDelete, keptEmpty, appAgain, appForce, appRemove, appUpgrade, startAgain, startSwitch, startSpare }) if (one != null) one.Enabled = !on; if (appList != null) AppButtons(); if (diskScan != null) foreach (ModernButton one in DiskButtons()) one.Enabled = !on; }
 
     private void ShowReady()
     {
@@ -792,10 +792,11 @@ public sealed partial class MainWindow : Form
     private void BuildIdeas()
     {
         PageInfo info = Array.Find(all, p => p.Name == "Sugerencias"); PageHeader top = Header_(info); ideaAgain = Button_("Analizar", 0xE72C, Think, 0); ideaWhy = Button_("¿Por qué?", 0xE946, Why, 8); ideaDrop = Button_("Descartar", 0xE711, Drop, 8);
-        ideaMove = Maker.Button("Mover a la cuarentena", ((char)0xEA18).ToString(), true, Font_("Strong"), Font_("Icon")); ideaMove.Margin = Pad(8, 0, 0, 0); ideaMove.Click += delegate { MoveIdeas(); }; top.Actions.Controls.AddRange(new Control[] { ideaAgain, ideaWhy, ideaDrop, ideaMove });
+        ideaMove = Maker.Button("Mover a la cuarentena", ((char)0xEA18).ToString(), true, Font_("Strong"), Font_("Icon")); ideaMove.Margin = Pad(8, 0, 0, 0); ideaMove.Click += delegate { List<Suggestion> some = Picked(true); if (some.Count == 0) { statusText.Text = "Marcá al menos una sugerencia."; return; } MoveIdeas(some); }; top.Actions.Controls.AddRange(new Control[] { ideaAgain, ideaWhy, ideaDrop, ideaMove });
         ideas = List_(new[] { "Nombre", "Por qué", "Tamaño", "Último uso", "Confianza" }, new[] { 260, 300, 100, 120, 100 }, 2, 0, 8, 800); ideas.Dock = DockStyle.Fill; ideas.CheckBoxes = true; ideas.Columns[3].TextAlign = HorizontalAlignment.Right; ideas.Spare = new[] { 4, 3 }; ideas.DetailColumn = 1; ideas.SmallImageList.ImageSize = new Size(1, S(42));
-        ideas.StrongFont = Font_("Strong"); ideas.EmptyText = "Analizando…"; ideas.EmptyGlyph = info.Nav.Glyph; ideas.ItemChecked += delegate { if (!filling_) IdeaSummary(); }; ideas.DoubleClick += delegate { Why(); }; PathMenu(ideas, one => ((Suggestion)one).Paths, row => { thoughts.Remove((Suggestion)row.Tag); IdeasChanged(); }); CardPanel card = Maker.Card(6, ""); card.Dock = DockStyle.Fill; card.Controls.Add(ideas); Maker.Stack(info.Body, new Control[] { top.Panel, Maker.Box(DockStyle.Bottom, 12, ""), card });
-        foreach (ModernButton one in new[] { ideaMove, ideaDrop, ideaAgain }) one.Enabled = !working;
+        ideas.StrongFont = Font_("Strong"); ideas.EmptyText = "Analizando…"; ideas.EmptyGlyph = info.Nav.Glyph; ideas.ItemChecked += delegate { if (!filling_) IdeaSummary(); }; ideas.DoubleClick += delegate { Why(); }; PathMenu(ideas, one => ((Suggestion)one).Paths, row => { Forget((Suggestion)row.Tag); IdeasChanged(); }); ideas.SelectedIndexChanged += delegate { WhyButton(); };
+        CardPanel card = Maker.Card(6, ""); card.Dock = DockStyle.Fill; Maker.Stack(card, new Control[] { TwinBar(), ideas }); Maker.Stack(info.Body, new Control[] { top.Panel, OfferCard(), offerGap, Maker.Box(DockStyle.Bottom, 12, ""), card }); PageScroll(info.Body, 210);
+        foreach (ModernButton one in new[] { ideaMove, ideaDrop, ideaAgain, ideaPhotos, ideaVideos }) one.Enabled = !working;
     }
     private void Think()
     {
@@ -803,7 +804,7 @@ public sealed partial class MainWindow : Form
         System.Threading.Tasks.Task.Factory.StartNew(() =>
         {
             List<Suggestion> some = null; string failed = null; try { some = new Suggester(folder).Find(Say); } catch (Exception fault) { failed = fault.Message; }
-            Back(() => { Busy(false); if (failed != null) { statusText.Text = "No pude buscar sugerencias: " + failed; return; } thoughts = some; statusText.Text = before; IdeasChanged(); if (apps == null) { afterScan = before; ScanApps(); } });
+            Back(() => { Busy(false); if (failed != null) { statusText.Text = "No pude buscar sugerencias: " + failed; return; } thoughts = some; thoughts.AddRange(Known(some)); statusText.Text = before; IdeasChanged(); if (apps == null) { afterScan = before; ScanApps(); } });
         });
     }
     private void IdeasChanged() { if (ideas != null) FillIdeas(); if (heroValue != null) ShowHome(); if (kept != null) ShowQuarantine(); else Badges(); }
@@ -816,7 +817,7 @@ public sealed partial class MainWindow : Form
             item.SubItems.Add(one.Reason); item.SubItems.Add(Data.Size(one.Bytes)).Tag = one.Bytes; item.SubItems.Add(Data.Age(one.LastUse.ToString("o"))).Tag = (long)one.Days; ListViewItem.ListViewSubItem sure = item.SubItems.Add(one.Confidence); sure.Tag = (long)one.Score; sure.ForeColor = (Color)colors[one.Confidence == "Alta" ? "Accent" : one.Confidence == "Media" ? "Ink" : "Muted"];
             item.Checked = one.Confidence == "Alta"; ideas.Items.Add(item);
         }
-        ideas.EmptyText = "No encontré nada para sugerirte. Volvé en unos días."; ideas.SortBy(2, true); ideas.EndUpdate(); ideas.FitColumns(); filling_ = false; IdeaSummary();
+        ideas.EmptyText = "No encontré nada para sugerirte. Volvé en unos días."; ideas.SortBy(2, true); ideas.EndUpdate(); ideas.FitColumns(); filling_ = false; IdeaSummary(); WhyButton(); ShowOffer();
     }
     private List<Suggestion> Picked(bool marked) { var some = new List<Suggestion>(); if (marked) foreach (ListViewItem one in ideas.CheckedItems) some.Add((Suggestion)one.Tag); else foreach (ListViewItem one in ideas.SelectedItems) some.Add((Suggestion)one.Tag); return some; }
     private long KeepDays() { object days = Data.Read(Path.Combine(folder, "ajustes.json"))["DiasCuarentena"]; return days == null ? 14 : Data.Long(days); }
@@ -825,9 +826,9 @@ public sealed partial class MainWindow : Form
         List<Suggestion> some = Picked(true); long bytes = 0; foreach (Suggestion one in some) bytes += one.Bytes; long days = KeepDays();
         Array.Find(all, p => p.Name == "Sugerencias").Header.Subtitle.Text = some.Count > 0 ? "Seleccionado: " + Data.Size(bytes) + ". Va a la cuarentena por " + days + " días: lo podés restaurar." : "Cosas que probablemente ya no uses. Nada se borra enseguida: queda " + days + " días en la cuarentena.";
     }
-    private void MoveIdeas()
+    private void MoveIdeas(List<Suggestion> some)
     {
-        List<Suggestion> some = Picked(true); if (some.Count == 0) { statusText.Text = "Marcá al menos una sugerencia."; return; } if (working) { statusText.Text = "Esperá a que termine lo que estoy haciendo."; return; } Busy(true); long days = KeepDays();
+        if (working) { statusText.Text = "Esperá a que termine lo que estoy haciendo."; return; } Busy(true); long days = KeepDays();
         System.Threading.Tasks.Task.Factory.StartNew(() =>
         {
             var errors = new List<string>(); var done = new List<Suggestion>(); long moved = 0, joined = 0; int links = 0;
@@ -835,7 +836,9 @@ public sealed partial class MainWindow : Form
             catch (Exception fault) { errors.Add("• " + fault.Message); }
             Back(() =>
             {
-                Busy(false); thoughts.RemoveAll(done.Contains); IdeasChanged(); int kept_ = done.Count - links;
+                Busy(false); foreach (Suggestion one in done) Forget(one);
+                // Si había más copias del archivo que se fue, sus sugerencias ya no sirven.
+                thoughts.RemoveAll(one => (one.Original != null && !File.Exists(one.Original)) || (one.Similar != null && !File.Exists(one.Similar))); IdeasChanged(); int kept_ = done.Count - links;
                 statusText.Text = (kept_ > 0 ? "Moví " + kept_ + " a la cuarentena (" + Data.Size(moved) + "). Lo podés restaurar durante " + days + " días. " : "") + (links > 0 ? "Unifiqué " + links + " modelos repetidos y liberé " + Data.Size(joined) + "." : ""); if (errors.Count > 0) Ask("No salió todo", "No pude mover:\n" + string.Join("\n", errors.ToArray()), "Entendido", "", null, 468);
             });
         });
@@ -843,11 +846,11 @@ public sealed partial class MainWindow : Form
     private void Drop()
     {
         List<Suggestion> some = Picked(false); if (some.Count == 0) some = Picked(true); if (some.Count == 0) { statusText.Text = "Elegí una sugerencia para descartar."; return; }
-        try { Suggester.Decide(folder, some, false); } catch (Exception fault) { statusText.Text = "No pude guardarlo: " + fault.Message; return; } thoughts.RemoveAll(some.Contains); IdeasChanged(); statusText.Text = "Descartado. Si lo descartás otra vez, no te lo vuelvo a sugerir.";
+        try { Suggester.Decide(folder, some, false); } catch (Exception fault) { statusText.Text = "No pude guardarlo: " + fault.Message; return; } foreach (Suggestion one in some) Forget(one); IdeasChanged(); statusText.Text = "Descartado. Si lo descartás otra vez, no te lo vuelvo a sugerir.";
     }
     private void Why()
     {
-        List<Suggestion> some = Picked(false); if (some.Count == 0) { statusText.Text = "Elegí una sugerencia de la lista y te cuento por qué aparece."; return; } Suggestion one = some[0]; var lines = new List<string>(one.Detail ?? new[] { one.Reason + "." });
+        List<Suggestion> some = Picked(false); if (some.Count == 0) { statusText.Text = "Elegí una sugerencia de la lista y te cuento por qué aparece."; return; } Suggestion one = some[0]; if (Paired(one)) { Compare(one); return; } var lines = new List<string>(one.Detail ?? new[] { one.Reason + "." });
         lines.Add("Confianza " + one.Confidence.ToLower() + ": " + one.Score + " de 100. " + (one.Confidence == "Alta" ? "Por eso viene marcada." : "Por eso no viene marcada: decidís vos.")); string where = string.Join("\n", one.Paths, 0, Math.Min(3, one.Paths.Length)) + (one.Paths.Length > 3 ? "\n…y " + (one.Paths.Length - 3) + " más" : "");
         if (Ask("Por qué te sugiero «" + one.Name + "»", "•  " + string.Join("\n\n•  ", lines.ToArray()) + "\n\nOcupa " + Data.Size(one.Bytes) + " en:\n" + where, "Abrir ubicación", "Cerrar", null, 560)) using (System.Diagnostics.Process.Start("explorer.exe", "/select,\"" + one.Paths[0] + "\"")) { }
     }

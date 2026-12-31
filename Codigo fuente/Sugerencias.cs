@@ -6,18 +6,18 @@ using System.IO;
 using System.Text.RegularExpressions;
 
 // Qué conviene quitar, sin PowerShell: las mismas reglas y puntajes que Get-Suggestions, Move-ToQuarantine y Register-Decision del motor. Nada se borra: va a la cuarentena.
-// Todavía es de la versión completa: restos de programas desinstalados, fotos parecidas, videos repetidos y volver automática una categoría.
+// Las fotos parecidas y los videos repetidos se buscan a pedido y nunca vienen marcados.
 
 public sealed class Suggestion
 {
-    public string Id, Category, Name, Reason, Confidence, Original; public string[] Paths, Detail; public long Bytes; public DateTime LastUse; public int Days, Score; public bool Unify;
+    public string Id, Category, Name, Reason, Confidence, Original, Similar; public string[] Paths, Detail; public long Bytes; public DateTime LastUse; public int Days, Score; public bool Unify;
 }
 
 public sealed class Suggester
 {
     // Categoría, nombre y nivel de fábrica, en el orden de la lista.
     public static readonly string[][] Categories = {
-        new[] { "modelos", "Modelos de IA sin usar" }, new[] { "duplicados", "Archivos duplicados" }, new[] { "modelos-dup", "Modelos repetidos" }, new[] { "modelos-comfy", "Modelos de ComfyUI sin usar" }, new[] { "entornos", "Entornos de Python sin usar" },
+        new[] { "modelos", "Modelos de IA sin usar" }, new[] { "duplicados", "Archivos duplicados" }, new[] { "parecidas", "Fotos parecidas" }, new[] { "videos", "Videos repetidos" }, new[] { "modelos-dup", "Modelos repetidos" }, new[] { "modelos-comfy", "Modelos de ComfyUI sin usar" }, new[] { "entornos", "Entornos de Python sin usar" },
         new[] { "proyectos", "Proyectos de programación viejos" }, new[] { "capturas", "Capturas de pantalla viejas" }, new[] { "comprimidos", "Comprimidos ya descomprimidos" }, new[] { "emuladores", "Android y Gradle sin usar" },
         new[] { "instaladores", "Instaladores viejos" }, new[] { "grandes", "Archivos grandes sin usar" }, new[] { "restos", "Restos de programas" } };
     private const long KB = 1024, MB = 1024 * KB, GB = 1024 * MB; private const int MinExamples = 8;
@@ -45,6 +45,7 @@ public sealed class Suggester
     private bool Skips(string category) { var levels = on.settings["Niveles"] as Hashtable; return levels != null && levels[category] as string == "Nunca"; }
     private static bool In(string[] some, string one) { return Array.Exists(some, x => string.Equals(x, one, StringComparison.OrdinalIgnoreCase)); }
     private static int Whole(double days) { return (int)Math.Round(days); }
+    public static bool IsMedia(string path) { return In(media, Path.GetExtension(path)); }
     private static double Since(DateTime when) { return (DateTime.Now - when).TotalDays; }
     private static string Day(DateTime when) { return when.ToString("d/M/yyyy"); }
     private static string[] Try(Func<string[]> work) { try { return work(); } catch (Exception) { return new string[0]; } }
@@ -61,7 +62,7 @@ public sealed class Suggester
 
     private Suggestion Add(string category, string name, string[] paths, long bytes, DateTime last, string reason, int points)
     {
-        int days = Whole(Since(last)), from = category == "comprimidos" ? 14 : category == "instaladores" ? 30 : category == "emuladores" ? 7 : category == "duplicados" || category == "modelos-dup" || category == "restos" ? 0 : unused; string id = paths[0].ToLowerInvariant();
+        int days = Whole(Since(last)), from = category == "comprimidos" ? 14 : category == "instaladores" ? 30 : category == "emuladores" ? 7 : category == "duplicados" || category == "modelos-dup" || category == "restos" || category == "parecidas" || category == "videos" ? 0 : unused; string id = paths[0].ToLowerInvariant();
         // Cuanto más tiempo pasó desde el umbral de la categoría, más seguro es sugerirlo. Se redondea antes de sumar, como el motor.
         double score = points + Math.Min(20, Math.Max(0, Whole((days - from) / 6.0))); if (bytes >= GB) score += 5; score += Math.Min(10, 3 * Count("Aceptaciones", category)); score -= 20 * Count("Rechazos", id);
         // La IA local: con suficientes decisiones tuyas, mezcla su predicción con las reglas.
@@ -115,7 +116,7 @@ public sealed class Suggester
     {
         list.Clear();
         Part("modelos", "Revisando modelos de IA…", says, Downloaded); Part("modelos", "Revisando modelos de IA…", says, Ollama);
-        Part("modelos-comfy", "Revisando qué modelos usan tus workflows…", says, Comfy); Part("instaladores", "Buscando instaladores viejos…", says, Installers); Part("restos", "Buscando restos…", says, Leftovers); Part("capturas", "Revisando capturas de pantalla…", says, Screenshots);
+        Part("modelos-comfy", "Revisando qué modelos usan tus workflows…", says, Comfy); Part("instaladores", "Buscando instaladores viejos…", says, Installers); Part("restos", "Buscando restos…", says, Leftovers); Part("restos", "Buscando restos de programas que ya no están…", says, Orphans); Part("capturas", "Revisando capturas de pantalla…", says, Screenshots);
         if (!Skips("grandes") || !Skips("duplicados") || !Skips("comprimidos"))
         {
             if (says != null) says("Revisando carpetas vigiladas…"); List<FileInfo> files = WatchedFiles(MB);
@@ -220,6 +221,27 @@ public sealed class Suggester
         }
     }
 
+    // Carpetas de datos de programas que se abrieron alguna vez y ya no están. Cada una lleva en Detail las pruebas.
+    private void Orphans()
+    {
+        var shelf = new AppShelf(folder); Dictionary<string, AppShelf.Trace> gone = shelf.Gone(); if (gone.Count == 0) return; var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase); var homes = new List<string>();
+        foreach (AppInfo app in shelf.Installed())
+        {
+            Engine.AppNames names = AppShelf.Names(app); taken.UnionWith(names.Strong); taken.UnionWith(names.Weak); taken.UnionWith(names.Company); if (app.Folder != null) homes.Add(app.Folder);
+            if (!string.IsNullOrEmpty(app.Package)) { string[] part = app.Package.Split('_')[0].Split('.'); taken.Add(Engine.Token(part[part.Length - 1])); }
+        }
+        // Lo que está abierto sin estar instalado también cuenta como que sigue ahí.
+        foreach (string one in Cleaner.Running()) taken.Add(Engine.Token(one));
+        foreach (string root in new[] { on.local, on.local + "Low", on.roaming, Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), on.local + @"\Programs" }) foreach (string one in Cleaner.Folders(root))
+        {
+            string name = Path.GetFileName(one), token = Engine.Token(name); AppShelf.Trace proof; if (!gone.TryGetValue(token, out proof) || taken.Contains(token) || AppRules.IsGeneric(token) || !AppRules.FreePath(one) || !Fine(one) || homes.Exists(home => home.StartsWith(one + "\\", StringComparison.OrdinalIgnoreCase))) continue;
+            Use use = LastUse(one); if (use.Bytes < MB || Since(use.Last) < 7) continue;
+            Add("restos", "Restos de " + name, new[] { one }, use.Bytes, use.Last, "Lo dejó " + name + ", que ya no está instalado", 55).Detail = new[] {
+                proof.When != null ? "Abriste " + proof.Path + " por última vez el " + Day(proof.When.Value) + ", y ese programa ya no existe." : "Windows recuerda a " + proof.Path + ", y ese programa ya no existe.",
+                "La carpeta «" + name + "» se llama igual que ese programa.", "No encontré ninguna aplicación instalada con ese nombre ni de esa empresa.", "Nada cambió adentro desde el " + Day(use.Last) + "." };
+        }
+    }
+
     private void Screenshots()
     {
         string pictures = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), videos = Environment.GetFolderPath(Environment.SpecialFolder.MyVideos); var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -234,10 +256,11 @@ public sealed class Suggester
     }
 
     // Archivos de las carpetas vigiladas, sin entrar en proyectos ni carpetas protegidas.
-    private List<FileInfo> WatchedFiles(long least)
+    private List<FileInfo> WatchedFiles(long least) { return FilesIn(Watched(), least); }
+    private List<FileInfo> FilesIn(string[] roots, long least)
     {
         var files = new List<FileInfo>();
-        foreach (string root in Watched())
+        foreach (string root in roots)
         {
             if (!Directory.Exists(root) || !Safe(root)) continue; var pending = new Stack<string>(); pending.Push(root);
             while (pending.Count > 0)
@@ -346,6 +369,94 @@ public sealed class Suggester
         }
     }
 
+    // ---- A pedido: la misma foto o el mismo video con otro tamaño o calidad
+
+    public sealed class Search { public int Files, Unread; public List<Suggestion> Found = new List<Suggestion>(); }
+    private static readonly string[] photos = { ".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".heic", ".heif", ".webp" }, films = { ".mp4", ".mov", ".mkv", ".avi", ".webm", ".m4v", ".wmv", ".mpg", ".mpeg", ".3gp", ".mts", ".m2ts" };
+
+    // Las carpetas vigiladas y las de Windows para eso, sin repetir las que están una adentro de otra.
+    private string[] Places(params Environment.SpecialFolder[] more)
+    {
+        var roots = new List<string>(Watched()); Func<string, string, bool> inside = (path, root) => path.StartsWith(root.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase);
+        foreach (Environment.SpecialFolder one in more) { string place = Environment.GetFolderPath(one); if (place.Length == 0 || roots.Exists(root => string.Equals(root, place, StringComparison.OrdinalIgnoreCase) || inside(place, root))) continue; roots.RemoveAll(root => inside(root, place)); roots.Add(place); } return roots.ToArray();
+    }
+    // Sin repetidos y sin lo que está solo en la nube: abrirlo lo bajaría.
+    private List<FileInfo> Media(string[] roots, long least, string[] kinds)
+    {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase); return FilesIn(roots, least).FindAll(one => In(kinds, one.Extension) && !CopyState.InCloud(one.Attributes) && seen.Add(one.FullName));
+    }
+    // Nunca de confianza alta: dos tomas casi iguales pueden ser dos recuerdos.
+    private void Twin(Search made, string category, FileInfo copy, int wide, int high, string keep, int keepWide, int keepHigh)
+    {
+        string name = Path.GetFileName(keep); Suggestion one = Add(category, copy.Name, new[] { copy.FullName }, copy.Length, copy.LastWriteTime, wide == keepWide && high == keepHigh ? "Igual de grande que «" + name + "», pero con menos calidad" : "Es de " + wide + " × " + high + "; «" + name + "» es de " + keepWide + " × " + keepHigh, 55);
+        if (Count("Rechazos", one.Id) >= 2) return; one.Score = Math.Min(70, one.Score); if (one.Confidence == "Alta") one.Confidence = "Media"; one.Similar = keep; made.Found.Add(one);
+    }
+
+    // PhotoIndex anota por dónde va en una tabla: acá esa anotación se convierte en un aviso cada tantas fotos.
+    private sealed class Steps : Hashtable
+    {
+        private readonly Action<string> says; private readonly int total; public Steps(Action<string> says, int total) { this.says = says; this.total = total; }
+        public override object this[object key] { get { return base[key]; } set { base[key] = value; if (key as string == "Hecho" && (int)value % 25 == 0) says("Comparando " + total + " fotos… " + value); } }
+    }
+    public Search Photos(Action<string> says) { return Photos(says, null); }
+    public Search Photos(Action<string> says, string[] roots)
+    {
+        if (says != null) says("Buscando fotos…"); var made = new Search(); List<string> files = Media(roots ?? Places(Environment.SpecialFolder.MyPictures), 30 * KB, photos).ConvertAll(one => one.FullName); made.Files = files.Count; if (says != null) says("Comparando " + files.Count + " fotos…");
+        foreach (PhotoPair pair in PhotoIndex.FindSimilar(files.ToArray(), Path.Combine(folder, "fotos.txt"), says == null ? null : new Steps(says, files.Count))) Twin(made, "parecidas", new FileInfo(pair.Copy.Path), pair.Copy.Width, pair.Copy.Height, pair.Keep.Path, pair.Keep.Width, pair.Keep.Height); return made;
+    }
+
+    private sealed class Film { public FileInfo File; public double Seconds; public int Wide, High; public PhotoInfo[] Frames; }
+    public Search Videos(Action<string> says) { return Videos(says, null); }
+    public Search Videos(Action<string> says, string[] roots)
+    {
+        if (says != null) says("Buscando videos…"); var made = new Search(); List<FileInfo> files = Media(roots ?? Places(Environment.SpecialFolder.MyVideos, Environment.SpecialFolder.MyPictures), 500 * KB, films); files.Sort((a, b) => string.Compare(a.FullName, b.FullName, StringComparison.CurrentCultureIgnoreCase)); made.Files = files.Count;
+        string file = Path.Combine(folder, "videos.json"), today = DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture); Hashtable old = Data.Read(file), saved = new Hashtable(StringComparer.CurrentCultureIgnoreCase); var some = new List<Film>(); int at = 0;
+        foreach (FileInfo one in files)
+        {
+            if (says != null) says("Leyendo " + files.Count + " videos… " + ++at); string mark = one.Length + "|" + one.LastWriteTimeUtc.Ticks; var info = old[one.FullName] as Hashtable;
+            // El que no se pudo leer se vuelve a probar otro día: quizás instalaste el códec que faltaba.
+            if (info == null || info["Marca"] as string != mark || (Number(info["Segundos"]) == 0 && info["Leido"] as string != today))
+            {
+                info = new Hashtable(StringComparer.CurrentCultureIgnoreCase); try { VideoReader.Info read = VideoReader.Read(one.FullName); info["Segundos"] = read.Seconds; info["Ancho"] = read.Wide; info["Alto"] = read.High; } catch (Exception) { info["Segundos"] = 0; info["Leido"] = today; } info["Marca"] = mark;
+            }
+            // Sin códec, dañado o de menos de 3 segundos: no se compara.
+            saved[one.FullName] = info; double seconds = Number(info["Segundos"]); if (seconds >= 3) some.Add(new Film { File = one, Seconds = seconds, Wide = (int)Data.Long(info["Ancho"]), High = (int)Data.Long(info["Alto"]) }); else if (seconds == 0) made.Unread++;
+        }
+        // Es solo para no leerlos de nuevo: si estaba dañado, se empieza otro.
+        try { Data.Update(file, was => saved); } catch (FormatException) { File.Delete(file); Data.Update(file, was => saved); } if (says != null) says("Comparando los que duran lo mismo…");
+        // Primero el de más resolución; con la misma, el que más pesa.
+        some = Sorted(some, (a, b) => { int by = ((long)b.Wide * b.High).CompareTo((long)a.Wide * a.High); return by != 0 ? by : b.File.Length.CompareTo(a.File.Length); }); var used = new bool[some.Count];
+        Func<Film, PhotoInfo[]> look = one => { if (one.Frames == null) try { one.Frames = VideoReader.Frames(one.File.FullName); } catch (Exception) { one.Frames = new PhotoInfo[0]; } return one.Frames; };
+        for (int i = 0; i < some.Count; i++) for (int j = i + 1; j < some.Count && !used[i]; j++)
+        {
+            Film keep = some[i], copy = some[j]; if (used[j] || Math.Abs(keep.Seconds - copy.Seconds) > 0.5 || !VideoReader.Same(look(keep), look(copy))) continue;
+            // Los idénticos ya aparecen como duplicados.
+            try { if (keep.File.Length == copy.File.Length && FileTools.SameContent(keep.File.FullName, copy.File.FullName)) continue; } catch (Exception) { continue; }
+            used[j] = true; Twin(made, "videos", copy.File, copy.Wide, copy.High, keep.File.FullName, keep.Wide, keep.High);
+        }
+        return made;
+    }
+
+    // ---- Volver automática una categoría que ya aceptaste varias veces
+
+    // Se pregunta una sola vez por categoría, y nunca por las que siempre se consultan.
+    public static string Offer(string folder)
+    {
+        Hashtable all = Data.Read(Path.Combine(folder, "aprendizaje.json")), taken = all["Aceptaciones"] as Hashtable, asked = all["Promociones"] as Hashtable, levels = Data.Read(Path.Combine(folder, "ajustes.json"))["Niveles"] as Hashtable; if (taken == null) return null;
+        foreach (string[] one in Categories)
+        {
+            string level = levels == null ? null : levels[one[0]] as string; if (Data.Long(taken[one[0]]) < 3 || (asked != null && asked[one[0]] != null) || one[0] == "parecidas" || one[0] == "videos" || AlwaysAsk(one[0]) || level == "Automatico" || level == "Nunca") continue; return one[0];
+        }
+        return null;
+    }
+    public static bool AlwaysAsk(string category) { return In(new[] { "modelos-comfy", "proyectos", "capturas", "emuladores" }, category); }
+    public static void Answer(string folder, string category, bool alone)
+    {
+        // Primero el ajuste: si no se puede guardar, la pregunta sigue en pie.
+        if (alone) Data.Update(Path.Combine(folder, "ajustes.json"), old => { Hashtable all = old as Hashtable ?? new Hashtable(StringComparer.CurrentCultureIgnoreCase); Table(all, "Niveles")[category] = "Automatico"; return all; });
+        Data.Update(Path.Combine(folder, "aprendizaje.json"), old => { Hashtable all = old as Hashtable ?? new Hashtable(StringComparer.CurrentCultureIgnoreCase); Table(all, "Promociones")[category] = DateTime.Now.ToString("o"); return all; });
+    }
+
     // ---- Aplicar
 
     // Los modelos repetidos se unifican y el resto va a la cuarentena. Todo se comprueba de nuevo, con los ajustes de este momento.
@@ -353,6 +464,7 @@ public sealed class Suggester
     {
         on.Load(); if (one.Paths.Length == 0) throw new InvalidOperationException("No hay nada para mover.");
         foreach (string path in one.Paths) { if (!Safe(path)) throw new InvalidOperationException("Ruta no permitida: " + path); if (Excluded(path)) throw new InvalidOperationException("Ruta excluida: " + path); }
+        if (one.Similar != null && !File.Exists(one.Similar)) throw new InvalidOperationException("El otro archivo ya no existe, así que este no lo toco.");
         if (one.Original != null && !File.Exists(one.Original)) throw new InvalidOperationException("El original ya no existe.");
         if (one.Unify)
         {
@@ -393,5 +505,51 @@ public sealed class Suggester
             foreach (Hashtable part in parts) { string at = part["Guardado"] as string, home = (string)part["Original"]; if (at != null) try { if (File.Exists(at)) File.Move(at, home); else Directory.Move(at, home); } catch (Exception) { } } throw;
         }
         Records.Log(folder, "Cuarentena (" + origin + ")", one.Name, moved, string.Join("; ", one.Paths)); Records.Freed(folder, moved, "Cuarentena (" + origin + ")"); return moved;
+    }
+}
+
+// Windows abre los videos con sus propios códecs, desde su biblioteca moderna. No hay referencia a ella al compilar: se la busca al usarla.
+public static class VideoReader
+{
+    public sealed class Info { public double Seconds; public int Wide, High; }
+    private const System.Reflection.BindingFlags open = System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static; private const string helper = ", System.Runtime.WindowsRuntime, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089";
+    private static Type Modern(string name, string home) { return Type.GetType(name + ", " + home + ", ContentType=WindowsRuntime", true); }
+    private static Type Clip { get { return Modern("Windows.Media.Editing.MediaClip", "Windows.Media"); } }
+    private static object Get(object of, string name) { return of.GetType().GetProperty(name).GetValue(of, null); }
+
+    private static object Wait(object work, Type kind)
+    {
+        foreach (System.Reflection.MethodInfo one in Type.GetType("System.WindowsRuntimeSystemExtensions" + helper, true).GetMethods(open))
+        {
+            System.Reflection.ParameterInfo[] with = one.GetParameters(); if (one.Name != "AsTask" || with.Length != 1 || with[0].ParameterType.Name != "IAsyncOperation`1") continue;
+            var task = (System.Threading.Tasks.Task)one.MakeGenericMethod(kind).Invoke(null, new[] { work }); if (!task.Wait(20000)) throw new TimeoutException("Windows tardó demasiado en leer ese video."); return Get(task, "Result");
+        }
+        throw new NotSupportedException("Este Windows no puede leer videos.");
+    }
+    private static object Open(string path)
+    {
+        Type file = Modern("Windows.Storage.StorageFile", "Windows.Storage"); object found = Wait(file.GetMethod("GetFileFromPathAsync").Invoke(null, new object[] { path }), file); return Wait(Clip.GetMethod("CreateFromFileAsync").Invoke(null, new[] { found }), Clip);
+    }
+    private static double Length(object clip) { return ((TimeSpan)Get(clip, "OriginalDuration")).TotalSeconds; }
+    public static Info Read(string path) { object clip = Open(path), format = Clip.GetMethod("GetVideoEncodingProperties").Invoke(clip, null); return new Info { Seconds = Length(clip), Wide = Convert.ToInt32(Get(format, "Width")), High = Convert.ToInt32(Get(format, "Height")) }; }
+
+    // Cinco momentos repartidos por el video, cada uno resumido como una foto.
+    public static PhotoInfo[] Frames(string path)
+    {
+        object clip = Open(path); Type kind = Modern("Windows.Media.Editing.MediaComposition", "Windows.Media"), picture = Modern("Windows.Graphics.Imaging.ImageStream", "Windows.Graphics"), exact = Modern("Windows.Media.Editing.VideoFramePrecision", "Windows.Media"); object film = Activator.CreateInstance(kind); var made = new List<PhotoInfo>();
+        typeof(ICollection<>).MakeGenericType(Clip).GetMethod("Add").Invoke(Get(film, "Clips"), new[] { clip }); System.Reflection.MethodInfo take = kind.GetMethod("GetThumbnailAsync"), stream = null;
+        foreach (System.Reflection.MethodInfo one in Type.GetType("System.IO.WindowsRuntimeStreamExtensions" + helper, true).GetMethods(open)) if (one.Name == "AsStreamForRead" && one.GetParameters().Length == 1) stream = one;
+        foreach (double part in new[] { 0.12, 0.31, 0.5, 0.69, 0.88 })
+        {
+            object shot = Wait(take.Invoke(film, new object[] { TimeSpan.FromSeconds(Length(clip) * part), 320, 0, Enum.Parse(exact, "NearestFrame") }), picture);
+            using (var bytes = (Stream)stream.Invoke(null, new[] { shot })) using (System.Drawing.Image image = System.Drawing.Image.FromStream(bytes)) made.Add(PhotoIndex.Describe(image));
+        }
+        return made.ToArray();
+    }
+
+    // Iguales si coinciden al menos tres momentos con detalle y ninguno contradice. Los negros o lisos no cuentan.
+    public static bool Same(PhotoInfo[] a, PhotoInfo[] b)
+    {
+        int equal = 0; if (a.Length != 5 || b.Length != 5) return false; for (int i = 0; i < 5; i++) { if (a[i].Flat && b[i].Flat) continue; if (!PhotoIndex.Similar(a[i], b[i])) return false; equal++; } return equal >= 3;
     }
 }

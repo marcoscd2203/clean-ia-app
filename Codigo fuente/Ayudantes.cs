@@ -2023,7 +2023,12 @@ public static class UiZoom
         {
             foreach (ColumnHeader each in list.Columns) { var column = each; int wide = Next(column, "w", column.Width, from, to); more.Add(() => column.Width = wide); }
             var rows = list.SmallImageList;
-            if (rows != null && rows.ImageSize.Width == 1) { int tall = Math.Min(256, Next(rows, "h", rows.ImageSize.Height, from, to)); more.Add(() => { rows.ImageSize = new Size(1, tall); list.SmallImageList = null; list.SmallImageList = rows; }); }
+            if (rows != null && rows.ImageSize.Width == 1) { int tall = Math.Min(256, Next(rows, "h", rows.ImageSize.Height, from, to)); more.Add(() =>
+                {
+                    // Al cambiarle las imágenes, Windows destilda todo: se anota lo tildado y se repone.
+                    var ticked = new List<ListViewItem>(); if (list.CheckBoxes) foreach (ListViewItem one in list.CheckedItems) ticked.Add(one);
+                    rows.ImageSize = new Size(1, tall); list.SmallImageList = null; list.SmallImageList = rows; foreach (ListViewItem one in ticked) one.Checked = true;
+                }); }
         }
         var table = c as ModernList;
         if (table != null && table.Wanted != null)

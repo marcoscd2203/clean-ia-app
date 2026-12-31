@@ -280,7 +280,7 @@ public sealed class AutoLine { public string Group, Name, Note; public long Byte
 
 public sealed class AutoClean
 {
-    private const long MB = 1048576, GB = 1024 * MB; private readonly string folder; private readonly Cleaner by; private static readonly string[] onlyAsk = { "modelos-comfy", "proyectos", "capturas", "emuladores" };
+    private const long MB = 1048576, GB = 1024 * MB; private readonly string folder; private readonly Cleaner by;
     public AutoClean(string folder) { this.folder = folder; by = new Cleaner(folder); }
     private Hashtable settings { get { return by.settings; } }
     private static DateTime When(object text) { DateTime when; return DateTime.TryParse(text as string, out when) ? when : DateTime.MinValue; }
@@ -349,7 +349,7 @@ public sealed class AutoClean
         return !(idle >= 0 && idle < 180 && since < 9);
     }
 
-    private List<string> AutoIdeas() { var levels = settings["Niveles"] as Hashtable; var some = new List<string>(); foreach (string[] one in Suggester.Categories) if (levels != null && levels[one[0]] as string == "Automatico" && Array.IndexOf(onlyAsk, one[0]) < 0) some.Add(one[0]); return some; }
+    private List<string> AutoIdeas() { var levels = settings["Niveles"] as Hashtable; var some = new List<string>(); foreach (string[] one in Suggester.Categories) if (levels != null && levels[one[0]] as string == "Automatico" && !Suggester.AlwaysAsk(one[0])) some.Add(one[0]); return some; }
 
     // Hace todo lo que está en nivel Automático. Nada es irreversible salvo las cachés, que las apps vuelven a generar.
     public AutoSummary Run(string origin, Action<string> says)

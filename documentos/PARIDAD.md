@@ -1,6 +1,6 @@
 # Que no se pierda nada
 
-Lo que tiene la versión completa y si ya está en la ventana en C#: **111 de 548**. La lista la hace `Paridad.ps1` desde el código; acá se marca con una x, a mano y después de probarlo.
+Lo que tiene la versión completa y si ya está en la ventana en C#: **121 de 548**. La lista la hace `Paridad.ps1` desde el código; acá se marca con una x, a mano y después de probarlo.
 
 La versión completa no se saca hasta que esté todo marcado: lo controla `Pruebas/Paridad.Tests.ps1`.
 
@@ -44,23 +44,23 @@ La versión completa no se saca hasta que esté todo marcado: lo controla `Prueb
 - [x] Columna: Estado
 - [x] Botón: Ver cuánto libero
 
-## Sugerencias (9 de 15)
+## Sugerencias (14 de 15)
 
 - [x] Pestaña: Sugerencias
 - [x] Botón: Analizar
 - [x] Botón: Descartar
 - [x] Botón: Mover a la cuarentena
-- [ ] Botón: ¿Por qué?
+- [x] Botón: ¿Por qué?
 - [ ] Gemini: Sugerencias
-- [ ] Botón: No, preguntame
-- [ ] Botón: Sí, que lo haga solo
+- [x] Botón: No, preguntame
+- [x] Botón: Sí, que lo haga solo
 - [x] Columna: Nombre
 - [x] Columna: Por qué
 - [x] Columna: Tamaño
 - [x] Columna: Último uso
 - [x] Columna: Confianza
-- [ ] Botón: Buscar fotos parecidas
-- [ ] Botón: Buscar videos repetidos
+- [x] Botón: Buscar fotos parecidas
+- [x] Botón: Buscar videos repetidos
 
 ## Aplicaciones (12 de 13)
 
@@ -299,11 +299,11 @@ La versión completa no se saca hasta que esté todo marcado: lo controla `Prueb
 - [x] Columna: Ahora en
 - [x] Columna: Tamaño
 
-## Ventana Show-Comparison (0 de 3)
+## Ventana Show-Comparison (3 de 3)
 
-- [ ] Botón: Abrir
-- [ ] Botón: Quedarme con este
-- [ ] Botón: Quedarme con esta
+- [x] Botón: Abrir
+- [x] Botón: Quedarme con este
+- [x] Botón: Quedarme con esta
 
 ## Ventana New-ForceOffer (1 de 1)
 
@@ -342,7 +342,7 @@ La versión completa no se saca hasta que esté todo marcado: lo controla `Prueb
 - [ ] Casilla: Mostrarlas cuando juego
 - [ ] Casilla: Usar las teclas
 
-## Ventanas y avisos (22 de 117)
+## Ventanas y avisos (24 de 117)
 
 - [x] Función: Show-Dialog
 - [x] Función: Show-Error
@@ -364,8 +364,8 @@ La versión completa no se saca hasta que esté todo marcado: lo controla `Prueb
 - [x] Función: Show-AIFolders
 - [x] Función: Show-MovedFolders
 - [x] Función: Show-SuggestionDetail
-- [ ] Función: Show-Comparison
-- [ ] Función: Open-Media
+- [x] Función: Show-Comparison
+- [x] Función: Open-Media
 - [x] Función: Show-AppSection
 - [x] Función: Show-Leftovers
 - [ ] Función: Open-Tweak

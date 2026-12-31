@@ -335,7 +335,6 @@ public sealed class Remover
 
     // ---- Buscar lo que dejó
 
-    private Engine.AppNames Names(AppInfo app) { return Engine.Identity(app.Short, app.Key, app.Kind == "Store", app.Publisher, app.Folder, Array.FindAll(app.Programs, one => !string.IsNullOrEmpty(one)), new[] { programs, programs86, local + @"\Programs", local, roaming, common }, AppRules.Generic); }
     private static bool Has(string[] list, string one) { return Array.IndexOf(list, one) >= 0; }
     private static string Packed(string code) { string hex = Regex.Replace(code, "[^0-9A-Fa-f]", "").ToUpperInvariant(), text = ""; int at = 0; foreach (int size in new[] { 8, 4, 4, 2, 2, 2, 2, 2, 2, 2, 2 }) { char[] part = hex.Substring(at, size).ToCharArray(); Array.Reverse(part); text += new string(part); at += size; } return text; }
     private static bool KeyThere(string path) { using (RegistryKey key = AppRules.Hive(path).OpenSubKey(AppRules.Sub(path))) return key != null; }
@@ -343,8 +342,8 @@ public sealed class Remover
     // Cada resto dice por qué creo que es suyo. Seguro = el nombre coincide del todo o apunta a su carpeta; si no, queda sin marcar para que decida la persona.
     public List<Leftover> Find(AppInfo app, List<AppInfo> others)
     {
-        var found = new List<Leftover>(); if (app.Kind == "Store") return found; says("Buscando lo que dejó " + app.Short + "…"); Engine.AppNames me = Names(app); var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase); var taken = new HashSet<string>(); var vendors = new HashSet<string>(); var closed = new List<string>();
-        foreach (AppInfo other in others) { if (other.Id == app.Id) continue; Engine.AppNames names = Names(other); taken.UnionWith(names.Strong); taken.UnionWith(names.Weak); vendors.UnionWith(names.Company); if (other.Folder != null) closed.Add(other.Folder); }
+        var found = new List<Leftover>(); if (app.Kind == "Store") return found; says("Buscando lo que dejó " + app.Short + "…"); Engine.AppNames me = AppShelf.Names(app); var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase); var taken = new HashSet<string>(); var vendors = new HashSet<string>(); var closed = new List<string>();
+        foreach (AppInfo other in others) { if (other.Id == app.Id) continue; Engine.AppNames names = AppShelf.Names(other); taken.UnionWith(names.Strong); taken.UnionWith(names.Weak); vendors.UnionWith(names.Company); if (other.Folder != null) closed.Add(other.Folder); }
         string[] strong = Array.FindAll(me.Strong, one => !taken.Contains(one)), weak = Array.FindAll(me.Weak, one => !taken.Contains(one));
         // 2: seguro; 1: probable; 0: no es suyo.
         Func<string, bool, int> ours = (name, inVendor) => { string token = Engine.Token(name); return Has(strong, token) ? 2 : Has(weak, token) ? (inVendor || token.Length >= 5 ? 2 : 1) : 0; };

@@ -289,6 +289,25 @@ public sealed class AppShelf
         long bytes = FileTools.Measure(path, 0).Bytes; known[path] = new Hashtable(StringComparer.CurrentCultureIgnoreCase) { { "Bytes", bytes }, { "Cambio", stamp }, { "Dia", DateTime.Now.ToString("o") } }; changed = true; return bytes;
     }
 
+    // Solo cuáles hay, sin medirlas ni mirar cuánto se usan.
+    public List<AppInfo> Installed() { return Installed(Steam()); }
+    // Con qué nombres se reconoce lo que es de cada una.
+    internal static Engine.AppNames Names(AppInfo app)
+    {
+        Func<Environment.SpecialFolder, string> place = Environment.GetFolderPath; string local = place(Environment.SpecialFolder.LocalApplicationData);
+        return Engine.Identity(app.Short, app.Key, app.Kind == "Store", app.Publisher, app.Folder, Array.FindAll(app.Programs, one => !string.IsNullOrEmpty(one)), new[] { place(Environment.SpecialFolder.ProgramFiles), place(Environment.SpecialFolder.ProgramFilesX86), local + @"\Programs", local, place(Environment.SpecialFolder.ApplicationData), place(Environment.SpecialFolder.CommonApplicationData) }, AppRules.Generic);
+    }
+
+    public sealed class Trace { public string Path; public DateTime? When; }
+    // Programas que se abrieron alguna vez y cuyo archivo ya no existe. Clave: nombre reducido; valor: la prueba.
+    public Dictionary<string, Trace> Gone()
+    {
+        var paths = new List<string>(); var dates = new List<long>(); foreach (Record one in Usage()) if (one.Key != null && one.Key.Length > 3 && one.Key[1] == ':') { paths.Add(one.Key); dates.Add(one.When == null ? 0 : one.When.Value.Ticks); }
+        foreach (string[] place in new[] { new[] { @"Software\Classes\Local Settings\Software\Microsoft\Windows\Shell\MuiCache", @"\.(FriendlyAppName|ApplicationCompany)$" }, new[] { @"Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Compatibility Assistant\Store", null } })
+            using (RegistryKey key = Registry.CurrentUser.OpenSubKey(place[0])) if (key != null) foreach (string name in key.GetValueNames()) if (Regex.IsMatch(name, @"^[A-Za-z]:\\")) { paths.Add(place[1] == null ? name : Regex.Replace(name, place[1], "", RegexOptions.IgnoreCase)); dates.Add(0); }
+        var made = new Dictionary<string, Trace>(StringComparer.OrdinalIgnoreCase); foreach (var one in Engine.Gone(paths.ToArray(), dates.ToArray(), windows + "\\", AppRules.Generic)) made[one.Key] = new Trace { Path = paths[one.Value], When = dates[one.Value] == 0 ? (DateTime?)null : new DateTime(dates[one.Value]) }; return made;
+    }
+
     // Cada app con su uso, y si conviene recomendar quitarla.
     public List<AppInfo> Find(Action<string> says)
     {
