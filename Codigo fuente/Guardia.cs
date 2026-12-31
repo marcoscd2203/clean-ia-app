@@ -393,6 +393,13 @@ public static class Guard
         var tag = Regex.Match(location ?? "", @"/releases/tag/v(\d+\.\d+\.\d+)$"); Version now, found;
         return tag.Success && System.Version.TryParse(mine, out now) && System.Version.TryParse(tag.Groups[1].Value, out found) && found > now ? tag.Groups[1].Value : "";
     }
+    // Cada cuánto puede abrir la app una misma versión: cada seis horas. Si solo encontró el programa ocupado («versión|desde cuándo»), una hora después y de ahí en más cada hora.
+    public static string AskMark(string found, DateTime now, string busy)
+    {
+        string day = "version|" + found + "|" + now.ToString("yyyy-MM-dd") + "|"; string[] part = (busy ?? "").Split('|'); long from;
+        if (part.Length != 2 || part[0] != found || !long.TryParse(part[1], out from)) return day + now.Hour / 6;
+        return now.Ticks < from ? "" : day + "h" + now.Hour;
+    }
     private static void Update(DateTime now)
     {
         if (site.Length == 0) return;
@@ -400,7 +407,8 @@ public static class Guard
         {
             string found = probe.Status == System.Threading.Tasks.TaskStatus.RanToCompletion ? Newer(probe.Result, version) : ""; probe = null;
             // Una que falló, que omitiste o que no querés instalar sola no puede abrir la app a cada rato.
-            if (found.Length > 0 && !Busy() && Fresh("version|" + found + "|" + now.ToString("yyyy-MM-dd") + "|" + now.Hour / 6)) { Call("version", found); return; }
+            string mark = found.Length > 0 && !Busy() ? AskMark(found, now, One("ocupada")) : "";
+            if (mark.Length > 0 && Fresh(mark)) { Call("version", found); return; }
         }
         if (probe == null) { var ask = ReleaseProbe.Latest(site); probe = ask; ask.ContinueWith(delegate { }); }
     }

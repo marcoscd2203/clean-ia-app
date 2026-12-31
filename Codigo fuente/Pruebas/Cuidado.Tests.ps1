@@ -394,6 +394,14 @@ Describe 'Guardián de la bandeja' {
         [Guard]::Newer('https://github.com/a/b/releases/tag/v2.40.0', '2.33.1') | Should -Be '2.40.0'
         [Guard]::Newer('https://github.com/a/b/releases/tag/v2.33.1', '2.33.1') | Should -Be ''; [Guard]::Newer($null, '2.33.1') | Should -Be ''; [Guard]::Newer('https://otro/x', '2.33.1') | Should -Be ''
     }
+    It 'si la versión nueva encontró el programa ocupado, vuelve a preguntar en una hora' {
+        $at = [DateTime]'2026-12-31 07:20'; $busy = "2.40.0|$($at.Ticks)"
+        [Guard]::AskMark('2.40.0', $at, '') | Should -Be ([Guard]::AskMark('2.40.0', $at.AddHours(4), ''))
+        [Guard]::AskMark('2.40.0', $at.AddMinutes(-1), $busy) | Should -Be ''
+        [Guard]::AskMark('2.40.0', $at, $busy) | Should -Not -Be ([Guard]::AskMark('2.40.0', $at, ''))
+        [Guard]::AskMark('2.40.0', $at, $busy) | Should -Not -Be ([Guard]::AskMark('2.40.0', $at.AddHours(1), $busy))
+        [Guard]::AskMark('2.41.0', $at, $busy) | Should -Be ([Guard]::AskMark('2.41.0', $at, ''))
+    }
     It 'lo que juntó queda en los archivos de siempre' {
         foreach ($file in $usageFile, $spikeFile, $bootFile, $historyFile) { if ([IO.File]::Exists($file)) { [IO.File]::Delete($file) } }
         $now = (Get-Date).AddMinutes(-90); $us = $now.Ticks
