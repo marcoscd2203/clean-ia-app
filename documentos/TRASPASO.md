@@ -17,7 +17,7 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 
 | Qué | Dónde |
 |---|---|
-| Código al día | `main` en GitHub, con la 2.36.5 publicada; la 2.36.6 está en la rama `claude/motor-csharp-4` |
+| Código al día | `main` en GitHub, con la 2.36.6 publicada; la 2.36.7 está en el PR 83 y la 2.36.8 en la rama `claude/motor-csharp-6` |
 | Copias de trabajo | `D:\Clean App\.claude\worktrees\`: una por sesión. Antes de usar una vieja, compararla con `origin/main` |
 | Carpeta principal | `D:\Clean App`: rama `main`. El 29/12 estaba 139 commits atrás: antes de trabajar ahí, traer lo último de GitHub |
 | GitHub | `https://github.com/marcoscd2203/clean-ia-app` (**público**), rama principal `main` |
@@ -372,6 +372,14 @@ usuarios. No hay forma de frenarlo después.
 - La espera la hace la versión instalada, no la nueva: el arreglo se nota recién en la actualización que sigue a la 2.10.1.
 - GitHub da 60 consultas por hora sin cuenta a cada conexión. Si se agotan, la app espera 15 minutos y vuelve a probar: pasó con la 2.10.1. Al probar, usar `gh` (con cuenta) y no `Invoke-RestMethod` a su API.
 
+### 2.36.8: el cartel de carga dibuja menos
+
+- **`AppMark.Put`** guarda el fondo y la letra del logo ya ajustados a su lugar y los copia tal cual en cada cuadro. **`AppMark.PutInk`** dibuja solo la parte pintada de la estrella: recorta el lienzo y no la
+  imagen, porque recortar la imagen la corría medio punto.
+- **Medido por cuadro, a 125 %:** logo quieto de 2,0 a 0,9 ms; entrada animada de 2,5 a 1,7. En la app entera el cartel usa cerca de un 9 % menos: el resto es la ventana, el texto y la espera.
+- **Comparado:** 63 cuadros en tres escalas, con una diferencia máxima de 2 sobre 255.
+- **Probado y descartado:** dibujar cada cuadro en una imagen propia y copiarla. Se ve idéntico, pero suma 0,3 ms por cuadro.
+
 ### 2.36.7: el análisis en C#, otra parte
 
 - **`Engine.CleanName`**, **`Engine.CompanyToken`** y **`Engine.Identity`** reemplazan el interior de `Get-CleanAppName`, `Get-PublisherToken` y `Get-AppIdentity`. `Get-GonePrograms` junta los registros en listas con tipo.
@@ -388,8 +396,9 @@ usuarios. No hay forma de frenarlo después.
 - **Medido, alternando copias aisladas:** la ventana queda lista en 3,9 s en lugar de 4,3, y su hilo usa 0,35 s menos. La primera entrada a Ajustes tarda 0,52 s; las siguientes, 0,03.
 - **`FileTools.SafePath`** y **`FileTools.PersonalPath`** son las barreras de la limpieza; `Test-SafePath` y `Test-PersonalPath` las llaman. Comparadas con las anteriores en 2.135 rutas: iguales, salvo 4 rutas
   inválidas que antes daban error y ahora cuentan como personales. El catálogo de cachés baja de 0,67 a 0,58 s.
-- **El análisis al abrir** usa 3 a 4 s de procesador. Por partes, en caliente: cachés 1,2; sugerencias 0,9; aplicaciones 0,7. Lo que más pesa del catálogo es `FindChromiumProfiles` (0,28 s, disco). Aparte, PowerShell
-  compila sus bucles en otros hilos (unos 3 s más): solo baja pasando código a C#.
+- **El análisis al abrir** usa 3 a 4 s de procesador. Por partes, en caliente: cachés 1,2; sugerencias 0,9; aplicaciones 0,7. Lo que más pesa del catálogo es `FindChromiumProfiles` (0,28 s, disco).
+- **Quién usa el procesador al abrir** (medido hilo por hilo el 30/12, 11,4 s hasta quedar la ventana lista): el hilo de la ventana 3,6; el del primer análisis, que corre a la vez, 2,3; el cartel de carga 1,4;
+  otros hilos cortos, el resto. Antes acá decía que eran unos 3 s de PowerShell compilando bucles: era un error, limitar esos hilos no cambió nada.
 - **Probado y descartado:** `ProfileOptimization` de .NET (sin diferencia) y dar el tema a cada lista recién al crearse (el costo solo cambia de momento, y la Papelera de Disco se acomodaba distinto).
 - **Dónde se va el tiempo al abrir** (hilo de la ventana, 4,1 s antes de este cambio): carga del motor 1,1; Ajustes 0,36; Inicio 0,3; Optimizar 0,28; Rendimiento 0,17; tema y primera página 0,6.
   `Update-Home` y los encabezados suman 0,3 en total: pasarlos a C# gana poco.
@@ -860,6 +869,7 @@ Todo está en `Cuidado.ps1` y se ve en Diagnóstico (`Get-CareDiagnosis`), Suger
 | 29/12/2026 | **2.34.0 (PR 69):** guardián de 24 MB en la bandeja en lugar de 203, uso medido de cada programa, cerrar lo que no se usa, aligerar ahora, Optimizar con más lugar para la lista, coolers girando en Rendimiento y hora con segundos en el juego |
 | 29/12/2026 | **2.35.0 (PR 72):** perfil por juego con ventiladores, métricas y monitor, optimizador que decide según la PC y pide ceder el paso, y limpieza automática que se corta y retoma lo pendiente |
 | 30/12/2026 | **2.36.0 (PR 74):** informe de la semana con lo que más cargó la PC, qué hace la app con cada programa y la comparación con la semana anterior |
+| 30/12/2026 | **2.36.6 (PR 82):** Ajustes se arma al entrar, la ventana abre antes y las barreras de la limpieza pasan a C# |
 | 30/12/2026 | **2.36.5:** piezas de la ventana en C#, preparación para jugar en la quinta parte del tiempo y lista de aplicaciones a pedido |
 | 30/12/2026 | **2.36.4:** «Analizar mi PC» en un tercio del tiempo, colores de la ventana en C# y tres limpiezas nuevas |
 | 30/12/2026 | **2.36.3:** primera parte del motor en C#: sugerencias, modelos, proyectos y programas borrados. El guardián ya no espera a que se vea el aviso de actualización |

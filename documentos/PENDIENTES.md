@@ -13,20 +13,25 @@ en [`TRASPASO.md`](TRASPASO.md).
 
 ## 1. Publicación
 
-La **2.36.7** (rama `claude/motor-csharp-5`) está en marcha: acelera el análisis. Cómo está hecha y lo medido: TRASPASO, «2.36.7».
+La **2.36.8** (rama `claude/motor-csharp-6`) está en marcha: gastar menos procesador al abrir. Cómo está hecha y lo medido: TRASPASO, «2.36.8».
+
+- [x] El cartel de carga copia el logo ya armado en lugar de ajustarlo en cada cuadro: 63 cuadros comparados, iguales a la vista.
+- [ ] El primer análisis (2,3 s de procesador, casi la mitad dentro de Windows).
+
+La **2.36.7** (PR 83) está en pruebas: acelera el análisis. Cómo está hecha y lo medido: TRASPASO, «2.36.7».
 
 - [x] Nombres, identidad de cada aplicación y programas desaparecidos en C#: 611 comparaciones, iguales.
 - [ ] Atajos del menú Inicio (0,14 s) y lista de aplicaciones de Windows (0,18 s): casi todo es espera de Windows.
 - [ ] Pasar las pruebas en GitHub y publicar.
 
-La **2.36.6** (PR 82) está fusionada y etiquetada: acelera la apertura de la ventana. Cómo está hecha y lo medido: TRASPASO, «2.36.6».
+La **2.36.6** (30/12, PR 82) está publicada y firmada, y la página web la ofrece: comprobada en vivo a las 23:15. Acelera la apertura de la ventana. Cómo está hecha y lo medido: TRASPASO, «2.36.6».
 
 - [x] Ajustes se arma recién al entrar o al usar el buscador: la ventana queda lista 0,4 s antes.
 - [x] El reacomodo de sus tarjetas en C#: 997 controles comparados, iguales.
 - [x] `Test-SafePath` y `Test-PersonalPath` en C#: 2.135 rutas comparadas con las reglas anteriores.
 - [ ] Seguir con el análisis que corre al abrir (3 a 4 s de procesador): aplicaciones, sugerencias y catálogo de cachés.
 - [ ] Carga del motor (0,8 a 1,1 s) y armado de Inicio, Optimizar y Juegos.
-- [ ] Pasar las pruebas en GitHub y publicar.
+- [x] Pasar las pruebas en GitHub y publicar.
 
 La **2.36.5** (30/12, PR 81) está publicada y firmada, y la página web la ofrece: comprobada en vivo a las 21:28. Cómo está hecha y lo medido: TRASPASO, «2.36.5».
 
