@@ -50,6 +50,7 @@ try {
 .Set Cabinet=ON
 .Set Compress=ON
 .Set CompressionType=LZX
+.Set MaxDiskSize=0
 .Set DiskDirectoryTemplate="$stage"
 .Set CabinetNameTemplate=payload.cab
 .Set InfFileName="$stage\payload.inf"
@@ -58,6 +59,11 @@ try {
 "@ | Set-Content -LiteralPath $ddf -Encoding ascii
     & (Join-Path ([Environment]::SystemDirectory) 'makecab.exe') /F $ddf | Out-Null
     if ($LASTEXITCODE -or -not [IO.File]::Exists($cab)) { throw 'No se pudo crear el gabinete de instalación.' }
+    # Sin MaxDiskSize lo corta cada 1,44 MB, como para disquetes, y el MSI queda con el programa por la mitad. Se comprueba que salga entero.
+    $check = Join-Path $stage 'sale'; [void][IO.Directory]::CreateDirectory($check)
+    & (Join-Path ([Environment]::SystemDirectory) 'expand.exe') $cab '-F:*' $check | Out-Null
+    $back = @(Get-ChildItem -LiteralPath $check -File)
+    if ($back.Count -ne 1 -or (Get-FileHash -LiteralPath $back[0].FullName).Hash -ne (Get-FileHash -LiteralPath $app.FullName).Hash) { throw 'El programa no sale entero del gabinete de instalación.' }
 
     $installer = New-Object -ComObject WindowsInstaller.Installer
     $database = $installer.OpenDatabase($package, 3)

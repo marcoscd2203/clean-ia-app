@@ -3,6 +3,7 @@
 - I was rebuilt on the inside to be much lighter: while open I use about a third of the memory I used to, and I open faster. I look the same and do everything I always did.
 - With the window closed only a small guardian stays, about 25 MB, watching and letting you know.
 - Optimize can group Windows services again: before, it always failed.
+- The .msi installer works again: the program inside it was cut in half.
 - Once a day I send my version number and a random code, to know how many PCs are up to date. I don't send anything about you or your PC, and you can turn it off in Settings › Updates.
 - With the window closed I look for suggestions once a day at most. Before, if there wasn't 1 GB to tell you about, I repeated the full analysis every few hours.
 - After an automatic cleanup I no longer analyze the whole PC again unless the window is open: less disk and less processor use.
