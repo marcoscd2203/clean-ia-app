@@ -1,6 +1,6 @@
 # Que no se pierda nada
 
-Lo que tiene la versión completa y si ya está en la ventana en C#: **394 de 548**. La lista la hace `Paridad.ps1` desde el código; acá se marca con una x, a mano y después de probarlo.
+Lo que tiene la versión completa y si ya está en la ventana en C#: **434 de 548**. La lista la hace `Paridad.ps1` desde el código; acá se marca con una x, a mano y después de probarlo.
 
 La versión completa no se saca hasta que esté todo marcado: lo controla `Pruebas/Paridad.Tests.ps1`.
 
@@ -245,51 +245,51 @@ La versión completa no se saca hasta que esté todo marcado: lo controla `Prueb
 - [x] Botón: Compartir
 - [x] Botón: Ver registro
 
-## Ajustes (0 de 1)
+## Ajustes (1 de 1)
 
-- [ ] Pestaña: Ajustes
+- [x] Pestaña: Ajustes
 
-## Ventana New-FolderBox (0 de 2)
+## Ventana New-FolderBox (1 de 2)
 
 - [ ] Botón: Agregar
-- [ ] Botón: Quitar
+- [x] Botón: Quitar
 
-## Ventana Build-SettingsPage (0 de 36)
+## Ventana Build-SettingsPage (26 de 36)
 
-- [ ] Tarjeta: Modo autónomo
-- [ ] Casilla: Limpiar solo lo que está en nivel Automático, sin preguntar
+- [x] Tarjeta: Modo autónomo
+- [x] Casilla: Limpiar solo lo que está en nivel Automático, sin preguntar
 - [ ] Casilla: Quedarme en la bandeja y arrancar con Windows
-- [ ] Número: Limpiar también cuando queden menos de
-- [ ] Número: Vaciar de la Papelera lo que tenga más de
-- [ ] Número: Borrar definitivamente de la cuarentena después de
-- [ ] Número: Sugerir archivos que no usás hace más de
-- [ ] Casilla: No molestar mientras jugás, presentás o usás algo en pantalla completa
+- [x] Número: Limpiar también cuando queden menos de
+- [x] Número: Vaciar de la Papelera lo que tenga más de
+- [x] Número: Borrar definitivamente de la cuarentena después de
+- [x] Número: Sugerir archivos que no usás hace más de
+- [x] Casilla: No molestar mientras jugás, presentás o usás algo en pantalla completa
 - [ ] Casilla: Abrirme con Ctrl+Alt+L desde cualquier lado
 - [ ] Casilla: Abrirme siempre como administrador
-- [ ] Casilla: Mandarme un resumen cada semana: lo que liberé, cómo viene el disco y qué creció
+- [x] Casilla: Mandarme un resumen cada semana: lo que liberé, cómo viene el disco y qué creció
 - [ ] Casilla: Agregar «Analizar con NitroSweep» al clic derecho de las carpetas
 - [ ] Casilla: Que Gemini me ayude solo: al analizar, al abrir Arranque o Juegos y al terminar una partida
-- [ ] Casilla: Animaciones de la interfaz
-- [ ] Casilla: Crear un punto de restauración de Windows antes de varios cambios que piden permiso
-- [ ] Casilla: Anotar qué deja cada programa que instalo, para quitarlo completo
-- [ ] Tarjeta: Qué hacer con cada categoría
-- [ ] Tarjeta: Carpetas
-- [ ] Lista: Carpetas vigiladas
-- [ ] Lista: Nunca tocar
-- [ ] Tarjeta: Datos y registro
+- [x] Casilla: Animaciones de la interfaz
+- [x] Casilla: Crear un punto de restauración de Windows antes de varios cambios que piden permiso
+- [x] Casilla: Anotar qué deja cada programa que instalo, para quitarlo completo
+- [x] Tarjeta: Qué hacer con cada categoría
+- [x] Tarjeta: Carpetas
+- [x] Lista: Carpetas vigiladas
+- [x] Lista: Nunca tocar
+- [x] Tarjeta: Datos y registro
 - [ ] Botón: Abrir registro
 - [ ] Botón: Abrir carpeta de datos
-- [ ] Botón: Olvidar lo aprendido
-- [ ] Botón: Ver el historial
-- [ ] Botón: Exportar ajustes
-- [ ] Botón: Importar ajustes
-- [ ] Tarjeta: IA local
-- [ ] Botón: Instalar la IA
-- [ ] Botón: Desinstalar la IA
-- [ ] Tarjeta: Actualizaciones
-- [ ] Casilla: Actualizarme sola cuando salga una versión nueva
+- [x] Botón: Olvidar lo aprendido
+- [x] Botón: Ver el historial
+- [x] Botón: Exportar ajustes
+- [x] Botón: Importar ajustes
+- [x] Tarjeta: IA local
+- [x] Botón: Instalar la IA
+- [x] Botón: Desinstalar la IA
+- [x] Tarjeta: Actualizaciones
+- [x] Casilla: Actualizarme sola cuando salga una versión nueva
 - [ ] Botón: Buscar ahora
-- [ ] Botón: Novedades
+- [x] Botón: Novedades
 - [ ] Botón: Volver a la anterior
 - [ ] Botón: Actualizarme sin pedir permiso
 
@@ -342,7 +342,7 @@ La versión completa no se saca hasta que esté todo marcado: lo controla `Prueb
 - [x] Casilla: Mostrarlas cuando juego
 - [x] Casilla: Usar las teclas
 
-## Ventanas y avisos (99 de 117)
+## Ventanas y avisos (101 de 117)
 
 - [x] Función: Show-Dialog
 - [x] Función: Show-Error
@@ -370,7 +370,7 @@ La versión completa no se saca hasta que esté todo marcado: lo controla `Prueb
 - [x] Función: Show-Leftovers
 - [x] Función: Open-Tweak
 - [x] Función: Open-AppRow
-- [ ] Función: Open-Setting
+- [x] Función: Open-Setting
 - [x] Función: Open-StartupRow
 - [x] Función: Show-Search
 - [x] Función: Open-TweakPage
@@ -453,7 +453,7 @@ La versión completa no se saca hasta que esté todo marcado: lo controla `Prueb
 - [x] Función: Show-RegionReport
 - [x] Función: Show-GameCheck
 - [x] Función: Show-PanelDialog
-- [ ] Función: Show-News
+- [x] Función: Show-News
 - [ ] Función: Show-NewsIfUpdated
 - [ ] Función: Show-Balloon
 - [ ] Función: Open-Window
@@ -469,17 +469,17 @@ La versión completa no se saca hasta que esté todo marcado: lo controla `Prueb
 - [x] Tecla: K
 - [x] Tecla: F5
 
-## Ajustes guardados (10 de 80)
+## Ajustes guardados (20 de 80)
 
 - [x] Ajuste: AutoLimpieza
 - [ ] Ajuste: Bandeja
-- [ ] Ajuste: UmbralGB
-- [ ] Ajuste: DiasCuarentena
-- [ ] Ajuste: DiasPapelera
-- [ ] Ajuste: DiasSinUso
-- [ ] Ajuste: Niveles
-- [ ] Ajuste: Exclusiones
-- [ ] Ajuste: CarpetasVigiladas
+- [x] Ajuste: UmbralGB
+- [x] Ajuste: DiasCuarentena
+- [x] Ajuste: DiasPapelera
+- [x] Ajuste: DiasSinUso
+- [x] Ajuste: Niveles
+- [x] Ajuste: Exclusiones
+- [x] Ajuste: CarpetasVigiladas
 - [x] Ajuste: UltimaAutoLimpieza
 - [ ] Ajuste: UltimoAvisoSugerencias
 - [ ] Ajuste: UltimoAnalisis
@@ -501,14 +501,14 @@ La versión completa no se saca hasta que esté todo marcado: lo controla `Prueb
 - [ ] Ajuste: VersionOmitida
 - [ ] Ajuste: UltimoAvisoDisco
 - [ ] Ajuste: ResumenSemanal
-- [ ] Ajuste: Animaciones
+- [x] Ajuste: Animaciones
 - [ ] Ajuste: UltimoResumenSemanal
 - [ ] Ajuste: AnalisisVisto
 - [ ] Ajuste: OptimizarSolo
 - [ ] Ajuste: Usos
 - [ ] Ajuste: ModoJuego
 - [ ] Ajuste: MedirFps
-- [ ] Ajuste: Letra
+- [x] Ajuste: Letra
 - [ ] Ajuste: PuntoRestauracion
 - [ ] Ajuste: VigilarInstalaciones
 - [ ] Ajuste: DormirFondo
@@ -550,7 +550,7 @@ La versión completa no se saca hasta que esté todo marcado: lo controla `Prueb
 - [ ] Ajuste: TeclaActivar
 - [ ] Ajuste: TeclaMostrar
 - [ ] Ajuste: TeclaEsquina
-- [ ] Ajuste: Idioma
+- [x] Ajuste: Idioma
 
 ## Mejoras (75 de 75)
 

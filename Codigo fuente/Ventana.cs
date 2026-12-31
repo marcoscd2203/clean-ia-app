@@ -536,16 +536,18 @@ public sealed partial class MainWindow : Form
     {
         main = Maker.Box(DockStyle.Fill, 0, "page"); status = Maker.Box(DockStyle.Bottom, 46, "page"); status.Padding = Pad(32, 8, 32, 10);
         statusText = Maker.Label("", Font_("Small"), "muted", false); statusText.Dock = DockStyle.Fill; statusText.TextAlign = ContentAlignment.MiddleLeft; statusText.AutoEllipsis = true;
-        bool on = settings["Bandeja"] is bool && (bool)settings["Bandeja"]; string says = Idioma.T(on ? "Guardián activo" : "Guardián apagado");
+        string says = Idioma.T(On("Bandeja") ? "Guardián activo" : "Guardián apagado");
         guard = Maker.Box(DockStyle.Right, 0, ""); guard.Font = Font_("Small"); guard.Width = TextRenderer.MeasureText(says, guard.Font).Width + S(26); guard.AccessibleName = Idioma.T("Guardián"); guard.Name = says;
         guard.Paint += delegate(object sender, PaintEventArgs e)
         {
-            e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias; int side = S(10); Size size = TextRenderer.MeasureText(says, guard.Font); Color tone = C(on ? (dark ? "#3DDC84" : "#1E9E57") : (dark ? "#FF6B5E" : "#D13425")); int left = guard.Width - size.Width - side - S(4);
-            using (var brush = new SolidBrush(tone)) e.Graphics.FillEllipse(brush, left, (guard.Height - side) / 2, side, side); TextRenderer.DrawText(e.Graphics, says, guard.Font, new Point(left + side + S(4), (guard.Height - size.Height) / 2), tone);
+            e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias; int side = S(10); string now = guard.Name; Size size = TextRenderer.MeasureText(now, guard.Font); Color tone = C(On("Bandeja") ? (dark ? "#3DDC84" : "#1E9E57") : (dark ? "#FF6B5E" : "#D13425")); int left = guard.Width - size.Width - side - S(4);
+            using (var brush = new SolidBrush(tone)) e.Graphics.FillEllipse(brush, left, (guard.Height - side) / 2, side, side); TextRenderer.DrawText(e.Graphics, now, guard.Font, new Point(left + side + S(4), (guard.Height - size.Height) / 2), tone);
         };
         Maker.Stack(status, new Control[] { guard, statusText });
         host = Maker.Box(DockStyle.Fill, 0, "page"); host.Padding = Pad(32, 22, 32, 0); Maker.Stack(main, new Control[] { status, host });
     }
+
+    private void GuardSign() { guard.Name = Idioma.T(On("Bandeja") ? "Guardián activo" : "Guardián apagado"); guard.Width = TextRenderer.MeasureText(guard.Name, guard.Font).Width + S(26); guard.Invalidate(); }
 
     private ModernButton Button_(string text, int glyph, Action click, double left)
     {
@@ -955,14 +957,14 @@ public sealed partial class MainWindow : Form
         Array.Find(all, p => p.Name == "Historial").Header.Subtitle.Text = HistoryData.Summary(name, series, months);
     }
 
-    private static readonly string[] ready = { "Inicio", "Limpieza", "Sugerencias", "Aplicaciones", "Disco", "Cuarentena", "Arranque", "Optimizar", "Diagnóstico", "Juegos", "Rendimiento", "Herramientas", "Historial" };
+    private static readonly string[] ready = { "Inicio", "Limpieza", "Sugerencias", "Aplicaciones", "Disco", "Cuarentena", "Arranque", "Optimizar", "Diagnóstico", "Juegos", "Rendimiento", "Herramientas", "Historial", "Ajustes" };
     private void Open(string name)
     {
         if (Array.IndexOf(ready, name) < 0) { statusText.Text = "«" + name + "» todavía está en la versión completa: esta prueba trae " + string.Join(", ", ready) + "."; return; }
         PageInfo next = Array.Find(all, p => p.Name == name); if (!working) statusText.Text = "";
         // Cada página se arma la primera vez que se abre, ya con su tamaño: si no, las tarjetas empiezan angostas y quedan mal acomodadas.
-        if (next.Body == null) { next.Body = Maker.Box(DockStyle.Fill, 0, "page"); next.Body.Visible = false; if (host.Width > 100) next.Body.Size = host.DisplayRectangle.Size; if (name == "Inicio") BuildHome(); else if (name == "Limpieza") BuildClean(); else if (name == "Sugerencias") BuildIdeas(); else if (name == "Historial") BuildHistory(); else if (name == "Aplicaciones") BuildApps(); else if (name == "Arranque") BuildStarts(); else if (name == "Disco") BuildDisk(); else if (name == "Optimizar") BuildTweaks(); else if (name == "Diagnóstico") BuildDiag(); else if (name == "Juegos") BuildGames(); else if (name == "Rendimiento") BuildPerf(); else if (name == "Herramientas") BuildTools(); else BuildQuarantine(); host.Controls.Add(next.Body); Painter.Paint(next.Body, colors, dark, Hues(), perfPart); }
-        if (name == "Inicio") homeShape(false); if (page != null && page != next) { page.Body.Visible = false; page.Nav.Selected = false; } page = next; next.Nav.Selected = true; next.Body.Visible = true; if (name == "Inicio") ShowHome(); else if (name == "Limpieza") FillClean(); else if (name == "Sugerencias") FillIdeas(); else if (name == "Historial") ShowHistory(); else if (name == "Aplicaciones") FillApps(); else if (name == "Arranque") FillStarts(); else if (name == "Disco") ShowDisk(); else if (name == "Optimizar") ShowTweaks(); else if (name == "Diagnóstico") ShowDiag(); else if (name == "Juegos") ShowGames(); else if (name == "Rendimiento") ShowPerf(); else if (name == "Herramientas") FillTools(); else ShowQuarantine(); if (next.Header != null) RoomForActions(next.Header);
+        if (next.Body == null) { next.Body = Maker.Box(DockStyle.Fill, 0, "page"); next.Body.Visible = false; if (host.Width > 100) next.Body.Size = host.DisplayRectangle.Size; if (name == "Inicio") BuildHome(); else if (name == "Limpieza") BuildClean(); else if (name == "Sugerencias") BuildIdeas(); else if (name == "Historial") BuildHistory(); else if (name == "Aplicaciones") BuildApps(); else if (name == "Arranque") BuildStarts(); else if (name == "Disco") BuildDisk(); else if (name == "Optimizar") BuildTweaks(); else if (name == "Diagnóstico") BuildDiag(); else if (name == "Juegos") BuildGames(); else if (name == "Rendimiento") BuildPerf(); else if (name == "Herramientas") BuildTools(); else if (name == "Ajustes") BuildSettings(); else BuildQuarantine(); host.Controls.Add(next.Body); Painter.Paint(next.Body, colors, dark, Hues(), perfPart); }
+        if (name == "Inicio") homeShape(false); if (page != null && page != next) { page.Body.Visible = false; page.Nav.Selected = false; } page = next; next.Nav.Selected = true; next.Body.Visible = true; if (name == "Inicio") ShowHome(); else if (name == "Limpieza") FillClean(); else if (name == "Sugerencias") FillIdeas(); else if (name == "Historial") ShowHistory(); else if (name == "Aplicaciones") FillApps(); else if (name == "Arranque") FillStarts(); else if (name == "Disco") ShowDisk(); else if (name == "Optimizar") ShowTweaks(); else if (name == "Diagnóstico") ShowDiag(); else if (name == "Juegos") ShowGames(); else if (name == "Rendimiento") ShowPerf(); else if (name == "Herramientas") FillTools(); else if (name == "Ajustes") SyncSettings(); else ShowQuarantine(); if (next.Header != null) RoomForActions(next.Header);
     }
 
     private void ShowLog()

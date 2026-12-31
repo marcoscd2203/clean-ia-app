@@ -115,13 +115,14 @@ public sealed partial class MainWindow
             Does("Uso en vivo del procesador, la placa y la memoria", "Rendimiento", "cpu gpu ram red disco grafico temperatura monitor task manager performance", null),
             Does("Compartir lo que ganó mi PC", "Historial", "imagen resultados", ShowShare),
             Does("Por qué ese puntaje", "Inicio", "estado numero score", ShowScore),
-            Does("Novedades de esta versión", "Ajustes", "changelog version", null) };
+            Does("Novedades de esta versión", "Ajustes", "changelog version", () => ShowNews("")) };
         foreach (Tool one in Tools()) { string id = one.Id; made.Add(Does(one.Name, "Herramientas", one.Words, () => OpenTool(id))); }
         foreach (SearchEntry one in acts) { if (one.Do == null) { string where = one.Where; one.Do = () => Open(where); } made.Add(one); }
         if (findings != null) foreach (Finding one in findings) { string id = one.Id; made.Add(Does(one.Name, "Diagnóstico", one.Result, () => OpenDiagRow(id))); }
         if (tweaks != null) foreach (TweakState one in tweaks) { string id = one.Id; made.Add(Does(one.Name, "Ajuste de Windows", one.What, () => OpenTweak(id))); }
         if (apps != null) foreach (AppInfo one in apps) { AppInfo app = one; made.Add(Does(app.Name, "Aplicaciones", app.Publisher, () => OpenAppRow(app))); }
         if (starts != null) foreach (StartupEntry one in starts) { string name = one.Name; made.Add(Does(name, "Arranque", "", () => OpenStartRow(name))); }
+        foreach (string name in setWords.Keys) { string id = name; made.Add(Does(setWords[id], "Ajustes", "", () => OpenSetting(id))); }
         return made;
     }
 
