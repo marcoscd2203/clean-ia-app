@@ -7503,7 +7503,10 @@ public static class Painter
         public bool Dark; public IDictionary Hues; public string Part;
     }
 
-    private static object Bare(object value) { var wrapped = value as System.Management.Automation.PSObject; return wrapped == null ? value : wrapped.BaseObject; }
+    // Aparte a propósito: .NET carga PowerShell apenas entra a la función que lo nombra.
+    private static object Bare(object value) { return value == null || value is Color || value is string ? value : Unwrap(value); }
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static object Unwrap(object value) { var wrapped = value as System.Management.Automation.PSObject; return wrapped == null ? value : wrapped.BaseObject; }
 
     private static bool Is(string role, string name) { return string.Equals(role, name, StringComparison.OrdinalIgnoreCase); }
 

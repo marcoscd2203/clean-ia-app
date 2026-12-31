@@ -1,0 +1,495 @@
+﻿using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using System.Threading;
+using System.Windows.Forms;
+
+// Prueba de la ventana entera en C#, sin cargar PowerShell: el marco de siempre y la página Historial. Se abre con --nativa y solo lee.
+
+// ---------------------------------------------------------------- Los archivos de datos
+
+public static class Data
+{
+    // Lo mismo que deja Read-Json: tablas que no distinguen mayúsculas, listas, textos, números, sí o no.
+    public static object Parse(string text)
+    {
+        int at = 0; object value = Value(text, ref at); Blank(text, ref at);
+        if (at != text.Length) throw new FormatException("Sobra texto en " + at);
+        return value;
+    }
+    private static void Blank(string t, ref int at) { while (at < t.Length && (t[at] <= ' ' || t[at] == '\uFEFF')) at++; }
+    private static object Value(string t, ref int at)
+    {
+        Blank(t, ref at); if (at >= t.Length) throw new FormatException("Se cortó");
+        char c = t[at];
+        if (c == '{')
+        {
+            var table = new Hashtable(StringComparer.CurrentCultureIgnoreCase); at++; Blank(t, ref at);
+            if (at < t.Length && t[at] == '}') { at++; return table; }
+            while (true)
+            {
+                Blank(t, ref at); string key = Text(t, ref at); Blank(t, ref at); Need(t, ref at, ':'); table[key] = Value(t, ref at); Blank(t, ref at);
+                if (at < t.Length && t[at] == ',') { at++; continue; }
+                Need(t, ref at, '}'); return table;
+            }
+        }
+        if (c == '[')
+        {
+            var list = new List<object>(); at++; Blank(t, ref at);
+            if (at < t.Length && t[at] == ']') { at++; return new object[0]; }
+            while (true)
+            {
+                list.Add(Value(t, ref at)); Blank(t, ref at);
+                if (at < t.Length && t[at] == ',') { at++; continue; }
+                Need(t, ref at, ']'); return list.ToArray();
+            }
+        }
+        if (c == '"') return Text(t, ref at);
+        int from = at; while (at < t.Length && ",]} \t\r\n".IndexOf(t[at]) < 0) at++;
+        string word = t.Substring(from, at - from); long whole; double real;
+        if (word == "true") return true; if (word == "false") return false; if (word == "null") return null;
+        if (long.TryParse(word, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out whole)) return whole;
+        if (double.TryParse(word, NumberStyles.Float, CultureInfo.InvariantCulture, out real)) return real;
+        throw new FormatException("No entiendo «" + word + "»");
+    }
+    private static void Need(string t, ref int at, char c) { if (at >= t.Length || t[at] != c) throw new FormatException("Falta " + c + " en " + at); at++; }
+    private static string Text(string t, ref int at)
+    {
+        Need(t, ref at, '"'); var made = new StringBuilder();
+        while (at < t.Length)
+        {
+            char c = t[at++]; if (c == '"') return made.ToString();
+            if (c != '\\') { made.Append(c); continue; }
+            if (at >= t.Length) break;
+            c = t[at++];
+            if (c == 'u') { if (at + 4 > t.Length) break; made.Append((char)int.Parse(t.Substring(at, 4), NumberStyles.HexNumber, CultureInfo.InvariantCulture)); at += 4; }
+            else made.Append(c == 'n' ? '\n' : c == 'r' ? '\r' : c == 't' ? '\t' : c == 'b' ? '\b' : c == 'f' ? '\f' : c);
+        }
+        throw new FormatException("Texto sin cerrar");
+    }
+
+    // Ocupado o dañado: vacío. Esta ventana no escribe, así que no puede pisar nada.
+    public static Hashtable Read(string path)
+    {
+        try { string text = Shared(path); return (text.Trim().Length > 0 ? Parse(text) as Hashtable : null) ?? new Hashtable(StringComparer.CurrentCultureIgnoreCase); }
+        catch (Exception) { return new Hashtable(StringComparer.CurrentCultureIgnoreCase); }
+    }
+    public static string Shared(string path)
+    {
+        if (!File.Exists(path)) return "";
+        Mutex turn = null; bool mine = false;
+        try
+        {
+            turn = new Mutex(false, "Local\\LimpiadorIA-datos-" + path.ToLowerInvariant().Replace('\\', '_').Replace('/', '_').Replace(':', '_'));
+            try { mine = turn.WaitOne(3000); } catch (AbandonedMutexException) { mine = true; }
+            for (int i = 0; ; i++)
+                try { using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) using (var reader = new StreamReader(stream, Encoding.UTF8)) return reader.ReadToEnd(); }
+                catch (IOException) { if (i >= 25) throw; Thread.Sleep(40); }
+        }
+        finally { if (turn != null) { if (mine) turn.ReleaseMutex(); turn.Dispose(); } }
+    }
+
+    public static object[] Many(object value) { var list = value as object[]; return list ?? (value == null ? new object[0] : new[] { value }); }
+    public static long Long(object value) { return value == null ? 0 : Convert.ToInt64(value, CultureInfo.InvariantCulture); }
+
+    // «1,5 GB», con la coma o el punto de Windows.
+    public static string Size(long bytes)
+    {
+        string[] units = { "B", "KB", "MB", "GB", "TB" }; double value = Math.Abs((double)bytes); int unit = 0;
+        while (value >= 1024 && unit < units.Length - 1) { value /= 1024; unit++; }
+        return (bytes < 0 ? "-" : "") + value.ToString(unit == 0 || value >= 100 ? "N0" : "N1") + " " + units[unit];
+    }
+    public static string Age(object date)
+    {
+        if (date == null) return "nunca";
+        int days = (int)Math.Round((DateTime.Now - DateTime.Parse((string)date)).TotalDays);
+        return days <= 0 ? "hoy" : days == 1 ? "ayer" : days < 60 ? "hace " + days + " días" : days < 730 ? "hace " + (int)Math.Round(days / 30.0) + " meses" : "hace " + (int)Math.Round(days / 365.0) + " años";
+    }
+}
+
+// ---------------------------------------------------------------- Lo que muestra Historial
+
+public sealed class HistoryData
+{
+    public sealed class Free { public DateTime When; public double Bytes; }
+    public sealed class Month { public DateTime When; public string Name; public long Bytes; }
+    public sealed class Entry { public DateTime When; public string Action, Source, Detail; public long Bytes; }
+    public sealed class Grown { public string Path; public long More, Now; public bool New; }
+
+    private readonly object[] samples, freed;
+    public HistoryData(Hashtable history) { samples = Data.Many(history["Muestras"]); freed = Data.Many(history["Liberado"]); }
+
+    public string[] Drives(string system)
+    {
+        var last = samples.Length == 0 ? null : ((Hashtable)samples[samples.Length - 1])["Libre"] as Hashtable;
+        if (last == null || last.Count == 0) return new[] { system };
+        var names = new List<string>(); foreach (object key in last.Keys) names.Add((string)key); names.Sort(StringComparer.CurrentCultureIgnoreCase); return names.ToArray();
+    }
+    public List<Free> Series(string drive, int days, int max, DateTime now)
+    {
+        var points = new List<Free>(); DateTime limit = now.AddDays(-days);
+        foreach (Hashtable sample in samples)
+        {
+            var all = sample["Libre"] as Hashtable; object free = all == null ? null : all[drive]; if (free == null) continue;
+            DateTime when = DateTime.Parse((string)sample["Fecha"]); if (when >= limit) points.Add(new Free { When = when, Bytes = Convert.ToDouble(free, CultureInfo.InvariantCulture) });
+        }
+        if (points.Count <= max) return points;
+        double step = (points.Count - 1) / (double)(max - 1); var some = new List<Free>(); for (int i = 0; i < max; i++) some.Add(points[(int)Math.Round(i * step)]);
+        return some;
+    }
+    public List<Month> Months(int count, DateTime now)
+    {
+        var culture = CultureInfo.GetCultureInfo("es-AR"); var months = new List<Month>(); DateTime first = new DateTime(now.Year, now.Month, 1).AddMonths(1 - count);
+        for (int i = 0; i < count; i++) { DateTime when = first.AddMonths(i); months.Add(new Month { When = when, Name = culture.DateTimeFormat.GetMonthName(when.Month) }); }
+        foreach (Hashtable record in freed)
+        {
+            DateTime when; if (!DateTime.TryParse(record["Fecha"] as string, out when)) continue;
+            int at = (when.Year - first.Year) * 12 + when.Month - first.Month; if (at >= 0 && at < count) months[at].Bytes += Data.Long(record["Bytes"]);
+        }
+        foreach (Month month in months) month.Bytes = Math.Max(0, month.Bytes);
+        return months;
+    }
+    // Una fecha cada tanto en el eje: seis alcanzan para ubicarse.
+    public static string[] Labels(List<Free> series)
+    {
+        var culture = CultureInfo.GetCultureInfo("es-AR"); var labels = new string[series.Count]; double span = Math.Max(1, (series[series.Count - 1].When - series[0].When).TotalSeconds); string shown = "";
+        for (int n = 0; n < 6; n++)
+        {
+            DateTime at = series[0].When.AddSeconds(span * n / 5); int near = 0; double gap = double.MaxValue;
+            for (int i = 0; i < series.Count; i++) { double far = Math.Abs((series[i].When - at).TotalSeconds); if (far < gap) { gap = far; near = i; } }
+            string text = series[near].When.ToString("d MMM", culture); if (text != shown) { labels[near] = text; shown = text; }
+        }
+        return labels;
+    }
+    public static string Summary(string drive, List<Free> series, List<Month> months)
+    {
+        var parts = new List<string>(); long total = 0; foreach (Month month in months) total += month.Bytes;
+        if (series.Count >= 2)
+        {
+            long change = (long)(series[series.Count - 1].Bytes - series[0].Bytes); string since = series[0].When.ToString("d/M");
+            parts.Add(Math.Abs(change) < 100L * 1024 * 1024 ? drive + " se mantiene igual desde el " + since + "." : drive + " tiene " + Data.Size(Math.Abs(change)) + " libres " + (change > 0 ? "más" : "menos") + " que el " + since + ".");
+        }
+        parts.Add(total > 0 ? "Liberé " + Data.Size(total) + " en " + months.Count + " meses." : "Todavía no liberé espacio en estos meses.");
+        return string.Join(" ", parts.ToArray());
+    }
+    // Del más nuevo al más viejo.
+    public static List<Entry> Log(string text, int max)
+    {
+        var entries = new List<Entry>(); var lines = new List<string>();
+        foreach (string line in text.Split('\n')) { string clean = line.TrimEnd('\r'); if (clean.Length > 0) lines.Add(clean); }
+        for (int i = lines.Count - 1; i >= Math.Max(0, lines.Count - max); i--)
+        {
+            string[] part = lines[i].Split(new[] { " | " }, 5, StringSplitOptions.None); DateTime when; long bytes; if (part.Length < 4 || !DateTime.TryParse(part[0], out when)) continue;
+            long.TryParse(System.Text.RegularExpressions.Regex.Replace(part[3], @"[^\d-]", ""), out bytes);
+            entries.Add(new Entry { When = when, Action = part[1], Source = part[2], Bytes = bytes, Detail = part.Length > 4 ? part[4] : "" });
+        }
+        return entries;
+    }
+    public static List<Grown> Growth(Hashtable data, long least, int top)
+    {
+        var found = new List<Grown>(); var before = data["Anterior"] as Hashtable; var after = data["Actual"] as Hashtable; if (before == null || after == null) return null;
+        var old = before["Tamaños"] as Hashtable; var now = after["Tamaños"] as Hashtable; if (old == null || now == null) return null;
+        foreach (DictionaryEntry one in now) { bool known = old.ContainsKey(one.Key); long size = Data.Long(one.Value), more = size - (known ? Data.Long(old[one.Key]) : 0); if (more >= least) found.Add(new Grown { Path = (string)one.Key, More = more, Now = size, New = !known }); }
+        found.Sort((a, b) => b.More.CompareTo(a.More)); if (found.Count > top) found.RemoveRange(top, found.Count - top); return found;
+    }
+}
+
+// ---------------------------------------------------------------- La ventana
+
+public sealed class MainWindow : Form
+{
+    private sealed class PageInfo { public string Name, Group, Hue; public int Glyph; public NavButton Nav; }
+    private static readonly PageInfo[] all = {
+        P("Inicio", 0xE80F, "#14A896"), P("Asistente", 0xE8BD, "#8F6BEB"), P("Diagnóstico", 0xE9D9, "#D9519F"),
+        P("Limpieza", 0xE74D, "#2BA86A", "Liberar espacio"), P("Sugerencias", 0xE82F, "#D99A1F"), P("Aplicaciones", 0xE71D, "#3987E5"), P("Disco", 0xEDA2, "#1FA3C4"), P("Cuarentena", 0xEA18, "#74A82E"),
+        P("Arranque", 0xE7E8, "#E0703A", "Que ande más rápido"), P("Optimizar", 0xEC4A, "#14A896"), P("Juegos", 0xE7FC, "#A855F7"), P("Rendimiento", 0xE9D2, "#D9519F"), P("Herramientas", 0xE90F, "#3987E5"),
+        P("Historial", 0xE81C, "#6E86A8", "La app"), P("Ajustes", 0xE713, "#7C8A92") };
+    private static PageInfo P(string name, int glyph, string hue, string group = null) { return new PageInfo { Name = name, Glyph = glyph, Hue = hue, Group = group }; }
+
+    private readonly string folder, version; private readonly Hashtable settings; private readonly double scale; private readonly double screenScale;
+    private readonly ToolTip tips = new ToolTip(); private readonly List<Control> titles = new List<Control>(); private readonly Dictionary<string, Font> fonts = new Dictionary<string, Font>();
+    private Panel sidebar, brand, bottom, main, host, status, header, row, guard; private PictureBox mark; private TextLabel brandName, brandVersion, auto, statusText, title, subtitle, freeTitle;
+    private HeaderTile tile; private FlowLayoutPanel actions; private NavButton theme; private ModernCombo drive, range; private HistoryChart freeChart, freedChart;
+    private bool dark, filling, rail; private bool? titled; private int each, subWide; private Hashtable colors;
+
+    private int S(double value) { return (int)Math.Round(value * scale); }
+    private Padding Pad(double l, double t, double r, double b) { return Painter.Pad(scale, l, t, r, b); }
+    private static Color C(string hex) { return ColorTranslator.FromHtml(hex); }
+
+    private static Hashtable Palette(bool dark)
+    {
+        string[] names = { "Background", "Sidebar", "Surface", "Border", "Ink", "Muted", "Accent", "OnAccent", "Hover", "Selected", "Track", "Warn", "Danger" };
+        string[] light = { "#F3F5F4", "#EAEFED", "#FFFFFF", "#DDE4E2", "#1B2623", "#5E6B67", "#0A776D", "#FFFFFF", "#E2E9E8", "#D8ECE9", "#E3E9E7", "#B25E09", "#C42B1C" };
+        string[] night = { "#11171A", "#161E22", "#1B2428", "#2C383D", "#E8EEEF", "#A1B0B4", "#2FDCC4", "#04231F", "#253136", "#143A3B", "#2A363B", "#F0A04B", "#FF8A80" };
+        var made = new Hashtable(StringComparer.OrdinalIgnoreCase); for (int i = 0; i < names.Length; i++) made[names[i]] = C(dark ? night[i] : light[i]); return made;
+    }
+
+    private Font Font_(string name)
+    {
+        Font found; if (fonts.TryGetValue(name, out found)) return found;
+        double size = name == "Title" ? 21 : name == "Brand" ? 13 : name == "Section" ? 11.5 : name == "Icon" ? 11 : name == "IconBig" ? 20 : name == "Small" ? 9 : 10;
+        string[] families = name == "Title" || name == "Brand" ? new[] { "Segoe UI Variable Display Semib", "Segoe UI Semibold" } : name == "Section" || name == "Strong" ? new[] { "Segoe UI Variable Text Semibold", "Segoe UI Semibold" } :
+            name.StartsWith("Icon") ? new[] { "Segoe Fluent Icons", "Segoe MDL2 Assets" } : name == "Small" ? new[] { "Segoe UI Variable Small", "Segoe UI" } : new[] { "Segoe UI Variable Text", "Segoe UI" };
+        foreach (string family in families) { found = new Font(family, (float)(size * scale / screenScale)); if (found.Name == family) break; found.Dispose(); found = null; }
+        return fonts[name] = found ?? new Font("Segoe UI", (float)(size * scale / screenScale));
+    }
+
+    // La misma cuenta que Get-TextZoom.
+    public static double TextZoom(string size, double width, double height, double screen)
+    {
+        double zoom = size == "Pequena" ? 1.0 : size == "Grande" ? 1.25 : 1.1, grow = Math.Min(width / 1180, height / 760);
+        if (grow > 1) zoom *= Math.Min(1.8, 1 + (grow - 1) / 2);
+        zoom = Math.Min(zoom, Math.Min(Math.Min(width / 640, height / 520), screen / 690));
+        return Math.Max(1.0, Math.Floor(zoom * 20 + 0.001) / 20);
+    }
+
+    public MainWindow(string folder, string version, bool dark, Icon icon)
+    {
+        this.folder = folder; this.version = version; this.dark = dark; settings = Data.Read(Path.Combine(folder, "ajustes.json"));
+        using (Graphics g = Graphics.FromHwnd(IntPtr.Zero)) screenScale = g.DpiX / 96.0;
+        Rectangle area = Screen.PrimaryScreen.WorkingArea; Size size = UiZoom.Usual(area.Size, (float)screenScale); var last = settings["Ventana"] as Hashtable; Point? at = null; bool full = false;
+        if (last != null && Data.Long(last["Ancho"]) > 0 && Data.Long(last["Alto"]) > 0)
+        {
+            size = new Size((int)Data.Long(last["Ancho"]), (int)Data.Long(last["Alto"])); full = last["Maximizada"] is bool && (bool)last["Maximizada"];
+            if (last["X"] != null && last["Y"] != null)
+                foreach (Screen one in Screen.AllScreens) { var seen = Rectangle.Intersect(new Rectangle((int)Data.Long(last["X"]), (int)Data.Long(last["Y"]), size.Width, 30), one.WorkingArea); if (seen.Width >= 160 && seen.Height >= 20) { area = one.WorkingArea; at = new Point((int)Data.Long(last["X"]), (int)Data.Long(last["Y"])); break; } }
+        }
+        Size room = full ? area.Size : size; scale = screenScale * TextZoom(settings["Letra"] as string, room.Width / screenScale, room.Height / screenScale, area.Height / screenScale);
+        Maker.Scale = scale; Maker.Tips = tips; Motion.Off = settings["Animaciones"] is bool && !(bool)settings["Animaciones"];
+
+        Text = "NitroSweep PC Optimizer"; AutoScaleMode = AutoScaleMode.None; Font = Font_("Body"); KeyPreview = true; Icon = icon; StartPosition = FormStartPosition.Manual;
+        MinimumSize = new Size((int)(640 * screenScale), (int)(520 * screenScale));
+        size = new Size(Math.Min(area.Width, Math.Max(MinimumSize.Width, size.Width)), Math.Min(area.Height, Math.Max(MinimumSize.Height, size.Height)));
+        Bounds = new Rectangle(at ?? new Point(area.X + (area.Width - size.Width) / 2, area.Y + (area.Height - size.Height) / 2), size); if (full) WindowState = FormWindowState.Maximized;
+        SuspendLayout(); BuildSide(icon); BuildMain(); Maker.Stack(this, new Control[] { sidebar, main }); BuildHistory(); ResumeLayout(true);
+        Paint_(); ShowHistory(); Update_();
+        ClientSizeChanged += delegate { Update_(); };
+    }
+
+    private void BuildSide(Icon icon)
+    {
+        sidebar = Maker.Box(DockStyle.Left, 0, "sidebar"); sidebar.Width = S(236); sidebar.Padding = Pad(10, 18, 10, 14);
+        brand = Maker.Box(DockStyle.Top, 64, "");
+        mark = new PictureBox { SizeMode = PictureBoxSizeMode.Zoom, Size = new Size(S(30), S(30)), Location = new Point(S(12), S(4)), Image = Picture(icon, S(32)) };
+        brandName = Maker.Label("NitroSweep", Font_("Brand"), "", true); brandName.Location = new Point(S(50), S(2));
+        brandVersion = Maker.Label("PC Optimizer · " + version, Font_("Small"), "muted", true); brandVersion.Location = new Point(S(51), S(30));
+        brand.Controls.AddRange(new Control[] { mark, brandName, brandVersion });
+        var stack = new List<Control> { brand, Maker.Box(DockStyle.Top, 10, "") };
+        foreach (PageInfo page in all)
+        {
+            if (page.Group != null)
+            {
+                TextLabel group = Maker.Label(page.Group, Font_("Small"), "muted", false); group.Dock = DockStyle.Top; group.Height = S(30); group.Padding = Pad(14, 0, 0, 4); group.TextAlign = ContentAlignment.BottomLeft;
+                stack.Add(group); titles.Add(group);
+            }
+            PageInfo here = page; page.Nav = new NavButton { Text = page.Name, Glyph = ((char)page.Glyph).ToString(), Name = page.Name, Hue = C(page.Hue), Font = Font_("Body"), GlyphFont = Font_("Icon"), Dock = DockStyle.Top, Height = S(29) };
+            page.Nav.Click += delegate { Open(here.Name); }; stack.Add(page.Nav);
+        }
+        bottom = Maker.Box(DockStyle.Bottom, 108, ""); bool pilot = settings["Bandeja"] is bool && (bool)settings["Bandeja"], cleans = !(settings["AutoLimpieza"] is bool) || (bool)settings["AutoLimpieza"]; string age = Data.Age(settings["UltimaAutoLimpieza"]);
+        auto = Maker.Label(!pilot ? "Piloto automático apagado" : (cleans ? "Piloto automático activo" : "Limpieza automática apagada") + "\nÚltima limpieza: " + age, Font_("Small"), "muted", false);
+        auto.Dock = DockStyle.Top; auto.Height = S(56); auto.Padding = Pad(12, 0, 8, 0);
+        theme = new NavButton { Hue = C("#D99A1F"), Font = Font_("Body"), GlyphFont = Font_("Icon"), Dock = DockStyle.Bottom, Height = S(42) };
+        theme.Click += delegate { this.dark = !this.dark; var old = Dissolve.Take(this); try { Paint_(); } finally { if (old != null) old.Go(); } };
+        Maker.Stack(bottom, new Control[] { auto, theme }); stack.Add(bottom); Maker.Stack(sidebar, stack.ToArray());
+    }
+
+    private void BuildMain()
+    {
+        main = Maker.Box(DockStyle.Fill, 0, "page"); status = Maker.Box(DockStyle.Bottom, 46, "page"); status.Padding = Pad(32, 8, 32, 10);
+        statusText = Maker.Label("", Font_("Small"), "muted", false); statusText.Dock = DockStyle.Fill; statusText.TextAlign = ContentAlignment.MiddleLeft; statusText.AutoEllipsis = true;
+        bool on = settings["Bandeja"] is bool && (bool)settings["Bandeja"]; string says = Idioma.T(on ? "Guardián activo" : "Guardián apagado");
+        guard = Maker.Box(DockStyle.Right, 0, ""); guard.Font = Font_("Small"); guard.Width = TextRenderer.MeasureText(says, guard.Font).Width + S(26); guard.AccessibleName = "Guardián";
+        guard.Paint += delegate(object sender, PaintEventArgs e)
+        {
+            e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias; int side = S(10); Size size = TextRenderer.MeasureText(says, guard.Font); Color tone = C(on ? (dark ? "#3DDC84" : "#1E9E57") : (dark ? "#FF6B5E" : "#D13425")); int left = guard.Width - size.Width - side - S(4);
+            using (var brush = new SolidBrush(tone)) e.Graphics.FillEllipse(brush, left, (guard.Height - side) / 2, side, side); TextRenderer.DrawText(e.Graphics, says, guard.Font, new Point(left + side + S(4), (guard.Height - size.Height) / 2), tone);
+        };
+        Maker.Stack(status, new Control[] { guard, statusText });
+        host = Maker.Box(DockStyle.Fill, 0, "page"); host.Padding = Pad(32, 22, 32, 0); Maker.Stack(main, new Control[] { status, host });
+    }
+
+    private ModernButton Button_(string text, int glyph, Action click, double left)
+    {
+        ModernButton button = Maker.Button(text, glyph == 0 ? "" : ((char)glyph).ToString(), false, Font_("Body"), Font_("Icon")); button.Margin = Pad(left, 0, 0, 0); button.Click += delegate { click(); }; return button;
+    }
+
+    private void BuildHistory()
+    {
+        PageInfo info = Array.Find(all, p => p.Name == "Historial");
+        header = Maker.Box(DockStyle.Top, 92, ""); row = Maker.Box(DockStyle.Top, 52, ""); actions = Maker.Flow(DockStyle.Right); actions.Padding = Pad(0, 6, 0, 0); Panel text = Maker.Box(DockStyle.Fill, 0, "");
+        title = Maker.Label(info.Name, Font_("Title"), "", true); title.Location = new Point(S(50), 0); tile = new HeaderTile { Font = Font_("IconBig"), Glyph = info.Nav.Glyph, Hue = info.Nav.Hue }; tile.SetBounds(0, S(1), S(42), S(42));
+        text.Controls.AddRange(new Control[] { tile, title }); Maker.Stack(row, new Control[] { actions, text });
+        subtitle = Maker.Label("", Font_("Body"), "muted", false); subtitle.Dock = DockStyle.Top; subtitle.Height = S(24); subtitle.TextAlign = ContentAlignment.TopLeft; subtitle.AutoEllipsis = true;
+        subtitle.TextChanged += delegate { tips.SetToolTip(subtitle, subtitle.Text); RoomForSubtitle(); }; subtitle.SizeChanged += delegate { if (subWide == subtitle.Width) return; subWide = subtitle.Width; if (IsHandleCreated) BeginInvoke(new Action(RoomForSubtitle)); };
+        Maker.Stack(header, new Control[] { row, subtitle }); row.Resize += delegate { RoomForActions(); };
+
+        drive = Maker.Combo(80, Font_("Body")); drive.Margin = Pad(0, 1, 8, 0); range = Maker.Combo(160, Font_("Body")); range.Margin = Pad(0, 1, 0, 0);
+        foreach (string one in new[] { "Últimos 30 días", "Últimos 90 días", "Último año" }) range.Items.Add(Idioma.T(one)); range.SelectedIndex = 0;
+        drive.SelectedIndexChanged += delegate { if (!filling) ShowHistory(); }; range.SelectedIndexChanged += delegate { if (!filling) ShowHistory(); };
+        actions.Controls.AddRange(new Control[] { drive, range, Button_("Compartir", 0xE91B, delegate { Open("Compartir"); }, 8), Button_("Qué creció", 0xE9D2, ShowGrowth, 8), Button_("Ver registro", 0xE8A5, ShowLog, 8) });
+
+        freeChart = new HistoryChart(); freedChart = new HistoryChart(); CardPanel free = ChartCard("Espacio libre", freeChart, false, "Todavía no hay mediciones suficientes. Con el piloto automático mido el disco cada media hora.", out freeTitle); TextLabel none;
+        CardPanel freed = ChartCard("Lo que liberé por mes", freedChart, true, "Todavía no liberé espacio en estos meses.", out none);
+        var charts = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2 }; charts.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); charts.RowStyles.Add(new RowStyle(SizeType.Percent, 50)); charts.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
+        free.Margin = Pad(0, 0, 0, 14); freed.Margin = Pad(0, 0, 0, 0); charts.Controls.Add(free, 0, 0); charts.Controls.Add(freed, 0, 1);
+        Maker.Stack(host, new Control[] { header, Maker.Box(DockStyle.Bottom, 12, ""), charts }); info.Nav.Selected = true;
+    }
+
+    private CardPanel ChartCard(string name, HistoryChart chart, bool bars, string empty, out TextLabel heading)
+    {
+        CardPanel card = Maker.Card(18, ""); card.Dock = DockStyle.Fill; heading = Maker.Label(name, Font_("Section"), "", false); heading.Dock = DockStyle.Top; heading.Height = S(34);
+        chart.Dock = DockStyle.Fill; chart.Bars = bars; chart.Font = Font_("Body"); chart.SmallFont = Font_("Small"); chart.EmptyText = Idioma.T(empty); Maker.Stack(card, new Control[] { heading, chart }); return card;
+    }
+
+    // ---- Datos de la página
+
+    public void ShowHistory()
+    {
+        var data = new HistoryData(Data.Read(Path.Combine(folder, "historial.json"))); string system = Path.GetPathRoot(Environment.SystemDirectory), chosen = drive.SelectedItem as string;
+        filling = true; drive.Items.Clear(); foreach (string one in data.Drives(system)) drive.Items.Add(one.TrimEnd('\\')); drive.SelectedIndex = Math.Max(0, drive.Items.IndexOf(chosen ?? system.TrimEnd('\\'))); filling = false;
+        string name = (string)drive.SelectedItem; int days = new[] { 30, 90, 365 }[Math.Max(0, range.SelectedIndex)]; DateTime now = DateTime.Now; var culture = CultureInfo.GetCultureInfo("es-AR");
+        List<HistoryData.Free> series = data.Series(name + "\\", days, 400, now); freeTitle.Text = "Espacio libre en " + name;
+        if (series.Count >= 2)
+        {
+            DateTime first = series[0].When; double span = Math.Max(1, (series[series.Count - 1].When - first).TotalSeconds);
+            freeChart.SetData(series.ConvertAll(p => p.Bytes).ToArray(), HistoryData.Labels(series), series.ConvertAll(p => p.When.ToString("d MMM, HH:mm", culture) + ": " + Data.Size((long)p.Bytes) + " libres").ToArray(), series.ConvertAll(p => (p.When - first).TotalSeconds / span).ToArray());
+        }
+        else freeChart.SetData(null, null, null, null);
+        List<HistoryData.Month> months = data.Months(days > 90 ? 12 : 6, now);
+        freedChart.SetData(months.ConvertAll(m => (double)m.Bytes).ToArray(), months.ConvertAll(m => m.When.ToString("MMM", culture)).ToArray(), months.ConvertAll(m => m.Name + " de " + m.When.Year + ": " + Data.Size(m.Bytes)).ToArray(), null);
+        subtitle.Text = HistoryData.Summary(name, series, months);
+    }
+
+    private void Open(string name)
+    {
+        if (name == "Historial") return;
+        statusText.Text = "«" + name + "» todavía está en la versión completa: esta prueba trae solo Historial.";
+    }
+
+    private void ShowLog()
+    {
+        string file = Path.Combine(folder, "registro-limpieza.log"); List<HistoryData.Entry> entries = HistoryData.Log(Data.Shared(file), 500);
+        if (entries.Count == 0) { statusText.Text = "Todavía no hay nada en el registro."; return; }
+        ModernList list = List_(new[] { "Fecha", "Qué", "Origen", "Tamaño", "Detalle" }, new[] { 140, 190, 280, 90, 240 }, 3, 4, entries.Count, 960); list.BeginUpdate();
+        foreach (HistoryData.Entry entry in entries)
+        {
+            var item = new ListViewItem(entry.When.ToString("d/M/yyyy HH:mm")); item.SubItems[0].Tag = entry.When; item.SubItems.Add(entry.Action); item.SubItems.Add(entry.Source);
+            item.SubItems.Add(entry.Bytes != 0 ? Data.Size(entry.Bytes) : "").Tag = entry.Bytes; item.SubItems.Add(entry.Detail); item.ToolTipText = entry.Action + " · " + entry.Source + " · " + entry.Detail; list.Items.Add(item);
+        }
+        list.EndUpdate();
+        if (Ask("Registro", "Las últimas " + entries.Count + " cosas que hice: limpiezas, la cuarentena, desinstalaciones y actualizaciones. El archivo completo está en " + file + ".", "Abrir el archivo", "Cerrar", list, 1010))
+            System.Diagnostics.Process.Start(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "notepad.exe"), "\"" + file + "\"");
+    }
+
+    private void ShowGrowth()
+    {
+        Hashtable data = Data.Read(Path.Combine(folder, "crecimiento.json")); List<HistoryData.Grown> grown = HistoryData.Growth(data, 200L * 1024 * 1024, 8);
+        if (grown == null) { Ask("Qué creció", "Todavía no tengo dos mediciones para comparar. Mido tu perfil, AppData y ProgramData una vez por semana.", "Entendido", "", null, 468); return; }
+        string span = "del " + DateTime.Parse((string)((Hashtable)data["Anterior"])["Fecha"]).ToString("d/M") + " al " + DateTime.Parse((string)((Hashtable)data["Actual"])["Fecha"]).ToString("d/M");
+        if (grown.Count == 0) { Ask("Qué creció", "Nada creció más de 200 MB " + span + ".", "Entendido", "", null, 468); return; }
+        ModernList list = List_(new[] { "Carpeta", "Creció", "Ahora", "Dónde" }, new[] { 220, 90, 90, 360 }, 1, 3, grown.Count, 820); list.Columns[2].TextAlign = HorizontalAlignment.Right; long total = 0;
+        foreach (HistoryData.Grown one in grown) { total += one.More; var item = new ListViewItem(Path.GetFileName(one.Path)); item.SubItems.Add("+" + Data.Size(one.More)).Tag = one.More; item.SubItems.Add(Data.Size(one.Now)).Tag = one.Now; item.SubItems.Add(one.Path + (one.New ? " (nueva)" : "")); item.ToolTipText = one.Path; list.Items.Add(item); }
+        Ask("Qué creció", "Lo que más creció " + span + ", en total " + Data.Size(total) + ".", "Entendido", "", list, 870);
+    }
+
+    private ModernList List_(string[] names, int[] wide, int right, int fill, int rows, double width)
+    {
+        var list = new ModernList { Font = Font_("Body"), SmallFont = Font_("Small"), GlyphFont = Font_("IconBig"), Zoom = (float)scale, ShowItemToolTips = true };
+        for (int i = 0; i < names.Length; i++) { ColumnHeader column = list.Columns.Add(Idioma.T(names[i]), S(wide[i])); if (i == right) column.TextAlign = HorizontalAlignment.Right; }
+        list.FillColumn = fill; list.SmallImageList = new ImageList { ImageSize = new Size(1, S(30)) }; list.Size = new Size(S(width), S(Math.Min(380, 40 + 31 * Math.Max(1, rows)))); return list;
+    }
+
+    private bool Ask(string heading, string text, string ok, string cancel, ModernList list, double width)
+    {
+        using (var dialog = new Form { Text = "NitroSweep", AutoScaleMode = AutoScaleMode.None, FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false, ShowInTaskbar = false, StartPosition = FormStartPosition.CenterParent, Font = Font_("Body"), Icon = Icon })
+        {
+            Panel body = Maker.Box(DockStyle.Fill, 0, ""); TextLabel head = Maker.Label(heading, Font_("Section"), "", true); head.Location = new Point(S(24), S(20));
+            Size area = Screen.FromControl(this).WorkingArea.Size; int wide = Math.Min(S(width), area.Width - S(24)); TextLabel message = Maker.Label(text, Font_("Body"), "", true); message.MaximumSize = new Size(wide - S(48), 0); message.Location = new Point(S(24), S(54));
+            body.Controls.Add(head); body.Controls.Add(message); int low = message.Bottom;
+            if (list != null) { list.Location = new Point(S(24), low + S(16)); list.Width = Math.Min(list.Width, wide - S(48)); list.Height = Math.Min(list.Height, Math.Max(S(150), area.Height - list.Top - S(28) - S(64) - S(60))); body.Controls.Add(list); low = list.Bottom; }
+            var buttons = new FlowLayoutPanel { Dock = DockStyle.Bottom, FlowDirection = FlowDirection.RightToLeft, Height = S(64), Padding = Pad(16, 14, 16, 14), Tag = "page" };
+            ModernButton yes = Maker.Button(ok, "", true, Font_("Strong"), Font_("Icon")); yes.DialogResult = DialogResult.OK; buttons.Controls.Add(yes); dialog.AcceptButton = yes;
+            if (cancel.Length > 0) { ModernButton no = Maker.Button(cancel, "", false, Font_("Body"), Font_("Icon")); no.DialogResult = DialogResult.Cancel; buttons.Controls.Add(no); dialog.CancelButton = no; }
+            Maker.Stack(dialog, new Control[] { buttons, body }); dialog.BackColor = (Color)colors["Surface"]; dialog.ClientSize = new Size(wide, low + S(28) + buttons.Height); Painter.Paint(dialog, colors, dark, null, "");
+            dialog.Shown += delegate { WindowAppearance.SetDarkTitleBar(dialog.Handle, dark); }; Flourish.Rise(dialog); return dialog.ShowDialog(this) == DialogResult.OK;
+        }
+    }
+
+    // ---- Tema y tamaño
+
+    private void Paint_()
+    {
+        colors = Palette(dark); SuspendLayout(); BackColor = (Color)colors["Background"]; Painter.Paint(this, colors, dark, null, "");
+        theme.Glyph = ((char)(dark ? 0xE706 : 0xE708)).ToString(); theme.Text = dark ? "Tema claro" : "Tema oscuro"; ResumeLayout(); if (IsHandleCreated) WindowAppearance.SetDarkTitleBar(Handle, dark); Invalidate(true);
+    }
+    protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); WindowAppearance.SetDarkTitleBar(Handle, dark); }
+
+    private void RoomForSubtitle()
+    {
+        if (subtitle.Parent == null || subtitle.Width < 50) return;
+        int need = TextRenderer.MeasureText(subtitle.Text, subtitle.Font, new Size(subtitle.Width, 0), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height; if (subtitle.PreferredWidth > subtitle.Width) need = Math.Max(need, 2 * subtitle.Font.Height);
+        int tall = Math.Max(S(24), Math.Min(2 * subtitle.Font.Height + 2, need + 2)); if (subtitle.Height != tall) { subtitle.Height = tall; header.Height = S(68) + tall; }
+    }
+    private void RoomForActions()
+    {
+        int room = row.Width - TextRenderer.MeasureText(title.Text, title.Font).Width - S(12); bool big = row.Width >= S(600); Maker.Compact(actions, big ? room - S(52) : room, true);
+        if (big && actions.GetPreferredSize(Size.Empty).Width > room - S(52)) { big = false; Maker.Compact(actions, room, true); }
+        tile.Visible = big; title.Left = big ? S(50) : S(-2);
+    }
+
+    // En una ventana angosta el menú queda en una tira de íconos, y los títulos se muestran si entran.
+    private void Update_()
+    {
+        int room = ClientSize.Width; if (room < 50) return; int side = room < S(760) ? S(18) : S(32);
+        if (host.Padding.Left != side) { host.Padding = new Padding(side, S(22), side, 0); status.Padding = new Padding(side, S(8), side, S(10)); }
+        bool thin = room < S(930);
+        if (thin != rail)
+        {
+            rail = thin; SuspendLayout(); sidebar.Padding = rail ? Pad(8, 18, 8, 14) : Pad(10, 18, 10, 14); brandName.Visible = brandVersion.Visible = auto.Visible = !rail; brand.Height = rail ? S(82) : S(64); mark.Left = rail ? S(9) : S(12);
+            foreach (PageInfo page in all) { page.Nav.Rail = rail; tips.SetToolTip(page.Nav, rail ? page.Nav.Text : ""); } theme.Rail = rail; sidebar.Width = rail ? S(64) : S(236); ResumeLayout();
+        }
+        int bare = sidebar.Height - sidebar.Padding.Vertical - brand.Height - S(10); bool tight = bare - S(108) < S(29) * all.Length; bottom.Height = rail ? S(46) : tight ? S(80) : S(108); auto.Height = tight ? S(36) : S(56);
+        int tall = Math.Max(S(20), Math.Min(S(29), (bare - bottom.Height) / all.Length)); if (tall != each) { each = tall; foreach (PageInfo page in all) page.Nav.Height = tall; }
+        bool show = !rail && sidebar.Height >= S(74) + sidebar.Padding.Vertical + S(108) + S(29) * all.Length + S(30) * titles.Count; if (titled != show) { titled = show; foreach (Control one in titles) one.Height = show ? S(30) : 0; }
+    }
+
+    // Icon.ToBitmap de .NET Framework no entiende las imágenes PNG dentro del .ico: se leen a mano.
+    private static Image Picture(Icon icon, int size)
+    {
+        using (var stream = new MemoryStream())
+        {
+            icon.Save(stream); byte[] bytes = stream.ToArray(); int best = -1, least = int.MaxValue;
+            for (int i = 0; i < BitConverter.ToUInt16(bytes, 4); i++) { int wide = bytes[6 + 16 * i] == 0 ? 256 : bytes[6 + 16 * i]; if (wide >= size && wide < least) { best = i; least = wide; } }
+            if (best >= 0) { int length = BitConverter.ToInt32(bytes, 6 + 16 * best + 8), from = BitConverter.ToInt32(bytes, 6 + 16 * best + 12); if (bytes[from] == 0x89 && bytes[from + 1] == 0x50) return Image.FromStream(new MemoryStream(bytes, from, length)); }
+        }
+        using (var one = new Icon(icon, size, size)) return one.ToBitmap();
+    }
+
+    // Abre la ventana. Con shot, guarda una imagen, anota lo que ocupa y se cierra: así se compara con la de siempre.
+    public static int Run(string folder, string version, bool dark, Icon icon, string shot)
+    {
+        Application.EnableVisualStyles();
+        using (var window = new MainWindow(folder, version, dark, icon))
+        {
+            if (shot.Length > 0)
+            {
+                int seconds = 0; var clock = new System.Windows.Forms.Timer { Interval = 1000 }; var text = new StringBuilder();
+                clock.Tick += delegate
+                {
+                    seconds++; using (var me = System.Diagnostics.Process.GetCurrentProcess())
+                        if (seconds == 3 || seconds == 12) text.AppendLine(seconds + " s: privada " + me.PrivateMemorySize64 / 1048576 + " MB, activa " + me.WorkingSet64 / 1048576 + " MB, administrada " + GC.GetTotalMemory(false) / 1048576 + " MB, procesador " + me.TotalProcessorTime.TotalSeconds.ToString("0.00") + " s");
+                    if (seconds == 4) using (var picture = new Bitmap(window.Width, window.Height)) { window.DrawToBitmap(picture, new Rectangle(Point.Empty, window.Size)); picture.Save(shot, System.Drawing.Imaging.ImageFormat.Png); }
+                    if (seconds < 12) return;
+                    foreach (var part in AppDomain.CurrentDomain.GetAssemblies()) text.AppendLine("  " + part.GetName().Name); File.WriteAllText(shot + ".txt", text.ToString()); clock.Stop(); window.Close();
+                };
+                window.Shown += delegate { using (var me = System.Diagnostics.Process.GetCurrentProcess()) text.AppendLine("a la vista en " + (DateTime.Now - me.StartTime).TotalMilliseconds.ToString("0") + " ms"); clock.Start(); };
+            }
+            Application.Run(window);
+        }
+        return 0;
+    }
+}

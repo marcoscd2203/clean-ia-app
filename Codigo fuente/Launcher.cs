@@ -25,6 +25,12 @@ internal static class Launcher
             if (args.Length == 3 && args[0] == "--fps" && int.TryParse(args[2], out parent)) return LiveFrames.Serve(args[1], parent);
             // Instala el lector de ventiladores: lo piden el instalador y la página Rendimiento, con permiso de administrador.
             if (args.Length == 1 && args[0] == "--sensores") { quiet = true; return FanReader.Install(); }
+            // Prueba de la ventana sin PowerShell: --nativa [carpeta de datos] [imagen]. Solo lee.
+            if (args.Length > 0 && args[0] == "--nativa")
+            {
+                Version mine = Assembly.GetExecutingAssembly().GetName().Version; string data = args.Length > 1 ? args[1] : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LimpiadorIA");
+                using (Icon icon = ReadIcon()) return MainWindow.Run(data, mine.Major + "." + mine.Minor + "." + mine.Build, IsDark(), icon, args.Length > 2 ? args[2] : "");
+            }
             if (args.Length == 0 && ShowRunning()) return 0;
             bool english = InEnglish(args);
             if (english)
