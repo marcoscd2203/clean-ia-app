@@ -389,6 +389,7 @@ usuarios. No hay forma de frenarlo después.
 - **Etapas 2 y 3:** `Data.Update` lee, cambia y guarda en un solo turno, y con el archivo dañado no escribe. `Quarantine` restaura y elimina como el motor; solo borra carpetas con el nombre del elemento adentro de una cuarentena. Con dos páginas, 38 MB.
 - **Inicio:** el pronóstico, lo liberado en el mes, las unidades y la actividad dan lo mismo que el motor. Con tres páginas, 42 MB.
 - **Pruebas:** todos los archivos cargan los mismos `.cs`, `Ventana.cs` incluido. En GitHub corren en un solo proceso: el primero que carga los ayudantes los fija para el resto.
+- **`Limpieza.cs`:** catálogo, medición y limpieza. Comparado en la PC del usuario: 22 orígenes idénticos y el mismo total byte por byte; mide en 0,46 s contra 1,2. Antes de borrar relee los ajustes y vuelve a pasar cada ruta por las tres barreras; con los ajustes dañados no borra. Lo abierto se omite.
 - **Falta del marco:** el buscador, los otros números del menú, «Compartir» y el inglés.
 - **Medido también:** las 15 páginas juntas ocupan 24 MB; cargarlas o soltarlas por separado en PowerShell no cambia el total.
 

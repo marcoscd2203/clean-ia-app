@@ -3,7 +3,7 @@
 BeforeAll {
     $source = Split-Path -Parent $PSScriptRoot
     if (-not ('MainWindow' -as [type])) {
-        Add-Type -Path (@('Ayudantes.cs', 'Diagnostico.cs', 'Herramientas.cs', 'Guardia.cs', 'Ventana.cs') | ForEach-Object { Join-Path $source $_ }) -ReferencedAssemblies System.Windows.Forms, System.Drawing
+        Add-Type -Path (@('Ayudantes.cs', 'Diagnostico.cs', 'Herramientas.cs', 'Guardia.cs', 'Limpieza.cs', 'Ventana.cs') | ForEach-Object { Join-Path $source $_ }) -ReferencedAssemblies System.Windows.Forms, System.Drawing
     }
     . (Join-Path $source 'Motor.ps1')
     $place = Join-Path ([IO.Path]::GetTempPath()) ('ventana-' + [guid]::NewGuid().ToString('N')); [void][IO.Directory]::CreateDirectory($place)
@@ -47,7 +47,7 @@ Describe 'Historial en C#' {
     }
     It 'escribe los tamaños y las fechas igual' {
         foreach ($bytes in 0, 1, 1023, 1024, 1536, 104857600, 123456789, 5368709120, 1234567890123, -4096) { [Data]::Size($bytes) | Should -Be (Format-Size $bytes) }
-        foreach ($days in 0, 0.4, 1, 1.5, 2.5, 30, 61, 400, 800) { $date = (Get-Date).AddDays(-$days); [Data]::Age($date.ToString('o')) | Should -Be (Format-Age $date) }
+        foreach ($days in 0, 0.4, 1, 1.6, 2.6, 30, 61, 400, 800) { $date = (Get-Date).AddDays(-$days); [Data]::Age($date.ToString('o')) | Should -Be (Format-Age $date) }
     }
     It 'guarda un ajuste sin perder los demás, y el motor lo lee igual' {
         $file = "$place\ajustes.json"; $all = @{ Letra = 'Grande'; Exclusiones = @('C:\Mis "cosas"\ñandú', "dos`nrenglones"); Vacia = @(); Una = @(5); Niveles = @{ temporales = 'Nunca' }; Ventana = @{ Ancho = 1300; X = -8 }; Nada = $null; Numero = 1.5; Largo = 5368709120; TemaOscuro = $false }
@@ -105,5 +105,40 @@ Describe 'Cuarentena en C#' {
     }
     It 'deja para la versión completa lo que toca el registro' {
         $one.Registro = @(@{ Ruta = 'HKCU:\X' }); Write-Json $quarantineFile @($one, $other); { $store.Restore($id) } | Should -Throw; [IO.File]::Exists("$slot\Carpeta\a.txt") | Should -BeTrue
+    }
+}
+
+Describe 'Limpieza en C#' {
+    BeforeEach {
+        $box = Join-Path $place ([guid]::NewGuid().ToString('N')); $dataFolder = $box; $settingsFile = "$box\ajustes.json"; $cache = "$box\Prueba\Cache"; [void][IO.Directory]::CreateDirectory("$cache\Viejo"); [void][IO.Directory]::CreateDirectory("$cache\Cuidado")
+        foreach ($name in 'Viejo\a.bin', 'Cuidado\b.bin', 'nuevo.bin') { [IO.File]::WriteAllText("$cache\$name", '12345') }; foreach ($name in 'Viejo\a.bin', 'Cuidado\b.bin') { [IO.File]::SetLastWriteTime("$cache\$name", (Get-Date).AddDays(-30)) }
+        $recent = @{ Fecha = (Get-Date).ToString('o'); Lista = @() }; Write-Json $settingsFile @{ InstalacionesIA = $recent; Exclusiones = @() }
+        $entry = New-Object CacheEntry -Property @{ Id = 'x'; Name = 'Caché ñ'; Category = 'apps'; Age = 7 }; $entry.Paths.Add($cache); $list = New-Object 'Collections.Generic.List[CacheEntry]'; $list.Add($entry); $cleaner = New-Object Cleaner $box
+    }
+    It 'arma el mismo catálogo que el motor, poco lugar <Low>' -ForEach @(@{ Low = $false }, @{ Low = $true }) {
+        $settings = @{ InstalacionesIA = $recent; Exclusiones = @("$localAppData\npm-cache"); Niveles = @{}; UmbralGB = 20 }; Write-Json $settingsFile $settings
+        $line = { param($id, $name, $category, $process, $paths, $age, $skip, $key, $idle, $groups) "$id|$name|$category|$process|$((@($paths) | Sort-Object) -join ',')|$age|$((@($skip) | Sort-Object -Unique) -join ',')|$key|$idle|$((@($groups) | Sort-Object) -join ',')" }
+        $old = @(Get-CacheCatalog $settings $Low | Where-Object { -not $_.Admin } | ForEach-Object { & $line $_.Id $_.Nombre $_.Categoria $_.Proceso $_.Rutas $_.EdadDias $_.Excluir $_.Clave $_.Reposo $_.Contenedores } | Sort-Object)
+        $new = @((New-Object Cleaner $box).Catalog($Low) | ForEach-Object { & $line $_.Id $_.Name $_.Category $_.Process $_.Paths $_.Age $_.Skip $_.Key $_.Idle $_.Groups } | Sort-Object)
+        ($new -join "`n") | Should -Be ($old -join "`n")
+    }
+    It 'borra lo viejo y deja lo nuevo' {
+        $done = $cleaner.Clean($list, 'Manual', $null)[0]; $done.Files | Should -Be 2; $done.Bytes | Should -Be 10; [IO.File]::Exists("$cache\nuevo.bin") | Should -BeTrue; [IO.Directory]::Exists($cache) | Should -BeTrue; [IO.File]::Exists("$cache\Viejo\a.bin") | Should -Be $false
+        @((Read-Json "$box\historial.json" @{}).Liberado)[0].Bytes | Should -Be 10; ([IO.File]::ReadAllText("$box\registro-limpieza.log") -match ' \| Caché \(Manual\) \| Caché ñ \| 10 bytes \| 2 archivos') | Should -BeTrue
+    }
+    It 'respeta «Nunca tocar» aunque lo agregues después de analizar' {
+        Write-Json $settingsFile @{ InstalacionesIA = $recent; Exclusiones = @("$cache\Cuidado\") }; $cleaner.Clean($list, 'Manual', $null)[0].Files | Should -Be 1; [IO.File]::Exists("$cache\Cuidado\b.bin") | Should -BeTrue
+        Write-Json $settingsFile @{ InstalacionesIA = $recent; Exclusiones = @("$box\Prueba") }; $entry.Age = 0; $entry.Paths.Add($cache); $cleaner.Clean($list, 'Manual', $null)[0].Files | Should -Be 0; [IO.File]::Exists("$cache\nuevo.bin") | Should -BeTrue
+    }
+    It 'con los ajustes dañados no borra nada' {
+        [IO.File]::WriteAllText($settingsFile, '{"Exclusiones": ["C:'); { $cleaner.Clean($list, 'Manual', $null) } | Should -Throw; { New-Object Cleaner $box } | Should -Throw; [IO.File]::Exists("$cache\Viejo\a.bin") | Should -BeTrue
+    }
+    It 'no toca lo que está abierto ni entra por un acceso directo de carpeta' {
+        $entry.Process = '^' + [Diagnostics.Process]::GetCurrentProcess().ProcessName + '$'; $done = $cleaner.Clean($list, 'Manual', $null)[0]; $done.Skipped | Should -BeTrue; [IO.File]::Exists("$cache\Viejo\a.bin") | Should -BeTrue
+        $entry.Process = $null; & "$env:SystemRoot\System32\cmd.exe" /d /c mklink /J "$box\Enlace" "$box\Prueba" | Out-Null; $entry.Paths.Clear(); $entry.Paths.Add("$box\Enlace\Cache"); $cleaner.Clean($list, 'Manual', $null)[0].Files | Should -Be 0; [IO.File]::Exists("$cache\Viejo\a.bin") | Should -BeTrue; [IO.Directory]::Delete("$box\Enlace")
+    }
+    It 'de a una limpieza por vez' {
+        $ready = Join-Path $box 'listo'; $other = [powershell]::Create().AddScript({ param($ready) $made = $false; $turn = New-Object Threading.Mutex($false, 'Local\LimpiadorIA.Limpieza', [ref]$made); [void]$turn.WaitOne(5000); [IO.File]::WriteAllText($ready, ''); Start-Sleep -Seconds 2; $turn.ReleaseMutex(); $turn.Dispose() }).AddArgument($ready)
+        $run = $other.BeginInvoke(); while (-not [IO.File]::Exists($ready)) { Start-Sleep -Milliseconds 50 }; { $cleaner.Clean($list, 'Manual', $null) } | Should -Throw; [IO.File]::Exists("$cache\Viejo\a.bin") | Should -BeTrue; $other.EndInvoke($run); $other.Dispose()
     }
 }

@@ -13,7 +13,7 @@ en [`TRASPASO.md`](TRASPASO.md).
 
 ## 1. Publicación
 
-- [ ] **2.36.12** (rama `claude/actualizar-sin-cupo`): actualizarse aunque GitHub no dé más consultas. PR 89 fusionado y etiquetado; falta firmarla.
+- [ ] **2.36.12** (rama `claude/actualizar-sin-cupo`): actualizarse aunque GitHub no dé más consultas. PR 89 fusionado, etiquetado y armado (borrador con 6 archivos). Falta firmarla y cambiar la versión en la web.
 - [ ] Averiguar qué programa de la PC gasta las 60 consultas por hora de GitHub.
 
 **Pasar la ventana y el motor a C#** (pedido del 31/12; rama `claude/ventana-csharp`). Cada etapa se compara con la de siempre antes de reemplazarla, y la app actual sigue entera hasta el final:
@@ -23,7 +23,9 @@ en [`TRASPASO.md`](TRASPASO.md).
 - [ ] 2b. Inglés, buscador, «Compartir» y los otros números del menú.
 - [x] 3. Cuarentena: 38 MB con las dos páginas. Lo que toca el registro se restaura todavía desde la versión completa.
 - [x] 3b. Inicio: 42 MB con las tres páginas. Quedan en «—» lo listo para limpiar, las sugerencias y la nota de la PC, hasta pasar Limpieza y Diagnóstico.
-- [ ] 4. Limpieza y Sugerencias, con todas las barreras y pruebas de borrado.
+- [x] 4. Limpieza: mismo catálogo y mismos tamaños que el motor; 43 MB con las cuatro páginas y el análisis hecho.
+- [ ] 4b. De Limpieza falta: lo de Windows (pide permiso), cerrar un programa para limpiarlo, «Limpieza a fondo», «¿Qué limpiaría?» y la limpieza automática.
+- [ ] 4c. Sugerencias.
 - [ ] 5. Aplicaciones, Arranque y Disco.
 - [ ] 6. Optimizar y Diagnóstico.
 - [ ] 7. Juegos, Rendimiento y Herramientas.
