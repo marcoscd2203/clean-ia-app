@@ -372,6 +372,11 @@ usuarios. No hay forma de frenarlo después.
 - La espera la hace la versión instalada, no la nueva: el arreglo se nota recién en la actualización que sigue a la 2.10.1.
 - GitHub da 60 consultas por hora sin cuenta a cada conexión. Si se agotan, la app espera 15 minutos y vuelve a probar: pasó con la 2.10.1. Al probar, usar `gh` (con cuenta) y no `Invoke-RestMethod` a su API.
 
+### 2.36.11: el guardián reintenta en una hora
+
+- `Save-GuardState` agrega el renglón `ocupada` (`versión|ticks`) cuando la última instalación encontró el programa ocupado. `Guard.AskMark` lo lee: esa versión puede abrir la app desde una hora después del choque, y de ahí en más cada hora. Las demás siguen cada seis.
+- **Descartado por no rendir:** recorrer sin tubería los accesos directos en `Get-InstalledApps` (unos 40 ms, lo mismo que varía la medición).
+
 ### 2.36.10: accesos directos recordados
 
 - **`Engine.KnownTarget`** (`Ayudantes.cs`) guarda adónde lleva cada `.lnk` mientras no cambien su fecha de modificación, su fecha de creación ni su tamaño. Los que no se pudieron leer se prueban de nuevo.

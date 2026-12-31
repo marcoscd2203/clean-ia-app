@@ -13,7 +13,9 @@ en [`TRASPASO.md`](TRASPASO.md).
 
 ## 1. Publicación
 
-La **2.36.10** (rama `claude/motor-csharp-8`) está en marcha: los accesos directos del menú Inicio se recuerdan entre análisis. Falta pasar las pruebas en GitHub y publicar.
+La **2.36.11** (rama `claude/motor-csharp-9`) está en marcha: si una actualización choca con el programa ocupado, el guardián reintenta en una hora y no en seis.
+
+La **2.36.10** (PR 86, rama `claude/motor-csharp-8`) está en marcha: los accesos directos del menú Inicio se recuerdan entre análisis. Falta pasar las pruebas en GitHub y publicar.
 
 La **2.36.9** (PR 85, fusionada el 31/12; falta firmar el Release) trae: el análisis del optimizador tarda menos. Cómo está hecha y lo medido: TRASPASO, «2.36.9».
 

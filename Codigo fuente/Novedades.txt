@@ -1,4 +1,6 @@
 ﻿# Novedades de cada versión. La app las muestra después de actualizarse y salen en el Release de GitHub.
+## 2.36.11
+- Si no pude actualizarme porque Windows tenía ocupado mi programa, vuelvo a probar en una hora también desde la bandeja. Antes podía tardar hasta seis.
 ## 2.36.10
 - Cuando vuelvo a analizar tu PC, leo la lista de aplicaciones más rápido: recuerdo adónde lleva cada acceso directo del menú Inicio mientras no cambie.
 ## 2.36.9
