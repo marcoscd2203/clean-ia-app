@@ -183,7 +183,7 @@ public sealed class HistoryData
     }
     public List<Month> Months(int count, DateTime now)
     {
-        var culture = CultureInfo.GetCultureInfo("es-AR"); var months = new List<Month>(); DateTime first = new DateTime(now.Year, now.Month, 1).AddMonths(1 - count);
+        var culture = Idioma.Culture; var months = new List<Month>(); DateTime first = new DateTime(now.Year, now.Month, 1).AddMonths(1 - count);
         for (int i = 0; i < count; i++) { DateTime when = first.AddMonths(i); months.Add(new Month { When = when, Name = culture.DateTimeFormat.GetMonthName(when.Month) }); }
         foreach (Hashtable record in freed)
         {
@@ -222,12 +222,12 @@ public sealed class HistoryData
     // Una fecha cada tanto en el eje: seis alcanzan para ubicarse.
     public static string[] Labels(List<Free> series)
     {
-        var culture = CultureInfo.GetCultureInfo("es-AR"); var labels = new string[series.Count]; double span = Math.Max(1, (series[series.Count - 1].When - series[0].When).TotalSeconds); string shown = "";
+        var culture = Idioma.Culture; var labels = new string[series.Count]; double span = Math.Max(1, (series[series.Count - 1].When - series[0].When).TotalSeconds); string shown = "";
         for (int n = 0; n < 6; n++)
         {
             DateTime at = series[0].When.AddSeconds(span * n / 5); int near = 0; double gap = double.MaxValue;
             for (int i = 0; i < series.Count; i++) { double far = Math.Abs((series[i].When - at).TotalSeconds); if (far < gap) { gap = far; near = i; } }
-            string text = series[near].When.ToString("d MMM", culture); if (text != shown) { labels[near] = text; shown = text; }
+            string text = series[near].When.ToString(Idioma.T("d MMM"), culture); if (text != shown) { labels[near] = text; shown = text; }
         }
         return labels;
     }
@@ -236,7 +236,7 @@ public sealed class HistoryData
         var parts = new List<string>(); long total = 0; foreach (Month month in months) total += month.Bytes;
         if (series.Count >= 2)
         {
-            long change = (long)(series[series.Count - 1].Bytes - series[0].Bytes); string since = series[0].When.ToString("d/M");
+            long change = (long)(series[series.Count - 1].Bytes - series[0].Bytes); string since = series[0].When.ToString(Idioma.T("d/M"));
             parts.Add(Math.Abs(change) < 100L * 1024 * 1024 ? drive + " se mantiene igual desde el " + since + "." : drive + " tiene " + Data.Size(Math.Abs(change)) + " libres " + (change > 0 ? "más" : "menos") + " que el " + since + ".");
         }
         parts.Add(total > 0 ? "Liberé " + Data.Size(total) + " en " + months.Count + " meses." : "Todavía no liberé espacio en estos meses.");
@@ -411,7 +411,7 @@ public sealed partial class MainWindow : Form
     private static PageInfo P(string name, int glyph, string hue, string group = null) { return new PageInfo { Name = name, Glyph = glyph, Hue = hue, Group = group }; }
 
     private readonly string folder, version; private Hashtable settings; private double scale; private readonly double screenScale;
-    private readonly ToolTip tips = new ToolTip(); private readonly List<Control> titles = new List<Control>(); private readonly System.Windows.Forms.Timer zoomTimer = new System.Windows.Forms.Timer { Interval = 80 }; private readonly Icon picture; private Dictionary<string, Font> fonts = new Dictionary<string, Font>();
+    private readonly Hints tips = new Hints(); private readonly List<Control> titles = new List<Control>(); private readonly System.Windows.Forms.Timer zoomTimer = new System.Windows.Forms.Timer { Interval = 80 }; private readonly Icon picture; private Dictionary<string, Font> fonts = new Dictionary<string, Font>();
     private Panel sidebar, brand, bottom, main, host, status, guard; private PictureBox mark; private TextLabel brandName, brandVersion, auto, statusText, freeTitle;
     private NavButton theme; private PageInfo page; private Action<bool> homeShape; private bool homeNarrow, homeShaped; private ModernList kept, activity; private TextLabel heroCaption, heroValue, heroForecast; private UsageBar heroBar; private Panel drives; private readonly Dictionary<string, TextLabel[]> stats = new Dictionary<string, TextLabel[]>(); private ModernButton keptBack, keptDelete, keptEmpty; private bool working; private ModernList caches; private ModernButton cleanRun, cleanAgain, cleanDetail, cleanNow, deepRun; private ModernCombo deepDrive; private List<CacheRow> found; private Cleaner cleaner; private List<CacheResult> lastClean; private bool filling_; private ModernList ideas; private ModernButton ideaMove, ideaDrop, ideaWhy, ideaAgain, ideaPhotos, ideaVideos; private List<Suggestion> thoughts; private ModernCombo drive, range; private HistoryChart freeChart, freedChart;
     private bool dark, filling, rail, dragging; private bool? titled; private int each; private Hashtable colors;
@@ -468,6 +468,12 @@ public sealed partial class MainWindow : Form
         SuspendLayout(); BuildSide(icon); BuildMain(); Maker.Stack(this, new Control[] { sidebar, main }); ResumeLayout(true);
         Paint_(); Open("Inicio"); Update_();
         KeyDown += delegate(object sender, KeyEventArgs e) { if (e.KeyCode != Keys.F5) return; e.Handled = true; if (page != null && page.Name == "Disco") { if (diskScan.Enabled) ScanDisk(DiskRoot()); } else Analyze(null, null); };
+        KeyDown += delegate(object sender, KeyEventArgs e)
+        {
+            string target = Finder.Page(Array.ConvertAll(all, one => one.Name), page == null ? "" : page.Name, e.KeyCode, e.Control, e.Shift, e.Alt);
+            if (target != null) { e.Handled = true; e.SuppressKeyPress = true; Open(target); if (page != null && page.Name == target) page.Nav.Focus(); }
+            else if (e.KeyCode == Keys.K && e.Control && !e.Alt) { e.Handled = true; e.SuppressKeyPress = true; ShowSearch(""); }
+        };
         // Cerrar en medio de una mudanza de archivos los dejaría a medias.
         FormClosing += delegate(object sender, FormClosingEventArgs e) { if (working) { e.Cancel = true; statusText.Text = "Esperá a que termine lo que estoy haciendo."; } };
         // Mientras la arrastrás del borde no: la letra se adapta recién al soltarla.
@@ -501,7 +507,8 @@ public sealed partial class MainWindow : Form
         mark = new PictureBox { SizeMode = PictureBoxSizeMode.Zoom, Size = new Size(S(30), S(30)), Location = new Point(S(12), S(4)), Image = Picture(icon, S(32)) };
         brandName = Maker.Label("NitroSweep", Font_("Brand"), "", true); brandName.Location = new Point(S(50), S(2));
         brandVersion = Maker.Label("PC Optimizer · " + version, Font_("Small"), "muted", true); brandVersion.Location = new Point(S(51), S(30));
-        brand.Controls.AddRange(new Control[] { mark, brandName, brandVersion });
+        finder = Button_("", 0xE721, () => ShowSearch(""), 0); finder.AutoSize = false; finder.Compact = true; finder.Size = new Size(S(32), S(32)); finder.Location = new Point(S(213) - finder.Width, S(6)); finder.AccessibleName = Idioma.T("Buscar"); tips.SetToolTip(finder, "Buscar (Ctrl+K)");
+        brand.Controls.AddRange(new Control[] { mark, brandName, brandVersion, finder });
         var stack = new List<Control> { brand, Maker.Box(DockStyle.Top, 10, "") };
         foreach (PageInfo page in all)
         {
@@ -529,7 +536,7 @@ public sealed partial class MainWindow : Form
         main = Maker.Box(DockStyle.Fill, 0, "page"); status = Maker.Box(DockStyle.Bottom, 46, "page"); status.Padding = Pad(32, 8, 32, 10);
         statusText = Maker.Label("", Font_("Small"), "muted", false); statusText.Dock = DockStyle.Fill; statusText.TextAlign = ContentAlignment.MiddleLeft; statusText.AutoEllipsis = true;
         bool on = settings["Bandeja"] is bool && (bool)settings["Bandeja"]; string says = Idioma.T(on ? "Guardián activo" : "Guardián apagado");
-        guard = Maker.Box(DockStyle.Right, 0, ""); guard.Font = Font_("Small"); guard.Width = TextRenderer.MeasureText(says, guard.Font).Width + S(26); guard.AccessibleName = "Guardián"; guard.Name = says;
+        guard = Maker.Box(DockStyle.Right, 0, ""); guard.Font = Font_("Small"); guard.Width = TextRenderer.MeasureText(says, guard.Font).Width + S(26); guard.AccessibleName = Idioma.T("Guardián"); guard.Name = says;
         guard.Paint += delegate(object sender, PaintEventArgs e)
         {
             e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias; int side = S(10); Size size = TextRenderer.MeasureText(says, guard.Font); Color tone = C(on ? (dark ? "#3DDC84" : "#1E9E57") : (dark ? "#FF6B5E" : "#D13425")); int left = guard.Width - size.Width - side - S(4);
@@ -912,7 +919,7 @@ public sealed partial class MainWindow : Form
         drive = Maker.Combo(80, Font_("Body")); drive.Margin = Pad(0, 1, 8, 0); range = Maker.Combo(160, Font_("Body")); range.Margin = Pad(0, 1, 0, 0);
         foreach (string one in new[] { "Últimos 30 días", "Últimos 90 días", "Último año" }) range.Items.Add(Idioma.T(one)); range.SelectedIndex = 0;
         drive.SelectedIndexChanged += delegate { if (!filling) ShowHistory(); }; range.SelectedIndexChanged += delegate { if (!filling) ShowHistory(); };
-        actions.Controls.AddRange(new Control[] { drive, range, Button_("Compartir", 0xE91B, delegate { Open("Compartir"); }, 8), Button_("Qué creció", 0xE9D2, ShowGrowth, 8), Button_("Ver registro", 0xE8A5, ShowLog, 8) });
+        actions.Controls.AddRange(new Control[] { drive, range, Button_("Compartir", 0xE91B, ShowShare, 8), Button_("Qué creció", 0xE9D2, ShowGrowth, 8), Button_("Ver registro", 0xE8A5, ShowLog, 8) });
 
         freeChart = new HistoryChart(); freedChart = new HistoryChart(); CardPanel free = ChartCard("Espacio libre", freeChart, false, "Todavía no hay mediciones suficientes. Con el piloto automático mido el disco cada media hora.", out freeTitle); TextLabel none;
         CardPanel freed = ChartCard("Lo que liberé por mes", freedChart, true, "Todavía no liberé espacio en estos meses.", out none);
@@ -933,16 +940,16 @@ public sealed partial class MainWindow : Form
     {
         var data = new HistoryData(Data.Read(Path.Combine(folder, "historial.json"))); string system = Path.GetPathRoot(Environment.SystemDirectory), chosen = drive.SelectedItem as string;
         filling = true; drive.Items.Clear(); foreach (string one in data.Drives(system)) drive.Items.Add(one.TrimEnd('\\')); drive.SelectedIndex = Math.Max(0, drive.Items.IndexOf(chosen ?? system.TrimEnd('\\'))); filling = false;
-        string name = (string)drive.SelectedItem; int days = new[] { 30, 90, 365 }[Math.Max(0, range.SelectedIndex)]; DateTime now = DateTime.Now; var culture = CultureInfo.GetCultureInfo("es-AR");
+        string name = (string)drive.SelectedItem; int days = new[] { 30, 90, 365 }[Math.Max(0, range.SelectedIndex)]; DateTime now = DateTime.Now; var culture = Idioma.Culture;
         List<HistoryData.Free> series = data.Series(name + "\\", days, 400, now); freeTitle.Text = "Espacio libre en " + name;
         if (series.Count >= 2)
         {
             DateTime first = series[0].When; double span = Math.Max(1, (series[series.Count - 1].When - first).TotalSeconds);
-            freeChart.SetData(series.ConvertAll(p => p.Bytes).ToArray(), HistoryData.Labels(series), series.ConvertAll(p => p.When.ToString("d MMM, HH:mm", culture) + ": " + Data.Size((long)p.Bytes) + " libres").ToArray(), series.ConvertAll(p => (p.When - first).TotalSeconds / span).ToArray());
+            freeChart.SetData(series.ConvertAll(p => p.Bytes).ToArray(), HistoryData.Labels(series), series.ConvertAll(p => p.When.ToString(Idioma.T("d MMM, HH:mm"), culture) + ": " + Data.Size((long)p.Bytes) + " libres").ToArray(), series.ConvertAll(p => (p.When - first).TotalSeconds / span).ToArray());
         }
         else freeChart.SetData(null, null, null, null);
         List<HistoryData.Month> months = data.Months(days > 90 ? 12 : 6, now);
-        freedChart.SetData(months.ConvertAll(m => (double)m.Bytes).ToArray(), months.ConvertAll(m => m.When.ToString("MMM", culture)).ToArray(), months.ConvertAll(m => m.Name + " de " + m.When.Year + ": " + Data.Size(m.Bytes)).ToArray(), null);
+        freedChart.SetData(months.ConvertAll(m => (double)m.Bytes).ToArray(), months.ConvertAll(m => m.When.ToString("MMM", culture)).ToArray(), months.ConvertAll(m => m.Name + (Idioma.English ? " " : " de ") + m.When.Year + ": " + Data.Size(m.Bytes)).ToArray(), null);
         Array.Find(all, p => p.Name == "Historial").Header.Subtitle.Text = HistoryData.Summary(name, series, months);
     }
 
@@ -963,7 +970,7 @@ public sealed partial class MainWindow : Form
         ModernList list = List_(new[] { "Fecha", "Qué", "Origen", "Tamaño", "Detalle" }, new[] { 140, 190, 280, 90, 240 }, 3, 4, entries.Count, 960); list.BeginUpdate();
         foreach (HistoryData.Entry entry in entries)
         {
-            var item = new ListViewItem(entry.When.ToString("d/M/yyyy HH:mm")); item.SubItems[0].Tag = entry.When; item.SubItems.Add(entry.Action); item.SubItems.Add(entry.Source);
+            var item = new ListViewItem(entry.When.ToString(Idioma.T("d/M/yyyy HH:mm"))); item.SubItems[0].Tag = entry.When; item.SubItems.Add(entry.Action); item.SubItems.Add(entry.Source);
             item.SubItems.Add(entry.Bytes != 0 ? Data.Size(entry.Bytes) : "").Tag = entry.Bytes; item.SubItems.Add(entry.Detail); item.ToolTipText = entry.Action + " · " + entry.Source + " · " + entry.Detail; list.Items.Add(item);
         }
         list.EndUpdate();
@@ -975,7 +982,7 @@ public sealed partial class MainWindow : Form
     {
         Hashtable data = Data.Read(Path.Combine(folder, "crecimiento.json")); List<HistoryData.Grown> grown = HistoryData.Growth(data, 200L * 1024 * 1024, 8);
         if (grown == null) { Ask("Qué creció", "Todavía no tengo dos mediciones para comparar. Mido tu perfil, AppData y ProgramData una vez por semana.", "Entendido", "", null, 468); return; }
-        string span = "del " + DateTime.Parse((string)((Hashtable)data["Anterior"])["Fecha"]).ToString("d/M") + " al " + DateTime.Parse((string)((Hashtable)data["Actual"])["Fecha"]).ToString("d/M");
+        string span = "del " + DateTime.Parse((string)((Hashtable)data["Anterior"])["Fecha"]).ToString(Idioma.T("d/M")) + " al " + DateTime.Parse((string)((Hashtable)data["Actual"])["Fecha"]).ToString(Idioma.T("d/M"));
         if (grown.Count == 0) { Ask("Qué creció", "Nada creció más de 200 MB " + span + ".", "Entendido", "", null, 468); return; }
         ModernList list = List_(new[] { "Carpeta", "Creció", "Ahora", "Dónde" }, new[] { 220, 90, 90, 360 }, 1, 3, grown.Count, 820); list.Columns[2].TextAlign = HorizontalAlignment.Right; long total = 0;
         foreach (HistoryData.Grown one in grown) { total += one.More; var item = new ListViewItem(Path.GetFileName(one.Path)); item.SubItems.Add("+" + Data.Size(one.More)).Tag = one.More; item.SubItems.Add(Data.Size(one.Now)).Tag = one.Now; item.SubItems.Add(one.Path + (one.New ? " (nueva)" : "")); item.ToolTipText = one.Path; list.Items.Add(item); }
@@ -1036,7 +1043,7 @@ public sealed partial class MainWindow : Form
         bool thin = room < S(930);
         if (thin != rail)
         {
-            rail = thin; SuspendLayout(); sidebar.Padding = rail ? Pad(8, 18, 8, 14) : Pad(10, 18, 10, 14); brandName.Visible = brandVersion.Visible = auto.Visible = !rail; brand.Height = rail ? S(82) : S(64); mark.Left = rail ? S(9) : S(12);
+            rail = thin; SuspendLayout(); sidebar.Padding = rail ? Pad(8, 18, 8, 14) : Pad(10, 18, 10, 14); brandName.Visible = brandVersion.Visible = auto.Visible = !rail; brand.Height = rail ? S(82) : S(64); mark.Left = rail ? S(9) : S(12); finder.Location = rail ? new Point(S(8), S(44)) : new Point(S(213) - finder.Width, S(6));
             foreach (PageInfo page in all) { page.Nav.Rail = rail; tips.SetToolTip(page.Nav, rail ? page.Nav.Text : ""); } theme.Rail = rail; sidebar.Width = rail ? S(64) : S(236); ResumeLayout();
         }
         int bare = sidebar.Height - sidebar.Padding.Vertical - brand.Height - S(10); bool tight = bare - S(108) < S(29) * all.Length; bottom.Height = rail ? S(46) : tight ? S(80) : S(108); auto.Height = tight ? S(36) : S(56);

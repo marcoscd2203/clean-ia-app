@@ -13,7 +13,7 @@ en [`TRASPASO.md`](TRASPASO.md).
 
 ## 0. RETOMAR ACÁ (corte del 31/12/2026, por cambio de cuenta)
 
-**Pedido vigente del usuario:** terminar toda la mudanza a C# (ventana y motor, sin PowerShell) en una sola tanda y recién entonces publicar **una única actualización grande**. No perder ninguna función ni la interfaz: se controla con `PARIDAD.md` (121 de 548). La 2.36.13 no sale suelta. La versión publicada sigue siendo la 2.36.12.
+**Pedido vigente del usuario:** terminar toda la mudanza a C# (ventana y motor, sin PowerShell) en una sola tanda y recién entonces publicar **una única actualización grande**. No perder ninguna función ni la interfaz: se controla con `PARIDAD.md` (129 de 548). La 2.36.13 no sale suelta. La versión publicada sigue siendo la 2.36.12.
 
 **Dónde está todo:** rama `claude/ventana-csharp`, PR 88 en borrador. Copia de trabajo `D:\Clean App\.claude\worktrees\strange-bassi-d83c71`. La carpeta `.codex/` es ajena: no se toca ni se sube.
 
@@ -23,10 +23,12 @@ en [`TRASPASO.md`](TRASPASO.md).
 
 **Etapa 4d, lista y probada (31/12): `VentanaPares.cs` y lo nuevo de `Sugerencias.cs`.** Restos de programas que ya no están, fotos parecidas, videos repetidos, comparar lado a lado y ofrecer que una categoría se maneje sola. En la PC del usuario dio lo mismo que el motor: 44 programas que ya no están, 2 restos, 117 fotos (5 parecidas) y 4 videos (ninguno repetido). Pruebas: `Pruebas/Pares.Tests.ps1` (57). De paso se arregló que la lista perdía las tildes al cambiar el tamaño de la letra; le pasaba también a la versión publicada.
 
+**Etapa 2b, lista y probada (31/12): `VentanaBuscar.cs` y el inglés.** Buscador (Ctrl+K y la lupa) con las 37 acciones de la versión completa, Ctrl+1 a 9 y Ctrl+Tab, «Compartir» con los mismos números que el motor, y las ocho páginas en inglés. Las acciones de páginas que todavía no pasaron avisan que están en la versión completa: al hacer cada etapa, hay que ponerles su función en la tabla de `SearchIndex`. Del menú solo falta el número de Diagnóstico (etapa 6). Memoria en inglés: 59 MB con todo abierto. Pruebas: `Pruebas/Buscar.Tests.ps1` (37).
+
 **Sin probar de verdad**, porque borra o pide permiso: limpiar lo de Windows (descargas, controladores, componentes) y «Limpiar lo marcado» de la limpieza a fondo sobre el disco real.
 
 **Próximos pasos, en orden:**
-- [ ] Seguir con 2b, 6, 7, 8 y 9 (abajo). En 8 van las tareas de la bandeja, que usan `AutoClean`.
+- [ ] Seguir con 6, 7, 8 y 9 (abajo). En 8 van las tareas de la bandeja, que usan `AutoClean`.
 - [ ] Al final: publicación única firmada, página web, comprobar la PC del usuario, documentos y memoria. La firma necesita que el usuario la apruebe para esa versión.
 
 **Contarle al usuario en el cierre** qué sirvió del análisis externo que pegó: se corrigió el análisis completo repetido (2.36.13); el agente en C#, liberar la interfaz al cerrar, las señales en lugar del reloj y la pausa al jugar ya estaban; se descartaron los 3-8 MB en la bandeja (.NET solo ya ocupa más) y el modo de eficiencia (ganancia sin comprobar).
@@ -41,7 +43,7 @@ en [`TRASPASO.md`](TRASPASO.md).
 
 - [x] 1. Marco y Historial, solo lectura: 33 MB contra 214.
 - [x] 2. Guardar ajustes con el turno compartido, letra al cambiar el tamaño, número de Cuarentena.
-- [ ] 2b. Inglés, buscador, «Compartir» y los otros números del menú.
+- [x] 2b. Inglés, buscador, «Compartir», atajos de teclado y números del menú. El de Diagnóstico va con la etapa 6 y el cambio de idioma desde Ajustes, con la 8.
 - [x] 3. Cuarentena: 38 MB con las dos páginas. Desde la etapa 5 restaura también el registro, los datos de la Store y lo que pide permiso.
 - [x] 3b. Inicio: 42 MB con las tres páginas. Quedan en «—» lo listo para limpiar, las sugerencias y la nota de la PC, hasta pasar Limpieza y Diagnóstico.
 - [x] 4. Limpieza: mismo catálogo y mismos tamaños que el motor; 43 MB con las cuatro páginas y el análisis hecho.

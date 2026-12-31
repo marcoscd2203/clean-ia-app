@@ -1,6 +1,6 @@
 # Que no se pierda nada
 
-Lo que tiene la versión completa y si ya está en la ventana en C#: **121 de 548**. La lista la hace `Paridad.ps1` desde el código; acá se marca con una x, a mano y después de probarlo.
+Lo que tiene la versión completa y si ya está en la ventana en C#: **129 de 548**. La lista la hace `Paridad.ps1` desde el código; acá se marca con una x, a mano y después de probarlo.
 
 La versión completa no se saca hasta que esté todo marcado: lo controla `Pruebas/Paridad.Tests.ps1`.
 
@@ -238,11 +238,11 @@ La versión completa no se saca hasta que esté todo marcado: lo controla `Prueb
 - [x] Columna: Movido
 - [x] Columna: Se borra
 
-## Historial (3 de 4)
+## Historial (4 de 4)
 
 - [x] Pestaña: Historial
 - [x] Botón: Qué creció
-- [ ] Botón: Compartir
+- [x] Botón: Compartir
 - [x] Botón: Ver registro
 
 ## Ajustes (0 de 1)
@@ -333,16 +333,16 @@ La versión completa no se saca hasta que esté todo marcado: lo controla `Prueb
 - [ ] Botón: Agregar
 - [ ] Botón: Quitar
 
-## Ventana Show-ShareDialog (0 de 1)
+## Ventana Show-ShareDialog (1 de 1)
 
-- [ ] Botón: Guardar como…
+- [x] Botón: Guardar como…
 
 ## Ventana Show-PanelDialog (0 de 2)
 
 - [ ] Casilla: Mostrarlas cuando juego
 - [ ] Casilla: Usar las teclas
 
-## Ventanas y avisos (24 de 117)
+## Ventanas y avisos (29 de 117)
 
 - [x] Función: Show-Dialog
 - [x] Función: Show-Error
@@ -369,10 +369,10 @@ La versión completa no se saca hasta que esté todo marcado: lo controla `Prueb
 - [x] Función: Show-AppSection
 - [x] Función: Show-Leftovers
 - [ ] Función: Open-Tweak
-- [ ] Función: Open-AppRow
+- [x] Función: Open-AppRow
 - [ ] Función: Open-Setting
-- [ ] Función: Open-StartupRow
-- [ ] Función: Show-Search
+- [x] Función: Open-StartupRow
+- [x] Función: Show-Search
 - [ ] Función: Open-TweakPage
 - [ ] Función: Show-ProcessReport
 - [ ] Función: Show-ProcessDialog
@@ -446,8 +446,8 @@ La versión completa no se saca hasta que esté todo marcado: lo controla `Prueb
 - [ ] Función: Show-Leaks
 - [ ] Función: Show-UpgradeAdvice
 - [ ] Función: Show-HiddenLimits
-- [ ] Función: Show-Share
-- [ ] Función: Show-ShareDialog
+- [x] Función: Show-Share
+- [x] Función: Show-ShareDialog
 - [ ] Función: Show-BundledApps
 - [ ] Función: Show-BundledDialog
 - [ ] Función: Show-RegionReport
@@ -462,11 +462,11 @@ La versión completa no se saca hasta que esté todo marcado: lo controla `Prueb
 - [ ] Función: Show-GuardState
 - [ ] Función: Show-PendingNotes
 
-## Teclado (1 de 4)
+## Teclado (2 de 4)
 
 - [ ] Tecla: Delete
 - [ ] Tecla: Enter
-- [ ] Tecla: K
+- [x] Tecla: K
 - [x] Tecla: F5
 
 ## Ajustes guardados (5 de 80)

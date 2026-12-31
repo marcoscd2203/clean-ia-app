@@ -47,7 +47,7 @@ public sealed class Suggester
     private static int Whole(double days) { return (int)Math.Round(days); }
     public static bool IsMedia(string path) { return In(media, Path.GetExtension(path)); }
     private static double Since(DateTime when) { return (DateTime.Now - when).TotalDays; }
-    private static string Day(DateTime when) { return when.ToString("d/M/yyyy"); }
+    private static string Day(DateTime when) { return when.ToString(Idioma.T("d/M/yyyy")); }
     private static string[] Try(Func<string[]> work) { try { return work(); } catch (Exception) { return new string[0]; } }
     private string[] Watched() { if (!on.settings.ContainsKey("CarpetasVigiladas")) return Array.FindAll(new[] { Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), on.downloads }, Directory.Exists); var some = new List<string>(); foreach (object one in Data.Many(on.settings["CarpetasVigiladas"])) if (!string.IsNullOrEmpty(one as string)) some.Add((string)one); return some.ToArray(); }
     private List<string[]> installs; private List<string[]> Installs() { return installs ?? (installs = on.Installs()); }
@@ -327,7 +327,7 @@ public sealed class Suggester
         }
     }
 
-    private static string Abandoned(DateTime date) { int days = Whole(Since(date)); return days < 60 ? days + " días" : days < 730 ? (int)Math.Floor(days / 30.4) + " meses" : Math.Round(days / 365.25, 1).ToString("0.#", CultureInfo.GetCultureInfo("es-AR")) + " años"; }
+    private static string Abandoned(DateTime date) { int days = Whole(Since(date)); return days < 60 ? days + " días" : days < 730 ? (int)Math.Floor(days / 30.4) + " meses" : Math.Round(days / 365.25, 1).ToString("0.#", Idioma.Culture) + " años"; }
     // Un proyecto sin cambios en su código: se sugiere quitar lo que se genera solo. El código no se toca.
     private void Projects()
     {

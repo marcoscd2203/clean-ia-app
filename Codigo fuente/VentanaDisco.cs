@@ -84,7 +84,7 @@ public sealed partial class MainWindow
 
     private void ShowDisk()
     {
-        int was = diskDrive.SelectedIndex; diskRoots.Clear(); diskDrive.Items.Clear(); foreach (DriveInfo one in DriveInfo.GetDrives()) { if (!one.IsReady || (one.DriveType != DriveType.Fixed && one.DriveType != DriveType.Removable)) continue; diskRoots.Add(one.Name); diskDrive.Items.Add(one.Name.TrimEnd('\\') + " · " + Data.Size(one.AvailableFreeSpace) + " libres / " + Data.Size(one.TotalSize)); }
+        int was = diskDrive.SelectedIndex; diskRoots.Clear(); diskDrive.Items.Clear(); foreach (DriveInfo one in DriveInfo.GetDrives()) { if (!one.IsReady || (one.DriveType != DriveType.Fixed && one.DriveType != DriveType.Removable)) continue; diskRoots.Add(one.Name); diskDrive.Items.Add(Idioma.T(one.Name.TrimEnd('\\') + " · " + Data.Size(one.AvailableFreeSpace) + " libres / " + Data.Size(one.TotalSize))); }
         if (diskDrive.Items.Count > 0) diskDrive.SelectedIndex = Math.Max(0, Math.Min(was, diskDrive.Items.Count - 1)); ShowRecycle(); ShowVirtual(); MovedCard(); WindowsCard(); HealthCard(false); AICard(false);
     }
     private string DiskRoot() { return diskDrive.SelectedIndex < 0 || diskDrive.SelectedIndex >= diskRoots.Count ? Path.GetPathRoot(Environment.SystemDirectory) : diskRoots[diskDrive.SelectedIndex]; }
@@ -139,7 +139,7 @@ public sealed partial class MainWindow
     {
         string[] known = null; try { known = PathGuide.Explain(path); } catch (Exception) { } string name = Path.GetFileName(path.TrimEnd('\\')), text; if (name.Length == 0) name = path;
         if (known != null) text = known[0] + "\n\n" + (known[1] == "Sí" ? "Se puede borrar." : known[1] == "No" ? "Mejor no tocarlo a mano." : "Depende de vos.") + " " + known[2] + "\n\n" + path;
-        else text = "No la conozco: no tengo una regla para esto." + (AppRules.There(path) ? " Se modificó por última vez el " + File.GetLastWriteTime(path).ToString("d/M/yyyy") + "." : "") + "\n\nAbrí la ubicación para ver qué hay adentro, o buscá el nombre en internet. Si no sabés qué es, mejor mandalo a la cuarentena que borrarlo: ahí lo podés devolver.\n\n" + path;
+        else text = "No la conozco: no tengo una regla para esto." + (AppRules.There(path) ? " Se modificó por última vez el " + File.GetLastWriteTime(path).ToString(Idioma.T("d/M/yyyy")) + "." : "") + "\n\nAbrí la ubicación para ver qué hay adentro, o buscá el nombre en internet. Si no sabés qué es, mejor mandalo a la cuarentena que borrarlo: ahí lo podés devolver.\n\n" + path;
         Ask("¿Qué es «" + name + "»?", text, "Entendido", "", null, 560);
     }
 
@@ -187,7 +187,7 @@ public sealed partial class MainWindow
         {
             string slow = BigFiles.Unfinished.Length > 0 ? " No llegué a revisar completo " + string.Join(", ", Array.ConvertAll(BigFiles.Unfinished, one => one.TrimEnd('\\'))) + " porque es lento o tiene muchísimos archivos." : ""; if (files.Length == 0) { Ask("Archivos grandes", "No encontré archivos de más de 500 MB fuera de Windows." + slow, "Entendido", "", null, 468); return; }
             ModernList list = List_(new[] { "Archivo", "Tamaño", "Último uso", "Dónde está" }, new[] { 280, 100, 110, 360 }, 1, 3, 11, 900); list.Columns[2].TextAlign = HorizontalAlignment.Right; list.MultiSelect = false; long sum = 0; int old = 0; string chosen = files[0].Path; DateTime year = DateTime.Now.AddYears(-1);
-            foreach (BigFiles.Item one in files) { sum += one.Length; bool late = one.Used < year; if (late) old++; var row = new ListViewItem(Path.GetFileName(one.Path)) { UseItemStyleForSubItems = false, ForeColor = (Color)colors["Ink"], Tag = one.Path, ToolTipText = one.Path }; Cell(row, Data.Size(one.Length), one.Length, "Ink"); Cell(row, one.Used.ToString("d/M/yyyy"), one.Used.Ticks, late ? "Warn" : "Muted"); Cell(row, Path.GetDirectoryName(one.Path), null, "Muted"); list.Items.Add(row); }
+            foreach (BigFiles.Item one in files) { sum += one.Length; bool late = one.Used < year; if (late) old++; var row = new ListViewItem(Path.GetFileName(one.Path)) { UseItemStyleForSubItems = false, ForeColor = (Color)colors["Ink"], Tag = one.Path, ToolTipText = one.Path }; Cell(row, Data.Size(one.Length), one.Length, "Ink"); Cell(row, one.Used.ToString(Idioma.T("d/M/yyyy")), one.Used.Ticks, late ? "Warn" : "Muted"); Cell(row, Path.GetDirectoryName(one.Path), null, "Muted"); list.Items.Add(row); }
             list.SelectedIndexChanged += delegate { if (list.SelectedItems.Count > 0) chosen = (string)list.SelectedItems[0].Tag; }; list.DoubleClick += delegate { if (list.SelectedItems.Count > 0) OpenPlace((string)list.SelectedItems[0].Tag); };
             if (Ask("Archivos grandes", "Los " + files.Length + " más grandes suman " + Data.Size(sum) + "." + (old > 0 ? " Sin usar hace más de un año: " + old + ", con la fecha resaltada." : "") + " No borro nada: elegí uno y te abro su carpeta. Los de un juego o un programa se quitan desinstalándolo." + slow, "Abrir su carpeta", "Cerrar", list, 950)) OpenPlace(chosen);
         });
@@ -198,15 +198,15 @@ public sealed partial class MainWindow
     private void WindowsCard() { Quiet("windows", () => WindowsSpace.Info(null), some => { winParts = some; WindowsShown(); }); }
     private void WindowsShown()
     {
-        var parts = winParts.ConvertAll(one => one.Id == "anterior" ? "versión anterior de Windows" + (one.Since != null ? " (del " + one.Since.Value.ToString("d/M/yyyy") + ")" : "") : one.Id == "sobras" ? "restos de una actualización (" + Data.Size(one.Bytes) + ")" : one.Id == "hibernacion" ? "hibernación" + (one.Bytes > 0 ? " (" + Data.Size(one.Bytes) + ")" : "") : one.Id == "restauracion" ? "puntos de restauración" : "compresión");
-        string text = string.Join(", ", parts.ToArray()); if (text.Length > 0) text = text.Substring(0, 1).ToUpper() + text.Substring(1) + ". Siempre te pregunto y Windows te pide permiso."; banners["windows"].Text.Text = text; Show_("windows", winParts.Count > 0);
+        var parts = winParts.ConvertAll(one => one.Id == "anterior" ? "versión anterior de Windows" + (one.Since != null ? " (del " + one.Since.Value.ToString(Idioma.T("d/M/yyyy")) + ")" : "") : one.Id == "sobras" ? "restos de una actualización (" + Data.Size(one.Bytes) + ")" : one.Id == "hibernacion" ? "hibernación" + (one.Bytes > 0 ? " (" + Data.Size(one.Bytes) + ")" : "") : one.Id == "restauracion" ? "puntos de restauración" : "compresión");
+        string text = string.Join(", ", parts.ConvertAll(one => Idioma.T(one)).ToArray()); if (text.Length > 0) text = text.Substring(0, 1).ToUpper() + text.Substring(1) + ". Siempre te pregunto y Windows te pide permiso."; banners["windows"].Text.Text = text; Show_("windows", winParts.Count > 0);
     }
     private void ShowWindowsSpace()
     {
         if (winParts.Count == 0) return; Panel panel = Maker.Box(DockStyle.None, 0, ""); panel.Width = S(560); int y = 0; var checks = new List<ModernCheck>();
         foreach (SpacePart one in winParts)
         {
-            var check = new ModernCheck { UseMnemonic = false, Font = Font_("Body"), Text = one.Name + (one.Bytes > 0 ? " · " + Data.Size(one.Bytes) : one.Id == "anterior" && one.Since != null ? " · del " + one.Since.Value.ToString("d/M/yyyy") : ""), AutoSize = true, Location = new Point(0, y), Tag = one }; TextLabel note = Maker.Label(one.Text, Font_("Small"), "muted", true); note.MaximumSize = new Size(S(530), 0);
+            var check = new ModernCheck { UseMnemonic = false, Font = Font_("Body"), Text = one.Name + (one.Bytes > 0 ? " · " + Data.Size(one.Bytes) : one.Id == "anterior" && one.Since != null ? " · del " + one.Since.Value.ToString(Idioma.T("d/M/yyyy")) : ""), AutoSize = true, Location = new Point(0, y), Tag = one }; TextLabel note = Maker.Label(one.Text, Font_("Small"), "muted", true); note.MaximumSize = new Size(S(530), 0);
             panel.Controls.Add(check); panel.Controls.Add(note); check.Height = check.PreferredSize.Height; note.Size = note.PreferredSize; note.Location = new Point(S(26), check.Bottom + S(2)); checks.Add(check); y = note.Bottom + S(14);
         }
         panel.Height = y; if (!Ask("Espacio que guarda Windows", "Marcá lo que quieras achicar. Nada viene marcado: cada cosa tiene su costo, y lo explico abajo.", "Achicar lo marcado", "Cancelar", panel, 620)) return; List<SpacePart> parts = checks.FindAll(one => one.Checked).ConvertAll(one => (SpacePart)one.Tag); if (parts.Count == 0) { statusText.Text = "No marcaste nada."; return; }

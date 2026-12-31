@@ -27,18 +27,18 @@ internal static class Launcher
             if (args.Length == 1 && args[0] == "--sensores") { quiet = true; return FanReader.Install(); }
             // Lo que la ventana en C# pide con permiso de administrador: hace solo lo de esa lista y se cierra.
             if (args.Length == 4 && args[0] == "--permiso") { quiet = true; return Raised.Run(args); }
-            // Prueba de la ventana sin PowerShell: --nativa [carpeta de datos] [imagen]. Solo lee.
-            if (args.Length > 0 && args[0] == "--nativa")
-            {
-                Version mine = Assembly.GetExecutingAssembly().GetName().Version; string data = args.Length > 1 ? args[1] : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LimpiadorIA");
-                using (Icon icon = ReadIcon()) return MainWindow.Run(data, mine.Major + "." + mine.Minor + "." + mine.Build, IsDark(), icon, args.Length > 2 ? args[2] : "");
-            }
             if (args.Length == 0 && ShowRunning()) return 0;
             bool english = InEnglish(args);
             if (english)
             {
                 Idioma.Load(ReadResource("en-palabras.txt"));
                 Thread.CurrentThread.CurrentCulture = System.Globalization.CultureInfo.DefaultThreadCurrentCulture = System.Globalization.CultureInfo.GetCultureInfo("en-US");
+            }
+            // Prueba de la ventana sin PowerShell: --nativa [carpeta de datos] [imagen]. Solo lee.
+            if (args.Length > 0 && args[0] == "--nativa")
+            {
+                Version mine = Assembly.GetExecutingAssembly().GetName().Version; string data = args.Length > 1 ? args[1] : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LimpiadorIA");
+                using (Icon icon = ReadIcon()) return MainWindow.Run(data, mine.Major + "." + mine.Minor + "." + mine.Build, IsDark(), icon, args.Length > 2 ? args[2] : "");
             }
             // En la bandeja alcanza con el guardián: PowerShell se carga recién cuando hace falta la app completa.
             bool relay = HasArg(args, "--guardia"); Version own = Assembly.GetExecutingAssembly().GetName().Version;

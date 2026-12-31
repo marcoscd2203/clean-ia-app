@@ -390,7 +390,7 @@ public sealed class AutoClean
             if (busy.Contains(one.Entry.Id)) add("Cachés", one.Entry.Name, 0, "la dejaría: se vuelve a llenar enseguida (" + Data.Size(one.Bytes) + ")"); else if (one.Open) add("Cachés", one.Entry.Name, 0, "está abierta: la limpiaría cuando la cierres (" + Data.Size(one.Bytes) + ")"); else add("Cachés", one.Entry.Name, one.Bytes, Cleaner.Count(one.Files));
         }
         if (BinDays > 0) { if (says != null) says("Mirando la Papelera…"); foreach (string root in by.drives) try { DriveRecycleBin.PurgeResult old = DriveRecycleBin.MeasureOlderThan(root, BinDays); if (old.Items > 0) add("Papelera", "Papelera de " + root.TrimEnd('\\'), old.Bytes, Items(old.Items, BinDays)); } catch (Exception) { } }
-        foreach (Hashtable one in new Quarantine(folder).Items()) { DateTime until; if (DateTime.TryParse(one["Vence"] as string, out until) && until < DateTime.Now) add("Cuarentena vencida", one["Nombre"] as string, Data.Long(one["Bytes"]), "venció el " + until.ToString("d/M/yyyy")); }
+        foreach (Hashtable one in new Quarantine(folder).Items()) { DateTime until; if (DateTime.TryParse(one["Vence"] as string, out until) && until < DateTime.Now) add("Cuarentena vencida", one["Nombre"] as string, Data.Long(one["Bytes"]), "venció el " + until.ToString(Idioma.T("d/M/yyyy"))); }
         List<string> ideas = AutoIdeas(); if (ideas.Count > 0) foreach (Suggestion one in new Suggester(folder).Find(says)) if (ideas.Contains(one.Category) && one.Confidence == "Alta") add("A la cuarentena", one.Name, one.Bytes, one.Reason); return lines;
     }
 

@@ -17,28 +17,104 @@ using System.Windows.Forms;
 // las palabras que el programa usa también por dentro: nombres de páginas, estados, columnas.
 public static class Idioma
 {
+    // Una frase con datos: los pedazos fijos en español y la traducción, con {0}, {1}… donde van los datos.
+    private sealed class Phrase { public string[] Fixed; public string English; public int Letters; }
     private static System.Collections.Generic.Dictionary<string, string> words;
+    private static System.Collections.Generic.List<Phrase> phrases = new System.Collections.Generic.List<Phrase>();
+    private static readonly System.Collections.Generic.Dictionary<string, string> known = new System.Collections.Generic.Dictionary<string, string>(StringComparer.Ordinal);
+    private static readonly System.Text.RegularExpressions.Regex hole = new System.Text.RegularExpressions.Regex(@"\{\d\}");
     public static bool English { get { return words != null; } }
+    public static System.Globalization.CultureInfo Culture { get { return System.Globalization.CultureInfo.GetCultureInfo(English ? "en-US" : "es-AR"); } }
 
-    // Un renglón por palabra: español, tabulación, inglés. Vacío: español.
+    // Un renglón por texto: español, tabulación, inglés. Vacío: español.
     public static void Load(string table)
     {
-        if (string.IsNullOrEmpty(table)) { words = null; return; }
-        var read = new System.Collections.Generic.Dictionary<string, string>(StringComparer.Ordinal);
+        lock (known) known.Clear();
+        if (string.IsNullOrEmpty(table)) { words = null; phrases = new System.Collections.Generic.List<Phrase>(); return; }
+        var read = new System.Collections.Generic.Dictionary<string, string>(StringComparer.Ordinal); var made = new System.Collections.Generic.List<Phrase>();
         foreach (string line in table.Split('\n'))
         {
-            string[] pair = line.TrimEnd('\r').Split('\t');
-            if (pair.Length == 2) read[pair[0].Replace("\\n", "\n")] = pair[1].Replace("\\n", "\n");
+            string[] pair = line.TrimEnd('\r').Split('\t'); if (pair.Length != 2) continue;
+            string from = pair[0].Replace("\\n", "\n"), to = pair[1].Replace("\\n", "\n"); read[from] = to;
+            if (!hole.IsMatch(from)) continue;
+            var one = new Phrase { Fixed = hole.Split(from), English = to }; foreach (string part in one.Fixed) foreach (char c in part) if (char.IsLetter(c)) one.Letters++;
+            // «{0} de {1}» aparece en cualquier texto: solo, no alcanza para saber que es esa frase.
+            if (one.Letters >= 4) made.Add(one);
         }
-        words = read;
+        // La que más letras tiene en común es la más precisa.
+        made.Sort((a, b) => b.Letters.CompareTo(a.Letters)); phrases = made; words = read;
     }
 
-    public static string T(string text)
+    public static string T(string text) { return words == null || string.IsNullOrEmpty(text) ? text : Find(text, 0); }
+
+    private static string Find(string text, int depth)
     {
-        string found;
-        return words != null && text != null && words.TryGetValue(text, out found) ? found : text;
+        string found; var table = words; if (table == null) return text; if (table.TryGetValue(text, out found)) return found;
+        if (depth > 6 || text.Length > 6000) return text;
+        lock (known) if (known.TryGetValue(text, out found)) return found;
+        found = Near(text) ?? Fill(text, depth) ?? Bare(text, depth) ?? Pieces(text, depth);
+        lock (known) { if (known.Count > 3000) known.Clear(); known[text] = found; }
+        return found;
+    }
+
+    // «Listo.» cuando la frase conocida es «Listo», y «5 orígenes» cuando es « orígenes».
+    private static string Near(string text)
+    {
+        string found; if (text.EndsWith(".", StringComparison.Ordinal) && words.TryGetValue(text.Substring(0, text.Length - 1), out found)) return found + ".";
+        int at = 0; while (at < text.Length && (char.IsDigit(text[at]) || text[at] == '.' || text[at] == ',')) at++;
+        if (at > 0 && at < text.Length && words.TryGetValue(text.Substring(at), out found)) return text.Substring(0, at) + found;
+        // «en» solo es muy corto para reconocer una frase; adelante de una cantidad, sí.
+        if (text.Length > 3 && text.StartsWith("en ", StringComparison.Ordinal) && char.IsDigit(text[3]) && (found = Near(text.Substring(3))) != null) return "in " + found;
+        return null;
+    }
+    private static string Bare(string text, int depth)
+    {
+        string found = text.EndsWith(".", StringComparison.Ordinal) ? Fill(text.Substring(0, text.Length - 1), depth) : null; return found == null ? null : found + ".";
+    }
+
+    private static string Fill(string text, int depth)
+    {
+        foreach (Phrase one in phrases)
+        {
+            string[] parts = one.Fixed; string last = parts[parts.Length - 1];
+            if (!text.StartsWith(parts[0], StringComparison.Ordinal) || !text.EndsWith(last, StringComparison.Ordinal)) continue;
+            int at = parts[0].Length, end = text.Length - last.Length; if (end < at) continue; var data = new string[parts.Length - 1]; bool fits = true;
+            for (int i = 1; i < parts.Length - 1 && fits; i++) { int next = text.IndexOf(parts[i], at, end - at, StringComparison.Ordinal); if (next < 0) fits = false; else { data[i - 1] = text.Substring(at, next - at); at = next + parts[i].Length; } }
+            if (!fits) continue; data[data.Length - 1] = text.Substring(at, end - at);
+            // Si el dato del final trae otra oración, son dos frases seguidas y no una.
+            if (last.StartsWith(".", StringComparison.Ordinal) && data[data.Length - 1].Contains(". ")) continue;
+            return hole.Replace(one.English, m => { int i = m.Value[1] - '0'; return i < data.Length ? Part(data[i], depth + 1) : ""; });
+        }
+        return null;
+    }
+
+    // Un texto suelto que viene de juntar otros: por renglones, por oraciones o por la lista que arma.
+    private static string Pieces(string text, int depth)
+    {
+        foreach (string mark in new[] { "\n", ". ", " · ", "; ", ": ", ", ", " (" })
+        {
+            if (text.IndexOf(mark, StringComparison.Ordinal) < 0) continue; string[] all = text.Split(new[] { mark }, StringSplitOptions.None); bool changed = false;
+            for (int i = 0; i < all.Length; i++)
+            {
+                // El punto es parte de la oración.
+                bool dot = mark == ". " && i < all.Length - 1, tail = mark == " (" && i > 0 && all[i].EndsWith(")", StringComparison.Ordinal); string was = all[i], now;
+                if (tail) now = Part(was.Substring(0, was.Length - 1), depth + 1) + ")"; else if (dot) { now = Part(was + ".", depth + 1); if (now == was + ".") now = Part(was, depth + 1); else if (now.EndsWith(".", StringComparison.Ordinal)) now = now.Substring(0, now.Length - 1); } else now = Part(was, depth + 1);
+                if (now != was) { all[i] = now; changed = true; }
+            }
+            if (changed) return string.Join(mark, all);
+        }
+        return text;
+    }
+
+    private static string Part(string text, int depth)
+    {
+        string found = Find(text, depth); if (found != text) return found; string bare = text.Trim(); if (bare.Length == 0 || bare.Length == text.Length) return text;
+        int at = text.IndexOf(bare, StringComparison.Ordinal); return text.Substring(0, at) + Find(bare, depth) + text.Substring(at + bare.Length);
     }
 }
+
+// Las ayudas que aparecen al apoyar el mouse, en el idioma elegido.
+public class Hints : ToolTip { public new void SetToolTip(Control on, string text) { base.SetToolTip(on, Idioma.T(text)); } }
 
 public class TextLabel : Label { public override string Text { get { return base.Text; } set { base.Text = Idioma.T(value); } } }
 
@@ -3330,6 +3406,8 @@ public class ModernList : ListView
     protected override void WndProc(ref Message m)
     {
         if (DrawGroupTitle(ref m)) return;
+        // Windows está por mostrar la ayuda de una fila.
+        if (Idioma.English && m.Msg == 0x204E && Marshal.ReadInt32(m.LParam, IntPtr.Size * 2) == -158) { int row = Marshal.ReadInt32(m.LParam, IntPtr.Size == 8 ? 44 : 24); if (row >= 0 && row < Items.Count) Items[row].ToolTipText = Idioma.T(Items[row].ToolTipText); }
         // La casilla la dibujo yo, así que el clic sobre ella también lo atiendo yo.
         if ((m.Msg == 0x0201 || m.Msg == 0x0203) && CheckBoxes && !hideChecks && View == View.Details)
         {
@@ -3359,7 +3437,7 @@ public class ModernList : ListView
             {
                 var bounds = new Rectangle(24, 48, Math.Max(0, ClientSize.Width - 48), Math.Max(0, ClientSize.Height - 72));
                 if (string.IsNullOrEmpty(EmptyGlyph) && emptyHint.Length == 0)
-                    TextRenderer.DrawText(g, emptyText, Font, bounds, mutedColor, TextFormatFlags.HorizontalCenter | TextFormatFlags.Top | TextFormatFlags.WordBreak);
+                    TextRenderer.DrawText(g, Idioma.T(emptyText), Font, bounds, mutedColor, TextFormatFlags.HorizontalCenter | TextFormatFlags.Top | TextFormatFlags.WordBreak);
                 else DrawEmpty(g, bounds);
             }
         }
@@ -5981,7 +6059,7 @@ public class HistoryChart : Control
     {
         values = newValues ?? new double[0];
         labels = newLabels ?? new string[0];
-        details = newDetails ?? new string[0];
+        details = Array.ConvertAll(newDetails ?? new string[0], one => Idioma.T(one));
         positions = newPositions ?? new double[0];
         hover = -1;
         AccessibleName = string.Join("; ", details.Length > 60 ? new string[0] : details);

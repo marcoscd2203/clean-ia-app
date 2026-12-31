@@ -6800,6 +6800,12 @@ en> MMM d, yyyy
 es> d/M
 en> MMM d
 
+es> d MMM
+en> MMM d
+
+es> d MMM, HH:mm
+en> MMM d, HH:mm
+
 es> d/M HH:mm
 en> MMM d HH:mm
 
@@ -6808,12 +6814,6 @@ en> MMM d, yyyy HH:mm
 
 es> ddd d/M HH:mm
 en> ddd MMM d HH:mm
-
-es> d MMM
-en> MMM d
-
-es> d MMM, HH:mm
-en> MMM d, HH:mm
 
 es> es-AR
 en> en-US
@@ -11750,3 +11750,1164 @@ en> The browser keeps working the same. The next update downloads in full instea
 
 es> GitHub no contesta. Probá de nuevo en un rato.
 en> GitHub isn't answering. Try again in a while.
+
+# Lo que dice la ventana en C#. Cada {0} es un dato: Textos.cs arma estas frases juntando los pedazos que suma el código.
+
+es> {0} · paquete para actualizar
+en> {0} · update package
+
+es> Midiendo {0}…
+en> Measuring {0}…
+
+es> Limpiando {0}…
+en> Cleaning {0}…
+
+es> Caché ({0})
+en> Cache ({0})
+
+es> Windows ({0})
+en> Windows ({0})
+
+es> Cachés ({0})
+en> Caches ({0})
+
+es> Windows no pudo (código {0})
+en> Windows couldn't do it (code {0})
+
+es> Cerrando {0}…
+en> Closing {0}…
+
+es> Volviendo a abrir {0}…
+en> Opening {0} again…
+
+es> {0}. Se vuelven a crear solas.
+en> {0}. They're created again by themselves.
+
+es> Lo que hay en {0} y nadie tocó en una semana. Fijate que no guardes nada tuyo ahí.
+en> What's in {0} that nobody has touched in a week. Make sure you don't keep anything of yours there.
+
+es> windows|{0}
+en> windows|{0}
+
+es> {0}. Cerralos antes si querés que los limpie también.
+en> {0}. Close them first if you want me to clean them too.
+
+es>  Omití {0}: {1}.
+en>  I skipped {0}: {1}.
+
+es> Liberé {0}. {1} tenía {2} libres y ahora tiene {3}.
+en> I freed {0}. {1} had {2} free and now has {3}.
+
+es> {0} de más de {1} días
+en> {0} older than {1} days
+
+es> la dejaría: se vuelve a llenar enseguida ({0})
+en> I'd leave it: it fills up again right away ({0})
+
+es> está abierta: la limpiaría cuando la cierres ({0})
+en> it's open: I'd clean it once you close it ({0})
+
+es> Papelera de {0}
+en> Recycle Bin of {0}
+
+es> {0} de cachés
+en> {0} of caches
+
+es> {0} de la Papelera
+en> {0} from the Recycle Bin
+
+es> {0} a la cuarentena
+en> {0} to quarantine
+
+es> Liberé {0}: {1}.
+en> I freed {0}: {1}.
+
+es>  Dejé {0} cachés que se llenan enseguida: vaciarlas solo hace más lentos a los programas.
+en>  I left {0} caches that fill up again right away: emptying them only slows the programs down.
+
+es>  Borré {0} elementos vencidos de la cuarentena.
+en>  I deleted {0} expired items from quarantine.
+
+es> Archivo grande sin abrir hace {0} días
+en> Large file not opened for {0} days
+
+es> Copia idéntica de {0}
+en> Identical copy of {0}
+
+es> Hugging Face · {0}
+en> Hugging Face · {0}
+
+es> Descargado y sin usar hace {0} días; se vuelve a bajar solo si hace falta
+en> Downloaded and unused for {0} days; it downloads again only if needed
+
+es> Modelo sin usar hace {0} días
+en> Model unused for {0} days
+
+es> Modelo de Ollama sin usar hace {0} días
+en> Ollama model unused for {0} days
+
+es> {0} workflows y {1} imágenes
+en> {0} workflows and {1} images
+
+es> Ninguno de tus {0} lo usa; lo bajaste el {1}
+en> None of your {0} use it; you downloaded it on {1}
+
+es> Está en {0}.
+en> It's in {0}.
+
+es> Revisé {0} de {1} y ninguno lo nombra.
+en> I checked {0} of {1} and none mentions it.
+
+es> Copia de Suyu ({0})
+en> Suyu backup ({0})
+
+es> Restos de {0}
+en> Leftovers of {0}
+
+es> Lo dejó {0}, que ya no está instalado
+en> Left by {0}, which is no longer installed
+
+es> Abriste {0} por última vez el {1}, y ese programa ya no existe.
+en> You last opened {0} on {1}, and that program no longer exists.
+
+es> Windows recuerda a {0}, y ese programa ya no existe.
+en> Windows remembers {0}, and that program no longer exists.
+
+es> La carpeta «{0}» se llama igual que ese programa.
+en> The folder '{0}' has the same name as that program.
+
+es> {0}, del {1} al {2}
+en> {0}, from {1} to {2}
+
+es> Están en {0}.
+en> They're in {0}.
+
+es> Son {0}, la más vieja del {1} y la más nueva del {2}.
+en> There are {0}, the oldest from {1} and the newest from {2}.
+
+es> Ya está descomprimido en la carpeta «{0}», al lado
+en> Already extracted in the folder '{0}', next to it
+
+es> Al lado del archivo está la carpeta {0}, con {1} archivos ({2}).
+en> Next to the file is the folder {0}, with {1} files ({2}).
+
+es> Igual a {0}. Lo convierto en un enlace a ese archivo: las dos rutas siguen funcionando
+en> Same as {0}. I turn it into a link to that file: both paths keep working
+
+es> Sin usar hace {0} días; se vuelve a crear con las dependencias del proyecto
+en> Unused for {0} days; it's created again with the project's dependencies
+
+es> Entorno de Python sin usar hace {0} días
+en> Python environment unused for {0} days
+
+es> {0} días
+en> {0} days
+
+es> Sin cambios desde el {0} (hace {1}); se recupera con «{2}»
+en> No changes since {0} ({1} ago); it comes back with '{2}'
+
+es> Proyecto: {0} ({1}).
+en> Project: {0} ({1}).
+
+es> Carpeta: {0}
+en> Folder: {0}
+
+es> Lo que se quita: {0}. Son dependencias y compilados que se generan solos; tu código no se toca.
+en> What gets removed: {0}. They're dependencies and builds that are generated by themselves; your code isn't touched.
+
+es> Si lo retomás: abrí la carpeta y corré «{0}». Mientras tanto queda en la cuarentena, por si lo querés restaurar.
+en> If you pick it up again: open the folder and run '{0}'. Meanwhile it stays in quarantine, in case you want to restore it.
+
+es> Emulador de Android · {0}
+en> Android emulator · {0}
+
+es> Teléfono virtual sin abrir hace {0} días
+en> Virtual phone not opened for {0} days
+
+es> Gradle {0} · caché
+en> Gradle {0} · cache
+
+es> {0} · programa
+en> {0} · program
+
+es> Sin usar hace {0} días; se vuelve a bajar al compilar
+en> Unused for {0} days; downloaded again when building
+
+es> Igual de grande que «{0}», pero con menos calidad
+en> As large as '{0}', but with lower quality
+
+es> Es de {0} × {1}; «{2}» es de {3} × {4}
+en> It's {0} × {1}; '{2}' is {3} × {4}
+
+es> Comparando {0} fotos…
+en> Comparing {0} photos…
+
+es> Ruta no permitida: {0}
+en> Path not allowed: {0}
+
+es> Ruta excluida: {0}
+en> Path excluded: {0}
+
+es> Modelos unificados ({0})
+en> Models merged ({0})
+
+es> La abriste {0}. También trabaja en segundo plano.
+en> You opened it {0}. It also works in the background.
+
+es> La última vez que la abriste fue {0}.
+en> The last time you opened it was {0}.
+
+es> La usaste muy poco: la última vez fue {0}.
+en> You used it very little: the last time was {0}.
+
+es> La abriste {0}.
+en> You opened it {0}.
+
+es> No encontré que la hayas abierto en los últimos {0} días.
+en> I found no sign that you opened it in the last {0} days.
+
+es> No la abrís desde {0}. Apagada, la abrís vos cuando la necesites.
+en> You haven't opened it since {0}. Turned off, you open it when you need it.
+
+es>  Al prender usa {0} s de procesador.
+en>  At startup it uses {0} s of processor time.
+
+es> Otro programa está usando {0}.
+en> Another program is using {0}.
+
+es>  No pude devolver {0}: quedó en {1}.
+en>  I couldn't return {0}: it stayed in {1}.
+
+es> No se pudo quitar el servicio (código {0}).
+en> The service couldn't be removed (code {0}).
+
+es> Desinstalando {0}… Seguí los pasos en su ventana.
+en> Uninstalling {0}… Follow the steps in its window.
+
+es> Guardando los datos de {0}…
+en> Saving the data of {0}…
+
+es> No hay lugar para copiar los datos de {0} ({1}), así que no la desinstalé. Si no los necesitás, desmarcá la copia.
+en> There's no room to copy the data of {0} ({1}), so I didn't uninstall it. If you don't need it, uncheck the copy.
+
+es> Datos de {0}
+en> {0} data
+
+es> {0} en uso
+en> {0} in use
+
+es> Esa carpeta es de {0}, que está en la lista. Desinstalala desde ahí.
+en> That folder belongs to {0}, which is in the list. Uninstall it from there.
+
+es> Adentro de esa carpeta está {0}, que sigue instalada. Elegí una carpeta más chica.
+en> Inside that folder is {0}, which is still installed. Choose a smaller folder.
+
+es> Está abierto ahora: cerrá {0} y probá de nuevo.
+en> It's open now: close {0} and try again.
+
+es> Buscando lo que dejó {0}…
+en> Looking for what {0} left behind…
+
+es> Carpeta de datos con su nombre, en la de {0}
+en> Data folder with its name, inside the one of {0}
+
+es> Carpeta de su empresa ({0}); no encontré otra app instalada de ella
+en> Folder of its company ({0}); I found no other installed app from it
+
+es> Buscando lo que dejó {0} en el registro…
+en> Looking for what {0} left in the registry…
+
+es> Configuración con su nombre, en la de {0}
+en> Settings with its name, inside the ones of {0}
+
+es> No pude guardar una copia de la tarea {0}, así que no toqué nada.
+en> I couldn't save a copy of the task {0}, so I didn't touch anything.
+
+es> No pude guardar una copia de {0}, así que no toqué nada.
+en> I couldn't save a copy of {0}, so I didn't touch anything.
+
+es> Quitando lo que dejó {0}…
+en> Removing what {0} left behind…
+
+es> {0} de {1}
+en> {0} of {1}
+
+es> su instalador terminó con el código {0}
+en> its installer finished with code {0}
+
+es> Buscando {0} en winget…
+en> Searching {0} in winget…
+
+es> winget no pudo buscar (código {0}). Fijate si hay internet y probá de nuevo.
+en> winget couldn't search (code {0}). Check the internet and try again.
+
+es> Identificador no válido: {0}
+en> Invalid identifier: {0}
+
+es> Windows informa: {0}
+en> Windows reports: {0}
+
+es> {0} errores de lectura sin corregir
+en> {0} uncorrected read errors
+
+es> desgaste del {0} %
+en> {0}% wear
+
+es> Windows no la apagó (código {0})
+en> Windows didn't turn it off (code {0})
+
+es> Windows no creó el enlace: {0}
+en> Windows didn't create the link: {0}
+
+es> Esa carpeta tiene adentro un enlace que no sé copiar ({0}). No cambié nada.
+en> That folder has a link inside that I can't copy ({0}). I changed nothing.
+
+es> No pude copiar todo: algún programa está usando esa carpeta o hay archivos que no se pueden leer (código {0}). No cambié nada.
+en> I couldn't copy everything: some program is using that folder or there are files that can't be read (code {0}). I changed nothing.
+
+es> La copia no quedó igual: {0} de {1} archivos, {2} de {3}.
+en> The copy didn't match: {0} of {1} files, {2} of {3}.
+
+es> Esa carpeta tiene adentro enlaces simbólicos y Windows no me deja copiarlos ({0}). Probá abriéndome como administrador. No cambié nada.
+en> That folder has symbolic links inside and Windows doesn't let me copy them ({0}). Try opening me as administrator. I changed nothing.
+
+es> Copiando {0} a {1}…
+en> Copying {0} to {1}…
+
+es> La carpeta movida ya no está en {0}.
+en> The moved folder is no longer in {0}.
+
+es> Ya hay una carpeta de verdad en {0}; no la piso.
+en> There's already a real folder in {0}; I won't overwrite it.
+
+es> En {0} no hay lugar para traerla: hacen falta {1}.
+en> There's no room on {0} to bring it back: {1} are needed.
+
+es> Trayendo {0} de vuelta…
+en> Bringing back {0}…
+
+es> Modelos de {0}
+en> {0} models
+
+es> Un proyecto de programación ({0}).
+en> A programming project ({0}).
+
+es> Tu código no se borra. Lo que se regenera ({0}) se recupera con «{1}».
+en> Your code isn't deleted. What can be regenerated ({0}) comes back with '{1}'.
+
+es> hace {0} días
+en> {0} days ago
+
+es> hace {0} meses
+en> {0} months ago
+
+es> hace {0} años
+en> {0} years ago
+
+es> A este ritmo ({0} por día) el disco se llena en {1} días.
+en> At this rate ({0} per day) the disk fills up in {1} days.
+
+es> Tu espacio libre crece {0} por día. Vas bien.
+en> Your free space grows {0} per day. You're doing fine.
+
+es> {0} se mantiene igual desde el {1}.
+en> {0} stays the same since {1}.
+
+es> {0} tiene {1} libres {2} que el {3}.
+en> {0} has {1} {2} free than on {3}.
+
+es> Liberé {0} en {1} meses.
+en> I freed {0} in {1} months.
+
+es> Ya existe algo en {0}. Movelo o renombralo antes de restaurar.
+en> Something already exists at {0}. Move or rename it before restoring.
+
+es> Primero instalá la aplicación desde la Store y abrila una vez. Después restaurá «{0}».
+en> Install the app from the Store first and open it once. Then restore '{0}'.
+
+es> {0} archivos estaban en uso. Cerrá la aplicación y volvé a restaurar: la copia sigue en la cuarentena.
+en> {0} files were in use. Close the app and restore again: the copy is still in quarantine.
+
+es> Modo autónomo activo · última limpieza automática: {0}
+en> Autopilot on · last automatic cleaning: {0}
+
+es> Modo autónomo apagado · última limpieza completa: {0}
+en> Autopilot off · last full cleaning: {0}
+
+es> Disco del sistema ({0})
+en> System disk ({0})
+
+es> {0} libres de {1}
+en> {0} free of {1}
+
+es> {0} elementos · se borran solos
+en> {0} items · they delete themselves
+
+es> {0} para revisar
+en> {0} to review
+
+es> en {0}
+en> in {0}
+
+es> Cerrar {0} para limpiarla
+en> Close {0} to clean it
+
+es> Cerrar {0} apps para limpiarlas
+en> Close {0} apps to clean them
+
+es>  No pude volver a abrir {0}: abrila vos.
+en>  I couldn't reopen {0}: open it yourself.
+
+es>  {0} archivos estaban en uso y quedaron.
+en>  {0} files were in use and stayed.
+
+es> Liberaría {0}. No toqué nada. {1}
+en> I would free {0}. I didn't touch anything. {1}
+
+es>  En Sugerencias hay {0} de este disco para revisar.
+en>  Suggestions has {0} from this drive to review.
+
+es> No encontré nada para liberar en {0}: está limpio.{1}
+en> I found nothing to free on {0}: it's clean.{1}
+
+es> Limpieza a fondo de {0}
+en> Deep clean of {0}
+
+es> No lo toqué: {0}
+en> I didn't touch it: {0}
+
+es> Quedaron {0} archivos en uso{1}
+en> {0} files were still in use{1}
+
+es> Seleccionado: {0}. Va a la cuarentena por {1} días: lo podés restaurar.
+en> Selected: {0}. It goes to quarantine for {1} days: you can restore it.
+
+es> Cosas que probablemente ya no uses. Nada se borra enseguida: queda {0} días en la cuarentena.
+en> Things you probably don't use anymore. Nothing is deleted right away: it stays {0} days in quarantine.
+
+es> Moviendo {0}…
+en> Moving {0}…
+
+es> Unifiqué {0} modelos repetidos y liberé {1}.
+en> I merged {0} repeated models and freed {1}.
+
+es> Por qué te sugiero «{0}»
+en> Why I suggest '{0}'
+
+es> en {0} días
+en> in {0} days
+
+es> {0} elementos, {1}. Se borran solos cuando vencen; hasta entonces los podés restaurar.
+en> {0} items, {1}. They delete themselves when they expire; until then you can restore them.
+
+es> Se van a borrar para siempre {0} ({1}). Esto no se puede deshacer.
+en> {0} ({1}) will be deleted forever. This can't be undone.
+
+es> Espacio libre en {0}
+en> Free space on {0}
+
+es> {0}: {1} libres
+en> {0}: {1} free
+
+es> {0} de {1}: {2}
+en> {0} {1}: {2}
+
+es> Las últimas {0} cosas que hice: limpiezas, la cuarentena, desinstalaciones y actualizaciones. El archivo completo está en {1}.
+en> The last {0} things I did: cleanups, quarantine, uninstalls and updates. The full file is at {1}.
+
+es> del {0} al {1}
+en> from {0} to {1}
+
+es> Nada creció más de 200 MB {0}.
+en> Nothing grew more than 200 MB {0}.
+
+es> Versión {0}
+en> Version {0}
+
+es> La trajiste al frente {0} veces
+en> You brought it to the front {0} times
+
+es> Ignorás la sugerencia. {0}
+en> You ignore the suggestion. {0}
+
+es>  · {0} para revisar
+en>  · {0} to review
+
+es> Listo: no te sugiero más desinstalar {0}.
+en> Done: I won't suggest uninstalling {0} again.
+
+es> Listo: vuelvo a opinar sobre {0}.
+en> Done: I'll give my opinion about {0} again.
+
+es> {0}: {1}. Guardá lo que estés haciendo y cerrá antes de seguir.
+en> {0}: {1}. Save what you're doing and close it before continuing.
+
+es> Guardar una copia de sus datos en la cuarentena ({0} días)
+en> Save a copy of its data in quarantine ({0} days)
+
+es> Desinstalar {0} aplicaciones
+en> Uninstall {0} apps
+
+es> Desinstalar {0}
+en> Uninstall {0}
+
+es> No conviene forzar {0}
+en> Better not to force {0}
+
+es> Forzar la desinstalación de {0}
+en> Force uninstalling {0}
+
+es> Buscando lo que es de {0}…
+en> Looking for what belongs to {0}…
+
+es> Desinstalando {0}…
+en> Uninstalling {0}…
+
+es> No pude desinstalar {0}
+en> I couldn't uninstall {0}
+
+es> No pude desinstalar {0}.
+en> I couldn't uninstall {0}.
+
+es> {0} sigue en la lista de programas, así que no toqué nada. Si su desinstalador todavía está trabajando, esperá a que termine y tocá «Ya terminó».
+en> {0} is still in the program list, so I didn't touch anything. If its uninstaller is still working, wait until it finishes and click 'It finished'.
+
+es> No desinstalé {0}.
+en> I didn't uninstall {0}.
+
+es> , menos {0} archivos que estaban en uso
+en> , except {0} files that were in use
+
+es>  Guardé una copia de sus datos ({0}){1}.
+en>  I saved a copy of its data ({0}){1}.
+
+es> El desinstalador de {0} ya no existe y no encontré nada suyo.
+en> The uninstaller of {0} no longer exists and I found nothing of its own.
+
+es> No encontré nada de {0} que pueda quitar sin riesgo.
+en> I found nothing from {0} that I can remove safely.
+
+es> Desinstalé {0} y no encontré restos.{1}
+en> I uninstalled {0} and found no leftovers.{1}
+
+es> Desinstalé {0} y dejé sus restos como estaban.
+en> I uninstalled {0} and left its leftovers as they were.
+
+es> No toqué nada de {0}.
+en> I didn't touch anything from {0}.
+
+es> No quité los restos de {0}.
+en> I didn't remove the leftovers of {0}.
+
+es> Terminé con las {0} aplicaciones.
+en> I'm done with the {0} apps.
+
+es> {0} entradas del registro
+en> {0} registry entries
+
+es> Tarea programada: {0}
+en> Scheduled task: {0}
+
+es> Servicio: {0}
+en> Service: {0}
+
+es> Registro: {0}
+en> Registry: {0}
+
+es> Esto es lo que encontré de {0}. Fijate que no haya archivos tuyos antes de quitarlo.
+en> This is what I found from {0}. Make sure there are no files of yours before removing it.
+
+es> Esto es todo lo que encontré de {0}. Lo que está sin marcar puede ser de otro programa: fijate antes.
+en> This is everything I found from {0}. What's unchecked may belong to another program: look first.
+
+es> El desinstalador de {0} ya no existe, pero la puedo quitar igual. Esto es todo lo suyo que encontré.
+en> The uninstaller of {0} no longer exists, but I can remove it anyway. This is everything of its own that I found.
+
+es> {0} ya se desinstaló. Esto es lo que dejó{1}.
+en> {0} is uninstalled. This is what it left behind{1}.
+
+es> Quitar {0}
+en> Remove {0}
+
+es> Lo que dejó {0}
+en> What {0} left behind
+
+es> Volvió lo que había dejado {0}, pero el programa no está instalado. ¿Lo busco en winget para volver a instalarlo? Antes de instalar te muestro qué encontré.
+en> What {0} had left is back, but the program isn't installed. Should I look for it in winget to install it again? I'll show you what I found before installing.
+
+es> winget no tiene {0}. Bajalo de su página oficial: tus datos ya están en su lugar.
+en> winget doesn't have {0}. Download it from its official page: your data is already in place.
+
+es> Cambiaron {0} programas del arranque desde Windows: ya los ves acá.
+en> {0} startup programs changed from Windows: you can see them here now.
+
+es> Se abren {0} aplicaciones solas
+en> {0} apps open by themselves
+
+es> ; te conviene apagar {0}
+en> ; {0} worth turning off
+
+es> Apagar {0}
+en> Turn off {0}
+
+es> {0} es de Windows, de la seguridad o del sonido. Si la apagás, algo puede dejar de andar hasta que la vuelvas a encender.
+en> {0} belongs to Windows, security or sound. If you turn it off, something may stop working until you turn it back on.
+
+es> Listo: {0} se abre sola la próxima vez que prendas la compu.
+en> Done: {0} opens by itself next time you turn on the PC.
+
+es> Listo: {0} ya no se abre sola.
+en> Done: {0} no longer opens by itself.
+
+es> Apagar {0} que sobran
+en> Turn off {0} extras
+
+es> {0} · {1} libres / {2}
+en> {0} · {1} free / {2}
+
+es> Vaciar lo de más de {0} días
+en> Empty items older than {0} days
+
+es> {0} en {1} elementos
+en> {0} in {1} items
+
+es> Borré {0} elementos viejos de la Papelera ({1}).
+en> I deleted {0} old items from the Recycle Bin ({1}).
+
+es> Se van a borrar para siempre {0} ({1}) de la Papelera de {2}.
+en> {0} ({1}) will be deleted forever from the Recycle Bin of {2}.
+
+es> Vacié la Papelera: {0}.
+en> I emptied the Recycle Bin: {0}.
+
+es>   ·  {0} sin acceso
+en>   ·  {0} without access
+
+es> {0}  ·  {1} en {2}
+en> {0}  ·  {1} in {2}
+
+es> Voy a mover «{0}» ({1}) a la cuarentena. Lo podés restaurar durante {2} días.
+en> I'm going to move '{0}' ({1}) to quarantine. You can restore it for {2} days.
+
+es>  Se modificó por última vez el {0}.
+en>  Last modified on {0}.
+
+es> ¿Qué es «{0}»?
+en> What is '{0}'?
+
+es> Los {0} discos están bien, según Windows.
+en> All {0} disks are fine, according to Windows.
+
+es> Listo: optimicé {0}.
+en> Done: I optimized {0}.
+
+es>  No llegué a revisar completo {0} porque es lento o tiene muchísimos archivos.
+en>  I didn't manage to check all of {0} because it's slow or has a huge number of files.
+
+es> No encontré archivos de más de 500 MB fuera de Windows.{0}
+en> I found no files over 500 MB outside Windows.{0}
+
+es>  Sin usar hace más de un año: {0}, con la fecha resaltada.
+en>  Not used for over a year: {0}, with the date highlighted.
+
+es> Los {0} más grandes suman {1}.{2} No borro nada: elegí uno y te abro su carpeta. Los de un juego o un programa se quitan desinstalándolo.{3}
+en> The {0} largest add up to {1}.{2} I don't delete anything: pick one and I'll open its folder. Those from a game or program go away by uninstalling it.{3}
+
+es> restos de una actualización ({0})
+en> leftovers from an update ({0})
+
+es> Listo: liberé {0}.
+en> Done: I freed {0}.
+
+es> {0} en {1}. No se achican solos cuando borrás cosas adentro.
+en> {0} in {1}. They don't shrink by themselves when you delete things inside.
+
+es> Compacté los discos y recuperé {0}.
+en> I compacted the disks and recovered {0}.
+
+es> {0}, {1}, en {2}. Siguen funcionando donde estaban: en su lugar hay un enlace.
+en> {0}, {1}, on {2}. They keep working where they were: there's a link in their place.
+
+es> «{0}» no se puede mover: Windows o algún programa la necesitan en su lugar. Probá con una carpeta de adentro.
+en> '{0}' can't be moved: Windows or some program needs it in its place. Try a folder inside it.
+
+es> No hay otra unidad con lugar para {0}.
+en> No other drive has room for {0}.
+
+es> {0} · {1} libres
+en> {0} · {1} free
+
+es> Llevando «{0}» a {1}…
+en> Moving '{0}' to {1}…
+
+es> Listo: liberé {0} en {1}. Ahora está en {2}.{3}
+en> Done: I freed {0} on {1}. It's now in {2}.{3}
+
+es> Listo: «{0}» volvió a {1}.
+en> Done: '{0}' is back in {1}.
+
+es>  No pude leer {0}: a Windows le falta el códec o están dañados.
+en>  I couldn't read {0}: Windows is missing the codec or they are damaged.
+
+es> Repetido de {0}, el que elegiste conservar
+en> Repeats {0}, the one you chose to keep
+
+es> Parecida a {0}, la que elegiste conservar
+en> Similar to {0}, the one you chose to keep
+
+es> Aceptaste varias veces «{0}». ¿Querés que lo mueva a la cuarentena solo, sin preguntarte? Solo lo de confianza alta.
+en> You've accepted '{0}' several times. Do you want me to move it to quarantine on my own, without asking? Only high-confidence items.
+
+es> Listo: «{0}» ahora se maneja solo.
+en> Done: '{0}' now runs on its own.
+
+
+es> Pedido desconocido.
+en> Unknown request.
+
+es>  app abierta.
+en>  app open.
+
+es>  apps abiertas.
+en>  apps open.
+
+es>  Omití {0}
+en>  I skipped {0}
+
+es>  · la IA estima {0} % de que lo aceptes
+en>  · the AI estimates a {0} % chance you'll accept it
+
+es> Buscando restos…
+en> Looking for leftovers…
+
+es> Revisando archivos grandes…
+en> Checking large files…
+
+es> Revisando comprimidos…
+en> Checking archives…
+
+es> Último cambio en su código: {0}, hace {1}.
+en> Last change to its code: {0}, {1} ago.
+
+es> Comparando {0} fotos… {1}
+en> Comparing {0} photos… {1}
+
+es> Leyendo {0} videos… {1}
+en> Reading {0} videos… {1}
+
+es> No hay nada para mover.
+en> There's nothing to move.
+
+es> Ya no está en su lugar.
+en> It's no longer in its place.
+
+es> Este Windows no puede leer videos.
+en> This Windows can't read videos.
+
+es> Windows no la pudo quitar.
+en> Windows couldn't remove it.
+
+es> Actualizando 
+en> Updating 
+
+es> Instalando 
+en> Installing 
+
+es> {0} {1} de {2}.{3}
+en> {0} {1} of {2}.{3}
+
+es> Disco no permitido.
+en> Disk not allowed.
+
+es> En {0} no hay lugar: hacen falta {1} y quedan {2}.
+en> There's no room on {0}: it takes {1} and {2} is left.
+
+es> Sobra texto en {0}
+en> Extra text at {0}
+
+es> Se cortó
+en> It was cut off
+
+es> No entiendo «{0}»
+en> I don't understand «{0}»
+
+es> Falta {0} en {1}
+en> Missing {0} at {1}
+
+es> Texto sin cerrar
+en> Unclosed text
+
+es> No sé guardar {0}
+en> I can't save {0}
+
+es> Quedan menos de {0} GB libres. {1}
+en> Less than {0} GB left free. {1}
+
+es> {0}\nLo que falta sigue en la cuarentena.
+en> {0}\nWhat's missing is still in quarantine.
+
+es> La carpeta guardada no es de la cuarentena: no la borro.
+en> The saved folder isn't from the quarantine: I won't delete it.
+
+es> Recuperado de la cuarentena
+en> Recovered from quarantine
+
+es> Piloto automático activo
+en> Autopilot on
+
+es> Limpieza automática apagada
+en> Automatic cleanup off
+
+es> {0}\nÚltima limpieza: {1}
+en> {0}\nLast cleanup: {1}
+
+es> no la pude leer
+en> I couldn't read it
+
+es> {0} libres| de {1}
+en> {0} free| of {1}
+
+es> Mirando qué se puede limpiar…
+en> Checking what can be cleaned…
+
+es> No pude analizar: {0}
+en> I couldn't analyze: {0}
+
+es>  orígenes
+en>  sources
+
+es>  orígenes.
+en>  sources.
+
+es> Seleccionado: {0} en {1}
+en> Selected: {0} in {1}
+
+es> •  {0}\n\nGuardá lo que tengas a medio hacer. {1}. Las descargas en curso y las ventanas de incógnito no se recuperan. Si una app pregunta algo al cerrarse, la dejo como está.
+en> •  {0}\n\nSave any unfinished work. {1}. Downloads in progress and private windows can't be recovered. If an app asks something when closing, I leave it as it is.
+
+es> {0}\n\nEsto no pasa por la cuarentena: no se puede deshacer. Windows te va a pedir permiso.{1}
+en> {0}\n\nThis doesn't go through quarantine: it can't be undone. Windows will ask for your permission.{1}
+
+es> No pude limpiar: {0}
+en> I couldn't clean: {0}
+
+es>  Cerré y volví a abrir {0}
+en>  I closed and reopened {0}
+
+es> Liberé {0}.{1}
+en> I freed {0}.{1}
+
+es> No pude limpiar
+en> I couldn't clean
+
+es> No pude mirar
+en> I couldn't check
+
+es> No pude buscar
+en> I couldn't search
+
+es> Marcado: {0}.
+en> Checked: {0}.
+
+es> Acá está solo lo que se puede borrar sin afectar a tus programas ni a Windows. Viene marcado lo que se vuelve a crear solo; lo demás lo elegís vos. Esto no pasa por la cuarentena.{0}
+en> This is only what can be deleted without affecting your programs or Windows. What gets created again by itself comes checked; the rest is up to you. This doesn't go through quarantine.{0}
+
+es> Listo: {0}
+en> Done: {0}
+
+es> No pude buscar sugerencias: {0}
+en> I couldn't look for suggestions: {0}
+
+es> \n…y {0} más
+en> \n…and {0} more
+
+es> Moví {0} a la cuarentena ({1}). Lo podés restaurar durante {2} días. 
+en> I moved {0} to quarantine ({1}). You can restore it for {2} days. 
+
+es> No salió todo
+en> Not everything worked
+
+es> No pude mover:\n{0}
+en> I couldn't move:\n{0}
+
+es> No pude guardarlo: {0}
+en> I couldn't save it: {0}
+
+es> Confianza {0}: {1} de 100. {2}
+en> {0} confidence: {1} out of 100. {2}
+
+es> •  {0}\n\nOcupa {1} en:\n{2}
+en> •  {0}\n\nIt takes up {1} in:\n{2}
+
+es> No pude leer la cuarentena: {0}
+en> I couldn't read the quarantine: {0}
+
+es> Restaurando
+en> Restoring
+
+es> Restauré {0} a su lugar.{1}
+en> I restored {0} to its place.{1}
+
+es> No pude restaurar todo:
+en> I couldn't restore everything:
+
+es> Eliminando
+en> Deleting
+
+es> No pude eliminar todo. Cerrá lo que lo esté usando y probá de nuevo:
+en> I couldn't delete everything. Close whatever is using it and try again:
+
+es> «{0}» todavía está en la versión completa: esta prueba trae {1}.
+en> «{0}» is still in the full version: this test includes {1}.
+
+es> Todavía no tengo dos mediciones para comparar. Mido tu perfil, AppData y ProgramData una vez por semana.
+en> I don't have two measurements to compare yet. I measure your profile, AppData and ProgramData once a week.
+
+es> Lo que más creció {0}, en total {1}.
+en> What grew the most {0}, {1} in total.
+
+es> No salió
+en> It didn't work
+
+es> Ya no está ahí.
+en> It's no longer there.
+
+es> Te recomiendo desinstalar {0}. Si no querés, ignorá la sugerencia.
+en> I recommend uninstalling {0}. If you don't want to, ignore the suggestion.
+
+es> {0} Windows anota el uso desde el {1}.
+en> {0} Windows has recorded usage since {1}.
+
+es>  es un componente o una herramienta
+en>  is a component or a tool
+
+es>  son componentes o herramientas
+en>  are components or tools
+
+es> Ojo: {0}, y otras aplicaciones pueden dejar de andar.
+en> Careful: {0}, and other applications may stop working.
+
+es> Usalo solo si no se deja desinstalar de la forma normal. No abro su desinstalador: la cierro, busco sus archivos, servicios y registro, y te los muestro antes de quitarlos.\n\nSi te arrepentís, Restaurar en Cuarentena la devuelve durante {0} días.
+en> Use it only if it can't be uninstalled the normal way. I don't open its uninstaller: I close it, look for its files, services and registry entries, and show them to you before removing them.\n\nIf you change your mind, Restore in Quarantine brings it back for {0} days.
+
+es> {0}\n\nGuardá lo que tengas abierto en ella: la voy a cerrar.
+en> {0}\n\nSave anything you have open in it: I'm going to close it.
+
+es> Quité {0}, pero esto no pude:\n{1}\n\nSuele pasar cuando algo sigue en uso. {2}
+en> I removed {0}, but I couldn't remove this:\n{1}\n\nThis usually happens when something is still in use. {2}
+
+es> Quité {0} de {1}. Si te arrepentís, restauralos desde Cuarentena: tenés {2} días.
+en> I removed {0} of {1}. If you change your mind, restore them from Quarantine: you have {2} days.
+
+es>  Los archivos van a la cuarentena y del registro guardo una copia, así que se puede volver atrás.{0}
+en>  Files go to quarantine and I keep a copy of the registry entries, so it can be undone.{0}
+
+es> Actualicé
+en> I updated
+
+es> Instalé
+en> I installed
+
+es>  se encendió
+en>  was turned on
+
+es>  se apagó
+en>  was turned off
+
+es> {0} desde Windows: ya lo ves acá.
+en> {0} from Windows: you can already see it here.
+
+es> No pude cambiarla: {0}
+en> I couldn't change it: {0}
+
+es> {0}\n\nSiguen instaladas: solo dejan de abrirse solas. Las volvés a encender desde esta lista.{1}
+en> {0}\n\nThey stay installed: they just stop opening by themselves. You can turn them back on from this list.{1}
+
+es> Listo: apagué {0}.{1}
+en> Done: I turned off {0}.{1}
+
+es> Eso es de Windows y siempre te pregunto antes: si no querés que lo toque, no lo marques.
+en> That belongs to Windows and I always ask you first: if you don't want me to touch it, don't check it.
+
+es> Moví 1 a la cuarentena ({0}). Lo podés restaurar durante {1} días.
+en> I moved 1 to quarantine ({0}). You can restore it for {1} days.
+
+es> No la conozco: no tengo una regla para esto.{0}\n\nAbrí la ubicación para ver qué hay adentro, o buscá el nombre en internet. Si no sabés qué es, mejor mandalo a la cuarentena que borrarlo: ahí lo podés devolver.\n\n{1}
+en> I don't know it: I have no rule for this.{0}\n\nOpen the location to see what's inside, or look up the name online. If you don't know what it is, sending it to quarantine is better than deleting it: you can bring it back from there.\n\n{1}
+
+es> {0}. Hacé una copia de lo importante.
+en> {0}. Back up what matters.
+
+es>  {0}: pasó de {1} % a {2} % fragmentado.
+en>  {0}: went from {1} % to {2} % fragmented.
+
+es>  (del {0})
+en>  (from {0})
+
+es> versión anterior de Windows{0}
+en> previous version of Windows{0}
+
+es> hibernación{0}
+en> hibernation{0}
+
+es> {0}. Siempre te pregunto y Windows te pide permiso.
+en> {0}. I always ask you and Windows asks for your permission.
+
+es> Copio «{0}» ({1}) a la unidad que elijas, compruebo que llegó todo y recién ahí borro el original. En su lugar dejo un enlace: los programas la siguen encontrando donde estaba.\n\nSi algo la tiene abierta no cambio nada. Lo deshacés con «Traer de vuelta».
+en> I copy «{0}» ({1}) to the drive you choose, check that everything arrived and only then delete the original. I leave a link in its place: programs still find it where it was.\n\nIf something has it open I don't change anything. You can undo it with «Bring back».
+
+es> {0} en modelos y descargas: {1}.
+en> {0} in models and downloads: {1}.
+
+es> No pude comparar los videos
+en> I couldn't compare the videos
+
+es> No pude comparar las fotos
+en> I couldn't compare the photos
+
+es> encontré {0} con menos calidad. No los marqué: elegí uno y tocá «Comparar».
+en> found {0} with lower quality. I didn't check them: choose one and click «Compare».
+
+es> no encontré ninguno repetido.
+en> found no repeated ones.
+
+es> Comparé {0} videos y {1}
+en> I compared {0} videos and {1}
+
+es> encontré {0} a otra mejor. No las marqué: elegí una y tocá «Comparar».
+en> found {0} to a better one. I didn't check them: choose one and click «Compare».
+
+es> no encontré ninguna repetida en otro tamaño.
+en> found none repeated in another size.
+
+es> Comparé {0} fotos y {1}
+en> I compared {0} photos and {1}
+
+es> Ya no existe:\n{0}\n\nTocá «Analizar» para actualizar la lista.
+en> It no longer exists:\n{0}\n\nClick «Analyze» to refresh the list.
+
+es>  de 
+en>  of 
+
+es> Guardé la imagen en {0}.
+en> I saved the image to {0}.
+
+# Claves, consultas y nombres internos de C#: no se traducen.
+igual> Ruta
+igual> {0}Temp
+igual> -NoProfile -NonInteractive -Command "try { Delete-DeliveryOptimizationCache -Force -ErrorAction Stop } catch { exit 1 }"
+igual> stop wuauserv /y
+igual> start wuauserv
+igual> SELECT State FROM Win32_Service WHERE Name='wuauserv'
+igual> Errores
+igual> Fallidos
+igual> Document
+igual> SELECT ProcessId, ParentProcessId, Name, ExecutablePath, CommandLine, SessionId FROM Win32_Process
+igual> Name
+igual> Caches
+igual> Vuelve
+igual> Dejada
+igual> Pendientes
+igual> Basura
+igual> Vence
+igual> Aceptaciones
+igual> Rechazos
+igual> Ejemplos
+igual> Pesos
+igual> Pasos
+igual> Promociones
+igual> {0}Low
+igual> Hecho
+igual> Marca
+igual> Leido
+igual> Ancho
+igual> Alto
+igual> Original
+igual> Guardado
+igual> Motivo
+igual> Categoria
+igual> Elementos
+igual> , System.Runtime.WindowsRuntime, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089
+igual> Result
+igual> Width
+igual> Height
+igual> Clips
+igual> Windows.Management.Deployment.PackageManager, Windows.Management.Deployment, ContentType=WindowsRuntime
+igual> Major
+igual> Minor
+igual> Build
+igual> Revision
+igual> Apps
+igual> Ultimo
+igual> Dias
+igual> Desde
+igual> Dia
+igual> {0}Run
+igual> Arranques
+igual> Admin
+igual> Piezas
+igual> Tras
+igual> Rutas
+igual> Indice
+igual> app apps application aplicacion bin lib data datos common commonfiles client cliente core desktop escritorio games game juegos google microsoft windows nvidia nvidiacorporation intel amd apple adobe launcher install installer instalador setup uninstall update updater program programs programfiles programas software tools temp tmp cache logs config packages packagecache system sistema user users usuario public release current latest x64 x86 win64 win32 dist build python java node steam steamapps steamlibrary epicgames classes clients policies wow6432node registeredapplications odbc khronos default test prueba
+igual> {0}Recovery
+igual> {0}Program Files
+igual> {0}Program Files (x86)
+igual> {0}Users
+igual> {0}Games
+igual> {0}Juegos
+igual> Destino
+igual> stop "{0}" /y
+igual> Clase
+igual> Connect
+igual> Xml
+igual> Definition
+igual> Actions
+igual> Arguments
+igual> Windows.Foundation.IAsyncInfo, Windows.Foundation, ContentType=WindowsRuntime
+igual> Status
+igual> Saltados
+igual> Mezclar
+igual> {0}Layers
+igual> Notas
+igual> Lugares
+igual> search --name "{0}" --source winget --accept-source-agreements --disable-interactivity
+igual> install --id {0} --exact --source winget
+igual> Item
+igual> Size
+igual> SELECT DiskNumber, DriveLetter FROM MSFT_Partition
+igual> SELECT * FROM MSFT_PhysicalDisk WHERE DeviceId='{0}'
+igual> Wear
+igual> Temperature
+igual> Estados
+igual> (está en un estado compacto|is in the compact state)
+igual> (no está en un estado compacto|is not in the compact state)
+igual> SELECT DeviceID FROM Win32_Volume WHERE DriveLetter='{0}'
+igual> select vdisk file="{0}"
+igual> bin, obj
+igual> .tox, .mypy_cache, .pytest_cache, .ruff_cache, build
+igual> Actual
+igual> Tamaños
+igual> Background
+igual> Sidebar
+igual> Surface
+igual> Border
+igual> Ink
+igual> Muted
+igual> Accent
+igual> Hover
+igual> Selected
+igual> Track
+igual> Danger
+igual> Hero
+igual> Title
+igual> Brand
+igual> Section
+igual> Small
+igual> Strong
+igual> Maximizada
+igual> Body
+igual> a la vista en {0} ms
+igual> Pruebas
+igual> Con
+igual> Sin

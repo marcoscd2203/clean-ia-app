@@ -44,7 +44,7 @@ public sealed partial class MainWindow
     private void OpenMedia(string path) { if (Suggester.IsMedia(path)) try { Plain.Open(path, null, null); return; } catch (Exception) { } OpenPlace(path); }
     private static string MediaDetail(FileInfo file)
     {
-        var parts = new List<string> { Data.Size(file.Length), "creado el " + file.CreationTime.ToString("d/M/yyyy") };
+        var parts = new List<string> { Data.Size(file.Length), "creado el " + file.CreationTime.ToString(Idioma.T("d/M/yyyy")) };
         try
         {
             object shell = Com.New("Shell.Application"), entry = Com.Call(Com.Call(shell, "NameSpace", file.DirectoryName), "ParseName", file.Name); Func<string, object> ask = name => Com.Call(entry, "ExtendedProperty", name);
