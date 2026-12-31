@@ -13,7 +13,16 @@ en [`TRASPASO.md`](TRASPASO.md).
 
 ## 1. Publicación
 
-La **2.36.5** (PR 81, rama `claude/motor-csharp-3`) está terminada y falta publicarla. Cómo está hecha y lo medido: TRASPASO, «2.36.5».
+La **2.36.6** (rama `claude/motor-csharp-4`) está en marcha: acelera la apertura de la ventana. Cómo está hecha y lo medido: TRASPASO, «2.36.6».
+
+- [x] Ajustes se arma recién al entrar o al usar el buscador: la ventana queda lista 0,4 s antes.
+- [x] El reacomodo de sus tarjetas en C#: 997 controles comparados, iguales.
+- [x] `Test-SafePath` y `Test-PersonalPath` en C#: 2.135 rutas comparadas con las reglas anteriores.
+- [ ] Seguir con el análisis que corre al abrir (3 a 4 s de procesador): aplicaciones, sugerencias y catálogo de cachés.
+- [ ] Carga del motor (0,8 a 1,1 s) y armado de Inicio, Optimizar y Juegos.
+- [ ] Pasar las pruebas en GitHub y publicar.
+
+La **2.36.5** (30/12, PR 81) está publicada y firmada, y la página web la ofrece: comprobada en vivo a las 21:28. Cómo está hecha y lo medido: TRASPASO, «2.36.5».
 
 - [x] Preparar la PC para jugar revisa solo sus nueve ajustes: de 0,95 a 0,19 s, con los mismos resultados.
 - [x] La lista de Aplicaciones se arma al entrar a su página.
@@ -21,8 +30,7 @@ La **2.36.5** (PR 81, rama `claude/motor-csharp-3`) está terminada y falta publ
 - [x] El MSI comprueba Windows, .NET y PowerShell antes de instalar; probado sin instalar, con una PC al día y con cada cosa faltante.
 - [x] Las capturas ya no se cortan en Juegos con tema oscuro.
 - [x] Con la letra más grande no se corta ningún botón: Gemini en Optimizar, «Preguntar» y la barra del disco.
-- [ ] Pasar las pruebas en GitHub, firmar, publicar y ver la página web en vivo.
-- [ ] Seguir con la ventana: `Update-Home`, los encabezados de página y las tarjetas de Ajustes.
+- [x] Pasar las pruebas en GitHub, firmar, publicar y ver la página web en vivo.
 
 La **2.36.4** (30/12, PR 80) está publicada y firmada. Acelera el optimizador, suma tres limpiezas y pinta la ventana en C#, a pedido del usuario. Cómo está hecha y lo medido: TRASPASO, «2.36.4».
 

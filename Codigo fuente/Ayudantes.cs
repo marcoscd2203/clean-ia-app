@@ -926,6 +926,52 @@ public static class FileTools
         catch (UnauthorizedAccessException) { }
     }
 
+    // Barrera de la limpieza: ruta completa, en un disco propio, fuera de Windows y sin accesos directos de carpeta en el camino.
+    // Ante cualquier duda, no.
+    public static bool SafePath(string path, string[] roots, string windowsPrefix)
+    {
+        if (string.IsNullOrEmpty(path)) return false;
+        try
+        {
+            // Solo rutas completas; con GetFullPath, «C:\Temp\..\Windows» se compara como «C:\Windows».
+            if (!Path.IsPathRooted(path) || path.StartsWith("\\\\", StringComparison.Ordinal)) return false;
+            path = Path.GetFullPath(path);
+            string root = Path.GetPathRoot(path); bool known = false;
+            foreach (string one in roots) if (string.Equals(one, root, StringComparison.OrdinalIgnoreCase)) known = true;
+            if (!known || path.TrimEnd('\\').Equals(root.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) return false;
+            if ((path.TrimEnd('\\') + "\\").StartsWith(windowsPrefix, StringComparison.OrdinalIgnoreCase)) return false;
+            for (string part = path; !string.IsNullOrEmpty(part); part = Path.GetDirectoryName(part))
+            {
+                if (!File.Exists(part) && !Directory.Exists(part)) continue;
+                if ((File.GetAttributes(part) & FileAttributes.ReparsePoint) != 0) return false;
+            }
+            return true;
+        }
+        catch (Exception) { return false; }
+    }
+
+    private static readonly string[] ownFolders = { "Desktop", "Documents", "Pictures", "Music", "Videos", "Downloads", "Saved Games", "Contacts", "Favorites",
+        ".ssh", ".gnupg", ".android\\avd", ".claude\\projects", ".codex\\sessions" };
+
+    // Barrera de la limpieza: ¿esa carpeta es tuya, o adentro tiene algo tuyo? Si la ruta no se entiende, se la trata como tuya.
+    public static bool PersonalPath(string path, bool installed, string profile, string localData, string roamingData, string downloads)
+    {
+        if (string.IsNullOrEmpty(path)) return true;
+        string full;
+        try { full = Path.GetFullPath(path).TrimEnd('\\') + "\\"; } catch (Exception) { return true; }
+        var yours = new List<string>();
+        foreach (Environment.SpecialFolder folder in new[] { Environment.SpecialFolder.Desktop, Environment.SpecialFolder.MyDocuments, Environment.SpecialFolder.MyPictures, Environment.SpecialFolder.MyMusic, Environment.SpecialFolder.MyVideos })
+            yours.Add(Environment.GetFolderPath(folder));
+        yours.Add(downloads); yours.Add(Environment.GetEnvironmentVariable("OneDrive"));
+        foreach (string name in ownFolders) yours.Add(profile + "\\" + name);
+        var shared = new[] { profile, Path.GetDirectoryName(localData), localData, roamingData, Environment.GetEnvironmentVariable("ProgramData"), Environment.GetEnvironmentVariable("ProgramFiles"), Environment.GetEnvironmentVariable("ProgramFiles(x86)") };
+        foreach (string folder in yours) if (!string.IsNullOrEmpty(folder) && (folder.TrimEnd('\\') + "\\").StartsWith(full, StringComparison.OrdinalIgnoreCase)) return true;
+        foreach (string folder in shared) if (!string.IsNullOrEmpty(folder) && (folder.TrimEnd('\\') + "\\").StartsWith(full, StringComparison.OrdinalIgnoreCase)) return true;
+        if (installed) return false;
+        foreach (string folder in yours) if (!string.IsNullOrEmpty(folder) && full.StartsWith(folder.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase)) return true;
+        return false;
+    }
+
     // Busca perfiles Chromium o Electron (carpetas con GPUCache, Code Cache o Cache\Cache_Data).
     public static List<string> FindChromiumProfiles(string root, int maxDepth, string[] skipNames)
     {
@@ -7636,6 +7682,75 @@ public static class Maker
         siblings.CopyTo(order, 0);
         control.Visible = visible;
         for (int i = 0; i < order.Length; i++) if (siblings.GetChildIndex(order[i]) != i) siblings.SetChildIndex(order[i], i);
+    }
+
+    // Tarjeta de Ajustes: lo que no entra a lo ancho sigue en otro renglón, y lo de abajo se corre. Las medidas del principio se
+    // guardan para poder volver; con otro tamaño de letra se agrandan todas juntas.
+    private sealed class CardItem { public Control Control; public double Shift; }
+    private sealed class CardRow { public double Top; public readonly List<CardItem> Items = new List<CardItem>(); }
+    private sealed class CardPlan { public double Height; public readonly List<CardRow> Rows = new List<CardRow>(); }
+    private static readonly Dictionary<Control, CardPlan> cards = new Dictionary<Control, CardPlan>();
+
+    public static void ZoomCards(double times)
+    {
+        foreach (CardPlan plan in cards.Values)
+        {
+            plan.Height *= times;
+            foreach (CardRow row in plan.Rows) { row.Top *= times; foreach (CardItem item in row.Items) item.Shift *= times; }
+        }
+    }
+
+    // room: el ancho ya decidido para algunas etiquetas, las que tienen un número al lado.
+    public static void CardFlow(Control card, IDictionary room)
+    {
+        CardPlan plan;
+        if (!cards.TryGetValue(card, out plan))
+        {
+            plan = new CardPlan { Height = card.Height };
+            var order = new List<Control>();
+            foreach (Control control in card.Controls)
+            {
+                int at = order.Count; while (at > 0 && order[at - 1].Top > control.Top) at--;
+                order.Insert(at, control);
+            }
+            CardRow last = null;
+            foreach (Control control in order)
+            {
+                if (last == null || control.Top - last.Top > S(12)) { last = new CardRow { Top = control.Top }; plan.Rows.Add(last); }
+                last.Items.Add(new CardItem { Control = control, Shift = control.Top - last.Top });
+            }
+            cards[card] = plan; card.Disposed += delegate { cards.Remove(card); };
+        }
+        int push = 0;
+        foreach (CardRow row in plan.Rows)
+        {
+            int grow = 0;
+            foreach (CardItem item in row.Items)
+            {
+                Control control = item.Control; int one, tall;
+                control.Top = (int)Math.Round(row.Top + item.Shift + push);
+                object given = room == null ? null : room[control]; int wide = given == null ? 0 : Convert.ToInt32(given is System.Management.Automation.PSObject ? ((System.Management.Automation.PSObject)given).BaseObject : given);
+                var most = new Size(Math.Max(S(120), wide != 0 ? wide : card.Width - control.Left - S(22)), 0);
+                var flow = control as FlowLayoutPanel;
+                if (flow != null)
+                {
+                    flow.WrapContents = true; flow.MaximumSize = most; one = 0;
+                    foreach (Control child in flow.Controls) one = Math.Max(one, child.Height + child.Margin.Vertical);
+                    one += flow.Padding.Vertical;
+                }
+                else if ((control is Label && control.AutoSize) || control is ModernCheck)
+                {
+                    control.MaximumSize = most;
+                    one = TextRenderer.MeasureText("Ag", control.Font).Height + (control is ModernCheck ? 4 : 0);
+                }
+                else continue;
+                tall = control.GetPreferredSize(most).Height;
+                if (tall - one > 4) grow = Math.Max(grow, tall - one);
+            }
+            push += grow;
+        }
+        int high = (int)Math.Round(plan.Height + push);
+        if (card.Height != high) card.Height = high;
     }
 
     private static int Room(Control flow)

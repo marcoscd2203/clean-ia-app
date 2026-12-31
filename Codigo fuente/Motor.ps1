@@ -310,38 +310,12 @@ $driveRoots = @([IO.DriveInfo]::GetDrives() | Where-Object {
     $_.IsReady -and $_.DriveType -in 'Fixed','Removable'
 } | Select-Object -ExpandProperty Name)
 
-function Test-SafePath($path) {
-    if (-not $path) { return $false }
-    try {
-        # Solo rutas completas; con GetFullPath, «C:\Temp\..\Windows» se compara como «C:\Windows».
-        if (-not [IO.Path]::IsPathRooted($path) -or $path.StartsWith('\\')) { return $false }
-        $path = [IO.Path]::GetFullPath($path)
-    } catch { return $false }
-    $root = [IO.Path]::GetPathRoot($path)
-    if ($root -notin $driveRoots) { return $false }
-    if ($path.TrimEnd('\') -eq $root.TrimEnd('\')) { return $false }
-    if (($path.TrimEnd('\') + '\').StartsWith($windowsPrefix, [StringComparison]::OrdinalIgnoreCase)) { return $false }
-    try {
-        for ($part = $path; $part; $part = [IO.Path]::GetDirectoryName($part)) {
-            if (-not ([IO.File]::Exists($part) -or [IO.Directory]::Exists($part))) { continue }
-            if (([IO.File]::GetAttributes($part) -band [IO.FileAttributes]::ReparsePoint) -ne 0) { return $false }
-        }
-        return $true
-    } catch { return $false }
-}
+function Test-SafePath($path) { [FileTools]::SafePath($path, [string[]]$driveRoots, $windowsPrefix) }
 
 # Barrera de la limpieza: ¿esa carpeta es tuya, o adentro tiene algo tuyo? Documentos, fotos, partidas, conversaciones y teléfonos virtuales nunca son una caché.
 # Con $installed, la app de IA que instalaste adentro de Documentos o Descargas puede limpiar su propia carpeta temporal.
 function Test-PersonalPath([string]$path, [bool]$installed = $false) {
-    if (-not $path) { return $true }
-    $full = [IO.Path]::GetFullPath($path).TrimEnd('\') + '\'
-    $yours = @(foreach ($name in 'Desktop', 'MyDocuments', 'MyPictures', 'MyMusic', 'MyVideos') { [Environment]::GetFolderPath($name) }; Get-DownloadsFolder; $env:OneDrive
-        foreach ($name in 'Desktop', 'Documents', 'Pictures', 'Music', 'Videos', 'Downloads', 'Saved Games', 'Contacts', 'Favorites', '.ssh', '.gnupg', '.android\avd', '.claude\projects', '.codex\sessions') { "$userProfile\$name" })
-    $shared = @($userProfile, (Split-Path $localAppData), $localAppData, $roamingAppData, $env:ProgramData, $env:ProgramFiles, ${env:ProgramFiles(x86)})
-    foreach ($folder in @($yours + $shared | Where-Object { $_ })) { if (($folder.TrimEnd('\') + '\').StartsWith($full, [StringComparison]::OrdinalIgnoreCase)) { return $true } }
-    if ($installed) { return $false }
-    foreach ($folder in @($yours | Where-Object { $_ })) { if ($full.StartsWith($folder.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) { return $true } }
-    return $false
+    [FileTools]::PersonalPath($path, $installed, $userProfile, $localAppData, $roamingAppData, (Get-DownloadsFolder))
 }
 
 function Test-Excluded($settings, $path) {

@@ -755,7 +755,7 @@ if ($startSettings.Ventana -is [hashtable] -and $startSettings.Ventana.Maximizad
 
 $UI = @{}
 $UI.Gemini = @{}; $UI.Headers = @{}
-$App.Shaped = @{}; $App.CardRows = @{}; $App.PageLeast = @{}; $App.LabelRoom = @{}; $App.SubWide = @{}; $App.NumberRows = @()
+$App.Shaped = @{}; $App.PageLeast = @{}; $App.LabelRoom = @{}; $App.SubWide = @{}; $App.NumberRows = @()
 $UI.Tips = New-Object Windows.Forms.ToolTip; [Maker]::Tips = $UI.Tips
 $App.Menus = New-Object Collections.Generic.List[object]
 
@@ -980,38 +980,7 @@ function Set-DetailRoom($text, [double]$least, [int]$chosen = 0) {
 }
 
 # Tarjeta de Ajustes: lo que no entra a lo ancho sigue en otro renglón, y lo de abajo se corre.
-function Set-CardFlow($card) {
-    $kept = $App.CardRows[$card]
-    if (-not $kept) {
-        $rows = New-Object Collections.Generic.List[object]; $last = $null
-        foreach ($control in @($card.Controls | Sort-Object Top)) {
-            if (-not $last -or $control.Top - $last.Top -gt (S 12)) { $last = @{ Top = $control.Top; Items = New-Object Collections.Generic.List[object] }; $rows.Add($last) }
-            $last.Items.Add(@{ Control = $control; Shift = $control.Top - $last.Top })
-        }
-        $kept = $App.CardRows[$card] = @{ Rows = $rows; Height = $card.Height }
-    }
-    $push = 0
-    foreach ($row in $kept.Rows) {
-        $grow = 0
-        foreach ($entry in $row.Items) {
-            $control = $entry.Control
-            $control.Top = $row.Top + $entry.Shift + $push
-            $most = New-Object Drawing.Size([Math]::Max((S 120), $(if ($App.LabelRoom[$control]) { $App.LabelRoom[$control] } else { $card.Width - $control.Left - (S 22) })), 0)
-            if ($control -is [Windows.Forms.FlowLayoutPanel]) {
-                $control.WrapContents = $true; $control.MaximumSize = $most
-                $one = (@($control.Controls | ForEach-Object { $_.Height + $_.Margin.Vertical }) + 0 | Measure-Object -Maximum).Maximum + $control.Padding.Vertical
-                $tall = $control.GetPreferredSize($most).Height
-            } elseif (($control -is [Windows.Forms.Label] -and $control.AutoSize) -or $control -is [ModernCheck]) {
-                $control.MaximumSize = $most
-                $one = [Windows.Forms.TextRenderer]::MeasureText('Ag', $control.Font).Height + $(if ($control -is [ModernCheck]) { 4 } else { 0 })
-                $tall = $control.GetPreferredSize($most).Height
-            } else { continue }
-            if ($tall - $one -gt 4) { $grow = [Math]::Max($grow, $tall - $one) }
-        }
-        $push += $grow
-    }
-    $tall = [int]($kept.Height + $push); if ($card.Height -ne $tall) { $card.Height = $tall }
-}
+function Set-CardFlow($card) { [Maker]::CardFlow($card, $App.LabelRoom) }
 
 # La explicación de Optimizar ocupa dos renglones si en uno no entra, y la tarjeta crece lo mismo.
 function Set-TuneRoom {
@@ -1103,6 +1072,7 @@ function Update-Shape([string]$name, [bool]$again = $false) {
             $askOffers.Height = [Math]::Max((S 50), $UI.AskOffers.GetPreferredSize($most).Height + (S 4))
         }
         'Ajustes' {
+            if (-not $App.SettingsReady) { return }
             $UI.SettingsScroll.SuspendLayout()
             try {
                 foreach ($line in $App.NumberRows) {
@@ -2227,99 +2197,8 @@ function New-NumberRow($card, [double]$y, [string]$before, [string]$after, [stri
     $App.NumberRows += @{ Label = $label; Number = $number; Tail = $tail }
 }
 
-# Modo autónomo.
-$autoCard = New-SettingsCard 'Modo autónomo' 'Qué hago solo, sin preguntarte.' 768
-$UI.ChkAuto = New-Check 'Limpiar solo lo que está en nivel Automático, sin preguntar' 22 80
-$UI.ChkAuto.Add_CheckedChanged({ if (-not $App.Filling) { Update-Setting 'AutoLimpieza' $this.Checked; Update-Home } })
-$UI.ChkTray = New-Check 'Quedarme en la bandeja y arrancar con Windows' 22 112
-$UI.ChkTray.Add_CheckedChanged({ if (-not $App.Filling) { Set-Autonomy $this.Checked } })
-$trayNote = New-Label 'Mido el espacio libre cada 30 minutos, limpio cuando hace falta y te aviso con una notificación.' $Fonts.Small 'muted'
-$trayNote.Location = New-Object Drawing.Point((S 42), (S 138))
-$autoCard.Controls.AddRange(@($UI.ChkAuto, $UI.ChkTray, $trayNote))
-New-NumberRow $autoCard 174 'Limpiar también cuando queden menos de' 'GB en el disco del sistema' 'UmbralGB' 1 2000
-New-NumberRow $autoCard 212 'Vaciar de la Papelera lo que tenga más de' 'días (0 = nunca)' 'DiasPapelera' 0 365
-New-NumberRow $autoCard 250 'Borrar definitivamente de la cuarentena después de' 'días' 'DiasCuarentena' 1 365
-New-NumberRow $autoCard 288 'Sugerir archivos que no usás hace más de' 'días' 'DiasSinUso' 7 3650
-$UI.ChkQuiet = New-Check 'No molestar mientras jugás, presentás o usás algo en pantalla completa' 22 330
-$UI.ChkQuiet.Add_CheckedChanged({ if (-not $App.Filling) { Update-Setting 'NoMolestar' $this.Checked } })
-$UI.ChkHotkey = New-Check 'Abrirme con Ctrl+Alt+L desde cualquier lado' 22 362
-$UI.ChkHotkey.Add_CheckedChanged({ if (-not $App.Filling) { Update-Setting 'AtajoGlobal' $this.Checked; Set-HotKey $this.Checked } })
-$UI.ChkAdmin = New-Check 'Abrirme siempre como administrador' 22 394
-$UI.ChkAdmin.Add_CheckedChanged({ if (-not $App.Filling) { Set-AdminMode $this.Checked } })
-$adminNote = New-Label 'Windows te pregunta una vez al abrirme, y no de nuevo por cada cosa. Desde la bandeja arranco sin ese permiso.' $Fonts.Small 'muted'
-$adminNote.Location = New-Object Drawing.Point((S 42), (S 420))
-$UI.ChkWeekly = New-Check 'Mandarme un resumen cada semana: lo que liberé, cómo viene el disco y qué creció' 22 464
-$UI.ChkWeekly.Add_CheckedChanged({ if (-not $App.Filling) { Update-Setting 'ResumenSemanal' $this.Checked } })
-$UI.ChkExplorer = New-Check 'Agregar «Analizar con NitroSweep» al clic derecho de las carpetas' 22 496
-$UI.ChkExplorer.Add_CheckedChanged({
-    if ($App.Filling) { return }
-    if (-not $launcherPath) { Set-Status 'Esto funciona solo desde el programa compilado.' 'warn'; return }
-    try { Set-ExplorerMenu $this.Checked $launcherPath; Set-Status $(if ($this.Checked) { 'Listo: hacé clic derecho en una carpeta y elegí «Analizar con NitroSweep». En Windows 11 está en «Mostrar más opciones».' } else { 'Listo: lo quité del clic derecho.' }) 'accent' }
-    catch { Show-Error $_.Exception.Message }
-})
-$UI.ChkGemini = New-Check 'Que Gemini me ayude solo: al analizar, al abrir Arranque o Juegos y al terminar una partida' 22 528
-$UI.ChkGemini.Add_CheckedChanged({ if (-not $App.Filling) { Update-Setting 'GeminiAyuda' $this.Checked; if ($this.Checked -and -not (Test-AssistantAlone (Get-Settings))) { Show-AssistantTerms; Sync-SettingsPage } } })
-$UI.ChkMotion = New-Check 'Animaciones de la interfaz' 22 560
-$UI.ChkMotion.Add_CheckedChanged({ if (-not $App.Filling) { Update-Setting 'Animaciones' $this.Checked; [Motion]::Off = -not $this.Checked } })
-$UI.ChkPoint = New-Check 'Crear un punto de restauración de Windows antes de varios cambios que piden permiso' 22 592
-$UI.ChkPoint.Add_CheckedChanged({ if (-not $App.Filling) { Update-Setting 'PuntoRestauracion' $this.Checked } })
-$UI.ChkInstalls = New-Check 'Anotar qué deja cada programa que instalo, para quitarlo completo' 22 624
-$UI.ChkInstalls.Add_CheckedChanged({ if (-not $App.Filling) { Update-Setting 'VigilarInstalaciones' $this.Checked; Set-InstallWatch $this.Checked } })
-$languageLabel = New-Label $(if ([Idioma]::English) { 'Language' } else { 'Idioma · Language' }) $Fonts.Body
-$languageLabel.Location = New-Object Drawing.Point((S 22), (S 664))
-$UI.LanguageCombo = New-Combo 200
-$UI.LanguageCombo.Location = New-Object Drawing.Point((S 170), (S 658)); $UI.LanguageCombo.AccessibleName = 'Idioma · Language'
-foreach ($name in 'El de Windows', 'Español', 'English') { [void]$UI.LanguageCombo.Items.Add($name) }
-$UI.LanguageCombo.Add_SelectedIndexChanged({
-    if ($App.Filling) { return }
-    Update-Setting 'Idioma' @('auto', 'es', 'en')[$this.SelectedIndex]
-    Set-Status 'Listo: cambio de idioma la próxima vez que me abras. Para que sea ahora, tocá Salir en el ícono de la bandeja y abrime de nuevo.' 'accent'
-})
-$letterLabel = New-Label 'Tamaño de la letra' $Fonts.Body
-$letterLabel.Location = New-Object Drawing.Point((S 22), (S 704))
-$UI.LetterCombo = New-Combo 200
-$UI.LetterCombo.Location = New-Object Drawing.Point((S 170), (S 698)); $UI.LetterCombo.AccessibleName = 'Tamaño de la letra'
-foreach ($name in 'Pequeña', 'Mediana', 'Grande') { [void]$UI.LetterCombo.Items.Add($name) }
-$UI.LetterCombo.Add_SelectedIndexChanged({
-    if ($App.Filling) { return }
-    Update-Setting 'Letra' @('Pequena', 'Mediana', 'Grande')[$this.SelectedIndex]
-    $UI.ZoomTimer.Stop(); $UI.ZoomTimer.Start()
-})
-$letterNote = New-Label 'Además se adapta sola: en una ventana o pantalla más grande, crece todo junto.' $Fonts.Small 'muted'
-$letterNote.Location = New-Object Drawing.Point((S 22), (S 734))
-$autoCard.Controls.AddRange(@($letterLabel, $UI.LetterCombo, $letterNote))
-$autoCard.Controls.AddRange(@($UI.ChkQuiet, $UI.ChkHotkey, $UI.ChkAdmin, $adminNote, $UI.ChkWeekly, $UI.ChkExplorer, $UI.ChkGemini, $UI.ChkMotion, $UI.ChkPoint, $UI.ChkInstalls, $languageLabel, $UI.LanguageCombo))
+Add-Stack $page @($header.Panel, $scroll)
 
-# Niveles por categoría.
-$levelCard = New-SettingsCard 'Qué hacer con cada categoría' 'Automático: lo hago solo.  Sugerido: te lo muestro y decidís vos.  Nunca: no lo toco.' (84 + 38 * @($Categories.Keys | Where-Object { -not $Categories[$_].APedido }).Count)
-$UI.LevelCombos = @{}
-$y = 80
-foreach ($key in $Categories.Keys) {
-    $info = $Categories[$key]
-    if ($info.APedido) { continue }
-    $name = New-Label $info.Nombre $Fonts.Body
-    $name.Location = New-Object Drawing.Point((S 22), (S ($y + 4)))
-    $kind = New-Label $(if ($info.Tipo -eq 'cache') { 'caché' } else { 'sugerencia' }) $Fonts.Small 'muted'
-    $kind.Location = New-Object Drawing.Point((S 270), (S ($y + 6)))
-    $combo = New-Combo 150
-    $combo.Name = $key; $combo.Tag = $kind
-    foreach ($level in $LevelNames.Keys) { if ($level -ne 'Automatico' -or -not $info.SoloPreguntar) { [void]$combo.Items.Add($LevelNames[$level]) } }
-    $combo.Location = New-Object Drawing.Point((S 370), (S $y))
-    $combo.Add_SelectedIndexChanged({
-        if ($App.Filling) { return }
-        $settings = Get-Settings
-        $chosen = [string]$this.SelectedItem
-        $settings.Niveles[$this.Name] = @($LevelNames.Keys | Where-Object { $LevelNames[$_] -eq $chosen })[0]
-        Save-Settings $settings
-        if ($App.Loaded) { Fill-CacheList }
-    })
-    $levelCard.Controls.AddRange(@($name, $kind, $combo))
-    $UI.LevelCombos[$key] = $combo
-    $y += 38
-}
-
-# Carpetas.
-$folderCard = New-SettingsCard 'Carpetas' '' 280
 function New-FolderBox($card, [int]$column, [string]$title, [string]$note, [string]$setting) {
     $half = New-Box 'None'
     $half.Name = "Mitad$column"
@@ -2364,8 +2243,6 @@ function New-FolderBox($card, [int]$column, [string]$title, [string]$note, [stri
     $card.Controls.Add($half)
     $UI["Box$setting"] = $box
 }
-New-FolderBox $folderCard 0 'Carpetas vigiladas' 'Ahí busco instaladores viejos, duplicados y archivos grandes.' 'CarpetasVigiladas'
-New-FolderBox $folderCard 1 'Nunca tocar' 'Nada dentro de estas carpetas se limpia ni se sugiere.' 'Exclusiones'
 
 # Una al lado de la otra o, si la tarjeta es angosta, una debajo de la otra.
 function Set-FolderHalves {
@@ -2376,118 +2253,221 @@ function Set-FolderHalves {
         if ($half.Name -eq 'Mitad1') { $half.Location = if ($stacked) { New-Object Drawing.Point((S 22), (S 276)) } else { New-Object Drawing.Point(((S 46) + $width), (S 50)) } }
     }
 }
-$folderCard.Add_Resize({ Set-FolderHalves })
 
-# Datos.
-$dataCard = New-SettingsCard 'Datos y registro' "NitroSweep $appVersion · los datos se guardan en $dataFolder" 186
-$dataFlow = New-Flow 'None'
-$dataFlow.Location = New-Object Drawing.Point((S 14), (S 80))
-$openLog = New-Button 'Abrir registro' $G.Document $false $false
-$openLog.Add_Click({ if ([IO.File]::Exists($logFile)) { Start-AsUser "$env:SystemRoot\notepad.exe" ('"{0}"' -f $logFile) } else { Set-Status 'Todavía no hay registro.' } })
-$openData = New-Button 'Abrir carpeta de datos' $G.Folder $false $false
-$openData.Add_Click({ Start-Process explorer.exe -ArgumentList ('"{0}"' -f $dataFolder) })
-$forget = New-Button 'Olvidar lo aprendido' $G.Undo $false $false
-$forget.Add_Click({
-    if (Show-Dialog 'Olvidar lo aprendido' 'Vuelvo a sugerirte lo que descartaste y olvido qué categorías aceptás siempre. Tus ajustes no cambian.' 'Olvidar' 'Cancelar') {
-        Reset-Learning
-        Sync-SettingsPage
-        Set-Status 'Listo. Empiezo a aprender de cero.' 'accent'
+# Las tarjetas se arman recién al entrar o al usar el buscador: son 0,4 s que no hacen falta para abrir la ventana.
+function Build-SettingsPage {
+    if ($App.SettingsReady) { return }
+    $App.SettingsReady = $true
+    # Modo autónomo.
+    $script:autoCard = New-SettingsCard 'Modo autónomo' 'Qué hago solo, sin preguntarte.' 768
+    $UI.ChkAuto = New-Check 'Limpiar solo lo que está en nivel Automático, sin preguntar' 22 80
+    $UI.ChkAuto.Add_CheckedChanged({ if (-not $App.Filling) { Update-Setting 'AutoLimpieza' $this.Checked; Update-Home } })
+    $UI.ChkTray = New-Check 'Quedarme en la bandeja y arrancar con Windows' 22 112
+    $UI.ChkTray.Add_CheckedChanged({ if (-not $App.Filling) { Set-Autonomy $this.Checked } })
+    $trayNote = New-Label 'Mido el espacio libre cada 30 minutos, limpio cuando hace falta y te aviso con una notificación.' $Fonts.Small 'muted'
+    $trayNote.Location = New-Object Drawing.Point((S 42), (S 138))
+    $autoCard.Controls.AddRange(@($UI.ChkAuto, $UI.ChkTray, $trayNote))
+    New-NumberRow $autoCard 174 'Limpiar también cuando queden menos de' 'GB en el disco del sistema' 'UmbralGB' 1 2000
+    New-NumberRow $autoCard 212 'Vaciar de la Papelera lo que tenga más de' 'días (0 = nunca)' 'DiasPapelera' 0 365
+    New-NumberRow $autoCard 250 'Borrar definitivamente de la cuarentena después de' 'días' 'DiasCuarentena' 1 365
+    New-NumberRow $autoCard 288 'Sugerir archivos que no usás hace más de' 'días' 'DiasSinUso' 7 3650
+    $UI.ChkQuiet = New-Check 'No molestar mientras jugás, presentás o usás algo en pantalla completa' 22 330
+    $UI.ChkQuiet.Add_CheckedChanged({ if (-not $App.Filling) { Update-Setting 'NoMolestar' $this.Checked } })
+    $UI.ChkHotkey = New-Check 'Abrirme con Ctrl+Alt+L desde cualquier lado' 22 362
+    $UI.ChkHotkey.Add_CheckedChanged({ if (-not $App.Filling) { Update-Setting 'AtajoGlobal' $this.Checked; Set-HotKey $this.Checked } })
+    $UI.ChkAdmin = New-Check 'Abrirme siempre como administrador' 22 394
+    $UI.ChkAdmin.Add_CheckedChanged({ if (-not $App.Filling) { Set-AdminMode $this.Checked } })
+    $adminNote = New-Label 'Windows te pregunta una vez al abrirme, y no de nuevo por cada cosa. Desde la bandeja arranco sin ese permiso.' $Fonts.Small 'muted'
+    $adminNote.Location = New-Object Drawing.Point((S 42), (S 420))
+    $UI.ChkWeekly = New-Check 'Mandarme un resumen cada semana: lo que liberé, cómo viene el disco y qué creció' 22 464
+    $UI.ChkWeekly.Add_CheckedChanged({ if (-not $App.Filling) { Update-Setting 'ResumenSemanal' $this.Checked } })
+    $UI.ChkExplorer = New-Check 'Agregar «Analizar con NitroSweep» al clic derecho de las carpetas' 22 496
+    $UI.ChkExplorer.Add_CheckedChanged({
+        if ($App.Filling) { return }
+        if (-not $launcherPath) { Set-Status 'Esto funciona solo desde el programa compilado.' 'warn'; return }
+        try { Set-ExplorerMenu $this.Checked $launcherPath; Set-Status $(if ($this.Checked) { 'Listo: hacé clic derecho en una carpeta y elegí «Analizar con NitroSweep». En Windows 11 está en «Mostrar más opciones».' } else { 'Listo: lo quité del clic derecho.' }) 'accent' }
+        catch { Show-Error $_.Exception.Message }
+    })
+    $UI.ChkGemini = New-Check 'Que Gemini me ayude solo: al analizar, al abrir Arranque o Juegos y al terminar una partida' 22 528
+    $UI.ChkGemini.Add_CheckedChanged({ if (-not $App.Filling) { Update-Setting 'GeminiAyuda' $this.Checked; if ($this.Checked -and -not (Test-AssistantAlone (Get-Settings))) { Show-AssistantTerms; Sync-SettingsPage } } })
+    $UI.ChkMotion = New-Check 'Animaciones de la interfaz' 22 560
+    $UI.ChkMotion.Add_CheckedChanged({ if (-not $App.Filling) { Update-Setting 'Animaciones' $this.Checked; [Motion]::Off = -not $this.Checked } })
+    $UI.ChkPoint = New-Check 'Crear un punto de restauración de Windows antes de varios cambios que piden permiso' 22 592
+    $UI.ChkPoint.Add_CheckedChanged({ if (-not $App.Filling) { Update-Setting 'PuntoRestauracion' $this.Checked } })
+    $UI.ChkInstalls = New-Check 'Anotar qué deja cada programa que instalo, para quitarlo completo' 22 624
+    $UI.ChkInstalls.Add_CheckedChanged({ if (-not $App.Filling) { Update-Setting 'VigilarInstalaciones' $this.Checked; Set-InstallWatch $this.Checked } })
+    $languageLabel = New-Label $(if ([Idioma]::English) { 'Language' } else { 'Idioma · Language' }) $Fonts.Body
+    $languageLabel.Location = New-Object Drawing.Point((S 22), (S 664))
+    $UI.LanguageCombo = New-Combo 200
+    $UI.LanguageCombo.Location = New-Object Drawing.Point((S 170), (S 658)); $UI.LanguageCombo.AccessibleName = 'Idioma · Language'
+    foreach ($name in 'El de Windows', 'Español', 'English') { [void]$UI.LanguageCombo.Items.Add($name) }
+    $UI.LanguageCombo.Add_SelectedIndexChanged({
+        if ($App.Filling) { return }
+        Update-Setting 'Idioma' @('auto', 'es', 'en')[$this.SelectedIndex]
+        Set-Status 'Listo: cambio de idioma la próxima vez que me abras. Para que sea ahora, tocá Salir en el ícono de la bandeja y abrime de nuevo.' 'accent'
+    })
+    $letterLabel = New-Label 'Tamaño de la letra' $Fonts.Body
+    $letterLabel.Location = New-Object Drawing.Point((S 22), (S 704))
+    $UI.LetterCombo = New-Combo 200
+    $UI.LetterCombo.Location = New-Object Drawing.Point((S 170), (S 698)); $UI.LetterCombo.AccessibleName = 'Tamaño de la letra'
+    foreach ($name in 'Pequeña', 'Mediana', 'Grande') { [void]$UI.LetterCombo.Items.Add($name) }
+    $UI.LetterCombo.Add_SelectedIndexChanged({
+        if ($App.Filling) { return }
+        Update-Setting 'Letra' @('Pequena', 'Mediana', 'Grande')[$this.SelectedIndex]
+        $UI.ZoomTimer.Stop(); $UI.ZoomTimer.Start()
+    })
+    $letterNote = New-Label 'Además se adapta sola: en una ventana o pantalla más grande, crece todo junto.' $Fonts.Small 'muted'
+    $letterNote.Location = New-Object Drawing.Point((S 22), (S 734))
+    $autoCard.Controls.AddRange(@($letterLabel, $UI.LetterCombo, $letterNote))
+    $autoCard.Controls.AddRange(@($UI.ChkQuiet, $UI.ChkHotkey, $UI.ChkAdmin, $adminNote, $UI.ChkWeekly, $UI.ChkExplorer, $UI.ChkGemini, $UI.ChkMotion, $UI.ChkPoint, $UI.ChkInstalls, $languageLabel, $UI.LanguageCombo))
+
+    # Niveles por categoría.
+    $script:levelCard = New-SettingsCard 'Qué hacer con cada categoría' 'Automático: lo hago solo.  Sugerido: te lo muestro y decidís vos.  Nunca: no lo toco.' (84 + 38 * @($Categories.Keys | Where-Object { -not $Categories[$_].APedido }).Count)
+    $UI.LevelCombos = @{}
+    $y = 80
+    foreach ($key in $Categories.Keys) {
+        $info = $Categories[$key]
+        if ($info.APedido) { continue }
+        $name = New-Label $info.Nombre $Fonts.Body
+        $name.Location = New-Object Drawing.Point((S 22), (S ($y + 4)))
+        $kind = New-Label $(if ($info.Tipo -eq 'cache') { 'caché' } else { 'sugerencia' }) $Fonts.Small 'muted'
+        $kind.Location = New-Object Drawing.Point((S 270), (S ($y + 6)))
+        $combo = New-Combo 150
+        $combo.Name = $key; $combo.Tag = $kind
+        foreach ($level in $LevelNames.Keys) { if ($level -ne 'Automatico' -or -not $info.SoloPreguntar) { [void]$combo.Items.Add($LevelNames[$level]) } }
+        $combo.Location = New-Object Drawing.Point((S 370), (S $y))
+        $combo.Add_SelectedIndexChanged({
+            if ($App.Filling) { return }
+            $settings = Get-Settings
+            $chosen = [string]$this.SelectedItem
+            $settings.Niveles[$this.Name] = @($LevelNames.Keys | Where-Object { $LevelNames[$_] -eq $chosen })[0]
+            Save-Settings $settings
+            if ($App.Loaded) { Fill-CacheList }
+        })
+        $levelCard.Controls.AddRange(@($name, $kind, $combo))
+        $UI.LevelCombos[$key] = $combo
+        $y += 38
     }
-})
-$dataFlow.Controls.AddRange(@($openLog, $openData, $forget))
-$dataFlow2 = New-Flow 'None'
-$dataFlow2.Location = New-Object Drawing.Point((S 14), (S 128))
-$monthly = New-Button 'Ver el historial' $G.Chart $false $false
-$monthly.Add_Click({ Show-Page 'Historial' })
-$export = New-Button 'Exportar ajustes' $G.Save $false $false
-$export.Add_Click({
-    $dialog = New-Object Windows.Forms.SaveFileDialog
-    $dialog.Filter = 'Ajustes de NitroSweep (*.json)|*.json'
-    $dialog.FileName = 'NitroSweep - ajustes.json'
-    if ($dialog.ShowDialog($form) -ne 'OK') { return }
-    try { Export-AppSettings $dialog.FileName; Set-Status 'Guardé tus ajustes y lo aprendido.' 'accent' } catch { Show-Error $_.Exception.Message }
-})
-$import = New-Button 'Importar ajustes' $G.Folder $false $false
-$import.Add_Click({
-    $dialog = New-Object Windows.Forms.OpenFileDialog
-    $dialog.Filter = 'Ajustes de NitroSweep (*.json)|*.json'
-    if ($dialog.ShowDialog($form) -ne 'OK') { return }
-    if (-not (Show-Dialog 'Importar ajustes' 'Reemplazo tus ajustes y lo aprendido por los del archivo. Las rutas que no existan en esta computadora se ignoran.' 'Importar' 'Cancelar')) { return }
-    try {
-        $settings = Import-AppSettings $dialog.FileName
+
+    # Carpetas.
+    $script:folderCard = New-SettingsCard 'Carpetas' '' 280
+    New-FolderBox $folderCard 0 'Carpetas vigiladas' 'Ahí busco instaladores viejos, duplicados y archivos grandes.' 'CarpetasVigiladas'
+    New-FolderBox $folderCard 1 'Nunca tocar' 'Nada dentro de estas carpetas se limpia ni se sugiere.' 'Exclusiones'
+
+    $folderCard.Add_Resize({ Set-FolderHalves })
+
+    # Datos.
+    $script:dataCard = New-SettingsCard 'Datos y registro' "NitroSweep $appVersion · los datos se guardan en $dataFolder" 186
+    $dataFlow = New-Flow 'None'
+    $dataFlow.Location = New-Object Drawing.Point((S 14), (S 80))
+    $openLog = New-Button 'Abrir registro' $G.Document $false $false
+    $openLog.Add_Click({ if ([IO.File]::Exists($logFile)) { Start-AsUser "$env:SystemRoot\notepad.exe" ('"{0}"' -f $logFile) } else { Set-Status 'Todavía no hay registro.' } })
+    $openData = New-Button 'Abrir carpeta de datos' $G.Folder $false $false
+    $openData.Add_Click({ Start-Process explorer.exe -ArgumentList ('"{0}"' -f $dataFolder) })
+    $forget = New-Button 'Olvidar lo aprendido' $G.Undo $false $false
+    $forget.Add_Click({
+        if (Show-Dialog 'Olvidar lo aprendido' 'Vuelvo a sugerirte lo que descartaste y olvido qué categorías aceptás siempre. Tus ajustes no cambian.' 'Olvidar' 'Cancelar') {
+            Reset-Learning
+            Sync-SettingsPage
+            Set-Status 'Listo. Empiezo a aprender de cero.' 'accent'
+        }
+    })
+    $dataFlow.Controls.AddRange(@($openLog, $openData, $forget))
+    $dataFlow2 = New-Flow 'None'
+    $dataFlow2.Location = New-Object Drawing.Point((S 14), (S 128))
+    $monthly = New-Button 'Ver el historial' $G.Chart $false $false
+    $monthly.Add_Click({ Show-Page 'Historial' })
+    $export = New-Button 'Exportar ajustes' $G.Save $false $false
+    $export.Add_Click({
+        $dialog = New-Object Windows.Forms.SaveFileDialog
+        $dialog.Filter = 'Ajustes de NitroSweep (*.json)|*.json'
+        $dialog.FileName = 'NitroSweep - ajustes.json'
+        if ($dialog.ShowDialog($form) -ne 'OK') { return }
+        try { Export-AppSettings $dialog.FileName; Set-Status 'Guardé tus ajustes y lo aprendido.' 'accent' } catch { Show-Error $_.Exception.Message }
+    })
+    $import = New-Button 'Importar ajustes' $G.Folder $false $false
+    $import.Add_Click({
+        $dialog = New-Object Windows.Forms.OpenFileDialog
+        $dialog.Filter = 'Ajustes de NitroSweep (*.json)|*.json'
+        if ($dialog.ShowDialog($form) -ne 'OK') { return }
+        if (-not (Show-Dialog 'Importar ajustes' 'Reemplazo tus ajustes y lo aprendido por los del archivo. Las rutas que no existan en esta computadora se ignoran.' 'Importar' 'Cancelar')) { return }
+        try {
+            $settings = Import-AppSettings $dialog.FileName
+            Sync-SettingsPage
+            Set-Autonomy ([bool]$settings.Bandeja)
+            Set-HotKey ([bool]$settings.AtajoGlobal)
+            Set-Status 'Listo, importé los ajustes.' 'accent'
+            Start-ImportedTweaks $dialog.FileName
+        } catch { Show-Error $_.Exception.Message }
+    })
+    $dataFlow2.Controls.AddRange(@($monthly, $export, $import))
+    $dataCard.Controls.AddRange(@($dataFlow, $dataFlow2))
+
+    # IA local: opcional, se instala y desinstala desde acá.
+    $script:aiCard = New-SettingsCard 'IA local' 'Opcional. Aprende qué sugerencias aceptás y elige el mejor momento para limpiar. Funciona sin internet.' 196
+    $UI.ModelStatus = New-Label '' $Fonts.Body
+    $UI.ModelStatus.Location = New-Object Drawing.Point((S 22), (S 84))
+    $UI.ModelDetail = New-Label '' $Fonts.Small 'muted'
+    $UI.ModelDetail.Location = New-Object Drawing.Point((S 22), (S 108))
+    $aiFlow = New-Flow 'None'
+    $aiFlow.Location = New-Object Drawing.Point((S 14), (S 147))
+    $UI.AiInstall = New-Button 'Instalar la IA' $G.Robot $true
+    $UI.AiInstall.Add_Click({
+        try { Install-AIEngine } catch { Show-Error $_.Exception.Message; return }
         Sync-SettingsPage
-        Set-Autonomy ([bool]$settings.Bandeja)
-        Set-HotKey ([bool]$settings.AtajoGlobal)
-        Set-Status 'Listo, importé los ajustes.' 'accent'
-        Start-ImportedTweaks $dialog.FileName
-    } catch { Show-Error $_.Exception.Message }
-})
-$dataFlow2.Controls.AddRange(@($monthly, $export, $import))
-$dataCard.Controls.AddRange(@($dataFlow, $dataFlow2))
+        Set-Status 'IA local instalada. Aprende de cada sugerencia que aceptes o descartes.' 'accent'
+    })
+    $UI.AiUninstall = New-Button 'Desinstalar la IA' $G.Remove $false
+    $UI.AiUninstall.Add_Click({
+        if (-not (Show-Dialog 'Desinstalar la IA' 'Borro el modelo y todo lo que aprendió. Las sugerencias vuelven a ordenarse solo con reglas y la limpieza automática pasa a ser una vez por semana.' 'Desinstalar' 'Cancelar')) { return }
+        try { Uninstall-AIEngine } catch { Show-Error $_.Exception.Message; return }
+        Sync-SettingsPage
+        Set-Status 'Listo, desinstalé la IA local.' 'accent'
+    })
+    $aiFlow.Controls.AddRange(@($UI.AiInstall, $UI.AiUninstall))
+    $aiCard.Controls.AddRange(@($UI.ModelStatus, $UI.ModelDetail, $aiFlow))
 
-# IA local: opcional, se instala y desinstala desde acá.
-$aiCard = New-SettingsCard 'IA local' 'Opcional. Aprende qué sugerencias aceptás y elige el mejor momento para limpiar. Funciona sin internet.' 196
-$UI.ModelStatus = New-Label '' $Fonts.Body
-$UI.ModelStatus.Location = New-Object Drawing.Point((S 22), (S 84))
-$UI.ModelDetail = New-Label '' $Fonts.Small 'muted'
-$UI.ModelDetail.Location = New-Object Drawing.Point((S 22), (S 108))
-$aiFlow = New-Flow 'None'
-$aiFlow.Location = New-Object Drawing.Point((S 14), (S 147))
-$UI.AiInstall = New-Button 'Instalar la IA' $G.Robot $true
-$UI.AiInstall.Add_Click({
-    try { Install-AIEngine } catch { Show-Error $_.Exception.Message; return }
-    Sync-SettingsPage
-    Set-Status 'IA local instalada. Aprende de cada sugerencia que aceptes o descartes.' 'accent'
-})
-$UI.AiUninstall = New-Button 'Desinstalar la IA' $G.Remove $false
-$UI.AiUninstall.Add_Click({
-    if (-not (Show-Dialog 'Desinstalar la IA' 'Borro el modelo y todo lo que aprendió. Las sugerencias vuelven a ordenarse solo con reglas y la limpieza automática pasa a ser una vez por semana.' 'Desinstalar' 'Cancelar')) { return }
-    try { Uninstall-AIEngine } catch { Show-Error $_.Exception.Message; return }
-    Sync-SettingsPage
-    Set-Status 'Listo, desinstalé la IA local.' 'accent'
-})
-$aiFlow.Controls.AddRange(@($UI.AiInstall, $UI.AiUninstall))
-$aiCard.Controls.AddRange(@($UI.ModelStatus, $UI.ModelDetail, $aiFlow))
+    # Actualizaciones y proyecto.
+    $App.ForAll = [bool]$captureDir
+    if ($launcherPath -and -not $captureDir) { $kind = Get-InstallKind $launcherPath; $App.ForAll = $kind.Tipo -eq 'Inno' -and $kind.Todos }
+    $script:updateCard = New-SettingsCard 'Actualizaciones' "Tenés la versión $appVersion. Las versiones nuevas se publican en GitHub." 250
+    $UI.ChkUpdate = New-Check 'Actualizarme sola cuando salga una versión nueva' 22 80
+    $UI.ChkUpdate.Add_CheckedChanged({ if (-not $App.Filling) { Update-Setting 'ActualizarSolo' $this.Checked } })
+    $updateNote = New-Label 'Me fijo al abrirme y cada 5 minutos. Espero a quedar libre y la instalo sola. Si lo apagás, te aviso igual y la instalás vos.' $Fonts.Small 'muted'
+    $updateNote.Location = New-Object Drawing.Point((S 42), (S 106))
+    $updateFlow = New-Flow 'None'
+    $updateFlow.Location = New-Object Drawing.Point((S 14), (S 152))
+    $checkNow = New-Button 'Buscar ahora' $G.Refresh $false $false
+    $checkNow.Add_Click({
+        if (-not $launcherPath) { Set-Status 'Las actualizaciones funcionan solo desde el programa compilado.' 'warn'; return }
+        Start-UpdateCheck $true
+    })
+    $repoLink = New-Object Windows.Forms.LinkLabel
+    $repoLink.Text = ($repoUrl -replace '^https://', '')
+    $repoLink.AutoSize = $true; $repoLink.Font = $Fonts.Body; $repoLink.UseMnemonic = $false
+    $repoLink.LinkBehavior = 'HoverUnderline'
+    $repoLink.Margin = Pad 14 9 0 0
+    $repoLink.Add_LinkClicked({ Start-AsUser $repoUrl })
+    $newsButton = New-Button 'Novedades' $G.Info $false $false
+    $newsButton.Add_Click({ Show-News '' })
+    $backButton = New-Button 'Volver a la anterior' $G.Undo $false $false
+    $backButton.Add_Click({ Start-Rollback })
+    $updateFlow.Controls.AddRange(@($checkNow, $newsButton, $repoLink))
+    $moveFlow = New-Flow 'None'
+    $moveFlow.Location = New-Object Drawing.Point((S 14), (S 196))
+    $moveFlow.Controls.Add($backButton)
+    if ($App.ForAll) {
+        # En Archivos de programa Windows pide permiso en cada versión; en la carpeta del usuario, nunca.
+        $moveButton = New-Button 'Actualizarme sin pedir permiso' $G.Bolt $false $false
+        $moveButton.Add_Click({ Start-InstallMove })
+        $moveFlow.Controls.Add($moveButton)
+    }
+    $updateCard.Controls.AddRange(@($UI.ChkUpdate, $updateNote, $updateFlow, $moveFlow))
 
-# Actualizaciones y proyecto.
-$App.ForAll = [bool]$captureDir
-if ($launcherPath -and -not $captureDir) { $kind = Get-InstallKind $launcherPath; $App.ForAll = $kind.Tipo -eq 'Inno' -and $kind.Todos }
-$updateCard = New-SettingsCard 'Actualizaciones' "Tenés la versión $appVersion. Las versiones nuevas se publican en GitHub." 250
-$UI.ChkUpdate = New-Check 'Actualizarme sola cuando salga una versión nueva' 22 80
-$UI.ChkUpdate.Add_CheckedChanged({ if (-not $App.Filling) { Update-Setting 'ActualizarSolo' $this.Checked } })
-$updateNote = New-Label 'Me fijo al abrirme y cada 5 minutos. Espero a quedar libre y la instalo sola. Si lo apagás, te aviso igual y la instalás vos.' $Fonts.Small 'muted'
-$updateNote.Location = New-Object Drawing.Point((S 42), (S 106))
-$updateFlow = New-Flow 'None'
-$updateFlow.Location = New-Object Drawing.Point((S 14), (S 152))
-$checkNow = New-Button 'Buscar ahora' $G.Refresh $false $false
-$checkNow.Add_Click({
-    if (-not $launcherPath) { Set-Status 'Las actualizaciones funcionan solo desde el programa compilado.' 'warn'; return }
-    Start-UpdateCheck $true
-})
-$repoLink = New-Object Windows.Forms.LinkLabel
-$repoLink.Text = ($repoUrl -replace '^https://', '')
-$repoLink.AutoSize = $true; $repoLink.Font = $Fonts.Body; $repoLink.UseMnemonic = $false
-$repoLink.LinkBehavior = 'HoverUnderline'
-$repoLink.Margin = Pad 14 9 0 0
-$repoLink.Add_LinkClicked({ Start-AsUser $repoUrl })
-$newsButton = New-Button 'Novedades' $G.Info $false $false
-$newsButton.Add_Click({ Show-News '' })
-$backButton = New-Button 'Volver a la anterior' $G.Undo $false $false
-$backButton.Add_Click({ Start-Rollback })
-$updateFlow.Controls.AddRange(@($checkNow, $newsButton, $repoLink))
-$moveFlow = New-Flow 'None'
-$moveFlow.Location = New-Object Drawing.Point((S 14), (S 196))
-$moveFlow.Controls.Add($backButton)
-if ($App.ForAll) {
-    # En Archivos de programa Windows pide permiso en cada versión; en la carpeta del usuario, nunca.
-    $moveButton = New-Button 'Actualizarme sin pedir permiso' $G.Bolt $false $false
-    $moveButton.Add_Click({ Start-InstallMove })
-    $moveFlow.Controls.Add($moveButton)
+    Add-Stack $UI.SettingsScroll @($autoCard, (New-Box 'Top' 14), $aiCard, (New-Box 'Top' 14), $levelCard, (New-Box 'Top' 14), $folderCard, (New-Box 'Top' 14), $updateCard, (New-Box 'Top' 14), $dataCard)
+    Set-Colors $UI.SettingsScroll
+    Sync-SettingsPage
 }
-$updateCard.Controls.AddRange(@($UI.ChkUpdate, $updateNote, $updateFlow, $moveFlow))
-
-Add-Stack $scroll @($autoCard, (New-Box 'Top' 14), $aiCard, (New-Box 'Top' 14), $levelCard, (New-Box 'Top' 14), $folderCard, (New-Box 'Top' 14), $updateCard, (New-Box 'Top' 14), $dataCard)
-Add-Stack $page @($header.Panel, $scroll)
 
 [Splash]::Report(0.85, '')
 # ---------------------------------------------------------------- Menús contextuales
@@ -2616,6 +2596,7 @@ function Switch-Page([string]$name) {
     if ($name -eq 'Disco') { Update-DriveCombo; Update-RecycleCard; Update-VDiskCard; Update-MovedCard; Update-WinSpaceCard; Update-HealthCard; Update-AIFoldersCard }
     if ($name -eq 'Inicio') { Update-Home }
     if ($name -eq 'Historial') { Update-HistoryPage }
+    if ($name -eq 'Ajustes') { Build-SettingsPage }
     if ($name -eq 'Aplicaciones') { if ($App.AppsStale) { Fill-AppList } else { Update-AppIcons } }
     if ($name -eq 'Arranque') { Update-StartupIcons; if (-not $captureDir) { Watch-StartupPage; $UI.StartupTimer.Start() }; if (@($App.Startup | Where-Object { $_.Encendido }).Count) { [void](Start-GeminiReview 'arranque') } }
     if ($name -eq 'Optimizar') { Open-TweakPage; [void](Start-GeminiReview 'optimizar') }
@@ -4778,6 +4759,7 @@ function Get-SearchIndex {
     foreach ($program in @($App.Apps | Where-Object { $_ })) { @{ Nombre = $program.Nombre; Donde = 'Aplicaciones'; Claves = $program.Editor; Dato = $program; Hacer = { param($d) Open-AppRow $d } } }
     foreach ($program in @($App.Startup | Where-Object { $_ })) { @{ Nombre = $program.Nombre; Donde = 'Arranque'; Claves = ''; Dato = $program.Nombre; Hacer = { param($d) Open-StartupRow $d } } }
     # Cada casilla de Ajustes, sin anotarlas una por una.
+    $null = Build-SettingsPage
     $boxes = { param($parent) foreach ($child in $parent.Controls) { if ($child -is [ModernCheck]) { $child } else { & $boxes $child } } }
     foreach ($check in @(& $boxes $UI.Pages['Ajustes'])) { if ($check.Text) { @{ Nombre = $check.Text; Donde = 'Ajustes'; Claves = ''; Dato = $check; Hacer = { param($d) Open-Setting $d } } } }
 }
@@ -8334,6 +8316,7 @@ function Show-NewsIfUpdated {
 # ---- Ajustes
 
 function Sync-SettingsPage {
+    if (-not $App.SettingsReady) { return }
     $App.Filling = $true
     $settings = Get-Settings
     $UI.ChkAuto.Checked = [bool]$settings.AutoLimpieza
@@ -8350,7 +8333,6 @@ function Sync-SettingsPage {
     $UI.LetterCombo.SelectedIndex = @{ Pequena = 0; Grande = 2 }[[string]$settings.Letra] -as [int]
     if ([string]$settings.Letra -notin 'Pequena', 'Grande') { $UI.LetterCombo.SelectedIndex = 1 }
     $UI.LanguageCombo.SelectedIndex = [Math]::Max(0, [array]::IndexOf(@('auto', 'es', 'en'), [string]$settings.Idioma))
-    Update-ExplorerLabel $launcherPath
     $UI.ChkExplorer.Checked = Test-ExplorerMenu
     $model = Get-ModelStatus
     $UI.AiInstall.Visible = -not $model.Instalada
@@ -8718,7 +8700,7 @@ function Set-UiZoom([double]$zoom) {
         # Lo que se guardó en píxeles.
         $times = $zoom / $was
         foreach ($page in @($App.PageLeast.Keys)) { $App.PageLeast[$page] = $App.PageLeast[$page] * $times }
-        foreach ($kept in @($App.CardRows.Values)) { $kept.Height *= $times; foreach ($row in $kept.Rows) { $row.Top *= $times; foreach ($entry in $row.Items) { $entry.Shift *= $times } } }
+        [Maker]::ZoomCards($times)
         $App.LabelRoom.Clear(); $App.SubWide.Clear(); $App.Shaped.Clear(); $App.NavEach = $null
         $script:tuneWidth = [Math]::Max($UI.TweakTune.GetPreferredSize([Drawing.Size]::Empty).Width, $UI.TweakOff.GetPreferredSize([Drawing.Size]::Empty).Width)
         $UI.TweakTune.Width = $tuneWidth; $UI.TweakOff.Width = $tuneWidth
@@ -9182,7 +9164,7 @@ $dark = if ($null -ne $startSettings.TemaOscuro) { [bool]$startSettings.TemaOscu
 $App.Filling = $true
 Set-Theme $dark
 $App.Filling = $false
-Sync-SettingsPage
+Update-ExplorerLabel $launcherPath
 Set-AppView $startSettings.VistaAplicaciones
 Set-DiskView $startSettings.VistaDisco
 Set-TweakView $startSettings.VistaOptimizar
