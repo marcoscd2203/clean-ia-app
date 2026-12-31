@@ -7332,6 +7332,59 @@ public static class Engine
         return gone;
     }
 
+    private static System.Text.RegularExpressions.Regex Rule(string text) { return new System.Text.RegularExpressions.Regex(text, System.Text.RegularExpressions.RegexOptions.IgnoreCase); }
+    private static readonly System.Text.RegularExpressions.Regex inBrackets = Rule(@"\([^)]*\)"), versionPart = Rule(@"\b(versi[oó]n|version|v)?\s*\d+(\.\d+)+\S*"),
+        bitsPart = Rule(@"\b(x64|x86|64-bit|32-bit)\b"), spaces = Rule(@"\s+"), innoTail = Rule("_is1$"), installerName = Rule("^(unins|uninst|setup|update)"),
+        companyWords = Rule(@"\b(inc|llc|ltd|limited|corp|corporation|co|gmbh|s\.?a\.?|s\.?r\.?l\.?|bv|ab|team|the|project|foundation|technologies|company)\b\.?");
+
+    // El nombre de una aplicación sin versión, bits ni aclaraciones entre paréntesis.
+    public static string CleanName(string name)
+    {
+        if (name == null) return "";
+        string clean = spaces.Replace(bitsPart.Replace(versionPart.Replace(inBrackets.Replace(name, " "), " "), " "), " ").Trim(' ', '-', '_');
+        return clean.Length > 0 ? clean : name.Trim();
+    }
+
+    public static string CompanyToken(string publisher) { return Token(companyWords.Replace(publisher ?? "", " ")); }
+
+    // Con qué nombres se reconoce lo que es de una aplicación: seguros, probables y de su empresa.
+    public sealed class AppNames { public string[] Strong, Weak, Company; }
+
+    public static AppNames Identity(string shortName, string key, bool store, string publisher, string folder, string[] programs, string[] roots, string[] generic)
+    {
+        var skip = new HashSet<string>(generic, StringComparer.OrdinalIgnoreCase);
+        var strong = new List<string>(); var weak = new List<string>(); var company = new List<string>();
+        strong.Add(Token(shortName));
+        if (!store && !(key ?? "").StartsWith("{", StringComparison.Ordinal)) strong.Add(Token(CleanName(innoTail.Replace(key ?? "", ""))));
+        company.Add(CompanyToken(publisher));
+        if (!store && !string.IsNullOrEmpty(folder))
+            foreach (string root in roots)
+            {
+                if (string.IsNullOrEmpty(root) || !folder.StartsWith(root + "\\", StringComparison.OrdinalIgnoreCase)) continue;
+                var parts = new List<string>();
+                foreach (string part in folder.Substring(root.Length + 1).Split('\\')) { string token = Token(part); if (!skip.Contains(token)) parts.Add(token); }
+                if (parts.Count >= 1) weak.Add(parts[parts.Count - 1]);
+                if (parts.Count >= 2) company.Add(parts[0]);
+                break;
+            }
+        foreach (string program in programs) weak.Add(Token(Path.GetFileNameWithoutExtension(program)));
+        var sure = Useful(strong, skip, null);
+        return new AppNames { Strong = sure.ToArray(), Weak = Useful(weak, skip, sure).ToArray(), Company = Useful(company, null, null).ToArray() };
+    }
+
+    // Sin los que no dicen nada: muy cortos, genéricos o de un instalador. Las empresas solo se filtran por largo.
+    private static List<string> Useful(List<string> names, HashSet<string> skip, List<string> known)
+    {
+        var good = new List<string>();
+        foreach (string name in names)
+        {
+            if (name.Length < 3 || good.Contains(name) || (known != null && known.Contains(name))) continue;
+            if (skip != null && (skip.Contains(name) || installerName.IsMatch(name))) continue;
+            good.Add(name);
+        }
+        return good;
+    }
+
     // El nombre reducido a letras y números: lo mismo que ConvertTo-AppToken.
     public static string Token(string text)
     {

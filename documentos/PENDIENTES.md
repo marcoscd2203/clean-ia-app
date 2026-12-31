@@ -13,7 +13,13 @@ en [`TRASPASO.md`](TRASPASO.md).
 
 ## 1. Publicación
 
-La **2.36.6** (rama `claude/motor-csharp-4`) está en marcha: acelera la apertura de la ventana. Cómo está hecha y lo medido: TRASPASO, «2.36.6».
+La **2.36.7** (rama `claude/motor-csharp-5`) está en marcha: acelera el análisis. Cómo está hecha y lo medido: TRASPASO, «2.36.7».
+
+- [x] Nombres, identidad de cada aplicación y programas desaparecidos en C#: 611 comparaciones, iguales.
+- [ ] Atajos del menú Inicio (0,14 s) y lista de aplicaciones de Windows (0,18 s): casi todo es espera de Windows.
+- [ ] Pasar las pruebas en GitHub y publicar.
+
+La **2.36.6** (PR 82) está fusionada y etiquetada: acelera la apertura de la ventana. Cómo está hecha y lo medido: TRASPASO, «2.36.6».
 
 - [x] Ajustes se arma recién al entrar o al usar el buscador: la ventana queda lista 0,4 s antes.
 - [x] El reacomodo de sus tarjetas en C#: 997 controles comparados, iguales.
@@ -192,7 +198,7 @@ La **2.15.0** (20/12, PR 31) está publicada y firmada, con Defender sin detecci
 - [x] Capturas de la página web rehechas con la 2.33.1 y datos de ejemplo (29/12): Rendimiento, Optimizar, Juegos, Diagnóstico, Limpieza y Herramientas. Cómo: TRASPASO, sección de próximos pasos.
 - [x] Alta en Google Search Console: `https://nitrosweep.github.io/` verificada por el usuario el 21/12 con la etiqueta HTML de `index.html` (no sacarla).
 - [ ] Ver si Google ya muestra la página (`site:nitrosweep.github.io`). El usuario envió `sitemap.xml` y pidió la indexación el 21/12. El mapa figuraba «No se ha podido obtener», sin lectura todavía; el archivo responde bien. Si sigue así después del 4/1/2027, revisarlo.
-- [ ] Capturas de Inicio, Limpieza y Aplicaciones con datos de ejemplo: las de `--captura` muestran datos reales y no se pueden usar.
+- [x] Capturas de Inicio, Limpieza y Aplicaciones con datos de ejemplo. _Hechas el 30/12 en una copia aislada con un análisis inventado; las de `--captura` siguen mostrando datos reales y no se pueden usar._
 - [x] Medir los FPS de un juego de verdad: necesita que el usuario acepte el permiso de Windows. Lo demás de esa función está probado con datos armados. _Probado por el usuario (29/12)._
 - [x] Ver la medición del arranque después de reiniciar la PC con la 2.14.0 instalada. _Probado por el usuario (29/12)._
 - [ ] Ver la batería en una notebook: se probó con un informe de ejemplo.
@@ -201,7 +207,7 @@ La **2.13.0** cambia el nombre a **NitroSweep PC Optimizer** (elegido por el usu
 
 - [ ] Opcional: pegar en Cloudflare el Worker con el nombre nuevo en sus instrucciones. Si no se pega, no se rompe nada.
 - [x] Ver el ícono, las animaciones y el menú Inicio en la PC del usuario después de actualizarse: Windows puede mostrar el ícono viejo hasta renovar su caché. _Probado por el usuario (29/12)._
-- [ ] Rehacer las capturas del README con datos de ejemplo: muestran el nombre anterior y la 2.8.2.
+- [x] Rehacer las capturas del README con datos de ejemplo. _Hecho el 30/12: las diez, con el nombre nuevo._
 - [ ] Revisar los registros de marcas. Solo se buscó en la web, en GitHub y en los dominios: `nitrosweep.com` y `.app` figuraban sin registrar el 20/12.
 - [ ] Para que se encuentre en Google: sitios de descargas. _Descripción, etiquetas y página propia: hechas el 20/12._
 

@@ -372,6 +372,14 @@ usuarios. No hay forma de frenarlo después.
 - La espera la hace la versión instalada, no la nueva: el arreglo se nota recién en la actualización que sigue a la 2.10.1.
 - GitHub da 60 consultas por hora sin cuenta a cada conexión. Si se agotan, la app espera 15 minutos y vuelve a probar: pasó con la 2.10.1. Al probar, usar `gh` (con cuenta) y no `Invoke-RestMethod` a su API.
 
+### 2.36.7: el análisis en C#, otra parte
+
+- **`Engine.CleanName`**, **`Engine.CompanyToken`** y **`Engine.Identity`** reemplazan el interior de `Get-CleanAppName`, `Get-PublisherToken` y `Get-AppIdentity`. `Get-GonePrograms` junta los registros en listas con tipo.
+- **`Get-StoreApps`** pide `InstallLocation` una sola vez por aplicación: Windows la calcula en cada lectura.
+- **Medido en caliente, alternando versiones, con 104 aplicaciones:** búsqueda de restos de 0,28 a 0,15 s; inventario de 0,91 a 0,80 s.
+- **Comparado con lo anterior:** 611 nombres e identidades, 44 programas desaparecidos y la lista de la Tienda: iguales.
+- **Lo que queda del análisis:** `Engine.ModelsUsed` 0,29 s (lee workflows e imágenes), `Engine.StartEntries` 0,18, `Engine.Shortcuts` 0,14 y `Get-AppxPackage` 0,10. Ya es C# o Windows contestando.
+
 ### 2.36.6: la ventana abre antes
 
 - **`Build-SettingsPage`** arma las tarjetas de Ajustes la primera vez que se entra (`Switch-Page`) o que se abre el buscador, que lista sus casillas. Hasta entonces `Sync-SettingsPage` y `Update-Shape` no hacen
@@ -895,13 +903,15 @@ Todo está en `Cuidado.ps1` y se ve en Diagnóstico (`Get-CareDiagnosis`), Suger
 
 ## 7. Qué sigue
 
-0. Las capturas del README se rehacen con datos de ejemplo (copia aislada), nunca con los reales.
+0. Las capturas del README se rehacen con datos de ejemplo (copia aislada), nunca con los reales. Cómo: en la copia se cambia el texto de `$refreshWork` por uno que devuelve filas inventadas, y las unidades de
+   `Update-DrivesCard`, `Update-DriveCombo` y `Update-Home` por unidades inventadas; el historial y el registro se escriben en su carpeta de datos. **Arranque se vuelve a leer al entrar**: hay que reponer la lista
+   inventada antes de guardar la imagen, porque si no salen los programas reales. Mirar cada imagen antes de subirla.
 
 1. **Terminar de probar la 2.33.0:** limpieza a fondo, cartel del programa de imágenes sobre un juego, Resizable BAR y optimizador de discos. La lista
    está en la sección 1 de [`PENDIENTES.md`](PENDIENTES.md). Las funciones de las versiones anteriores ya las probó el usuario (29/12).
 2. **Capturas del README:** muestran la 2.8.2. Las de la página web ya están al día. Se hacen con una copia del código fuera del repo: otra carpeta de datos en
    `Motor.ps1` y, en el bloque de `--captura`, `CacheRows` y los ajustes de `Tune` y `Tweaks` con ejemplos, y `Suggestions`, `Apps`, `Startup` y `Limits` vacíos. Con
-   `--escala 1.25` salen de 1457 × 903. Inicio, Aplicaciones, Arranque y Disco todavía no tienen datos de ejemplo.
+   `--escala 1.25` salen de 1457 × 903.
 3. **Motor más liviano (aprobado el 30/12; las primeras partes van en la 2.36.3 y la 2.36.4):** pasar de PowerShell a C# por etapas: análisis y limpieza, optimizador y juegos, y la ventana.
    La app no usa Python. El ahorro grande de memoria llega recién cuando no haga falta cargar PowerShell.
 3. **Respaldar la clave de los Releases** fuera de la PC (lo hace el usuario).
