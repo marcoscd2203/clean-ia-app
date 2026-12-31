@@ -33,7 +33,8 @@ UsedUserAreasWarning=no
 
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
-MinVersion=10.0
+; 1607: la primera que admite .NET Framework 4.8, que es el que se baja si falta, y trae PowerShell 5.1.
+MinVersion=10.0.14393
 
 OutputDir=..
 OutputBaseFilename=Setup-Clean-IA-App-{#AppVersion}
@@ -67,8 +68,8 @@ en.NeedsAll=This PC has everything it needs. There is nothing to install.
 en.NeedOk=Installed
 en.NeedMissing=Missing
 en.NeedOptional=Missing (optional)
-en.NeedWindows=Windows 10 or 11, 64-bit
-en.NeedNet=.NET Framework 4.6 or later
+en.NeedWindows=Windows 10 (1607 or later) or 11, 64-bit
+en.NeedNet=.NET Framework 4.7.2 or later
 en.NeedShell=Windows PowerShell 5.1
 en.NeedMedia=Windows media features: to compare videos
 en.NeedWebp=WebP photos: to find similar photos
@@ -93,8 +94,8 @@ es.NeedsAll=Esta PC tiene todo lo necesario. No hace falta instalar nada.
 es.NeedOk=Instalado
 es.NeedMissing=Falta
 es.NeedOptional=Falta (opcional)
-es.NeedWindows=Windows 10 u 11 de 64 bits
-es.NeedNet=.NET Framework 4.6 o posterior
+es.NeedWindows=Windows 10 (1607 o posterior) u 11, de 64 bits
+es.NeedNet=.NET Framework 4.7.2 o posterior
 es.NeedShell=Windows PowerShell 5.1
 es.NeedMedia=Funciones multimedia de Windows: para comparar videos
 es.NeedWebp=Fotos WebP: para buscar fotos parecidas
@@ -183,11 +184,12 @@ var
   NetPage: TDownloadWizardPage;
   WebpRow, HeifRow, WingetRow, MediaRow, FansRow: Integer;
 
+// 461808 es la 4.7.2: la pide el lector de ventiladores (LibreHardwareMonitor). Windows la trae desde la 1803.
 function HasNet(): Boolean;
 var
   Release: Cardinal;
 begin
-  Result := RegQueryDWordValue(HKLM64, 'SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full', 'Release', Release) and (Release >= 393295);
+  Result := RegQueryDWordValue(HKLM64, 'SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full', 'Release', Release) and (Release >= 461808);
 end;
 
 function HasShell(): Boolean;

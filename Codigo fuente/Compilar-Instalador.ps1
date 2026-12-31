@@ -128,11 +128,11 @@ CREATE TABLE ``RegLocator`` (``Signature_`` CHAR(72) NOT NULL, ``Root`` SHORT NO
     Add-Row 'LaunchCondition' @('Condition','Description') @(
         'NOT NEWERVERSIONDETECTED','Ya hay instalada una versión más nueva de NitroSweep.')
     # Lo mismo que mira el instalador .exe. «Installed» delante: sin eso, faltando algo tampoco se podría desinstalar.
-    # Un número del registro llega como «#393295», y así se compara como texto: por eso .NET lleva los seis dígitos.
+    # Un número del registro llega como «#461808», y así se compara como texto: por eso .NET lleva los seis dígitos.
     # Tipo 18: el valor tal cual, en el registro de 64 bits.
     foreach ($need in @(
         @('WINDOWSMAJOR','SOFTWARE\Microsoft\Windows NT\CurrentVersion','CurrentMajorVersionNumber','Installed OR WINDOWSMAJOR','NitroSweep necesita Windows 10 u 11.'),
-        @('NETRELEASE','SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full','Release','Installed OR NETRELEASE >= "#393295"','Falta .NET Framework 4.6 o posterior. El instalador Setup-NitroSweep .exe lo descarga solo.'),
+        @('NETRELEASE','SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full','Release','Installed OR NETRELEASE >= "#461808"','Falta .NET Framework 4.7.2 o posterior. El instalador Setup-NitroSweep .exe lo descarga solo.'),
         @('POWERSHELLVERSION','SOFTWARE\Microsoft\PowerShell\3\PowerShellEngine','PowerShellVersion','Installed OR POWERSHELLVERSION >< "5.1"','Falta Windows PowerShell 5.1, que viene con Windows 10 y 11.'))) {
         Add-Row 'AppSearch' @('Property','Signature_') @($need[0],"Busca$($need[0])")
         Add-Row 'RegLocator' @('Signature_','Root','Key','Name','Type') @("Busca$($need[0])",2,$need[1],$need[2],18)

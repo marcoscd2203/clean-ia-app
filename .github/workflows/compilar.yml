@@ -29,6 +29,9 @@ jobs:
           Install-PackageProvider NuGet -MinimumVersion 2.8.5.201 -Force -Scope CurrentUser | Out-Null
           Install-Module Pester -MinimumVersion 5.5 -Force -SkipPublisherCheck -Scope CurrentUser
 
+      - name: Comprobar la versión de .NET que se pide
+        run: .\Pruebas\Comprobar-Net.ps1
+
       - name: Pruebas
         run: .\Pruebas\Ejecutar-Pruebas.ps1
 
