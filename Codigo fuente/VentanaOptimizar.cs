@@ -337,8 +337,7 @@ public sealed partial class MainWindow
     // ---- Dormir y cerrar lo que no se usa
 
     private Dictionary<string, bool> sleepPlan; private int sleepBand = -1;
-    // Aparte de la lista de la bandeja mientras las dos ventanas convivan: cada una despierta solo lo suyo.
-    private void ReadySleep() { Sleeper.Configure(Programs.SleepKeep, Programs.Helpers, Programs.Windows, Path.Combine(folder, "dormidos-ventana.txt")); Sleeper.Repair(); }
+    private void ReadySleep() { Sleeper.Configure(Programs.SleepKeep, Programs.Helpers, Programs.Windows, Path.Combine(folder, "dormidos.txt")); Sleeper.Repair(); }
     // Aprende de lo que pasó desde la última vez y le dice a Sleeper a quiénes dejar despiertos.
     private void SleepPlan(bool again)
     {
@@ -356,7 +355,7 @@ public sealed partial class MainWindow
             // En el momento: lo que no tiene ventana a la vista hace un minuto ya se puede dormir.
             ReadySleep(); Sleeper.Watch(true); SleepPlan(true); Sleeper.Sweep(1, 25); int count = Sleeper.Names.Length; statusText.Text = count > 0 ? "Listo: dormí " + count + One(count, " programa", " programas") + " que no estabas usando. Se despiertan al abrirlos." : "Listo: cuando un programa quede sin usar, lo duermo.";
         }
-        else { WakeAll(); new Memory_(folder).Reject(new List<string> { "dormir" }); statusText.Text = "Desperté a todos los programas."; } TuneShown();
+        else { WakeAll(); new Memory_(folder).Reject(new List<string> { "dormir" }); statusText.Text = "Desperté a todos los programas."; } SyncSleep(); TuneShown();
     }
     // Va un paso más allá de dormir: por eso se elige aparte y se explica antes.
     private void CloseUnused(bool on, bool asked)
@@ -378,7 +377,7 @@ public sealed partial class MainWindow
             if (!On("Bandeja")) text = Idioma.T(text) + "\n\n" + Idioma.T("También activo el piloto automático: me quedo en la bandeja y limpio lo seguro."); if (!asked && !Ask("Optimizar solo", text, "Activar", "Cancelar", null, 580)) { TuneShown(); return; }
             LocalAI.Install(folder); Put("OptimizarSolo", true); if (!On("DormirFondo")) SetSleep(true); if (!On("Bandeja")) Pilot(true); statusText.Text = "Listo: optimizo sola cuando no uses la compu.";
         }
-        else { Put("OptimizarSolo", false); new Memory_(folder).Reject(new List<string> { "solo" }); statusText.Text = "Ya no optimizo sola. Lo que cambié sigue igual: lo podés deshacer."; } TuneShown();
+        else { Put("OptimizarSolo", false); new Memory_(folder).Reject(new List<string> { "solo" }); statusText.Text = "Ya no optimizo sola. Lo que cambié sigue igual: lo podés deshacer."; } SyncSleep(); TuneShown();
     }
 
     // Aligerar en el momento: duerme ya todo lo que no está a la vista, recupera su memoria y muestra la diferencia medida.
@@ -470,7 +469,7 @@ public sealed partial class MainWindow
     }
     private void ShowWeek()
     {
-        Fresh(); string[] family; try { family = Programs.ModelFamily(); } catch (Exception) { family = new string[0]; } WeekReport week = LoadDiary.Read(folder).Report(settings, DateTime.Now, family, new Memory_(folder).Read()["Cerrados"] as Hashtable); string text = LoadDiary.Say(week); if (week.Programs.Count == 0) { Tell("Informe de la semana", text); return; }
+        Fresh(); string[] family; try { family = Programs.ModelFamily(); } catch (Exception) { family = new string[0]; } WeekReport week = (diary ?? LoadDiary.Read(folder)).Report(settings, DateTime.Now, family, new Memory_(folder).Read()["Cerrados"] as Hashtable); string text = LoadDiary.Say(week); if (week.Programs.Count == 0) { Tell("Informe de la semana", text); return; }
         ModernList list = List_(new[] { "Lo que más cargó de fondo", "Procesador", "Trabajando", "Días", "Qué hago" }, new[] { 270, 100, 100, 60, 230 }, 1, 0, week.Programs.Count, 800); list.Columns[2].TextAlign = list.Columns[3].TextAlign = HorizontalAlignment.Right; foreach (WeekProgram one in week.Programs) { var row = new ListViewItem(one.Title) { ToolTipText = one.Name }; Cell(row, one.Weight.ToString("0.#") + " %", one.Weight, null); Cell(row, one.Present + " %", (long)one.Present, null); Cell(row, one.Days.ToString(), (long)one.Days, null); Cell(row, one.Action, null, null); list.Items.Add(row); }
         // Si todavía no recibe el resumen, se lo ofrece acá.
         bool weekly = On("ResumenSemanal"); if (!Ask("Informe de la semana", text, weekly ? "Poner un límite…" : "Avisarme cada semana", "Cerrar", list, 850)) return; if (weekly) { OpenTool("limites"); return; } Put("ResumenSemanal", true); Put("UltimoResumenSemanal", DateTime.Now.ToString("o")); statusText.Text = "Listo: te aviso una vez por semana.";
@@ -538,9 +537,4 @@ public sealed partial class MainWindow
     // ---- Lo que llega de otras páginas
 
     private void OpenTweak(string id) { Open("Optimizar"); if (tweakEasy) TweakView("Todo"); if (tweakFilter.SelectedIndex > 0) tweakFilter.SelectedIndex = 0; SelectRow(tweakList, tag => ((TweakRow)tag).Id == id); }
-    private void Pilot(bool on)
-    {
-        Put("Bandeja", on); string mine = Application.ExecutablePath; try { using (Microsoft.Win32.RegistryKey key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run")) if (!on) key.DeleteValue("LimpiadorIA", false); else if (string.Equals(Path.GetFileName(mine), "CleanIAApp.exe", StringComparison.OrdinalIgnoreCase)) key.SetValue("LimpiadorIA", "\"" + mine + "\" --bandeja"); } catch (Exception) { }
-        auto.Text = PilotText(); statusText.Text = on ? "Piloto automático activado. Me vas a encontrar en la bandeja, junto al reloj." : "Piloto automático apagado.";
-    }
 }

@@ -7628,10 +7628,14 @@ public static class Painter
         public bool Dark; public IDictionary Hues; public string Part;
     }
 
-    // Aparte a propósito: .NET carga PowerShell apenas entra a la función que lo nombra.
-    private static object Bare(object value) { return value == null || value is Color || value is string ? value : Unwrap(value); }
+#if SOLA
+    internal static object Bare(object value) { return value; }
+#else
+    // Solo en las pruebas, que se corren desde PowerShell: el programa se compila con SOLA y no lo carga.
+    internal static object Bare(object value) { return value == null || value is Color || value is string ? value : Unwrap(value); }
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     private static object Unwrap(object value) { var wrapped = value as System.Management.Automation.PSObject; return wrapped == null ? value : wrapped.BaseObject; }
+#endif
 
     private static bool Is(string role, string name) { return string.Equals(role, name, StringComparison.OrdinalIgnoreCase); }
 
@@ -7799,6 +7803,7 @@ public static class PcLook
     [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)] private static extern int CM_Locate_DevNodeW(out uint node, string id, uint flags);
     [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)] private static extern int CM_Get_DevNode_PropertyW(uint node, ref PropertyKey key, out uint type, byte[] data, ref uint size, uint flags);
 
+#if !SOLA
     // Lo que devuelve ConvertFrom-Json, en tablas y listas comunes. Pasa con cada archivo de datos que se lee.
     public static object Table(object value)
     {
@@ -7820,6 +7825,7 @@ public static class PcLook
         foreach (object item in many) list.Add(Table(item));
         return list.ToArray();
     }
+#endif
 
     public static int Cores() { int all = (int)GetActiveProcessorCount(0xFFFF); return all > 0 ? all : Environment.ProcessorCount; }
 
@@ -8003,7 +8009,7 @@ public static class Maker
             {
                 Control control = item.Control; int one, tall;
                 control.Top = (int)Math.Round(row.Top + item.Shift + push);
-                object given = room == null ? null : room[control]; int wide = given == null ? 0 : Convert.ToInt32(given is System.Management.Automation.PSObject ? ((System.Management.Automation.PSObject)given).BaseObject : given);
+                object given = room == null ? null : room[control]; int wide = given == null ? 0 : Convert.ToInt32(Painter.Bare(given));
                 var most = new Size(Math.Max(S(120), wide != 0 ? wide : card.Width - control.Left - S(22)), 0);
                 var flow = control as FlowLayoutPanel;
                 if (flow != null)

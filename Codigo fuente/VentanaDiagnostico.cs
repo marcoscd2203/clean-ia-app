@@ -283,8 +283,4 @@ public sealed partial class MainWindow
     }
     private void LeakWarning() { if (Hushed()) return; foreach (Leaking one in Leaking.Read()) if (leaksTold.Add(one.Process)) { Balloon("Un programa no para de pedir memoria", one.Name + " ya usa " + Data.Size(one.Now) + ". Tocá para ver qué hacer.", "Diagnóstico"); return; } }
 
-    // ---- Provisorio: llegan con la bandeja
-
-    private bool Hushed() { return Presence.IsBusy(); }
-    private void Balloon(string title, string text, string target) { statusText.Text = title + ". " + text; }
 }

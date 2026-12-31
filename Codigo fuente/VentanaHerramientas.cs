@@ -131,7 +131,7 @@ public sealed partial class MainWindow
     // Al terminar una partida y una vez por día. Sin el disco no hace nada ni molesta: vuelve a probar en la próxima.
     private void AutoSaves()
     {
-        SavePlan plan; try { plan = SavePlan.Read(folder); } catch (Exception) { return; } if (!plan.Auto || !plan.Ready) return; List<AppInfo> some = apps ?? new List<AppInfo>();
+        savesTried = DateTime.Now; SavePlan plan; try { plan = SavePlan.Read(folder); } catch (Exception) { return; } if (!plan.Auto || !plan.Ready) return; List<AppInfo> some = apps ?? new List<AppInfo>();
         Quiet("guardados", () => CopyDrive.Find(plan.Serial, plan.Unit, CopyDrive.All()) == null ? new List<SaveResult>() : SaveBook.Run(folder, SaveBook.GamesOf(folder, some), null), done => { List<string> names = done.FindAll(one => one.New).ConvertAll(one => one.Name); if (names.Count == 0) return; ToolsAgain(); if (Visible && !working) statusText.Text = "Copié las partidas de " + string.Join(", ", names.Take(3).ToArray()) + "."; });
     }
     private void ShowSaveBack()

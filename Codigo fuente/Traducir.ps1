@@ -157,6 +157,14 @@ function Get-HumanTexts {
     $list
 }
 
+# Lo que lleva el programa: la lista de palabras y las novedades en inglés.
+function New-EnglishTexts([string]$folder) {
+    $table = Read-Translations
+    $words = @(foreach ($key in $table.Keys) { if ($key -notmatch '\$\w|\$\(' -and $table[$key] -cne $key) { "$($key.Replace("`n", '\n'))`t$($table[$key].Replace("`n", '\n'))" } })
+    [IO.File]::Copy((Join-Path $languageFolder 'Idiomas\Novedades-en.txt'), (Join-Path $folder 'en-Novedades.txt'), $true)
+    [IO.File]::WriteAllLines((Join-Path $folder 'en-palabras.txt'), $words, (New-Object Text.UTF8Encoding($false)))
+}
+
 # Los scripts en inglés y la lista de palabras que se traducen al mostrarlas (una por renglón: español, tabulación, inglés).
 function New-EnglishFiles([string]$folder) {
     $table = Read-Translations; $codes = @(Get-SourceCodes); $ids = Get-Identifiers $codes (Get-NativeCode)
@@ -165,9 +173,7 @@ function New-EnglishFiles([string]$folder) {
         [void](Read-Tree $new)
         [IO.File]::WriteAllText((Join-Path $folder "en-$($scriptNames[$i])"), $new, (New-Object Text.UTF8Encoding($true)))
     }
-    $words = @(foreach ($key in $table.Keys) { if ($key -notmatch '\$\w|\$\(' -and $table[$key] -cne $key) { "$($key.Replace("`n", '\n'))`t$($table[$key].Replace("`n", '\n'))" } })
-    [IO.File]::Copy((Join-Path $languageFolder 'Idiomas\Novedades-en.txt'), (Join-Path $folder 'en-Novedades.txt'), $true)
-    [IO.File]::WriteAllLines((Join-Path $folder 'en-palabras.txt'), $words, (New-Object Text.UTF8Encoding($false)))
+    New-EnglishTexts $folder
 }
 
 if ($Faltan -or $Volcar) {

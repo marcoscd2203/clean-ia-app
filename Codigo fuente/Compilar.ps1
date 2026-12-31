@@ -1,7 +1,6 @@
 ﻿$ErrorActionPreference = 'Stop'
 $windows = [IO.Directory]::GetParent([Environment]::SystemDirectory).FullName
 $compiler = Join-Path $windows 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
-$automation = Join-Path $windows 'Microsoft.NET\assembly\GAC_MSIL\System.Management.Automation\v4.0_3.0.0.0__31bf3856ad364e35\System.Management.Automation.dll'
 
 $version = (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'version.txt') -Raw).Trim()
 if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "version.txt debe tener el formato 1.2.3 (tiene '$version')." }
@@ -29,10 +28,10 @@ using System.Reflection;
 [assembly: AssemblyInformationalVersion("$version")]
 "@ | Set-Content -LiteralPath $assemblyInfo -Encoding UTF8
 
-    # Los scripts van dos veces: como están y en inglés.
+    # La lista de palabras y las novedades en inglés.
     . (Join-Path $PSScriptRoot 'Traducir.ps1')
-    New-EnglishFiles $stage
-    $texts = @(foreach ($name in $scriptNames + 'Novedades.txt') { "/resource:$name,$name" }) + @(Get-ChildItem -LiteralPath $stage -Filter 'en-*' | ForEach-Object { "/resource:$($_.FullName),$($_.Name)" })
+    New-EnglishTexts $stage
+    $texts = @('/resource:Novedades.txt,Novedades.txt') + @(Get-ChildItem -LiteralPath $stage -Filter 'en-*' | ForEach-Object { "/resource:$($_.FullName),$($_.Name)" })
 
     # El lector de ventiladores viaja adentro.
     & (Join-Path $PSScriptRoot 'Preparar-Sensores.ps1')
@@ -41,8 +40,8 @@ using System.Reflection;
     $sources = @(& (Join-Path $PSScriptRoot 'Fuentes.ps1'))
     Push-Location -LiteralPath $PSScriptRoot
     try {
-        & $compiler /nologo /target:winexe /platform:x64 /optimize+ `
-            /reference:System.Windows.Forms.dll /reference:System.Drawing.dll "/reference:$automation" `
+        & $compiler /nologo /target:winexe /platform:x64 /optimize+ /define:SOLA `
+            /reference:System.Windows.Forms.dll /reference:System.Drawing.dll `
             /win32icon:Limpiador-IA.ico "/win32manifest:$manifest" `
             $texts $sensors /resource:Limpiador-IA.ico,Limpiador.ico `
             /resource:Icono\Fondo.png,Icono.Fondo.png /resource:Icono\Letra.png,Icono.Letra.png /resource:Icono\Estrella.png,Icono.Estrella.png /resource:Icono\Turbina.png,Icono.Turbina.png `

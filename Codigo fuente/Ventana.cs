@@ -474,8 +474,6 @@ public sealed partial class MainWindow : Form
             if (target != null) { e.Handled = true; e.SuppressKeyPress = true; Open(target); if (page != null && page.Name == target) page.Nav.Focus(); }
             else if (e.KeyCode == Keys.K && e.Control && !e.Alt) { e.Handled = true; e.SuppressKeyPress = true; ShowSearch(""); }
         };
-        // Cerrar en medio de una mudanza de archivos los dejaría a medias.
-        FormClosing += delegate(object sender, FormClosingEventArgs e) { if (working) { e.Cancel = true; statusText.Text = "Esperá a que termine lo que estoy haciendo."; } }; FormClosed += delegate { WakeAll(); };
         // Mientras la arrastrás del borde no: la letra se adapta recién al soltarla.
         zoomTimer.Tick += delegate { if (dragging) return; foreach (Form one in Application.OpenForms) if (one.Modal) return; zoomTimer.Stop(); Zoom_(); };
         ResizeBegin += delegate { dragging = true; }; ResizeEnd += delegate { dragging = false; zoomTimer.Stop(); zoomTimer.Start(); };
@@ -492,8 +490,6 @@ public sealed partial class MainWindow : Form
         finally { if (Visible) { WindowAppearance.ReleasePainting(Handle); Refresh(); } } ShowChat();
         foreach (Font one in old.Values) if (!fonts.ContainsValue(one)) one.Dispose();
     }
-    protected override void OnShown(EventArgs e) { base.OnShown(e); Badges(); StartWatching(); StartGames(); StartPerf(); StartTools(); Analyze(null, null); }
-    protected override void OnFormClosed(FormClosedEventArgs e) { if (asking != null) asking.Stop(); EndTools(); EndGames(); EndPerf(); base.OnFormClosed(e); }
     private void Badges()
     {
         object kept = null; try { string text = Data.Shared(Path.Combine(folder, "cuarentena.json")); if (text.Trim().Length > 0) kept = Data.Parse(text); } catch (Exception) { }
@@ -537,18 +533,16 @@ public sealed partial class MainWindow : Form
     {
         main = Maker.Box(DockStyle.Fill, 0, "page"); status = Maker.Box(DockStyle.Bottom, 46, "page"); status.Padding = Pad(32, 8, 32, 10);
         statusText = Maker.Label("", Font_("Small"), "muted", false); statusText.Dock = DockStyle.Fill; statusText.TextAlign = ContentAlignment.MiddleLeft; statusText.AutoEllipsis = true;
-        string says = Idioma.T(On("Bandeja") ? "Guardián activo" : "Guardián apagado");
-        guard = Maker.Box(DockStyle.Right, 0, ""); guard.Font = Font_("Small"); guard.Width = TextRenderer.MeasureText(says, guard.Font).Width + S(26); guard.AccessibleName = Idioma.T("Guardián"); guard.Name = says;
+        string says = GuardName();
+        guard = Maker.Box(DockStyle.Right, 0, ""); guard.Font = Font_("Small"); guard.Width = TextRenderer.MeasureText(says, guard.Font).Width + S(26); guard.AccessibleName = Idioma.T("Guardián"); guard.Name = says; guard.Cursor = Cursors.Hand; guard.Click += delegate { ShowGuard(); }; tips.SetToolTip(guard, GuardWhy());
         guard.Paint += delegate(object sender, PaintEventArgs e)
         {
-            e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias; int side = S(10); string now = guard.Name; Size size = TextRenderer.MeasureText(now, guard.Font); Color tone = C(On("Bandeja") ? (dark ? "#3DDC84" : "#1E9E57") : (dark ? "#FF6B5E" : "#D13425")); int left = guard.Width - size.Width - side - S(4);
+            e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias; int side = S(10); string now = guard.Name; Size size = TextRenderer.MeasureText(now, guard.Font); Color tone = C(GuardOk ? (dark ? "#3DDC84" : "#1E9E57") : (dark ? "#FF6B5E" : "#D13425")); int left = guard.Width - size.Width - side - S(4);
             using (var brush = new SolidBrush(tone)) e.Graphics.FillEllipse(brush, left, (guard.Height - side) / 2, side, side); TextRenderer.DrawText(e.Graphics, now, guard.Font, new Point(left + side + S(4), (guard.Height - size.Height) / 2), tone);
         };
         Maker.Stack(status, new Control[] { guard, statusText });
-        host = Maker.Box(DockStyle.Fill, 0, "page"); host.Padding = Pad(32, 22, 32, 0); Maker.Stack(main, new Control[] { status, host });
+        host = Maker.Box(DockStyle.Fill, 0, "page"); host.Padding = Pad(32, 22, 32, 0); Maker.Stack(main, new Control[] { status, BuildUpdate(), host });
     }
-
-    private void GuardSign() { guard.Name = Idioma.T(On("Bandeja") ? "Guardián activo" : "Guardián apagado"); guard.Width = TextRenderer.MeasureText(guard.Name, guard.Font).Width + S(26); guard.Invalidate(); }
 
     private ModernButton Button_(string text, int glyph, Action click, double left)
     {
@@ -683,16 +677,18 @@ public sealed partial class MainWindow : Form
             Cleaner made = null; List<CacheRow> rows = null; string failed = null; try { made = new Cleaner(folder); rows = made.Measure(only ?? made.All(null), Say); } catch (Exception fault) { failed = fault.Message; }
             Back(() =>
             {
-                Busy(false); if (failed != null) { statusText.Text = "No pude analizar: " + failed; return; } cleaner = made;
+                Busy(false); if (failed != null) { statusText.Text = "No pude analizar: " + failed; Opened(); return; } cleaner = made; Progress_(0.5);
                 if (only != null && found != null) { foreach (CacheRow one in rows) { int at = found.FindIndex(old => old.Entry.Id == one.Entry.Id); if (at >= 0) found[at] = one; } } else found = rows;
                 if (caches != null) FillClean(); if (heroValue != null) ShowHome(); statusText.Text = done ?? ""; if (only == null) Think();
             });
         });
     }
-    private void Say(string text) { Back(() => statusText.Text = text); }
+    private void Say(string text) { Hashtable opens = openProgress; if (opens != null) opens["Texto"] = Idioma.T(text); Back(() => statusText.Text = text); }
     // La ventana puede haberse cerrado mientras tanto.
     private void Back(Action work) { try { if (IsHandleCreated && !IsDisposed) BeginInvoke(work); } catch (InvalidOperationException) { } }
-    private void Busy(bool on) { working = on; foreach (ModernButton one in new[] { cleanNow, deepRun, cleanRun, cleanAgain, ideaMove, ideaDrop, ideaAgain, ideaPhotos, ideaVideos, keptBack, keptDelete, keptEmpty, appAgain, appForce, appRemove, appUpgrade, startAgain, startSwitch, startSpare, tweakTune, tweakOff, tweakApply, tweakUndo, diagRun, diagBack, diagGo }) if (one != null) one.Enabled = !on; if (appList != null) AppButtons(); if (diskScan != null) foreach (ModernButton one in DiskButtons()) one.Enabled = !on; }
+    private void Busy(bool on) { working = on; foreach (ModernButton one in new[] { cleanNow, deepRun, cleanRun, cleanAgain, ideaMove, ideaDrop, ideaAgain, ideaPhotos, ideaVideos, keptBack, keptDelete, keptEmpty, appAgain, appForce, appRemove, appUpgrade, startAgain, startSwitch, startSpare, tweakTune, tweakOff, tweakApply, tweakUndo, diagRun, diagBack, diagGo }) if (one != null) one.Enabled = !on; if (appList != null) AppButtons(); if (diskScan != null) foreach (ModernButton one in DiskButtons()) one.Enabled = !on;  if (!on) Idle_(); }
+    // Al terminar un trabajo: lo que quedó esperando.
+    private void Idle_() { Trim(); if (exitLater || updateAsked || pendingScan.Length > 0) Back(() => { if (working) return; if (exitLater) Exit(); else if (updateAsked) InstallUpdate(true); else if (pendingScan.Length > 0 && Visible) { string place = pendingScan; pendingScan = ""; Open("Disco"); ScanDisk(place); } }); }
 
     private void ShowReady()
     {
@@ -816,7 +812,7 @@ public sealed partial class MainWindow : Form
         System.Threading.Tasks.Task.Factory.StartNew(() =>
         {
             List<Suggestion> some = null; string failed = null; try { some = new Suggester(folder).Find(Say); } catch (Exception fault) { failed = fault.Message; }
-            Back(() => { Busy(false); if (failed != null) { statusText.Text = "No pude buscar sugerencias: " + failed; return; } thoughts = some; thoughts.AddRange(Known(some)); statusText.Text = before; IdeasChanged(); if (apps == null) { afterScan = before; ScanApps(); } else if (startsAgain) ScanStarts(() => before, "Mirando qué arranca con Windows…"); startsAgain = false; });
+            Back(() => { Busy(false); if (failed != null) { statusText.Text = "No pude buscar sugerencias: " + failed; Opened(); return; } Progress_(0.88); thoughts = some; thoughts.AddRange(Known(some)); statusText.Text = before; IdeasChanged(); if (apps == null) { afterScan = before; ScanApps(); } else if (startsAgain) ScanStarts(() => before, "Mirando qué arranca con Windows…"); startsAgain = false; if (Loaded && !working) Scanned(); });
         });
     }
     private void IdeasChanged() { if (ideas != null) FillIdeas(); if (heroValue != null) ShowHome(); if (kept != null) ShowQuarantine(); else Badges(); }
@@ -986,12 +982,15 @@ public sealed partial class MainWindow : Form
     private void ShowGrowth()
     {
         Hashtable data = Data.Read(Path.Combine(folder, "crecimiento.json")); List<HistoryData.Grown> grown = HistoryData.Growth(data, 200L * 1024 * 1024, 8);
-        if (grown == null) { Ask("Qué creció", "Todavía no tengo dos mediciones para comparar. Mido tu perfil, AppData y ProgramData una vez por semana.", "Entendido", "", null, 468); return; }
+        if (grown == null)
+        {
+            if (Ask("Qué creció", "Todavía no tengo dos mediciones para comparar. Mido tu perfil, AppData y ProgramData una vez por semana; ¿hago la primera ahora? Tarda unos segundos.", "Medir ahora", "Cancelar", null, 468)) Do("Midiendo qué creció…", () => { Watchman.Growth(folder, null); return true; }, done => statusText.Text = "Listo. En una semana te puedo decir qué creció."); return;
+        }
         string span = "del " + DateTime.Parse((string)((Hashtable)data["Anterior"])["Fecha"]).ToString(Idioma.T("d/M")) + " al " + DateTime.Parse((string)((Hashtable)data["Actual"])["Fecha"]).ToString(Idioma.T("d/M"));
         if (grown.Count == 0) { Ask("Qué creció", "Nada creció más de 200 MB " + span + ".", "Entendido", "", null, 468); return; }
         ModernList list = List_(new[] { "Carpeta", "Creció", "Ahora", "Dónde" }, new[] { 220, 90, 90, 360 }, 1, 3, grown.Count, 820); list.Columns[2].TextAlign = HorizontalAlignment.Right; long total = 0;
-        foreach (HistoryData.Grown one in grown) { total += one.More; var item = new ListViewItem(Path.GetFileName(one.Path)); item.SubItems.Add("+" + Data.Size(one.More)).Tag = one.More; item.SubItems.Add(Data.Size(one.Now)).Tag = one.Now; item.SubItems.Add(one.Path + (one.New ? " (nueva)" : "")); item.ToolTipText = one.Path; list.Items.Add(item); }
-        Ask("Qué creció", "Lo que más creció " + span + ", en total " + Data.Size(total) + ".", "Entendido", "", list, 870);
+        foreach (HistoryData.Grown one in grown) { total += one.More; var item = new ListViewItem(Path.GetFileName(one.Path)); item.SubItems.Add("+" + Data.Size(one.More)).Tag = one.More; item.SubItems.Add(Data.Size(one.Now)).Tag = one.Now; item.SubItems.Add(one.Path + (one.New ? " (nueva)" : "")); item.ToolTipText = one.Path; item.Tag = one.Path; list.Items.Add(item); } string chosen = null; list.SelectedIndexChanged += delegate { chosen = list.SelectedItems.Count > 0 ? (string)list.SelectedItems[0].Tag : null; };
+        if (Ask("Qué creció", "Lo que más creció " + span + ", en total " + Data.Size(total) + ". Elegí una y tocá «Ver en Disco» para mirar adentro.", "Ver en Disco", "Cerrar", list, 870) && chosen != null) { Open("Disco"); ScanDisk(chosen); }
     }
 
     private ModernList List_(string[] names, int[] wide, int right, int fill, int rows, double width)
@@ -1043,7 +1042,7 @@ public sealed partial class MainWindow : Form
     private void Update_()
     {
         int room = ClientSize.Width; if (room < 50) return; int side = room < S(760) ? S(18) : S(32);
-        if (host.Padding.Left != side) { host.Padding = new Padding(side, S(22), side, 0); status.Padding = new Padding(side, S(8), side, S(10)); }
+        if (host.Padding.Left != side) { host.Padding = new Padding(side, S(22), side, 0); status.Padding = new Padding(side, S(8), side, S(10)); updateBox.Padding = new Padding(side, S(18), side, 0); }
         if (homeShape != null) homeShape(false); TuneShape(); GameShape(); PerfShape();
         bool thin = room < S(930);
         if (thin != rail)

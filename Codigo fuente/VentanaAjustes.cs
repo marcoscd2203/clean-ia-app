@@ -157,7 +157,7 @@ public sealed partial class MainWindow
     {
         if (on && !Preferences.CanElevate()) { SyncSettings(); Tell("No salió", "Tu cuenta de Windows no es de administrador. Con la clave de otra cuenta miraría los archivos de esa cuenta, no los tuyos."); return; }
         Put("Administrador", on); if (!on) { statusText.Text = "Listo: la próxima vez me abro sin permisos de administrador."; return; } if (Elevated() || Launcher.Length == 0) { statusText.Text = "Listo: me voy a abrir como administrador."; return; } if (working) { statusText.Text = "Listo: la próxima vez me abro como administrador."; return; }
-        if (!Ask("Reabrirme como administrador", "Me cierro y vuelvo a abrirme. Windows te va a pedir permiso.", "Reabrir ahora", "Más tarde", null, 468)) return; try { using (System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Launcher, "--administrador") { Verb = "runas", UseShellExecute = true })) { } } catch (Exception) { statusText.Text = "No diste permiso: sigo abierta como estaba."; return; } Close();
+        if (!Ask("Reabrirme como administrador", "Me cierro y vuelvo a abrirme. Windows te va a pedir permiso.", "Reabrir ahora", "Más tarde", null, 468)) return; try { using (System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Launcher, "--administrador") { Verb = "runas", UseShellExecute = true })) { } } catch (Exception) { statusText.Text = "No diste permiso: sigo abierta como estaba."; return; } Exit();
     }
     private static bool Elevated() { using (var me = System.Security.Principal.WindowsIdentity.GetCurrent()) return new System.Security.Principal.WindowsPrincipal(me).IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator); }
     private void SetExplorer(bool on)
@@ -199,12 +199,4 @@ public sealed partial class MainWindow
         Ask("Novedades de la versión " + version, string.Join("\n\n", notes.Take(3).Select(one => (notes.Count > 1 ? Idioma.T("Versión " + one.Version) + "\n" : "") + string.Join("\n", one.Changes.Select(x => "•  " + Idioma.T(x)).ToArray())).ToArray()), "Entendido", "", null, 620);
     }
 
-    // ---- Provisorio hasta pasar la bandeja y las actualizaciones
-
-    private void HotKey_(bool on) { }
-    private void Autonomy(bool on) { }
-    private bool ForAll() { return false; }
-    private void LookForUpdate(bool asked, bool move, bool back) { statusText.Text = "Las actualizaciones funcionan solo desde el programa compilado."; }
-    private void GoBack() { statusText.Text = "Volver a otra versión funciona solo desde el programa compilado."; }
-    private void MoveInstall() { }
 }
