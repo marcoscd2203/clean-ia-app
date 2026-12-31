@@ -3176,6 +3176,15 @@ en> I updated to version $appVersion.
 es> No pude instalar la versión $($outcome.Version): $($outcome.Mensaje) Vuelvo a probar en 3 días.
 en> I couldn't install version $($outcome.Version): $($outcome.Mensaje) I'll try again in 3 days.
 
+es> No pude instalar la versión $($outcome.Version): $($outcome.Mensaje) Vuelvo a probar más tarde.
+en> I couldn't install version $($outcome.Version): $($outcome.Mensaje) I'll try again later.
+
+es> $($outcome.Mensaje) Sigo en la $appVersion y vuelvo a probar más tarde.
+en> $($outcome.Mensaje) I'm staying on $appVersion and will try again later.
+
+es> Windows tenía ocupado el programa.
+en> Windows was using the program file.
+
 es> No pude instalar la versión $($outcome.Version)
 en> I couldn't install version $($outcome.Version)
 

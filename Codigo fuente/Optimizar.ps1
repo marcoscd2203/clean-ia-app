@@ -253,7 +253,7 @@ function Get-PcProfile {
     return @{
         Compilacion = $build; Ram = [GameBooster]::TotalMemory()
         Chrome = [bool]@('HKLM:', 'HKCU:' | Where-Object { Test-Path -LiteralPath "$_\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe" }).Count
-        Portatil = $portable; Planes = $plans; Hibernacion = ($power -and [string]$power.HibernateEnabled -eq '1')
+        Discos = $disks; Portatil = $portable; Planes = $plans; Hibernacion = ($power -and [string]$power.HibernateEnabled -eq '1')
         SistemaEn = $(if ($system) { $system.Tipo } else { '' }); HaySsd = [bool]@($disks | Where-Object { $_.Tipo -eq 'SSD' }).Count
     }
 }
@@ -935,7 +935,7 @@ function Get-MemoryUse([int]$top = 12) {
 # ---------------------------------------------------------------- Frenos ocultos del equipo
 
 # Lo que hace andar a la PC por debajo de lo que puede y ningún ajuste arregla: está en el BIOS, en los módulos o en el monitor.
-function Get-LimitFacts {
+function Get-LimitFacts($drives = $null) {
     $facts = @{ Modulos = @(); Ranuras = 0; Portatil = $true; Hilos = 0; Opciones = ''; Visible = 0L; Pantallas = @() }
     try { $facts.Modulos = @(Get-CimInstance Win32_PhysicalMemory -ErrorAction Stop | ForEach-Object { @{ Bytes = [long]$_.Capacity; Tipo = [int]$_.SMBIOSMemoryType; Nominal = [int]$_.Speed; Ahora = [int]$_.ConfiguredClockSpeed; Pieza = [string]$_.PartNumber; Lugar = "$($_.BankLabel) $($_.DeviceLocator)" } }) } catch { }
     try { $facts.Ranuras = [int](Get-CimInstance Win32_PhysicalMemoryArray -ErrorAction Stop | Measure-Object MemoryDevices -Sum).Sum } catch { }
@@ -944,7 +944,7 @@ function Get-LimitFacts {
     $facts.Opciones = [string](Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Control' -ErrorAction SilentlyContinue).SystemStartOptions
     try { $facts.Pantallas = @([ScreenRates]::All()) } catch { }
     try { $facts.Placa = Get-CardFacts } catch { }
-    try { $facts.Discos = @(Get-DriveHealth) } catch { }
+    try { $facts.Discos = @(Get-DriveHealth $drives) } catch { }
     try { $facts.Superpuesta = [long](Get-Process 'NVIDIA Overlay' -ErrorAction SilentlyContinue | Measure-Object PrivateMemorySize64 -Sum).Sum } catch { }
     return $facts
 }
@@ -954,10 +954,13 @@ function Get-CardFacts {
     $card = @(Get-CimInstance Win32_VideoController -ErrorAction Stop | Where-Object { $_.PNPDeviceID -like 'PCI\*' } | ForEach-Object { @{ Nombre = [string]$_.Name; Id = [string]$_.PNPDeviceID; Memoria = Get-VideoMemory ([string]$_.Name) } } | Sort-Object { $_.Memoria } -Descending)[0]
     if (-not $card) { return }
     $card.Uefi = $env:firmware_type -eq 'UEFI'
-    $starts = @(Get-CimInstance Win32_PnPAllocatedResource -ErrorAction SilentlyContinue | Where-Object { $_.Dependent.DeviceID -eq $card.Id } | ForEach-Object { $_.Antecedent.StartingAddress } | Where-Object { $null -ne $_ })
-    $card.Ventana = [long](@(Get-CimInstance Win32_DeviceMemoryAddress -ErrorAction SilentlyContinue | Where-Object { $_.StartingAddress -in $starts } | ForEach-Object { [long]($_.EndingAddress - $_.StartingAddress + 1) }) | Measure-Object -Maximum).Maximum
     # NVIDIA lo dice derecho. En las demás se deduce: apagado, siempre hay una zona de 256 MB; encendido, esa zona no está o es más grande.
-    if ($card.Nombre -match 'NVIDIA') { $own = [Sensors]::CardWindow(); if ($own) { $card.Ventana = $own } }
+    $own = if ($card.Nombre -match 'NVIDIA') { [Sensors]::CardWindow() } else { 0 }
+    if ($own) { $card.Ventana = $own }
+    else {
+        $starts = @(Get-CimInstance Win32_PnPAllocatedResource -ErrorAction SilentlyContinue | Where-Object { $_.Dependent.DeviceID -eq $card.Id } | ForEach-Object { $_.Antecedent.StartingAddress } | Where-Object { $null -ne $_ })
+        $card.Ventana = [long](@(Get-CimInstance Win32_DeviceMemoryAddress -ErrorAction SilentlyContinue | Where-Object { $_.StartingAddress -in $starts } | ForEach-Object { [long]($_.EndingAddress - $_.StartingAddress + 1) }) | Measure-Object -Maximum).Maximum
+    }
     $lanes = [PcLook]::Lanes($card.Id); if ($lanes[0]) { $card.Lineas = $lanes[0] }; if ($lanes[1]) { $card.LineasMax = $lanes[1] }
     return $card
 }
@@ -1052,16 +1055,18 @@ function Get-BarNotice($limits, $last, [DateTime]$now = (Get-Date)) {
 # Solo lectura. $startup es la lista de Arranque, si ya está hecha.
 function Test-EdgeMain { [string](Get-ItemProperty -LiteralPath 'HKCU:\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice' -ErrorAction SilentlyContinue).ProgId -like 'MSEdge*' }
 
-function Get-SystemFacts($startup = $null) {
+# $pc y $clock: lo que quien llama ya leyó, para no pedirlo dos veces.
+function Get-SystemFacts($startup = $null, $pc = $null, $clock = $null) {
     # El uso del procesador se mide mientras se lee lo demás: preguntárselo a Windows (LoadPercentage) era esperar un segundo entero.
-    $clock = [PcLook]::Times()
-    $pc = Get-PcProfile; $edition = Get-WindowsEdition
+    if ($null -eq $clock) { $clock = [PcLook]::Times() }
+    if (-not $pc) { $pc = Get-PcProfile }
+    $edition = Get-WindowsEdition
     $os = Get-CimInstance Win32_OperatingSystem
     $drive = New-Object IO.DriveInfo($systemRoot)
     if ($null -eq $startup) { $startup = @(Get-StartupItems @()) }
     $store = $null
     try { $store = @(Get-AppxPackage -Name 'Microsoft.GamingApp' -ErrorAction Stop) } catch { }
-    $limits = @(try { Get-HiddenLimits } catch { })
+    $limits = @(try { Get-HiddenLimits (Get-LimitFacts $pc.Discos) } catch { })
     @{
         Pc = $pc; Windows = "$($edition.Producto) $($edition.Version)"; Insider = $edition.Insider
         Ram = [long]$os.TotalVisibleMemorySize * 1KB; RamLibre = [long]$os.FreePhysicalMemory * 1KB
@@ -1135,9 +1140,11 @@ function Register-TweakDecision($tweaks, [string[]]$accepted, [int]$level) {
 # El análisis completo: cómo está la PC, qué conviene cambiar y qué no puede arreglar un ajuste.
 function Get-SystemAnalysis($startup = $null, $progress = $null) {
     if ($progress) { $progress.Texto = 'Analizando tu PC…' }
-    $facts = Get-SystemFacts $startup
+    # Los ajustes se revisan mientras se mide el procesador, que necesita medio segundo de muestra.
+    $clock = [PcLook]::Times(); $pc = Get-PcProfile
+    $tweaks = @(Get-Tweaks $pc)
+    $facts = Get-SystemFacts $startup $pc $clock
     $load = Get-SystemLoad $facts
-    $tweaks = @(Get-Tweaks $facts.Pc)
     $model = if (Test-AIInstalled) { (Get-Learning).Modelo.Optimizar } else { $null }
     $trained = $model -is [hashtable] -and [int]$model.Ejemplos -ge $script:tweakModelMin
     $plan = @(foreach ($tweak in $tweaks) {

@@ -389,6 +389,35 @@ Describe 'Get-UpdaterScript' {
         $update.Mudar = $true; [void][Management.Automation.Language.Parser]::ParseInput((Get-UpdaterScript $update 'C:\a.exe' '' 1), [ref]$null, [ref]$errors); $errors.Count | Should -Be 0
     }
 
+    It 'si Windows tiene ocupado el programa, espera y vuelve a probar' {
+        $exe = Join-Path $TestDrive 'ocupado.exe'; [IO.File]::WriteAllText($exe, 'x')
+        $script = Get-UpdaterScript @{ Version = '9.9.9'; Tipo = 'Inno'; Archivo = 'C:\nada.exe' } $exe '' 1
+        $start = $script.IndexOf('function Wait-Free'); $tools = [scriptblock]::Create($script.Substring($start, $script.IndexOf('function Get-Setup') - $start))
+        & {
+            . $tools
+            function Start-Sleep { }; $script:runs = 0; $script:busy = 2
+            function Start-Process { $script:runs++; @{ ExitCode = $(if ($script:runs -le $script:busy) { 5 } else { 0 }) } }
+            (Invoke-Setup @{ FilePath = 'x' } 4).ExitCode | Should -Be 0; $script:runs | Should -Be 3
+            $script:runs = 0; $script:busy = 99; (Invoke-Setup @{ FilePath = 'x' } 4).ExitCode | Should -Be 5; $script:runs | Should -Be 4
+            $script:runs = 0; (Invoke-Setup @{ FilePath = 'x' } 1).ExitCode | Should -Be 5; $script:runs | Should -Be 1
+            # Con el archivo tomado, espera hasta el límite y sigue.
+            $held = [IO.File]::Open($exe, 'Open', 'Read', 'ReadWrite'); $clock = [Diagnostics.Stopwatch]::StartNew()
+            try { Wait-Free $exe 1 } finally { $held.Dispose() }
+            $clock.ElapsedMilliseconds | Should -BeGreaterThan 900
+            $clock.Restart(); Wait-Free $exe 20; $clock.ElapsedMilliseconds | Should -BeLessThan 5000
+        }
+    }
+
+    It 'lo ocupado descansa una hora y lo demás tres días' {
+        $ago = { param($hours, $busy) @{ Version = '3.0.0'; Fecha = (Get-Date).AddHours(-$hours).ToString('o'); Ocupado = $busy } }
+        Test-FailedUpdate (& $ago 0.5 $true) '3.0.0' | Should -BeTrue
+        Test-FailedUpdate (& $ago 2 $true) '3.0.0' | Should -BeFalse
+        Test-FailedUpdate (& $ago 2 $false) '3.0.0' | Should -BeTrue
+        Test-FailedUpdate (& $ago 80 $false) '3.0.0' | Should -BeFalse
+        Test-FailedUpdate (& $ago 0.5 $true) '3.0.1' | Should -BeFalse
+        Test-FailedUpdate $null '3.0.0' | Should -BeFalse
+    }
+
     It 'espera a la app aunque ya se esté cerrando' {
         # La espera de verdad, sin la instalación, arrancando justo cuando el proceso termina.
         $update = @{ Version = '9.9.9'; Tipo = 'Inno'; Archivo = 'C:\nada.exe' }

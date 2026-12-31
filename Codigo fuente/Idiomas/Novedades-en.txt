@@ -1,4 +1,7 @@
 ﻿# What changed in each version, for the app in English. The Spanish list is in Novedades.txt.
+## 2.36.9
+- I analyze your PC in Optimize 25% faster, with the same recommendations.
+- If Windows is checking my program right when I update, I wait and try again instead of leaving it for three days.
 ## 2.36.8
 - I prepare the list of what can be cleaned 20% faster, with the same safety rules.
 - The loading screen uses less processor while I open.

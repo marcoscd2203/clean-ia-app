@@ -17,7 +17,7 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 
 | Qué | Dónde |
 |---|---|
-| Código al día | `main` en GitHub, con la 2.36.7 publicada; la 2.36.8 está en la rama `claude/motor-csharp-6` |
+| Código al día | `main` en GitHub, con la 2.36.8 publicada |
 | Copias de trabajo | `D:\Clean App\.claude\worktrees\`: una por sesión. Antes de usar una vieja, compararla con `origin/main` |
 | Carpeta principal | `D:\Clean App`: rama `main`. El 29/12 estaba 139 commits atrás: antes de trabajar ahí, traer lo último de GitHub |
 | GitHub | `https://github.com/marcoscd2203/clean-ia-app` (**público**), rama principal `main` |
@@ -371,6 +371,21 @@ usuarios. No hay forma de frenarlo después.
   esa versión quedaba en pausa 3 días. Ahora pregunta con `Get-Process` hasta que no esté, con un tope de 60 segundos. No volver a `Wait-Process`.
 - La espera la hace la versión instalada, no la nueva: el arreglo se nota recién en la actualización que sigue a la 2.10.1.
 - GitHub da 60 consultas por hora sin cuenta a cada conexión. Si se agotan, la app espera 15 minutos y vuelve a probar: pasó con la 2.10.1. Al probar, usar `gh` (con cuenta) y no `Invoke-RestMethod` a su API.
+
+### 2.36.9: actualización que reintenta y optimizador que no lee dos veces
+
+- **Falla vista en la PC del usuario (31/12, 01:20, de 2.36.7 a 2.36.8):** el instalador terminó con el código 5. A la misma hora, el Administrador de reinicio de Windows intentó cerrar el «Servicio de inventario y
+  compatibilidad de proveedores», que tenía abierto `CleanIAApp.exe`. La app lo anotó en `ActualizacionFallida` y no volvía a probar por tres días.
+- **`Wait-Free`** (en `$updaterScript`) espera a que el programa quede libre antes de instalar. **`Invoke-Setup`** repite ante el código 5: cuatro intentos, o uno solo si cada intento haría que Windows pida permiso.
+- **`Test-FailedUpdate`** decide el descanso: una hora si estaba ocupado (`Ocupado`), tres días lo demás. El guardián pregunta por la misma versión una vez cada seis horas, así que desde la bandeja tarda hasta eso.
+- **La primera actualización que lo aprovecha es la que sigue a la 2.36.9:** instala el guion de la versión que ya está puesta.
+- **`Get-SystemAnalysis`** revisa los ajustes mientras corre la muestra de medio segundo del procesador; antes los revisaba después. `Get-SystemFacts` acepta el perfil y el reloj ya leídos.
+- **Los discos se leen una vez:** `Get-PcProfile` los devuelve en `Discos` y `Get-LimitFacts` se los pasa a `Get-DriveHealth`. No se guardan ni se envían.
+- **`Get-CardFacts`:** en NVIDIA la ventana de memoria la dice la placa; las dos consultas largas a Windows quedan para AMD, Intel o si la placa no contesta.
+- **Medido, alternando versiones:** de 0,83 a 0,62 s. Plan, consejos, límites y puntajes: iguales. El camino de AMD e Intel es el mismo código de antes, sin probar en una PC así.
+- **Lo que queda es espera de Windows:** servicios 0,2 s, tienda 0,1, modo de energía 0,08. Los 3 s de «procesos» son una muestra a propósito.
+- **Cobertura del limpiador** (revisada en la PC del usuario el 31/12): lo que no cubre suma poco. `ProgramData\Package Cache` (487 MB) no se toca: hace falta para reparar o desinstalar programas. Los `ScriptCache` de los navegadores
+  tampoco: van atados a una base de datos.
 
 ### 2.36.8: catálogo de cachés y cartel de carga
 
@@ -877,6 +892,7 @@ Todo está en `Cuidado.ps1` y se ve en Diagnóstico (`Get-CareDiagnosis`), Suger
 | 29/12/2026 | **2.34.0 (PR 69):** guardián de 24 MB en la bandeja en lugar de 203, uso medido de cada programa, cerrar lo que no se usa, aligerar ahora, Optimizar con más lugar para la lista, coolers girando en Rendimiento y hora con segundos en el juego |
 | 29/12/2026 | **2.35.0 (PR 72):** perfil por juego con ventiladores, métricas y monitor, optimizador que decide según la PC y pide ceder el paso, y limpieza automática que se corta y retoma lo pendiente |
 | 30/12/2026 | **2.36.0 (PR 74):** informe de la semana con lo que más cargó la PC, qué hace la app con cada programa y la comparación con la semana anterior |
+| 31/12/2026 | **2.36.8 (PR 84):** lista de lo que se puede limpiar un 20 % más rápida y cartel de carga más liviano |
 | 30/12/2026 | **2.36.7 (PR 83):** restos de programas en la mitad del tiempo, nombres e identidad de aplicaciones en C# |
 | 30/12/2026 | **2.36.6 (PR 82):** Ajustes se arma al entrar, la ventana abre antes y las barreras de la limpieza pasan a C# |
 | 30/12/2026 | **2.36.5:** piezas de la ventana en C#, preparación para jugar en la quinta parte del tiempo y lista de aplicaciones a pedido |
