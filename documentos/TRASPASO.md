@@ -379,6 +379,8 @@ usuarios. No hay forma de frenarlo después.
 - **Medido por cuadro, a 125 %:** logo quieto de 2,0 a 0,9 ms; entrada animada de 2,5 a 1,7. En la app entera el cartel usa cerca de un 9 % menos: el resto es la ventana, el texto y la espera.
 - **Comparado:** 63 cuadros en tres escalas, con una diferencia máxima de 2 sobre 255.
 - **Probado y descartado:** dibujar cada cuadro en una imagen propia y copiarla. Se ve idéntico, pero suma 0,3 ms por cuadro.
+- **Probado y descartado:** recorrer carpetas con `FindFirstFileEx` (sin nombres cortos y en tandas grandes) en lugar de `GetFileSystemInfos`. Gana entre 10 y 20 %, casi todo el tiempo es Windows, y no
+  justifica tocar el código que decide qué se borra.
 
 ### 2.36.7: el análisis en C#, otra parte
 
