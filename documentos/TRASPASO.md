@@ -378,6 +378,10 @@ usuarios. No hay forma de frenarlo después.
   nada (`$App.SettingsReady`). Las tarjetas van con `$script:` porque las usan `Update-Shape` y los eventos. `Update-ExplorerLabel` se sigue llamando al abrir, aparte.
 - **`Maker.CardFlow`** y **`Maker.ZoomCards`** reemplazan a `Set-CardFlow` y a `$App.CardRows`. El reacomodo de Ajustes baja de 0,26 a 0,11 s.
 - **Medido, alternando copias aisladas:** la ventana queda lista en 3,9 s en lugar de 4,3, y su hilo usa 0,35 s menos. La primera entrada a Ajustes tarda 0,52 s; las siguientes, 0,03.
+- **`FileTools.SafePath`** y **`FileTools.PersonalPath`** son las barreras de la limpieza; `Test-SafePath` y `Test-PersonalPath` las llaman. Comparadas con las anteriores en 2.135 rutas: iguales, salvo 4 rutas
+  inválidas que antes daban error y ahora cuentan como personales. El catálogo de cachés baja de 0,67 a 0,58 s.
+- **El análisis al abrir** usa 3 a 4 s de procesador. Por partes, en caliente: cachés 1,2; sugerencias 0,9; aplicaciones 0,7. Lo que más pesa del catálogo es `FindChromiumProfiles` (0,28 s, disco). Aparte, PowerShell
+  compila sus bucles en otros hilos (unos 3 s más): solo baja pasando código a C#.
 - **Probado y descartado:** `ProfileOptimization` de .NET (sin diferencia) y dar el tema a cada lista recién al crearse (el costo solo cambia de momento, y la Papelera de Disco se acomodaba distinto).
 - **Dónde se va el tiempo al abrir** (hilo de la ventana, 4,1 s antes de este cambio): carga del motor 1,1; Ajustes 0,36; Inicio 0,3; Optimizar 0,28; Rendimiento 0,17; tema y primera página 0,6.
   `Update-Home` y los encabezados suman 0,3 en total: pasarlos a C# gana poco.

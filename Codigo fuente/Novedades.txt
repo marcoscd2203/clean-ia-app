@@ -2,6 +2,7 @@
 ## 2.36.6
 - Me abro casi medio segundo antes: la página Ajustes se arma recién cuando entrás.
 - Ajustes se reacomoda en menos de la mitad del tiempo al cambiar el tamaño de la ventana.
+- Reviso más rápido que cada carpeta sea segura de limpiar, con las mismas reglas.
 ## 2.36.5
 - Me abro con menos procesador: los botones, tarjetas y carteles de la ventana los arma ahora el motor más liviano.
 - Preparar la PC para jugar responde en la quinta parte del tiempo: reviso solo los ajustes que les importan a los juegos.

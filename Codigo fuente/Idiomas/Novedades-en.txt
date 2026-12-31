@@ -2,6 +2,7 @@
 ## 2.36.6
 - I open almost half a second sooner: the Settings page is built only when you go to it.
 - Settings rearranges in less than half the time when you resize the window.
+- I check faster that each folder is safe to clean, with the same rules.
 ## 2.36.5
 - I open using less processor: the window's buttons, cards and banners are now built by the lighter engine.
 - Getting the PC ready to play takes a fifth of the time: I only check the settings that matter to games.

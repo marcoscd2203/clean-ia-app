@@ -100,6 +100,8 @@ Describe 'Catálogo' {
         foreach ($name in 'Documents', 'Documents\My Games', 'Saved Games\x', 'Pictures', 'Desktop\cache', 'Downloads', '.ssh', '.android\avd\x.avd', '.claude\projects\x', '.codex\sessions') { Test-PersonalPath "$userProfile\$name" | Should -BeTrue -Because $name }
         foreach ($path in $userProfile, $localAppData, $roamingAppData, $env:ProgramData, (Split-Path $userProfile), '') { Test-PersonalPath $path $true | Should -BeTrue -Because "contiene cosas tuyas: $path" }
         Test-PersonalPath "$userProfile\Documents\ComfyUI\temp" $true | Should -BeFalse; Test-PersonalPath "$userProfile\Documents\ComfyUI\temp" | Should -BeTrue
+        # Una ruta que no se entiende se trata como tuya: nunca se limpia.
+        foreach ($path in 'C:\a|b', 'C:\a*b', 'C:\x:y') { Test-PersonalPath $path | Should -BeTrue; Test-PersonalPath $path $true | Should -BeTrue; Test-SafePath $path | Should -BeFalse }
         Test-PersonalPath "$localAppData\Temp" | Should -BeFalse; Test-PersonalPath "$userProfile\.cache\torch\kernels" | Should -BeFalse
         foreach ($entry in @(Get-CacheCatalog (Get-Settings) $true | Where-Object { -not $_.Admin })) { foreach ($path in $entry.Rutas) { Test-PersonalPath $path ($entry.Categoria -eq 'apps-ia') | Should -BeFalse -Because "$($entry.Id): $path" } }
     }

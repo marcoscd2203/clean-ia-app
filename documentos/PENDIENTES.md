@@ -17,7 +17,9 @@ La **2.36.6** (rama `claude/motor-csharp-4`) está en marcha: acelera la apertur
 
 - [x] Ajustes se arma recién al entrar o al usar el buscador: la ventana queda lista 0,4 s antes.
 - [x] El reacomodo de sus tarjetas en C#: 997 controles comparados, iguales.
-- [ ] Seguir con lo que más pesa al abrir: la carga del motor (0,8 a 1,1 s) y el armado de Inicio, Optimizar y Juegos.
+- [x] `Test-SafePath` y `Test-PersonalPath` en C#: 2.135 rutas comparadas con las reglas anteriores.
+- [ ] Seguir con el análisis que corre al abrir (3 a 4 s de procesador): aplicaciones, sugerencias y catálogo de cachés.
+- [ ] Carga del motor (0,8 a 1,1 s) y armado de Inicio, Optimizar y Juegos.
 - [ ] Pasar las pruebas en GitHub y publicar.
 
 La **2.36.5** (30/12, PR 81) está publicada y firmada, y la página web la ofrece: comprobada en vivo a las 21:28. Cómo está hecha y lo medido: TRASPASO, «2.36.5».

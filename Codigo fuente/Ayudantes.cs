@@ -926,6 +926,52 @@ public static class FileTools
         catch (UnauthorizedAccessException) { }
     }
 
+    // Barrera de la limpieza: ruta completa, en un disco propio, fuera de Windows y sin accesos directos de carpeta en el camino.
+    // Ante cualquier duda, no.
+    public static bool SafePath(string path, string[] roots, string windowsPrefix)
+    {
+        if (string.IsNullOrEmpty(path)) return false;
+        try
+        {
+            // Solo rutas completas; con GetFullPath, «C:\Temp\..\Windows» se compara como «C:\Windows».
+            if (!Path.IsPathRooted(path) || path.StartsWith("\\\\", StringComparison.Ordinal)) return false;
+            path = Path.GetFullPath(path);
+            string root = Path.GetPathRoot(path); bool known = false;
+            foreach (string one in roots) if (string.Equals(one, root, StringComparison.OrdinalIgnoreCase)) known = true;
+            if (!known || path.TrimEnd('\\').Equals(root.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) return false;
+            if ((path.TrimEnd('\\') + "\\").StartsWith(windowsPrefix, StringComparison.OrdinalIgnoreCase)) return false;
+            for (string part = path; !string.IsNullOrEmpty(part); part = Path.GetDirectoryName(part))
+            {
+                if (!File.Exists(part) && !Directory.Exists(part)) continue;
+                if ((File.GetAttributes(part) & FileAttributes.ReparsePoint) != 0) return false;
+            }
+            return true;
+        }
+        catch (Exception) { return false; }
+    }
+
+    private static readonly string[] ownFolders = { "Desktop", "Documents", "Pictures", "Music", "Videos", "Downloads", "Saved Games", "Contacts", "Favorites",
+        ".ssh", ".gnupg", ".android\\avd", ".claude\\projects", ".codex\\sessions" };
+
+    // Barrera de la limpieza: ¿esa carpeta es tuya, o adentro tiene algo tuyo? Si la ruta no se entiende, se la trata como tuya.
+    public static bool PersonalPath(string path, bool installed, string profile, string localData, string roamingData, string downloads)
+    {
+        if (string.IsNullOrEmpty(path)) return true;
+        string full;
+        try { full = Path.GetFullPath(path).TrimEnd('\\') + "\\"; } catch (Exception) { return true; }
+        var yours = new List<string>();
+        foreach (Environment.SpecialFolder folder in new[] { Environment.SpecialFolder.Desktop, Environment.SpecialFolder.MyDocuments, Environment.SpecialFolder.MyPictures, Environment.SpecialFolder.MyMusic, Environment.SpecialFolder.MyVideos })
+            yours.Add(Environment.GetFolderPath(folder));
+        yours.Add(downloads); yours.Add(Environment.GetEnvironmentVariable("OneDrive"));
+        foreach (string name in ownFolders) yours.Add(profile + "\\" + name);
+        var shared = new[] { profile, Path.GetDirectoryName(localData), localData, roamingData, Environment.GetEnvironmentVariable("ProgramData"), Environment.GetEnvironmentVariable("ProgramFiles"), Environment.GetEnvironmentVariable("ProgramFiles(x86)") };
+        foreach (string folder in yours) if (!string.IsNullOrEmpty(folder) && (folder.TrimEnd('\\') + "\\").StartsWith(full, StringComparison.OrdinalIgnoreCase)) return true;
+        foreach (string folder in shared) if (!string.IsNullOrEmpty(folder) && (folder.TrimEnd('\\') + "\\").StartsWith(full, StringComparison.OrdinalIgnoreCase)) return true;
+        if (installed) return false;
+        foreach (string folder in yours) if (!string.IsNullOrEmpty(folder) && full.StartsWith(folder.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase)) return true;
+        return false;
+    }
+
     // Busca perfiles Chromium o Electron (carpetas con GPUCache, Code Cache o Cache\Cache_Data).
     public static List<string> FindChromiumProfiles(string root, int maxDepth, string[] skipNames)
     {
