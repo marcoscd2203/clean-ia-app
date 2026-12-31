@@ -1,6 +1,6 @@
 ﻿# Pendientes de NitroSweep PC Optimizer (antes Clean IA App)
 
-Actualizado el **31/12/2026**. Versión publicada: **2.36.12**; la **3.0.0** está lista para publicar. El contexto general está
+Actualizado el **31/12/2026**. Versión publicada: **3.0.0** (31/12, 16:28). El contexto general está
 en [`TRASPASO.md`](TRASPASO.md).
 
 **Pruebas (29/12):** el usuario confirmó que ya probó todas las funciones de las versiones anteriores a la 2.33.0. Esas casillas están marcadas
@@ -48,9 +48,11 @@ en [`TRASPASO.md`](TRASPASO.md).
 - [x] Clave de Gemini puesta por el usuario en el Worker nuevo (31/12) y probada con dos preguntas de ejemplo.
 - [ ] Antes de publicar: vaciar la tabla `versiones` de la base nueva. Tiene una fila de una prueba de GitHub; desde ahora las pruebas no cuentan (`CI=true`).
 - [x] «Qué ve» en inglés (31/12): entra en la 3.0.0. A Gemini el resumen le llega siempre en español; `Assistant.Shown` traduce solo lo que se muestra.
-- [ ] Pedido por el usuario (31/12): después de publicar la 3.0.0, rehacer las seis capturas de la página web (rendimiento, optimizar, juegos, diagnóstico, limpieza y herramientas; muestran 2.33.1 y 2.34.0) con datos de ejemplo, nunca reales, a 1457 × 903.
+- [x] Hecho el 31/12, a las 16:37: rehacer las seis capturas de la página web (rendimiento, optimizar, juegos, diagnóstico, limpieza y herramientas; muestran 2.33.1 y 2.34.0) con datos de ejemplo, nunca reales, a 1457 × 903.
 - [ ] No borrar el Worker de la cuenta anterior mientras queden PC con la 2.36.12 o antes.
-- [ ] Publicar la 3.0.0: PR 88 a `main`, etiqueta `v3.0.0`, firma del usuario, página web, versión de su PC, descargas y `/v1/versiones`.
+- [x] 3.0.0 publicada y firmada (31/12), con la página web al día. La PC del usuario pasó sola de la 2.36.12 a la 3.0.0 a las 16:37, nueve minutos después.
+- [ ] Mirar `/v1/versiones` en los próximos días. Hay una fila de más, de una prueba de GitHub: borrarla de la tabla `versiones` en Cloudflare, o restar 1.
+- [ ] Cuando no queden PC en la 2.36.12 o antes: borrar el Worker de la cuenta vieja y sacar los `.ps1` que el programa ya no usa.
 - [ ] Después: sacar la ventana y el motor en PowerShell del repositorio. Hoy no van en el programa, pero las pruebas comparan contra ellos y el Release usa `Motor.ps1`.
 
 **Contarle al usuario en el cierre** qué sirvió del análisis externo que pegó: se corrigió el análisis completo repetido (2.36.13); el agente en C#, liberar la interfaz al cerrar, las señales en lugar del reloj y la pausa al jugar ya estaban; se descartaron los 3-8 MB en la bandeja (.NET solo ya ocupa más) y el modo de eficiencia (ganancia sin comprobar).
