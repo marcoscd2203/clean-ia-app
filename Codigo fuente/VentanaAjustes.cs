@@ -199,11 +199,10 @@ public sealed partial class MainWindow
         Ask("Novedades de la versión " + version, string.Join("\n\n", notes.Take(3).Select(one => (notes.Count > 1 ? Idioma.T("Versión " + one.Version) + "\n" : "") + string.Join("\n", one.Changes.Select(x => "•  " + Idioma.T(x)).ToArray())).ToArray()), "Entendido", "", null, 620);
     }
 
-    // ---- Provisorio hasta pasar la bandeja, las actualizaciones y el Asistente
+    // ---- Provisorio hasta pasar la bandeja y las actualizaciones
 
     private void HotKey_(bool on) { }
     private void Autonomy(bool on) { }
-    private void ShowTerms() { statusText.Text = "El Asistente todavía está en la versión completa."; }
     private bool ForAll() { return false; }
     private void LookForUpdate(bool asked, bool move, bool back) { statusText.Text = "Las actualizaciones funcionan solo desde el programa compilado."; }
     private void GoBack() { statusText.Text = "Volver a otra versión funciona solo desde el programa compilado."; }

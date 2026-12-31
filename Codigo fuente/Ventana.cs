@@ -489,11 +489,11 @@ public sealed partial class MainWindow : Form
         Dictionary<string, Font> old = fonts; fonts = new Dictionary<string, Font>(); scale = next; Maker.Scale = next; var swap = new Dictionary<Font, Font>(); foreach (var one in old) swap[one.Value] = Font_(one.Key);
         if (Visible) WindowAppearance.HoldPainting(Handle);
         try { UiZoom.Apply(new Control[] { sidebar, main }, (float)was, (float)next, swap); Font = Font_("Body"); mark.Image = Picture(picture, S(32)); each = 0; titled = null; if (homeShape != null) homeShape(true); guard.Width = TextRenderer.MeasureText(guard.Name, guard.Font).Width + S(26); Update_(); foreach (PageInfo one in all) if (one.Header != null) { one.Header.Wide = 0; RoomForSubtitle(one.Header); RoomForActions(one.Header); } }
-        finally { if (Visible) { WindowAppearance.ReleasePainting(Handle); Refresh(); } }
+        finally { if (Visible) { WindowAppearance.ReleasePainting(Handle); Refresh(); } } ShowChat();
         foreach (Font one in old.Values) if (!fonts.ContainsValue(one)) one.Dispose();
     }
     protected override void OnShown(EventArgs e) { base.OnShown(e); Badges(); StartWatching(); StartGames(); StartPerf(); StartTools(); Analyze(null, null); }
-    protected override void OnFormClosed(FormClosedEventArgs e) { EndTools(); EndGames(); EndPerf(); base.OnFormClosed(e); }
+    protected override void OnFormClosed(FormClosedEventArgs e) { if (asking != null) asking.Stop(); EndTools(); EndGames(); EndPerf(); base.OnFormClosed(e); }
     private void Badges()
     {
         object kept = null; try { string text = Data.Shared(Path.Combine(folder, "cuarentena.json")); if (text.Trim().Length > 0) kept = Data.Parse(text); } catch (Exception) { }
@@ -525,6 +525,7 @@ public sealed partial class MainWindow : Form
         auto = Maker.Label(PilotText(), Font_("Small"), "muted", false);
         auto.Dock = DockStyle.Top; auto.Height = S(56); auto.Padding = Pad(12, 0, 8, 0);
         theme = new NavButton { Hue = C("#D99A1F"), Font = Font_("Body"), GlyphFont = Font_("Icon"), Dock = DockStyle.Bottom, Height = S(42) };
+        Maker.PageLayout = PageAgain; SizeChanged += delegate { if (WindowState != FormWindowState.Minimized) PageAgain(); };
         theme.Click += delegate { this.dark = !this.dark; Data.Change(Path.Combine(this.folder, "ajustes.json"), "TemaOscuro", this.dark); var old = Dissolve.Take(this); try { Paint_(); } finally { if (old != null) old.Go(); } };
         Maker.Stack(bottom, new Control[] { auto, theme }); stack.Add(bottom); Maker.Stack(sidebar, stack.ToArray());
     }
@@ -815,7 +816,7 @@ public sealed partial class MainWindow : Form
         System.Threading.Tasks.Task.Factory.StartNew(() =>
         {
             List<Suggestion> some = null; string failed = null; try { some = new Suggester(folder).Find(Say); } catch (Exception fault) { failed = fault.Message; }
-            Back(() => { Busy(false); if (failed != null) { statusText.Text = "No pude buscar sugerencias: " + failed; return; } thoughts = some; thoughts.AddRange(Known(some)); statusText.Text = before; IdeasChanged(); if (apps == null) { afterScan = before; ScanApps(); } });
+            Back(() => { Busy(false); if (failed != null) { statusText.Text = "No pude buscar sugerencias: " + failed; return; } thoughts = some; thoughts.AddRange(Known(some)); statusText.Text = before; IdeasChanged(); if (apps == null) { afterScan = before; ScanApps(); } else if (startsAgain) ScanStarts(() => before, "Mirando qué arranca con Windows…"); startsAgain = false; });
         });
     }
     private void IdeasChanged() { if (ideas != null) FillIdeas(); if (heroValue != null) ShowHome(); if (kept != null) ShowQuarantine(); else Badges(); }
@@ -957,14 +958,14 @@ public sealed partial class MainWindow : Form
         Array.Find(all, p => p.Name == "Historial").Header.Subtitle.Text = HistoryData.Summary(name, series, months);
     }
 
-    private static readonly string[] ready = { "Inicio", "Limpieza", "Sugerencias", "Aplicaciones", "Disco", "Cuarentena", "Arranque", "Optimizar", "Diagnóstico", "Juegos", "Rendimiento", "Herramientas", "Historial", "Ajustes" };
+    private static readonly string[] ready = { "Inicio", "Limpieza", "Sugerencias", "Aplicaciones", "Disco", "Cuarentena", "Arranque", "Optimizar", "Diagnóstico", "Juegos", "Rendimiento", "Herramientas", "Historial", "Ajustes", "Asistente" };
     private void Open(string name)
     {
         if (Array.IndexOf(ready, name) < 0) { statusText.Text = "«" + name + "» todavía está en la versión completa: esta prueba trae " + string.Join(", ", ready) + "."; return; }
         PageInfo next = Array.Find(all, p => p.Name == name); if (!working) statusText.Text = "";
         // Cada página se arma la primera vez que se abre, ya con su tamaño: si no, las tarjetas empiezan angostas y quedan mal acomodadas.
-        if (next.Body == null) { next.Body = Maker.Box(DockStyle.Fill, 0, "page"); next.Body.Visible = false; if (host.Width > 100) next.Body.Size = host.DisplayRectangle.Size; if (name == "Inicio") BuildHome(); else if (name == "Limpieza") BuildClean(); else if (name == "Sugerencias") BuildIdeas(); else if (name == "Historial") BuildHistory(); else if (name == "Aplicaciones") BuildApps(); else if (name == "Arranque") BuildStarts(); else if (name == "Disco") BuildDisk(); else if (name == "Optimizar") BuildTweaks(); else if (name == "Diagnóstico") BuildDiag(); else if (name == "Juegos") BuildGames(); else if (name == "Rendimiento") BuildPerf(); else if (name == "Herramientas") BuildTools(); else if (name == "Ajustes") BuildSettings(); else BuildQuarantine(); host.Controls.Add(next.Body); Painter.Paint(next.Body, colors, dark, Hues(), perfPart); }
-        if (name == "Inicio") homeShape(false); if (page != null && page != next) { page.Body.Visible = false; page.Nav.Selected = false; } page = next; next.Nav.Selected = true; next.Body.Visible = true; if (name == "Inicio") ShowHome(); else if (name == "Limpieza") FillClean(); else if (name == "Sugerencias") FillIdeas(); else if (name == "Historial") ShowHistory(); else if (name == "Aplicaciones") FillApps(); else if (name == "Arranque") FillStarts(); else if (name == "Disco") ShowDisk(); else if (name == "Optimizar") ShowTweaks(); else if (name == "Diagnóstico") ShowDiag(); else if (name == "Juegos") ShowGames(); else if (name == "Rendimiento") ShowPerf(); else if (name == "Herramientas") FillTools(); else if (name == "Ajustes") SyncSettings(); else ShowQuarantine(); if (next.Header != null) RoomForActions(next.Header);
+        if (next.Body == null) { next.Body = Maker.Box(DockStyle.Fill, 0, "page"); next.Body.Visible = false; if (host.Width > 100) next.Body.Size = host.DisplayRectangle.Size; if (name == "Inicio") BuildHome(); else if (name == "Limpieza") BuildClean(); else if (name == "Sugerencias") BuildIdeas(); else if (name == "Historial") BuildHistory(); else if (name == "Aplicaciones") BuildApps(); else if (name == "Arranque") BuildStarts(); else if (name == "Disco") BuildDisk(); else if (name == "Optimizar") BuildTweaks(); else if (name == "Diagnóstico") BuildDiag(); else if (name == "Juegos") BuildGames(); else if (name == "Rendimiento") BuildPerf(); else if (name == "Herramientas") BuildTools(); else if (name == "Ajustes") BuildSettings(); else if (name == "Asistente") BuildAssistant(); else BuildQuarantine(); AskButton(next); host.Controls.Add(next.Body); Painter.Paint(next.Body, colors, dark, Hues(), perfPart); }
+        if (name == "Inicio") homeShape(false); if (page != null && page != next) { page.Body.Visible = false; page.Nav.Selected = false; } page = next; next.Nav.Selected = true; next.Body.Visible = true; if (name == "Inicio") ShowHome(); else if (name == "Limpieza") FillClean(); else if (name == "Sugerencias") FillIdeas(); else if (name == "Historial") ShowHistory(); else if (name == "Aplicaciones") FillApps(); else if (name == "Arranque") { FillStarts(); if (starts != null && starts.Exists(one => one.On)) GeminiReview("arranque"); } else if (name == "Disco") ShowDisk(); else if (name == "Optimizar") { ShowTweaks(); GeminiReview("optimizar"); } else if (name == "Diagnóstico") ShowDiag(); else if (name == "Juegos") { ShowGames(); GeminiReview("juegos"); } else if (name == "Rendimiento") ShowPerf(); else if (name == "Herramientas") FillTools(); else if (name == "Ajustes") SyncSettings(); else if (name == "Asistente") ShowAssistant(); else ShowQuarantine(); if (next.Header != null) RoomForActions(next.Header); Action late; if (geminiLate.TryGetValue(name, out late)) { geminiLate.Remove(name); late(); } PageAgain();
     }
 
     private void ShowLog()
@@ -1021,7 +1022,7 @@ public sealed partial class MainWindow : Form
     private void Paint_()
     {
         colors = Palette(dark); SuspendLayout(); BackColor = (Color)colors["Background"]; Painter.Paint(this, colors, dark, Hues(), perfPart);
-        theme.Glyph = ((char)(dark ? 0xE706 : 0xE708)).ToString(); theme.Text = dark ? "Tema claro" : "Tema oscuro"; ResumeLayout(); if (IsHandleCreated) WindowAppearance.SetDarkTitleBar(Handle, dark); Invalidate(true);
+        theme.Glyph = ((char)(dark ? 0xE706 : 0xE708)).ToString(); theme.Text = dark ? "Tema claro" : "Tema oscuro"; ResumeLayout(); if (IsHandleCreated) WindowAppearance.SetDarkTitleBar(Handle, dark); Invalidate(true); ShowChat();
     }
     protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); WindowAppearance.SetDarkTitleBar(Handle, dark); }
 

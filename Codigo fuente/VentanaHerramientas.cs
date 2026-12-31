@@ -324,5 +324,5 @@ public sealed partial class MainWindow
     }
 
     // Lo que sigue a una partida de cinco minutos o más.
-    private void AfterGame(GameEnd done, int fps, int low, int cpu, int memory, int quieted) { AutoSaves(); }
+    private void AfterGame(GameEnd done, int fps, int low, int cpu, int memory, int quieted) { AutoSaves(); GeminiReview("partida", 0, new AskSession { Name = done.Name, Minutes = done.Minutes, Fps = fps, Low = low, Cpu = cpu, Memory = memory, Quieted = quieted }); }
 }

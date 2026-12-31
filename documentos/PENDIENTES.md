@@ -13,7 +13,7 @@ en [`TRASPASO.md`](TRASPASO.md).
 
 ## 0. RETOMAR ACÁ (corte del 31/12/2026, por cambio de cuenta)
 
-**Pedido vigente del usuario:** terminar toda la mudanza a C# (ventana y motor, sin PowerShell) en una sola tanda y recién entonces publicar **una única actualización grande**. No perder ninguna función ni la interfaz: se controla con `PARIDAD.md` (434 de 548). La 2.36.13 no sale suelta. La versión publicada sigue siendo la 2.36.12.
+**Pedido vigente del usuario:** terminar toda la mudanza a C# (ventana y motor, sin PowerShell) en una sola tanda y recién entonces publicar **una única actualización grande**. No perder ninguna función ni la interfaz: se controla con `PARIDAD.md` (465 de 548). La 2.36.13 no sale suelta. La versión publicada sigue siendo la 2.36.12.
 
 **Pedido del usuario del 31/12, en este orden:** terminar la mudanza; hacer todas las pruebas necesarias; aligerar el programa lo más posible **sin tocar interfaz, animaciones ni funciones**, midiendo antes y después; publicar la versión nueva, y comprobar que las PC tomaron la actualización (la suya, por la versión instalada; las demás, por las descargas del Release).
 
@@ -32,6 +32,8 @@ en [`TRASPASO.md`](TRASPASO.md).
 **Etapa 6 y Juegos, listas (31/12): Optimizar, Diagnóstico y Juegos en C#** (`Ajustes.cs`, `Procesos.cs`, `Analisis.cs`, `Revision.cs`, `Juegos.cs` y sus `Ventana…`). Pruebas: `Ajustes` 35, `Procesos` 59, `Revision` 24 y `Juegos` 21, todas bien. De paso se arregló «Agrupar los servicios de Windows», que fallaba siempre.
 
 **Herramientas, lista y probada (31/12): `Utiles.cs` y `VentanaHerramientas.cs`.** Las 14 herramientas, sus diálogos, las tareas programadas y la copia de partidas al terminar de jugar. Lo que anota la ventana nueva lo lee el motor, y al revés. Pruebas: `Pruebas/VentanaHerramientas.Tests.ps1` (29). Se abrieron con datos los diálogos de Optimizar, Diagnóstico y Herramientas, y se marcaron en `PARIDAD.md`. La copia de partidas «una vez por día» falta llamarla desde la bandeja: `AutoSaves()`.
+
+**Asistente, listo y probado (31/12): `Asistente.cs` y `VentanaAsistente.cs`.** Charla, «Qué ve», permiso, planes, botón «Gemini» en nueve páginas y las revisiones solas en Optimizar, Arranque, Juegos y al terminar una partida. Pruebas: `Pruebas/VentanaAsistente.Tests.ps1` (35), letra por letra contra el motor y con el servidor de mentira. Sin probar: una pregunta al servidor real y una partida real. Sigue la bandeja.
 
 **Ajustes, lista y probada salvo lo que depende de la bandeja, el Asistente y las actualizaciones (31/12): `Preferencias.cs` y `VentanaAjustes.cs`.** Pruebas: `Pruebas/VentanaAjustes.Tests.ps1` (11), comparadas con el motor. En `PARIDAD.md` quedan sin marcar el atajo global, la bandeja, abrirme como administrador, Gemini solo, el clic derecho, buscar versiones, volver a la anterior y los dos botones que abren el registro y la carpeta.
 

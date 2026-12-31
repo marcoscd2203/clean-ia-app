@@ -81,7 +81,7 @@ public sealed partial class MainWindow
         tweakCard = Maker.Card(14, ""); tweakCard.Dock = DockStyle.Bottom; tweakCard.Height = S(58); tweakCard.Padding = Pad(18, 8, 18, 6); tweakTitle = Maker.Label("", Font_("Strong"), "", false); tweakTitle.Dock = DockStyle.Top; tweakTitle.Height = S(22); tweakTitle.AutoEllipsis = true; tweakDetail = Maker.Label("", Font_("Small"), "muted", false); tweakDetail.Dock = DockStyle.Fill; tweakDetail.TextChanged += delegate { DetailRoom(tweakDetail, 58, detailTall); };
         tweakApplyBox = Maker.Box(DockStyle.Right, 0, ""); tweakApplyBox.Controls.Add(tweakApply); Maker.Stack(tweakCard, new Control[] { tweakApplyBox, tweakTitle, tweakDetail });
         Panel gripTop = Grip_(DockStyle.Top, tuneCard, "AltoResumen", () => tuneTall, value => tuneTall = value, TuneRoom), gripLow = Grip_(DockStyle.Bottom, tweakCard, "AltoDetalle", () => detailTall, value => detailTall = value, () => DetailRoom(tweakDetail, 58, detailTall));
-        Maker.Stack(info.Body, new Control[] { top.Panel, tuneCard, gripTop, Maker.Box(DockStyle.Bottom, 4, ""), tweakCard, gripLow, card }); PageScroll(info.Body, 200); TweakView(settings["VistaOptimizar"] as string ?? "Facil"); foreach (ModernButton one in new[] { tweakTune, tweakOff, tweakApply, tweakUndo }) one.Enabled = !working;
+        Maker.Stack(info.Body, new Control[] { top.Panel, tuneCard, gripTop, GeminiCard("Optimizar"), gemini["Optimizar"].Gap, Maker.Box(DockStyle.Bottom, 4, ""), tweakCard, gripLow, card }); PageScroll(info.Body, 200); TweakView(settings["VistaOptimizar"] as string ?? "Facil"); foreach (ModernButton one in new[] { tweakTune, tweakOff, tweakApply, tweakUndo }) one.Enabled = !working;
         // Mientras la página está a la vista: cada lectura cuesta un milisegundo y se hace aparte.
         boardTimer.Tick += delegate
         {
@@ -285,7 +285,7 @@ public sealed partial class MainWindow
 
     private void Analyze_()
     {
-        if (apps == null || starts == null) { statusText.Text = "Esperá a que termine de analizar los programas."; return; } HideTuneBanner(false); List<StartupEntry> known = starts; Do("Analizando tu PC…", () => SystemAnalysis.Read(folder, known, Say), made => { tune = made; tweaks = made.Tweaks; FillTweaks(); TuneShown(); ShowAnalysis(made); });
+        if (apps == null || starts == null) { statusText.Text = "Esperá a que termine de analizar los programas."; return; } HideTuneBanner(false); List<StartupEntry> known = starts; Do("Analizando tu PC…", () => SystemAnalysis.Read(folder, known, Say), made => { tune = made; tweaks = made.Tweaks; FillTweaks(); TuneShown(); GeminiReview("optimizar", 0.5); ShowAnalysis(made); });
     }
     private void ShowAnalysis(SystemAnalysis made)
     {

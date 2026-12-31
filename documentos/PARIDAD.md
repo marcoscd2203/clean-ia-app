@@ -1,18 +1,18 @@
 # Que no se pierda nada
 
-Lo que tiene la versión completa y si ya está en la ventana en C#: **434 de 548**. La lista la hace `Paridad.ps1` desde el código; acá se marca con una x, a mano y después de probarlo.
+Lo que tiene la versión completa y si ya está en la ventana en C#: **465 de 548**. La lista la hace `Paridad.ps1` desde el código; acá se marca con una x, a mano y después de probarlo.
 
 La versión completa no se saca hasta que esté todo marcado: lo controla `Pruebas/Paridad.Tests.ps1`.
 
-## Ventana New-GeminiCard (0 de 3)
+## Ventana New-GeminiCard (3 de 3)
 
-- [ ] Botón: Ocultar
-- [ ] Botón: Seguir en el chat
-- [ ] Botón: Ver el plan
+- [x] Botón: Ocultar
+- [x] Botón: Seguir en el chat
+- [x] Botón: Ver el plan
 
-## Ventana New-AskButton (0 de 1)
+## Ventana New-AskButton (1 de 1)
 
-- [ ] Botón: Gemini
+- [x] Botón: Gemini
 
 ## Marco (0 de 3)
 
@@ -31,27 +31,27 @@ La versión completa no se saca hasta que esté todo marcado: lo controla `Prueb
 - [x] Columna: Cuánto
 - [x] Columna: Cuándo
 
-## Limpieza (9 de 10)
+## Limpieza (10 de 10)
 
 - [x] Pestaña: Limpieza
 - [x] Botón: Analizar
 - [x] Botón: Limpiar seleccionado
 - [x] Botón: Detalle
-- [ ] Gemini: Limpieza
+- [x] Gemini: Limpieza
 - [x] Columna: Origen
 - [x] Columna: Tamaño
 - [x] Columna: Archivos
 - [x] Columna: Estado
 - [x] Botón: Ver cuánto libero
 
-## Sugerencias (14 de 15)
+## Sugerencias (15 de 15)
 
 - [x] Pestaña: Sugerencias
 - [x] Botón: Analizar
 - [x] Botón: Descartar
 - [x] Botón: Mover a la cuarentena
 - [x] Botón: ¿Por qué?
-- [ ] Gemini: Sugerencias
+- [x] Gemini: Sugerencias
 - [x] Botón: No, preguntame
 - [x] Botón: Sí, que lo haga solo
 - [x] Columna: Nombre
@@ -62,7 +62,7 @@ La versión completa no se saca hasta que esté todo marcado: lo controla `Prueb
 - [x] Botón: Buscar fotos parecidas
 - [x] Botón: Buscar videos repetidos
 
-## Aplicaciones (12 de 13)
+## Aplicaciones (13 de 13)
 
 - [x] Pestaña: Aplicaciones
 - [x] Botón: Analizar
@@ -70,7 +70,7 @@ La versión completa no se saca hasta que esté todo marcado: lo controla `Prueb
 - [x] Botón: Desinstalar
 - [x] Botón: Forzar
 - [x] Botón: Actualizar
-- [ ] Gemini: Aplicaciones
+- [x] Gemini: Aplicaciones
 - [x] Botón: ¿No está en la lista?
 - [x] Columna: Aplicación
 - [x] Columna: Uso
@@ -78,20 +78,20 @@ La versión completa no se saca hasta que esté todo marcado: lo controla `Prueb
 - [x] Columna: Tamaño
 - [x] Columna: Qué pienso
 
-## Arranque (9 de 10)
+## Arranque (10 de 10)
 
 - [x] Pestaña: Arranque
 - [x] Botón: Analizar
 - [x] Botón: Apagar
 - [x] Botón: Apagar los que sobran
-- [ ] Gemini: Arranque
+- [x] Gemini: Arranque
 - [x] Columna: Programa
 - [x] Columna: Estado
 - [x] Columna: Último uso
 - [x] Columna: Para quién
 - [x] Columna: Qué pienso
 
-## Optimizar (27 de 28)
+## Optimizar (28 de 28)
 
 - [x] Pestaña: Optimizar
 - [x] Botón: Herramientas
@@ -115,14 +115,14 @@ La versión completa no se saca hasta que esté todo marcado: lo controla `Prueb
 - [x] Botón: Deshacer
 - [x] Botón: Ver todos
 - [x] Botón: Aplicar marcados
-- [ ] Gemini: Optimizar
+- [x] Gemini: Optimizar
 - [x] Columna: Ajuste
 - [x] Columna: Ahora
 - [x] Columna: Para qué
 - [x] Columna: Qué cambia
 - [x] Botón: Optimizar ahora
 
-## Juegos (27 de 28)
+## Juegos (28 de 28)
 
 - [x] Pestaña: Juegos
 - [x] Botón: Activar modo juego
@@ -147,7 +147,7 @@ La versión completa no se saca hasta que esté todo marcado: lo controla `Prueb
 - [x] Botón: Medir los FPS…
 - [x] Botón: Medir y mejorar los juegos solo…
 - [x] Botón: Juegos quitados…
-- [ ] Gemini: Juegos
+- [x] Gemini: Juegos
 - [x] Columna: Juego
 - [x] Columna: De dónde es
 - [x] Columna: Última vez
@@ -161,7 +161,7 @@ La versión completa no se saca hasta que esté todo marcado: lo controla `Prueb
 - [x] Columna: Ahora
 - [x] Botón: Abrir
 
-## Rendimiento (13 de 14)
+## Rendimiento (14 de 14)
 
 - [x] Pestaña: Rendimiento
 - [x] Botón: Prueba de velocidad
@@ -171,14 +171,14 @@ La versión completa no se saca hasta que esté todo marcado: lo controla `Prueb
 - [x] Botón: Preparar para jugar
 - [x] Botón: Qué trabaja de fondo
 - [x] Botón: Qué usa la memoria
-- [ ] Gemini: Rendimiento
+- [x] Gemini: Rendimiento
 - [x] Botón: Limitar un programa
 - [x] Botón: Ver los de la placa madre
 - [x] Casilla: Tengo refrigeración líquida
 - [x] Botón: Cambiar velocidad
 - [x] Botón: Conectar ventiladores
 
-## Diagnóstico (11 de 12)
+## Diagnóstico (12 de 12)
 
 - [x] Pestaña: Diagnóstico
 - [x] Botón: Volver todo como estaba
@@ -186,22 +186,22 @@ La versión completa no se saca hasta que esté todo marcado: lo controla `Prueb
 - [x] Botón: Compartir
 - [x] Botón: Imagen con lo que ganó mi PC…
 - [x] Botón: Informe para pedir ayuda…
-- [ ] Gemini: Diagnóstico
+- [x] Gemini: Diagnóstico
 - [x] Casilla: Anotar los momentos lentos
 - [x] Columna: Qué miré
 - [x] Columna: Estado
 - [x] Columna: Resultado
 - [x] Botón: Ver el detalle
 
-## Asistente (0 de 5)
+## Asistente (5 de 5)
 
-- [ ] Pestaña: Asistente
-- [ ] Botón: Qué ve
-- [ ] Botón: Charla nueva
-- [ ] Botón: Ver y aceptar
-- [ ] Botón: Preguntar
+- [x] Pestaña: Asistente
+- [x] Botón: Qué ve
+- [x] Botón: Charla nueva
+- [x] Botón: Ver y aceptar
+- [x] Botón: Preguntar
 
-## Disco (21 de 22)
+## Disco (22 de 22)
 
 - [x] Pestaña: Disco
 - [x] Botón: Subir
@@ -212,7 +212,7 @@ La versión completa no se saca hasta que esté todo marcado: lo controla `Prueb
 - [x] Botón: Salud de los discos
 - [x] Botón: Archivos grandes de todas las unidades…
 - [x] Botón: Mapa
-- [ ] Gemini: Disco
+- [x] Gemini: Disco
 - [x] Botón: Vaciar lo viejo
 - [x] Botón: Vaciar todo
 - [x] Botón: Compactar
@@ -254,7 +254,7 @@ La versión completa no se saca hasta que esté todo marcado: lo controla `Prueb
 - [ ] Botón: Agregar
 - [x] Botón: Quitar
 
-## Ventana Build-SettingsPage (26 de 36)
+## Ventana Build-SettingsPage (27 de 36)
 
 - [x] Tarjeta: Modo autónomo
 - [x] Casilla: Limpiar solo lo que está en nivel Automático, sin preguntar
@@ -268,7 +268,7 @@ La versión completa no se saca hasta que esté todo marcado: lo controla `Prueb
 - [ ] Casilla: Abrirme siempre como administrador
 - [x] Casilla: Mandarme un resumen cada semana: lo que liberé, cómo viene el disco y qué creció
 - [ ] Casilla: Agregar «Analizar con NitroSweep» al clic derecho de las carpetas
-- [ ] Casilla: Que Gemini me ayude solo: al analizar, al abrir Arranque o Juegos y al terminar una partida
+- [x] Casilla: Que Gemini me ayude solo: al analizar, al abrir Arranque o Juegos y al terminar una partida
 - [x] Casilla: Animaciones de la interfaz
 - [x] Casilla: Crear un punto de restauración de Windows antes de varios cambios que piden permiso
 - [x] Casilla: Anotar qué deja cada programa que instalo, para quitarlo completo
@@ -342,7 +342,7 @@ La versión completa no se saca hasta que esté todo marcado: lo controla `Prueb
 - [x] Casilla: Mostrarlas cuando juego
 - [x] Casilla: Usar las teclas
 
-## Ventanas y avisos (101 de 117)
+## Ventanas y avisos (110 de 117)
 
 - [x] Función: Show-Dialog
 - [x] Función: Show-Error
@@ -382,15 +382,15 @@ La versión completa no se saca hasta que esté todo marcado: lo controla `Prueb
 - [x] Función: Show-DriveOptimize
 - [x] Función: Show-MemoryUse
 - [x] Función: Show-MemoryDialog
-- [ ] Función: Open-AssistantPage
-- [ ] Función: Show-AssistantTerms
-- [ ] Función: Show-Chat
-- [ ] Función: Show-PendingAnswer
-- [ ] Función: Show-GeminiCard
-- [ ] Función: Show-GeminiPlan
-- [ ] Función: Show-AssistantPlan
-- [ ] Función: Show-AssistantData
-- [ ] Función: Show-AssistantDataDialog
+- [x] Función: Open-AssistantPage
+- [x] Función: Show-AssistantTerms
+- [x] Función: Show-Chat
+- [x] Función: Show-PendingAnswer
+- [x] Función: Show-GeminiCard
+- [x] Función: Show-GeminiPlan
+- [x] Función: Show-AssistantPlan
+- [x] Función: Show-AssistantData
+- [x] Función: Show-AssistantDataDialog
 - [x] Función: Show-SystemAnalysis
 - [x] Función: Open-TuneBanner
 - [x] Función: Show-Security
@@ -469,7 +469,7 @@ La versión completa no se saca hasta que esté todo marcado: lo controla `Prueb
 - [x] Tecla: K
 - [x] Tecla: F5
 
-## Ajustes guardados (20 de 80)
+## Ajustes guardados (23 de 80)
 
 - [x] Ajuste: AutoLimpieza
 - [ ] Ajuste: Bandeja
@@ -531,9 +531,9 @@ La versión completa no se saca hasta que esté todo marcado: lo controla `Prueb
 - [ ] Ajuste: AltoResumen
 - [ ] Ajuste: UltimoAvisoDefender
 - [ ] Ajuste: UltimoAvisoBar
-- [ ] Ajuste: AsistenteAcepto
-- [ ] Ajuste: AsistentePermiso
-- [ ] Ajuste: GeminiAyuda
+- [x] Ajuste: AsistenteAcepto
+- [x] Ajuste: AsistentePermiso
+- [x] Ajuste: GeminiAyuda
 - [x] Ajuste: RefriLiquida
 - [x] Ajuste: VentTodos
 - [x] Ajuste: VentUno
