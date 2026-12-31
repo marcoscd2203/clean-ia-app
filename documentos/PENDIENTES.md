@@ -18,11 +18,11 @@ La **2.36.8** (rama `claude/motor-csharp-6`) está en marcha: gastar menos proce
 - [x] El cartel de carga copia el logo ya armado en lugar de ajustarlo en cada cuadro: 63 cuadros comparados, iguales a la vista.
 - [ ] El primer análisis (2,3 s de procesador, casi la mitad dentro de Windows).
 
-La **2.36.7** (PR 83) está fusionada y etiquetada; falta firmarla y publicarla: acelera el análisis. Cómo está hecha y lo medido: TRASPASO, «2.36.7».
+La **2.36.7** (30/12, PR 83) está publicada y firmada, y la página web la ofrece: comprobada en vivo a las 23:44. Acelera el análisis. Cómo está hecha y lo medido: TRASPASO, «2.36.7».
 
 - [x] Nombres, identidad de cada aplicación y programas desaparecidos en C#: 611 comparaciones, iguales.
 - [ ] Atajos del menú Inicio (0,14 s) y lista de aplicaciones de Windows (0,18 s): casi todo es espera de Windows.
-- [ ] Pasar las pruebas en GitHub y publicar.
+- [x] Pasar las pruebas en GitHub y publicar.
 
 La **2.36.6** (30/12, PR 82) está publicada y firmada, y la página web la ofrece: comprobada en vivo a las 23:15. Acelera la apertura de la ventana. Cómo está hecha y lo medido: TRASPASO, «2.36.6».
 
