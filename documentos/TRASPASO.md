@@ -391,6 +391,7 @@ usuarios. No hay forma de frenarlo después.
 - **Pruebas:** todos los archivos cargan los mismos `.cs`, `Ventana.cs` incluido. En GitHub corren en un solo proceso: el primero que carga los ayudantes los fija para el resto.
 - **`Limpieza.cs`:** catálogo, medición y limpieza. Comparado en la PC del usuario: 22 orígenes idénticos y el mismo total byte por byte; mide en 0,46 s contra 1,2. Antes de borrar relee los ajustes y vuelve a pasar cada ruta por las tres barreras; con los ajustes dañados no borra. Lo abierto se omite.
 - **`Sugerencias.cs`:** búsqueda, puntaje, aprendizaje y paso a la cuarentena. Comparado en la PC del usuario campo por campo: 50 sugerencias iguales. Antes de mover vuelve a comprobar todo, y si no puede anotar algo en la lista de la cuarentena lo devuelve a su lugar.
+- **Que no se pierda nada (pedido del usuario, 31/12):** `documentos/PARIDAD.md` lista las 547 cosas de la versión completa (botones, columnas, ventanas, ajustes, mejoras, herramientas), sacadas del código por `Paridad.ps1`. Se marca con una x solo lo completo y probado. `Pruebas/Paridad.Tests.ps1` falla si algo no está en la lista, si algo marcado no está en C# o si se saca la versión completa con algo sin marcar.
 - **Falta del marco:** el buscador, los otros números del menú, «Compartir» y el inglés.
 - **Medido también:** las 15 páginas juntas ocupan 24 MB; cargarlas o soltarlas por separado en PowerShell no cambia el total.
 
