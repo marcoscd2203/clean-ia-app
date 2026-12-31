@@ -1,4 +1,6 @@
 ﻿# What changed in each version, for the app in English. The Spanish list is in Novedades.txt.
+## 2.36.10
+- When I analyze your PC again, I read the app list faster: I remember where each Start menu shortcut leads while it stays the same.
 ## 2.36.9
 - I analyze your PC in Optimize 25% faster, with the same recommendations.
 - If Windows is checking my program right when I update, I wait and try again instead of leaving it for three days.

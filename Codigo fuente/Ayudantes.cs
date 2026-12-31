@@ -7096,6 +7096,20 @@ public static class Engine
 
     public sealed class Shortcut { public string Path, Name, Target; }
 
+    // Abrir un acceso directo cuesta casi 1 ms y casi nunca cambian: mientras el archivo sea el mismo, se recuerda adónde lleva.
+    private static readonly Dictionary<string, KeyValuePair<string, string>> targets = new Dictionary<string, KeyValuePair<string, string>>(StringComparer.OrdinalIgnoreCase);
+
+    private static string KnownTarget(FileInfo file)
+    {
+        string mark = file.LastWriteTimeUtc.Ticks + "|" + file.CreationTimeUtc.Ticks + "|" + file.Length;
+        KeyValuePair<string, string> known;
+        lock (targets) { if (targets.TryGetValue(file.FullName, out known) && known.Key == mark) return known.Value; }
+        string target = TargetOf(file.FullName);
+        // Lo que no se pudo leer se vuelve a probar la próxima vez.
+        if (target != null) lock (targets) { if (targets.Count > 5000) targets.Clear(); targets[file.FullName] = new KeyValuePair<string, string>(mark, target); }
+        return target;
+    }
+
     // Los accesos directos de una carpeta y de las que tiene adentro. Los que no se pueden leer no están.
     public static List<Shortcut> Shortcuts(string root)
     {
@@ -7105,13 +7119,13 @@ public static class Engine
         while (pending.Count > 0)
         {
             string folder = pending.Pop();
-            string[] files, children;
-            try { files = Directory.GetFiles(folder, "*.lnk"); children = Directory.GetDirectories(folder); }
+            FileInfo[] files; string[] children;
+            try { files = new DirectoryInfo(folder).GetFiles("*.lnk"); children = Directory.GetDirectories(folder); }
             catch (Exception) { continue; }
-            foreach (string file in files)
+            foreach (FileInfo file in files)
             {
-                string target = TargetOf(file);
-                if (target != null) found.Add(new Shortcut { Path = file, Name = System.IO.Path.GetFileNameWithoutExtension(file), Target = target });
+                string target = KnownTarget(file);
+                if (target != null) found.Add(new Shortcut { Path = file.FullName, Name = System.IO.Path.GetFileNameWithoutExtension(file.Name), Target = target });
             }
             for (int i = children.Length - 1; i >= 0; i--)
             {

@@ -372,6 +372,13 @@ usuarios. No hay forma de frenarlo después.
 - La espera la hace la versión instalada, no la nueva: el arreglo se nota recién en la actualización que sigue a la 2.10.1.
 - GitHub da 60 consultas por hora sin cuenta a cada conexión. Si se agotan, la app espera 15 minutos y vuelve a probar: pasó con la 2.10.1. Al probar, usar `gh` (con cuenta) y no `Invoke-RestMethod` a su API.
 
+### 2.36.10: accesos directos recordados
+
+- **`Engine.KnownTarget`** (`Ayudantes.cs`) guarda adónde lleva cada `.lnk` mientras no cambien su fecha de modificación, su fecha de creación ni su tamaño. Los que no se pudieron leer se prueban de nuevo.
+- Medido con 156 accesos: 133 ms antes, 13 ms desde el segundo análisis. El primero después de abrir la app tarda igual. Mismos accesos, nombres y destinos.
+- **Descartado por no rendir:** leer las imágenes de ComfyUI con un búfer más chico (221 a 188 ms: abrir los archivos ya son 137) y filtrar antes las aplicaciones de la Tienda (170 ms igual).
+- **`lin.ps1` engaña** con las líneas que tienen `continue`: les carga tiempo que no es suyo. Antes de cambiar algo, medir la función entera.
+
 ### 2.36.9: actualización que reintenta y optimizador que no lee dos veces
 
 - **Falla vista en la PC del usuario (31/12, 01:20, de 2.36.7 a 2.36.8):** el instalador terminó con el código 5. A la misma hora, el Administrador de reinicio de Windows intentó cerrar el «Servicio de inventario y

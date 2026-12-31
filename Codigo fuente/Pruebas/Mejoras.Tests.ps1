@@ -504,6 +504,10 @@ Describe 'Motor en C#' {
         [IO.File]::WriteAllText("$folder\roto.lnk", 'no es un acceso')
         $found = @([Engine]::Shortcuts((Join-Path $place 'inicio')) | Where-Object { $_.Target })
         $found.Count | Should -Be 1; $found[0].Name | Should -Be 'Bloc'; $found[0].Target | Should -Be "$env:SystemRoot\System32\cmd.exe"
+        # Se recuerda adónde lleva cada uno, pero si el archivo cambia se vuelve a leer, y si se borra ya no está.
+        $link.TargetPath = "$env:SystemRoot\System32\where.exe"; $link.Save()
+        @([Engine]::Shortcuts((Join-Path $place 'inicio')) | Where-Object { $_.Target })[0].Target | Should -Be "$env:SystemRoot\System32\where.exe"
+        [IO.File]::Delete("$folder\Bloc.lnk"); @([Engine]::Shortcuts((Join-Path $place 'inicio')) | Where-Object { $_.Target }).Count | Should -Be 0
         { [Engine]::StartEntries() } | Should -Not -Throw
         @([Engine]::Running()).Count | Should -BeGreaterThan 0
     }
