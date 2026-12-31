@@ -17,7 +17,7 @@ lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGe
 
 | Qué | Dónde |
 |---|---|
-| Código al día | `main` en GitHub, con la 2.36.4; la 2.36.5 está en la rama `claude/motor-csharp-3` |
+| Código al día | `main` en GitHub, con la 2.36.5 publicada; la 2.36.6 está en la rama `claude/motor-csharp-4` |
 | Copias de trabajo | `D:\Clean App\.claude\worktrees\`: una por sesión. Antes de usar una vieja, compararla con `origin/main` |
 | Carpeta principal | `D:\Clean App`: rama `main`. El 29/12 estaba 139 commits atrás: antes de trabajar ahí, traer lo último de GitHub |
 | GitHub | `https://github.com/marcoscd2203/clean-ia-app` (**público**), rama principal `main` |
@@ -371,6 +371,16 @@ usuarios. No hay forma de frenarlo después.
   esa versión quedaba en pausa 3 días. Ahora pregunta con `Get-Process` hasta que no esté, con un tope de 60 segundos. No volver a `Wait-Process`.
 - La espera la hace la versión instalada, no la nueva: el arreglo se nota recién en la actualización que sigue a la 2.10.1.
 - GitHub da 60 consultas por hora sin cuenta a cada conexión. Si se agotan, la app espera 15 minutos y vuelve a probar: pasó con la 2.10.1. Al probar, usar `gh` (con cuenta) y no `Invoke-RestMethod` a su API.
+
+### 2.36.6: la ventana abre antes
+
+- **`Build-SettingsPage`** arma las tarjetas de Ajustes la primera vez que se entra (`Switch-Page`) o que se abre el buscador, que lista sus casillas. Hasta entonces `Sync-SettingsPage` y `Update-Shape` no hacen
+  nada (`$App.SettingsReady`). Las tarjetas van con `$script:` porque las usan `Update-Shape` y los eventos. `Update-ExplorerLabel` se sigue llamando al abrir, aparte.
+- **`Maker.CardFlow`** y **`Maker.ZoomCards`** reemplazan a `Set-CardFlow` y a `$App.CardRows`. El reacomodo de Ajustes baja de 0,26 a 0,11 s.
+- **Medido, alternando copias aisladas:** la ventana queda lista en 3,9 s en lugar de 4,3, y su hilo usa 0,35 s menos. La primera entrada a Ajustes tarda 0,52 s; las siguientes, 0,03.
+- **Probado y descartado:** `ProfileOptimization` de .NET (sin diferencia) y dar el tema a cada lista recién al crearse (el costo solo cambia de momento, y la Papelera de Disco se acomodaba distinto).
+- **Dónde se va el tiempo al abrir** (hilo de la ventana, 4,1 s antes de este cambio): carga del motor 1,1; Ajustes 0,36; Inicio 0,3; Optimizar 0,28; Rendimiento 0,17; tema y primera página 0,6.
+  `Update-Home` y los encabezados suman 0,3 en total: pasarlos a C# gana poco.
 
 ### 2.36.5: las piezas de la ventana en C#
 

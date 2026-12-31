@@ -180,7 +180,7 @@ Describe 'La ventana se acomoda al tamaño' {
         $table.Dispose()
     }
     It 'en Ajustes el texto baja de renglón, corre lo de abajo y al agrandar vuelve igual' {
-        $App = @{ CardRows = @{}; LabelRoom = @{} }
+        $App = @{ LabelRoom = @{} }
         $card = New-Object Windows.Forms.Panel; $card.Size = New-Object Drawing.Size(900, 200)
         $check = New-Object ModernCheck; $check.AutoSize = $true; $check.Text = 'Una explicación bastante larga que en una tarjeta angosta no entra en un solo renglón'; $check.Location = New-Object Drawing.Point(20, 40)
         $below = New-Object Windows.Forms.Label; $below.AutoSize = $true; $below.Text = 'Abajo'; $below.Location = New-Object Drawing.Point(20, 80)
@@ -190,7 +190,18 @@ Describe 'La ventana se acomoda al tamaño' {
         $below.Top | Should -BeGreaterThan 80; $below.Top | Should -BeGreaterOrEqual $check.Bottom; $check.Right | Should -BeLessOrEqual 300
         $card.Height - 200 | Should -Be ($below.Top - 80)
         $card.Width = 900; Set-CardFlow $card; $below.Top | Should -Be 80; $card.Height | Should -Be 200
+        # Con otro tamaño de letra, las medidas guardadas crecen todas juntas y vuelven.
+        [Maker]::ZoomCards(1.5); Set-CardFlow $card; $below.Top | Should -Be 120; $card.Height | Should -Be 300
+        [Maker]::ZoomCards(1 / 1.5); Set-CardFlow $card; $below.Top | Should -Be 80; $card.Height | Should -Be 200
         $card.Dispose()
+    }
+    It 'la ventana no arma Ajustes al abrir, y todo lo que la usa espera a que esté' {
+        $code = [IO.File]::ReadAllText((Join-Path $source 'Limpiador-IA.ps1'))
+        $tree = [Management.Automation.Language.Parser]::ParseInput($code, [ref]$null, [ref]$null)
+        $calls = @($tree.FindAll({ param($n) $n -is [Management.Automation.Language.CommandAst] -and $n.GetCommandName() -eq 'Build-SettingsPage' }, $true)); $calls.Count | Should -Be 2
+        foreach ($call in $calls) { $up = $call.Parent; while ($up -and $up -isnot [Management.Automation.Language.FunctionDefinitionAst]) { $up = $up.Parent }; [bool]$up | Should -BeTrue }
+        foreach ($name in 'autoCard', 'aiCard', 'levelCard', 'folderCard', 'updateCard', 'dataCard') { ([regex]::Matches($code, "(?m)^\s*\`$script:$name = ")).Count | Should -Be 1 }
+        $code | Should -Match 'function Sync-SettingsPage \{\s+if \(-not \$App\.SettingsReady\) \{ return \}'
     }
     It 'en una lista angosta se guardan columnas y vuelven al agrandar' {
         $list = New-Object ModernList; $list.View = 'Details'; $list.FillColumn = 0; $list.DetailColumn = 1; $list.Spare = [int[]](2, 3)

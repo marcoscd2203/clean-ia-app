@@ -7638,6 +7638,75 @@ public static class Maker
         for (int i = 0; i < order.Length; i++) if (siblings.GetChildIndex(order[i]) != i) siblings.SetChildIndex(order[i], i);
     }
 
+    // Tarjeta de Ajustes: lo que no entra a lo ancho sigue en otro renglón, y lo de abajo se corre. Las medidas del principio se
+    // guardan para poder volver; con otro tamaño de letra se agrandan todas juntas.
+    private sealed class CardItem { public Control Control; public double Shift; }
+    private sealed class CardRow { public double Top; public readonly List<CardItem> Items = new List<CardItem>(); }
+    private sealed class CardPlan { public double Height; public readonly List<CardRow> Rows = new List<CardRow>(); }
+    private static readonly Dictionary<Control, CardPlan> cards = new Dictionary<Control, CardPlan>();
+
+    public static void ZoomCards(double times)
+    {
+        foreach (CardPlan plan in cards.Values)
+        {
+            plan.Height *= times;
+            foreach (CardRow row in plan.Rows) { row.Top *= times; foreach (CardItem item in row.Items) item.Shift *= times; }
+        }
+    }
+
+    // room: el ancho ya decidido para algunas etiquetas, las que tienen un número al lado.
+    public static void CardFlow(Control card, IDictionary room)
+    {
+        CardPlan plan;
+        if (!cards.TryGetValue(card, out plan))
+        {
+            plan = new CardPlan { Height = card.Height };
+            var order = new List<Control>();
+            foreach (Control control in card.Controls)
+            {
+                int at = order.Count; while (at > 0 && order[at - 1].Top > control.Top) at--;
+                order.Insert(at, control);
+            }
+            CardRow last = null;
+            foreach (Control control in order)
+            {
+                if (last == null || control.Top - last.Top > S(12)) { last = new CardRow { Top = control.Top }; plan.Rows.Add(last); }
+                last.Items.Add(new CardItem { Control = control, Shift = control.Top - last.Top });
+            }
+            cards[card] = plan; card.Disposed += delegate { cards.Remove(card); };
+        }
+        int push = 0;
+        foreach (CardRow row in plan.Rows)
+        {
+            int grow = 0;
+            foreach (CardItem item in row.Items)
+            {
+                Control control = item.Control; int one, tall;
+                control.Top = (int)Math.Round(row.Top + item.Shift + push);
+                object given = room == null ? null : room[control]; int wide = given == null ? 0 : Convert.ToInt32(given is System.Management.Automation.PSObject ? ((System.Management.Automation.PSObject)given).BaseObject : given);
+                var most = new Size(Math.Max(S(120), wide != 0 ? wide : card.Width - control.Left - S(22)), 0);
+                var flow = control as FlowLayoutPanel;
+                if (flow != null)
+                {
+                    flow.WrapContents = true; flow.MaximumSize = most; one = 0;
+                    foreach (Control child in flow.Controls) one = Math.Max(one, child.Height + child.Margin.Vertical);
+                    one += flow.Padding.Vertical;
+                }
+                else if ((control is Label && control.AutoSize) || control is ModernCheck)
+                {
+                    control.MaximumSize = most;
+                    one = TextRenderer.MeasureText("Ag", control.Font).Height + (control is ModernCheck ? 4 : 0);
+                }
+                else continue;
+                tall = control.GetPreferredSize(most).Height;
+                if (tall - one > 4) grow = Math.Max(grow, tall - one);
+            }
+            push += grow;
+        }
+        int high = (int)Math.Round(plan.Height + push);
+        if (card.Height != high) card.Height = high;
+    }
+
     private static int Room(Control flow)
     {
         int wide = 0;
