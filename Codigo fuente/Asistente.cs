@@ -169,6 +169,16 @@ public static class Assistant
         text = Regex.Replace(text, @"(?m)(\b[A-Za-z]:|\\)\\[^,;()\n]*?(?=\.\s+\p{Lu}|[,;()\n]|\.?$)", "(ruta)"); if (Environment.UserName.Length >= 3) text = Regex.Replace(text, @"(?i)\b" + Regex.Escape(Environment.UserName) + @"\b", "(usuario)");
         text = Regex.Replace(text, @"(?i)\b" + Regex.Escape(Environment.MachineName) + @"\b", "(equipo)"); return Regex.Replace(text, @"[\w.+-]+@[\w-]+\.[\w.-]+\w", "(correo)");
     }
+    // El resumen como se muestra en «Qué ve», en el idioma de la app. A Gemini le llega siempre en español, que es como están escritas sus instrucciones.
+    public static string[] Shown(string text)
+    {
+        string[] lines = (text ?? "").Replace("\r", "").Split('\n'); if (!Idioma.English) return lines; const string ideas = "Sugerencias";
+        // Las sugerencias, de a una: juntas repiten las mismas palabras y no se sabe dónde termina cada una.
+        return lines.Select(line => line.StartsWith(ideas + ": ", StringComparison.Ordinal) && line.Contains("; ") ? Idioma.T(ideas) + ": " + Join(line.Substring(ideas.Length + 2).TrimEnd('.').Split(new[] { "; " }, StringSplitOptions.None).Select(Idioma.T), "; ") + "." : Idioma.T(line))
+            .Select(line => new[] { "(ruta)", "(usuario)", "(equipo)", "(correo)" }.Aggregate(line, (made, one) => made.Replace(one, Idioma.T(one))))
+            // «Servicios de Windows 277 MB»: el nombre va pegado al tamaño.
+            .Select(line => Regex.Replace(line, @"(?<=: |, )([^,:;]+?)(?= \d[\d.,]* (?:B|KB|MB|GB|TB)\b)", one => Idioma.T(one.Value))).ToArray();
+    }
     // Programa por programa, con lo que hace falta para decidir.
     private static IEnumerable<string> StartLines(string folder, AskData data)
     {

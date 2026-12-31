@@ -4,6 +4,8 @@
 - With the window closed only a small guardian stays, about 25 MB, watching and letting you know.
 - Optimize can group Windows services again: before, it always failed.
 - The .msi installer works again: the program inside it was cut in half.
+- The installer checks requirements better: it now asks for .NET Framework 4.7.2, which the fan reader needs, and downloads it from Microsoft if it is missing.
+- In English, the assistant's "What it sees" is now fully translated.
 - Once a day I send my version number and a random code, to know how many PCs are up to date. I don't send anything about you or your PC, and you can turn it off in Settings › Updates.
 - With the window closed I look for suggestions once a day at most. Before, if there wasn't 1 GB to tell you about, I repeated the full analysis every few hours.
 - After an automatic cleanup I no longer analyze the whole PC again unless the window is open: less disk and less processor use.

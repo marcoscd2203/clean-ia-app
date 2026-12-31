@@ -36,10 +36,13 @@ Describe 'Los requisitos del MSI' {
         $conditions.Count | Should -Be 4
         Test-Package @{} | Should -Be 0
     }
-    It 'frena si falta .NET 4.6, PowerShell 5.1 o Windows 10, y nunca al desinstalar' {
-        $good = @{ WINDOWSMAJOR = '#10'; NETRELEASE = '#393295'; POWERSHELLVERSION = '5.1.19041.1' }
+    It 'los dos instaladores piden el mismo .NET, y es el que necesita el lector de ventiladores' {
+        [IO.File]::ReadAllText((Join-Path $source 'Limpiador-IA.iss')) | Should -Match 'Release >= 461808'; [IO.File]::ReadAllText((Join-Path $source 'Compilar-Instalador.ps1')) | Should -Match 'NETRELEASE >= "#461808"'
+    }
+    It 'frena si falta .NET 4.7.2, PowerShell 5.1 o Windows 10, y nunca al desinstalar' {
+        $good = @{ WINDOWSMAJOR = '#10'; NETRELEASE = '#461808'; POWERSHELLVERSION = '5.1.19041.1' }
         Test-Package $good | Should -Be 0
-        foreach ($bad in @{ NETRELEASE = '' }, @{ NETRELEASE = '#378389' }, @{ POWERSHELLVERSION = '4.0' }, @{ POWERSHELLVERSION = '' }, @{ WINDOWSMAJOR = '' }) {
+        foreach ($bad in @{ NETRELEASE = '' }, @{ NETRELEASE = '#378389' }, @{ NETRELEASE = '#460805' }, @{ POWERSHELLVERSION = '4.0' }, @{ POWERSHELLVERSION = '' }, @{ WINDOWSMAJOR = '' }) {
             $case = $good.Clone(); foreach ($name in $bad.Keys) { $case[$name] = $bad[$name] }
             Test-Package $case | Should -Be 1
         }

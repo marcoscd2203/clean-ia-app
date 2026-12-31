@@ -13549,7 +13549,7 @@ es> Tuvo {0} cargas completas.
 en> It had {0} full charges. 
 
 es> {0}Lo que más la gasta es el brillo y los programas que trabajan de fondo.
-en> {0}What drains it most is brightness and programs working in the background.
+en> {0}What drains it most is brightness and programs running in the background.
 
 es> Windows cambió {0} ajustes tuyos
 en> Windows changed {0} of your settings
@@ -13813,73 +13813,73 @@ es> Aprendizaje
 en> =
 
 es> PC: {0}, {1} de memoria ({2} libres), procesador de {3} hilos al {4} %, Windows en {5}.
-en> =
+en> PC: {0}, {1} of memory ({2} free), {3}-thread processor at {4}%, Windows on {5}.
 
 es> Encendida hace {0} días sin reiniciar.
-en> =
+en> On for {0} days without a restart.
 
 es> ; lo único para revisar es que {0}
-en> =
+en> . To check: {0}
 
 es> Carga: {0}.
-en> =
+en> Load: {0}.
 
 es> Frenos del equipo que no arregla un ajuste: {0}.
-en> =
+en> Hardware limits that a setting can't fix: {0}.
 
 es> ; a este ritmo se llena en {0} días
-en> =
+en> ; at this rate it fills up in {0} days
 
 es> Disco {0}: {1} libres de {2} ({3} % libre){4}.
-en> =
+en> Disk {0}: {1} free of {2} ({3}% free){4}.
 
 es> Salud del disco {0} ({1}): {2}.
-en> =
+en> Health of disk {0} ({1}): {2}.
 
 es> AVISO, solo si preguntan por los discos: el {0} puede fallar. Hay que copiar lo importante que está en {1} a otro disco, y no guardar nada nuevo en {2}.
-en> =
+en> WARNING, only if asked about the disks: {0} may fail. What matters on {1} has to be copied to another disk, and nothing new saved on {2}.
 
 es> . Los que más ocupan: {0}
-en> =
+en> . The largest ones: {0}
 
 es> Limpieza: {0} en cachés y temporales{1}.
-en> =
+en> Cleanup: {0} in caches and temporary files{1}.
 
 es> , {0} de confianza alta{1}
-en> =
+en> , {0} with high confidence{1}
 
 es> {0}: {1} en {2} elementos{3}
-en> =
+en> {0}: {1} in {2} items{3}
 
 es>  que ocupan {0} en total
-en> =
+en>  taking up {0} in total
 
 es>  y {0} más
-en> =
+en>  and {0} more
 
 es> Programas que no se usan: {0}.
-en> =
+en> Programs that aren't used: {0}.
 
 es> . Conviene apagar: {0}
-en> =
+en> . Better turned off: {0}
 
 es> Arranque: {0} programas se abren solos{1}.
-en> =
+en> Startup: {0} programs open on their own{1}.
 
 es> Puntaje en Optimizar: {0} de 100. Baja por lo que pesa en la PC y por lo que falta ajustar.
-en> =
+en> Score in Optimize: {0} out of 100. It goes down with what weighs on the PC and what is left to adjust.
 
 es>  (última vez {0})
-en> =
+en>  (last played {0})
 
 es> Juegos: {0}: {1}.
-en> =
+en> Games: {0}: {1}.
 
 es> Defender: {0}. Actualizaciones de Windows: {1}.
-en> =
+en> Defender: {0}. Windows updates: {1}.
 
 es> Cuarentena: {0} elementos, {1}.
-en> =
+en> Quarantine: {0} items, {1}.
 
 es>  Los primeros que medí tardaban {0} segundos y los últimos, {1}.
 en> =
@@ -14683,3 +14683,57 @@ es> Una vez por día mando mi número de versión y un código al azar, para sab
 en> Once a day I send my version number and a random code, to know how many PCs are up to date. I don't send anything about you or your PC.
 
 igual> Codigo
+
+es> Carga: liviana. No hay un motivo claro para que ande lenta.
+en> Load: light. There is no clear reason for it to be slow.
+
+es> Carga: liviana. No hay un motivo claro para que ande lenta; lo único para revisar es que {0}.
+en> Load: light. There is no clear reason for it to be slow. To check: {0}.
+
+es> Carga: {0}, porque {1}.
+en> Load: {0}. Reasons: {1}.
+
+es> a este ritmo se llena en {0} días
+en> at this rate it fills up in {0} days
+
+es> está fallando, NO sirve para guardar nada
+en> it is failing, it is NOT fit to store anything
+
+es> Limpieza: {0} en cachés y temporales. Los que más ocupan: {1}.
+en> Cleanup: {0} in caches and temporary files. The largest ones: {1}.
+
+es> {0} (abierta ahora){1}
+en> {0} (open now){1}
+
+es> {0}: {1} en {2} elementos, {3} de confianza alta
+en> {0}: {1} in {2} items, {3} with high confidence
+
+es> Programas que no se usan: {0} que ocupan {1} en total: {2}.
+en> Programs that aren't used: {0}, taking up {1} in total: {2}.
+
+es> Programas que no se usan: {0} que ocupan {1} en total: {2} y {3} más.
+en> Programs that aren't used: {0}, taking up {1} in total: {2} and {3} more.
+
+es> Programas que no se usan: ninguno.
+en> Programs that aren't used: none.
+
+es> Sugerencias: ninguna.
+en> Suggestions: none.
+
+es> Arranque: {0} programas se abren solos: {1}.
+en> Startup: {0} programs open on their own: {1}.
+
+es> Arranque: {0} programas se abren solos: {1}. Conviene apagar: {2}.
+en> Startup: {0} programs open on their own: {1}. Better turned off: {2}.
+
+es> Preparar Windows para jugar: falta {0}.
+en> Prepare Windows to play: still to do, {0}.
+
+es> Preparar Windows para jugar: ya está hecho.
+en> Prepare Windows to play: already done.
+
+es> {0} (última vez {1})
+en> {0} (last played {1})
+
+es> (ruta)
+en> (path)
