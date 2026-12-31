@@ -1,6 +1,6 @@
 # Que no se pierda nada
 
-Lo que tiene la versión completa y si ya está en la ventana en C#: **35 de 548**. La lista la hace `Paridad.ps1` desde el código; acá se marca con una x, a mano y después de probarlo.
+Lo que tiene la versión completa y si ya está en la ventana en C#: **65 de 548**. La lista la hace `Paridad.ps1` desde el código; acá se marca con una x, a mano y después de probarlo.
 
 La versión completa no se saca hasta que esté todo marcado: lo controla `Pruebas/Paridad.Tests.ps1`.
 
@@ -62,34 +62,34 @@ La versión completa no se saca hasta que esté todo marcado: lo controla `Prueb
 - [ ] Botón: Buscar fotos parecidas
 - [ ] Botón: Buscar videos repetidos
 
-## Aplicaciones (0 de 13)
+## Aplicaciones (12 de 13)
 
-- [ ] Pestaña: Aplicaciones
-- [ ] Botón: Analizar
-- [ ] Botón: Ignorar sugerencia
-- [ ] Botón: Desinstalar
-- [ ] Botón: Forzar
-- [ ] Botón: Actualizar
+- [x] Pestaña: Aplicaciones
+- [x] Botón: Analizar
+- [x] Botón: Ignorar sugerencia
+- [x] Botón: Desinstalar
+- [x] Botón: Forzar
+- [x] Botón: Actualizar
 - [ ] Gemini: Aplicaciones
-- [ ] Botón: ¿No está en la lista?
-- [ ] Columna: Aplicación
-- [ ] Columna: Uso
-- [ ] Columna: Último uso
-- [ ] Columna: Tamaño
-- [ ] Columna: Qué pienso
+- [x] Botón: ¿No está en la lista?
+- [x] Columna: Aplicación
+- [x] Columna: Uso
+- [x] Columna: Último uso
+- [x] Columna: Tamaño
+- [x] Columna: Qué pienso
 
-## Arranque (0 de 10)
+## Arranque (9 de 10)
 
-- [ ] Pestaña: Arranque
-- [ ] Botón: Analizar
-- [ ] Botón: Apagar
-- [ ] Botón: Apagar los que sobran
+- [x] Pestaña: Arranque
+- [x] Botón: Analizar
+- [x] Botón: Apagar
+- [x] Botón: Apagar los que sobran
 - [ ] Gemini: Arranque
-- [ ] Columna: Programa
-- [ ] Columna: Estado
-- [ ] Columna: Último uso
-- [ ] Columna: Para quién
-- [ ] Columna: Qué pienso
+- [x] Columna: Programa
+- [x] Columna: Estado
+- [x] Columna: Último uso
+- [x] Columna: Para quién
+- [x] Columna: Qué pienso
 
 ## Optimizar (0 de 28)
 
@@ -305,15 +305,15 @@ La versión completa no se saca hasta que esté todo marcado: lo controla `Prueb
 - [ ] Botón: Quedarme con este
 - [ ] Botón: Quedarme con esta
 
-## Ventana New-ForceOffer (0 de 1)
+## Ventana New-ForceOffer (1 de 1)
 
-- [ ] Botón: Forzar desinstalación
+- [x] Botón: Forzar desinstalación
 
-## Ventana Show-Leftovers (0 de 3)
+## Ventana Show-Leftovers (3 de 3)
 
-- [ ] Columna: Qué
-- [ ] Columna: Por qué creo que es suyo
-- [ ] Columna: Tamaño
+- [x] Columna: Qué
+- [x] Columna: Por qué creo que es suyo
+- [x] Columna: Tamaño
 
 ## Ventana Show-FanGuide (0 de 2)
 
@@ -342,7 +342,7 @@ La versión completa no se saca hasta que esté todo marcado: lo controla `Prueb
 - [ ] Casilla: Mostrarlas cuando juego
 - [ ] Casilla: Usar las teclas
 
-## Ventanas y avisos (4 de 117)
+## Ventanas y avisos (7 de 117)
 
 - [ ] Función: Show-Dialog
 - [ ] Función: Show-Error
@@ -353,7 +353,7 @@ La versión completa no se saca hasta que esté todo marcado: lo controla `Prueb
 - [ ] Función: Show-AutoPreview
 - [x] Función: Show-CleanDetail
 - [x] Función: Show-CleanupLog
-- [ ] Función: Show-Reinstall
+- [x] Función: Show-Reinstall
 - [ ] Función: Show-PathExplanation
 - [ ] Función: Show-HealthCard
 - [ ] Función: Show-DiskHealth
@@ -366,8 +366,8 @@ La versión completa no se saca hasta que esté todo marcado: lo controla `Prueb
 - [x] Función: Show-SuggestionDetail
 - [ ] Función: Show-Comparison
 - [ ] Función: Open-Media
-- [ ] Función: Show-AppSection
-- [ ] Función: Show-Leftovers
+- [x] Función: Show-AppSection
+- [x] Función: Show-Leftovers
 - [ ] Función: Open-Tweak
 - [ ] Función: Open-AppRow
 - [ ] Función: Open-Setting
@@ -469,7 +469,7 @@ La versión completa no se saca hasta que esté todo marcado: lo controla `Prueb
 - [ ] Tecla: K
 - [ ] Tecla: F5
 
-## Ajustes guardados (0 de 80)
+## Ajustes guardados (2 de 80)
 
 - [ ] Ajuste: AutoLimpieza
 - [ ] Ajuste: Bandeja
@@ -493,10 +493,10 @@ La versión completa no se saca hasta que esté todo marcado: lo controla `Prueb
 - [ ] Ajuste: NoMolestar
 - [ ] Ajuste: UltimoResumenMensual
 - [ ] Ajuste: AppsIgnoradas
-- [ ] Ajuste: VistaAplicaciones
+- [x] Ajuste: VistaAplicaciones
 - [ ] Ajuste: VistaDisco
 - [ ] Ajuste: VistaOptimizar
-- [ ] Ajuste: OrdenAplicaciones
+- [x] Ajuste: OrdenAplicaciones
 - [ ] Ajuste: UltimaVersionVista
 - [ ] Ajuste: VersionOmitida
 - [ ] Ajuste: UltimoAvisoDisco

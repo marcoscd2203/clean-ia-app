@@ -1,0 +1,2 @@
+﻿# Los archivos en C# de la app, en un solo lugar: los usan Compilar.ps1 y las pruebas. Launcher.cs va aparte porque es el programa.
+foreach ($name in 'Ayudantes', 'Diagnostico', 'Herramientas', 'Guardia', 'Limpieza', 'Sugerencias', 'Aplicaciones', 'Desinstalar', 'Winget', 'Ventana', 'VentanaApps') { Join-Path $PSScriptRoot "$name.cs" }

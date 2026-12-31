@@ -25,6 +25,8 @@ internal static class Launcher
             if (args.Length == 3 && args[0] == "--fps" && int.TryParse(args[2], out parent)) return LiveFrames.Serve(args[1], parent);
             // Instala el lector de ventiladores: lo piden el instalador y la página Rendimiento, con permiso de administrador.
             if (args.Length == 1 && args[0] == "--sensores") { quiet = true; return FanReader.Install(); }
+            // Lo que la ventana en C# pide con permiso de administrador: hace solo lo de esa lista y se cierra.
+            if (args.Length == 4 && args[0] == "--permiso") { quiet = true; return Raised.Run(args); }
             // Prueba de la ventana sin PowerShell: --nativa [carpeta de datos] [imagen]. Solo lee.
             if (args.Length > 0 && args[0] == "--nativa")
             {

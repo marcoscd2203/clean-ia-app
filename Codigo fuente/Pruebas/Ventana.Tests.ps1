@@ -3,7 +3,7 @@
 BeforeAll {
     $source = Split-Path -Parent $PSScriptRoot
     if (-not ('MainWindow' -as [type])) {
-        Add-Type -Path (@('Ayudantes.cs', 'Diagnostico.cs', 'Herramientas.cs', 'Guardia.cs', 'Limpieza.cs', 'Sugerencias.cs', 'Ventana.cs') | ForEach-Object { Join-Path $source $_ }) -ReferencedAssemblies System.Windows.Forms, System.Drawing
+        Add-Type -Path (& (Join-Path $source 'Fuentes.ps1')) -ReferencedAssemblies System.Windows.Forms, System.Drawing
     }
     . (Join-Path $source 'Motor.ps1')
     $place = Join-Path ([IO.Path]::GetTempPath()) ('ventana-' + [guid]::NewGuid().ToString('N')); [void][IO.Directory]::CreateDirectory($place)
@@ -103,8 +103,10 @@ Describe 'Cuarentena en C#' {
         [IO.File]::WriteAllText($quarantineFile, '[{"Id": "2026'); foreach ($what in 'Restore', 'Remove') { { $store.$what($id) } | Should -Throw }
         [IO.File]::ReadAllText($quarantineFile) | Should -Be '[{"Id": "2026'; [IO.File]::Exists("$slot\Carpeta\a.txt") | Should -BeTrue
     }
-    It 'deja para la versión completa lo que toca el registro' {
-        $one.Registro = @(@{ Ruta = 'HKCU:\X' }); Write-Json $quarantineFile @($one, $other); { $store.Restore($id) } | Should -Throw; [IO.File]::Exists("$slot\Carpeta\a.txt") | Should -BeTrue
+    It 'lo del registro que no puede volver sigue en la cuarentena y los archivos vuelven' {
+        # Una clave protegida no se toca nunca, aunque la lista la nombre.
+        $one.Registro = @(@{ Tipo = 'Clave'; Ruta = 'HKCU\Software\Microsoft'; Archivo = "$box\nada.reg"; Admin = $false }); Write-Json $quarantineFile @($one, $other); { $store.Restore($id) } | Should -Throw
+        [IO.File]::Exists("$home_\Carpeta\a.txt") | Should -BeTrue; $left = @(Get-Quarantine | Where-Object Id -eq $id); $left.Count | Should -Be 1; @($left[0].Registro).Count | Should -Be 1; @($left[0].Elementos | Where-Object { $_ }).Count | Should -Be 0
     }
 }
 

@@ -38,6 +38,7 @@ using System.Reflection;
     & (Join-Path $PSScriptRoot 'Preparar-Sensores.ps1')
     $sensors = @(foreach ($name in 'NitroSweepSensores.exe', 'LibreHardwareMonitorLib.dll', 'System.Memory.dll', 'System.Runtime.CompilerServices.Unsafe.dll', 'System.Numerics.Vectors.dll', 'System.Buffers.dll', 'PawnIO_setup.exe', 'LICENCIAS.txt') { "/resource:Externos\$name,Sensores.$name" })
 
+    $sources = @(& (Join-Path $PSScriptRoot 'Fuentes.ps1'))
     Push-Location -LiteralPath $PSScriptRoot
     try {
         & $compiler /nologo /target:winexe /platform:x64 /optimize+ `
@@ -45,7 +46,7 @@ using System.Reflection;
             /win32icon:Limpiador-IA.ico "/win32manifest:$manifest" `
             $texts $sensors /resource:Limpiador-IA.ico,Limpiador.ico `
             /resource:Icono\Fondo.png,Icono.Fondo.png /resource:Icono\Letra.png,Icono.Letra.png /resource:Icono\Estrella.png,Icono.Estrella.png /resource:Icono\Turbina.png,Icono.Turbina.png `
-            "/out:$output" Launcher.cs Ayudantes.cs Diagnostico.cs Herramientas.cs Guardia.cs Limpieza.cs Sugerencias.cs Ventana.cs $assemblyInfo
+            "/out:$output" Launcher.cs $sources $assemblyInfo
         if ($LASTEXITCODE) { throw "Error al compilar ($LASTEXITCODE)." }
     } finally {
         Pop-Location

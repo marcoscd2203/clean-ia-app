@@ -4,7 +4,7 @@ BeforeAll {
     $source = Split-Path -Parent $PSScriptRoot
     Add-Type -AssemblyName System.Windows.Forms, System.Drawing
     if (-not ('FileTools' -as [type])) {
-        Add-Type -Path (Join-Path $source 'Ayudantes.cs'), (Join-Path $source 'Diagnostico.cs'), (Join-Path $source 'Herramientas.cs'), (Join-Path $source 'Guardia.cs'), (Join-Path $source 'Limpieza.cs'), (Join-Path $source 'Sugerencias.cs'), (Join-Path $source 'Ventana.cs') -ReferencedAssemblies System.Windows.Forms, System.Drawing
+        Add-Type -Path (& (Join-Path $source 'Fuentes.ps1')) -ReferencedAssemblies System.Windows.Forms, System.Drawing
     }
     function Send-Key($control, [string]$method, [string]$key) {
         $flags = [Reflection.BindingFlags]'Instance, NonPublic'

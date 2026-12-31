@@ -12,7 +12,7 @@ Describe 'No se pierde ninguna función' {
         @($items | ForEach-Object { "$($_.Lugar)|$($_.Tipo): $($_.Texto)" } | Where-Object { -not $marks.ContainsKey($_) }) -join "`n" | Should -BeNullOrEmpty -Because 'lo nuevo se suma corriendo Paridad.ps1'
     }
     It 'lo marcado como hecho está de verdad en la ventana en C#' {
-        $code = [IO.File]::ReadAllText("$source\Ventana.cs")
+        $code = [string]::Join("`n", @(Get-ChildItem $source -Filter Ventana*.cs | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }))
         @($marks.Keys | Where-Object { $marks[$_] -and $_ -match '^[^|]+\|(Pestaña|Botón|Columna|Casilla|Tarjeta): (.+)$' -and -not $code.Contains("`"$($Matches[2])`"") }) -join "`n" | Should -BeNullOrEmpty
     }
     It 'la versión completa no se saca mientras falte algo' {

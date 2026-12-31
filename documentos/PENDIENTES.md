@@ -22,13 +22,14 @@ en [`TRASPASO.md`](TRASPASO.md).
 - [x] 1. Marco y Historial, solo lectura: 33 MB contra 214.
 - [x] 2. Guardar ajustes con el turno compartido, letra al cambiar el tamaño, número de Cuarentena.
 - [ ] 2b. Inglés, buscador, «Compartir» y los otros números del menú.
-- [x] 3. Cuarentena: 38 MB con las dos páginas. Lo que toca el registro se restaura todavía desde la versión completa.
+- [x] 3. Cuarentena: 38 MB con las dos páginas. Desde la etapa 5 restaura también el registro, los datos de la Store y lo que pide permiso.
 - [x] 3b. Inicio: 42 MB con las tres páginas. Quedan en «—» lo listo para limpiar, las sugerencias y la nota de la PC, hasta pasar Limpieza y Diagnóstico.
 - [x] 4. Limpieza: mismo catálogo y mismos tamaños que el motor; 43 MB con las cuatro páginas y el análisis hecho.
 - [ ] 4b. De Limpieza falta: lo de Windows (pide permiso), cerrar un programa para limpiarlo, «Limpieza a fondo», «¿Qué limpiaría?» y la limpieza automática.
 - [x] 4c. Sugerencias: mismas reglas, puntajes y aprendizaje que el motor; 0,6 s contra 1,8 con el disco ya leído.
 - [ ] 4d. De Sugerencias falta: restos de programas desinstalados (necesita la lista de Aplicaciones, etapa 5), fotos parecidas, videos repetidos, comparar dos archivos lado a lado y ofrecer volver automática una categoría.
-- [ ] 5. Aplicaciones, Arranque y Disco.
+- [x] 5a. Aplicaciones y Arranque, con desinstalar, forzar, restos, winget y volver a instalar: 55 MB con las siete páginas. En la PC del usuario, las 104 aplicaciones, los 14 del arranque y los restos de 11 programas dan lo mismo que el motor.
+- [ ] 5b. Disco.
 - [ ] 6. Optimizar y Diagnóstico.
 - [ ] 7. Juegos, Rendimiento y Herramientas.
 - [ ] 8. Ajustes y Asistente, y las tareas de la bandeja que hoy abren la app completa.
