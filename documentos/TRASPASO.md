@@ -380,6 +380,7 @@ usuarios. No hay forma de frenarlo después.
 - **Registro de versiones:** `Updates.Count` manda una vez por día `{codigo, version}` a `/v1/version`; el código es al azar y vive en `version-avisada.json`, fuera de los ajustes que se exportan. `GET /v1/versiones` da cuántas PC tiene cada versión en los últimos 30 días. El servidor no guarda direcciones y olvida a los 90 días. Se apaga con `ContarVersion`. Las anteriores a la 3.0.0 no se cuentan.
 - **Para no abrir ni instalar nada en las pruebas** se reemplazan los campos `installer`, `starter` y `power` de la ventana.
 - **`UltimoAnalisis`** se anota al terminar cada análisis: si falta, con la ventana cerrada se repite cada media hora.
+- **El `.msi` salía cortado** desde que el programa comprimido pasó de 1,44 MB: `makecab` parte el gabinete como para disquetes si no se le pone `MaxDiskSize=0`. `Compilar-Instalador.ps1` ahora lo desarma y lo compara antes de seguir. La 2.36.12 lo tiene roto; llega bien con la 3.0.0.
 - **«Pantalla de carga … se cierra enseguida» falla en esta PC** (2,3 s en el escritorio oculto), también con la 2.36.12. En GitHub pasa.
 
 ### 2.36.13: el análisis de fondo, una vez por día (31/12)
