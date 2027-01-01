@@ -339,14 +339,22 @@ public sealed class AutoClean
         // Con poco lugar no espero la semana, pero tampoco insisto a cada rato: lo que se podía borrar ya se borró.
         if (drive.AvailableFreeSpace < (settings["UmbralGB"] == null ? 20 : Data.Long(settings["UmbralGB"])) * GB) return since >= 1 || (since >= 0.25 && away);
         // Se juntó basura de verdad: el 2 % del disco, entre 2 y 10 GB. Se limpia cuando no estás usando la compu.
-        var junk = Memory()["Basura"] as Hashtable; if (junk != null && since >= 1 && away && When(junk["Fecha"]) > last && Data.Long(junk["Bytes"]) >= Math.Min(10 * GB, Math.Max(2 * GB, 0.02 * drive.TotalSize))) return true;
+        if (since >= 1 && away && Plenty(drive, last)) return true;
         // Sin la IA: una vez por semana, sin más vueltas.
         if (!File.Exists(Path.Combine(folder, "ia", "modelo.json"))) return since >= 7;
         // Con la IA: si al ritmo actual el disco se llena en menos de dos semanas, me adelanto.
-        int? full = null; try { long perDay; new HistoryData(Data.Read(Path.Combine(folder, "historial.json"))).Forecast(by.root, drive.AvailableFreeSpace, DateTime.Now, out perDay, out full); } catch (Exception) { }
-        if (!(since >= 7 || (since >= 1 && full.HasValue && full.Value > 0 && full.Value <= 14))) return false;
+        if (!(since >= 7 || (since >= 1 && Filling(drive)))) return false;
         // Y prefiero limpiar cuando no estás usando la compu. Si pasaron 9 días, limpio igual.
         return !(idle >= 0 && idle < 180 && since < 9);
+    }
+
+    private bool Plenty(DriveInfo drive, DateTime last) { var junk = Memory()["Basura"] as Hashtable; return junk != null && When(junk["Fecha"]) > last && Data.Long(junk["Bytes"]) >= Math.Min(10 * GB, Math.Max(2 * GB, 0.02 * drive.TotalSize)); }
+    private bool Filling(DriveInfo drive) { int? full = null; try { long perDay; new HistoryData(Data.Read(Path.Combine(folder, "historial.json"))).Forecast(by.root, drive.AvailableFreeSpace, DateTime.Now, out perDay, out full); } catch (Exception) { } return full.HasValue && full.Value > 0 && full.Value <= 14; }
+    // Desde cuándo puede tocar limpiar, con las mismas reglas que Due: al día siguiente si falta lugar o se juntó basura; si no, a la semana.
+    public DateTime Next(DateTime now)
+    {
+        DateTime last = When(settings["UltimaAutoLimpieza"]); if (last == DateTime.MinValue) return now; var drive = new DriveInfo(by.root);
+        bool soon = drive.AvailableFreeSpace < (settings["UmbralGB"] == null ? 20 : Data.Long(settings["UmbralGB"])) * GB || Plenty(drive, last) || (File.Exists(Path.Combine(folder, "ia", "modelo.json")) && Filling(drive)); return last.AddDays(soon ? 1 : 7);
     }
 
     private List<string> AutoIdeas() { var levels = settings["Niveles"] as Hashtable; var some = new List<string>(); foreach (string[] one in Suggester.Categories) if (levels != null && levels[one[0]] as string == "Automatico" && !Suggester.AlwaysAsk(one[0])) some.Add(one[0]); return some; }
@@ -398,6 +406,6 @@ public sealed class AutoClean
     {
         long total = done.Caches + done.Bin + done.Kept; var parts = new List<string>(); if (done.Caches > 0) parts.Add(Data.Size(done.Caches) + " de cachés"); if (done.Bin > 0) parts.Add(Data.Size(done.Bin) + " de la Papelera"); if (done.Kept > 0) parts.Add(Data.Size(done.Kept) + " a la cuarentena");
         string text = total > 0 ? "Liberé " + Data.Size(total) + ": " + string.Join(", ", parts.ToArray()) + "." : "No había nada para limpiar."; if (done.Skipped.Count > 0) text += " Omití " + done.Skipped.Count + (done.Skipped.Count == 1 ? " app abierta." : " apps abiertas."); if (done.Pending > 0) text += " Lo que quedó lo limpio solo cuando cierres esos programas o dejes la PC libre.";
-        if (done.Left.Count == 1) text += " Dejé una caché que se llena enseguida: vaciarla solo hace más lento al programa."; else if (done.Left.Count > 1) text += " Dejé " + done.Left.Count + " cachés que se llenan enseguida: vaciarlas solo hace más lentos a los programas."; if (done.Expired > 0) text += " Borré " + done.Expired + " elementos vencidos de la cuarentena."; return text;
+        if (done.Left.Count == 1) text += " Dejé una caché que se llena enseguida: vaciarla solo hace más lento al programa."; else if (done.Left.Count > 1) text += " Dejé " + done.Left.Count + " cachés que se llenan enseguida: vaciarlas solo hace más lentos a los programas."; if (done.Expired > 0) text += " Borré " + (done.Expired == 1 ? "1 elemento vencido" : done.Expired + " elementos vencidos") + " de la cuarentena."; return text;
     }
 }

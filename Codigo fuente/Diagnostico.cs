@@ -275,7 +275,33 @@ public static class SlowWatch
         before = now; beforeTime = time;
     }
 
-    private sealed class Group { public string Path = ""; public double Cpu; public long Bytes, Memory; public int Id; public double Top = -1; public bool Front; }
+    private sealed class Group { public string Path = ""; public double Cpu; public long Bytes, Memory; public int Id, DiskId, MemoryId; public double Top = -1; public long TopBytes = -1, TopMemory = -1; public bool Front; }
+
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern IntPtr OpenSCManager(string machine, string database, uint access);
+    [DllImport("advapi32.dll")] private static extern bool CloseServiceHandle(IntPtr handle);
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern bool EnumServicesStatusEx(IntPtr manager, int level, int type, int state, IntPtr data, int size, out int needed, out int count, ref int resume, string group);
+
+    // Qué servicios de Windows trabajan dentro de ese proceso, con su nombre a la vista. Vacío si no es uno de servicios.
+    public static string ServicesOf(int id)
+    {
+        IntPtr manager = OpenSCManager(null, null, 4); if (manager == IntPtr.Zero) return ""; IntPtr data = IntPtr.Zero;
+        try
+        {
+            int needed, count, resume = 0; EnumServicesStatusEx(manager, 0, 0x30, 1, IntPtr.Zero, 0, out needed, out count, ref resume, null); if (needed <= 0) return "";
+            int size = needed + 8192; data = Marshal.AllocHGlobal(size); resume = 0; if (!EnumServicesStatusEx(manager, 0, 0x30, 1, data, size, out needed, out count, ref resume, null)) return "";
+            // Dos textos y nueve números de 4 bytes; el octavo es el proceso.
+            var names = new List<string>(); int step = (2 * IntPtr.Size + 36 + IntPtr.Size - 1) / IntPtr.Size * IntPtr.Size;
+            for (int i = 0; i < count; i++) if (Marshal.ReadInt32(data, i * step + 2 * IntPtr.Size + 28) == id) names.Add(Marshal.PtrToStringUni(Marshal.ReadIntPtr(data, i * step + IntPtr.Size)));
+            return names.Count > 2 ? names[0] + ", " + names[1] + "…" : string.Join(", ", names.ToArray());
+        }
+        finally { if (data != IntPtr.Zero) Marshal.FreeHGlobal(data); CloseServiceHandle(manager); }
+    }
+    // «svchost» no dice nada: en lugar de la ruta va el servicio.
+    private static string Place(string name, int id)
+    {
+        if (string.Equals(name, "svchost", StringComparison.OrdinalIgnoreCase)) try { string services = ServicesOf(id); if (services.Length > 0) return "servicio:" + services.Replace('\t', ' '); } catch (Exception) { }
+        return GameBooster.PathOf(id);
+    }
 
     // Compara dos fotos de los programas. Si ninguno explica buena parte de la carga, es trabajo del propio Windows.
     public static List<Spike> Blame(Dictionary<int, ProgramUse> old, Dictionary<int, ProgramUse> now, double seconds, int cpu, int disk, int memory, int cores, int front)
@@ -289,7 +315,9 @@ public static class SlowWatch
             if (past != null && past.Name != use.Name) past = null;
             double spent = Math.Max(0, use.Seconds - (past == null ? 0 : past.Seconds));
             group.Cpu += spent; group.Memory += use.Memory;
-            group.Bytes += Math.Max(0, use.Read + use.Written - (past == null ? 0 : past.Read + past.Written));
+            long moved = Math.Max(0, use.Read + use.Written - (past == null ? 0 : past.Read + past.Written)); group.Bytes += moved;
+            if (moved > group.TopBytes) { group.TopBytes = moved; group.DiskId = use.Id; }
+            if (use.Memory > group.TopMemory) { group.TopMemory = use.Memory; group.MemoryId = use.Id; }
             if (spent > group.Top) { group.Top = spent; group.Id = use.Id; }
             if (use.Id == front) group.Front = true;
         }
@@ -300,7 +328,7 @@ public static class SlowWatch
             foreach (var pair in groups) { double w = weight(pair.Value); if (w > most) { most = w; best = pair.Key; } }
             if (best == null || most < least) { result.Add(new Spike { Kind = kind, Name = "", Path = "", Value = value }); return; }
             var group = groups[best];
-            result.Add(new Spike { Kind = kind, Name = best, Path = GameBooster.PathOf(group.Id), Value = value, Front = group.Front });
+            result.Add(new Spike { Kind = kind, Name = best, Path = Place(best, kind == "Disco" ? group.DiskId : kind == "Memoria" ? group.MemoryId : group.Id), Value = value, Front = group.Front });
         };
         // Al menos un cuarto del procesador, 5 MB por segundo o 500 MB para señalar a alguien.
         if (cpu >= 85) add("Procesador", cpu, g => g.Cpu, 0.25 * seconds * cores);

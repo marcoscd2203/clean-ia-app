@@ -1,4 +1,9 @@
 ﻿# Novedades de cada versión. La app las muestra después de actualizarse y salen en el Release de GitHub.
+## 3.0.3
+- «¿Por qué anda lenta?» y el informe de la semana llaman a cada programa por su nombre: «Emulador de Android» o «Antivirus de Windows» en lugar de un nombre técnico. Si el culpable es un servicio de Windows, digo cuál.
+- También te digo qué hacer con el que más la frenó: si conviene cerrarlo o si termina solo.
+- Con la ventana cerrada trabajo menos: ya no me despierto cada tres horas para una limpieza que todavía no toca.
+- Un arranque anotado dos veces ya no cuenta doble a cada programa.
 ## 3.0.2
 - Si al medir un juego anda peor con el modo juego, ya no lo uso en ese juego. Antes solo te avisaba.
 - La comparación de FPS ahora mide el modo juego completo: también la memoria, la placa de video y los servicios que pauso. Lo único que no hace mientras mide es cerrar programas.

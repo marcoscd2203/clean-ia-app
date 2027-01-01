@@ -35,7 +35,7 @@ internal static class Read_
 // ---------------------------------------------------------------- ¿Por qué anda lenta?
 
 public sealed class SlowMoment { public DateTime From; public int Seconds, Value; public string Kind = "", Process = "", Name = ""; }
-public sealed class SlowTop { public string Kind, Name; public int Times, Seconds; }
+public sealed class SlowTop { public string Kind, Name, Process; public int Times, Seconds; }
 public static class SlowBook
 {
     private static string File_(string folder) { return Path.Combine(folder, "picos.json"); }
@@ -51,7 +51,7 @@ public static class SlowBook
                 if (spike.Front && spike.Kind == "Procesador") continue; string name = spike.Name ?? ""; Hashtable last = null;
                 for (int i = list.Count - 1; i >= Math.Max(0, list.Count - 6); i--) if (Programs.Same(Read_.Text(list[i]["Que"]), spike.Kind) && Programs.Same(Read_.Text(list[i]["Proceso"]), name)) { last = list[i]; break; }
                 if (last != null && (spike.When - Read_.When(last["Hasta"])).TotalMinutes <= 3) { last["Hasta"] = spike.When.ToString("o"); last["Valor"] = Math.Max(Read_.Int(last["Valor"]), spike.Value); }
-                else list.Add(new Hashtable(StringComparer.CurrentCultureIgnoreCase) { { "Desde", spike.When.AddSeconds(-10).ToString("o") }, { "Hasta", spike.When.ToString("o") }, { "Que", spike.Kind }, { "Proceso", name }, { "Nombre", name.Length > 0 ? Programs.Title(spike.Path, name) : "Tareas de Windows" }, { "Valor", spike.Value } });
+                else list.Add(new Hashtable(StringComparer.CurrentCultureIgnoreCase) { { "Desde", spike.When.AddSeconds(-10).ToString("o") }, { "Hasta", spike.When.ToString("o") }, { "Que", spike.Kind }, { "Proceso", name }, { "Nombre", (spike.Path ?? "").StartsWith("servicio:", StringComparison.Ordinal) ? "Windows · " + spike.Path.Substring(9) : name.Length > 0 ? Programs.Title(spike.Path, name) : "Tareas de Windows" }, { "Valor", spike.Value } });
             }
             all["Picos"] = Read_.Last(list, 400).ToArray<object>(); return all;
         });
@@ -62,12 +62,12 @@ public static class SlowBook
         foreach (Hashtable one in Read_.Tables(Data.Read(File_(folder))["Picos"]))
         {
             DateTime from = Read_.When(one["Desde"]), to = Read_.When(one["Hasta"]); if (to < limit) continue;
-            found.Add(new SlowMoment { From = from, Seconds = Convert.ToInt32(Math.Max(10, (to - from).TotalSeconds)), Kind = Read_.Text(one["Que"]), Process = Read_.Text(one["Proceso"]), Name = Read_.Text(one["Nombre"]), Value = Read_.Int(one["Valor"]) });
+            found.Add(new SlowMoment { From = from, Seconds = Convert.ToInt32(Math.Max(10, (to - from).TotalSeconds)), Kind = Read_.Text(one["Que"]), Process = Read_.Text(one["Proceso"]), Name = Programs.Clear(Read_.Text(one["Nombre"]), Read_.Text(one["Proceso"])), Value = Read_.Int(one["Valor"]) });
         }
         return found.OrderByDescending(one => one.From).ToList();
     }
     // El que más tiempo la tuvo al límite, y por qué.
-    public static SlowTop Top(List<SlowMoment> some) { return some.GroupBy(one => (one.Kind + "|" + one.Name).ToLowerInvariant()).Select(g => new SlowTop { Kind = g.First().Kind, Name = g.First().Name, Times = g.Count(), Seconds = g.Sum(one => one.Seconds) }).OrderByDescending(one => one.Seconds).FirstOrDefault(); }
+    public static SlowTop Top(List<SlowMoment> some) { return some.GroupBy(one => (one.Kind + "|" + one.Name).ToLowerInvariant()).Select(g => new SlowTop { Kind = g.First().Kind, Name = g.First().Name, Process = g.First().Process, Times = g.Count(), Seconds = g.Sum(one => one.Seconds) }).OrderByDescending(one => one.Seconds).FirstOrDefault(); }
 }
 
 // ---------------------------------------------------------------- Arranque
@@ -81,7 +81,13 @@ public sealed class ChangeEffect { public string Verdict; public int? Before, No
 public static class BootBook
 {
     private static string File_(string folder) { return Path.Combine(folder, "arranques.json"); }
-    public static List<Hashtable> All(string folder) { return Read_.Tables(Data.Read(File_(folder))["Arranques"]); }
+    public static List<Hashtable> All(string folder) { List<Hashtable> all = Read_.Tables(Data.Read(File_(folder))["Arranques"]); foreach (Hashtable one in all) one["Programas"] = Once(Read_.Tables(one["Programas"])).ToArray<object>(); return all; }
+    // Un arranque anotado dos veces traía a cada programa repetido, y contaba doble: queda el que más trabajó de los dos.
+    private static List<Hashtable> Once(List<Hashtable> programs)
+    {
+        var seen = new Dictionary<string, Hashtable>(StringComparer.OrdinalIgnoreCase); foreach (Hashtable one in programs) { string name = Read_.Text(one["Proceso"]); Hashtable was; if (!seen.TryGetValue(name, out was) || Read_.Number(one["Cpu"]) > Read_.Number(was["Cpu"])) seen[name] = one; }
+        return programs.FindAll(one => seen[Read_.Text(one["Proceso"])] == one);
+    }
     // Lo que midió el guardián de la bandeja, que al prender la PC es lo único que se carga.
     // first: inicio, segundos, reposo, memoria. rows: proceso, ruta, procesador, leído, a los cuántos segundos empezó.
     public static void Add(string folder, string first, IEnumerable<string> rows)
@@ -937,7 +943,7 @@ public static class Checkup
     {
         SlowTop top = SlowBook.Top(slow); if (top == null) { add("lenta", "¿Por qué anda lenta?", "Bien", "Sin momentos lentos en 7 días", "Miro cada 10 segundos si el procesador, el disco o la memoria llegan al límite, y anoto qué programa fue. Solo cuento mientras estoy abierto.", "", slow); return; }
         string what = top.Kind == "Procesador" ? "el procesador" : top.Kind == "Disco" ? "el disco" : top.Kind == "Memoria" ? "la memoria" : "la temperatura";
-        add("lenta", "¿Por qué anda lenta?", top.Seconds >= 120 ? "Mirar" : "Bien", top.Name + " llevó " + what + " al límite", "En los últimos 7 días, " + top.Name + " tuvo " + what + " al límite " + Read_.Seconds(top.Seconds) + " en total, en " + top.Times + One(top.Times, " momento", " momentos") + ". Solo cuento mientras estoy abierto.", "Ver cada momento", slow);
+        add("lenta", "¿Por qué anda lenta?", top.Seconds >= 120 ? "Mirar" : "Bien", top.Name + " llevó " + what + " al límite", "En los últimos 7 días, " + top.Name + " tuvo " + what + " al límite " + Read_.Seconds(top.Seconds) + " en total, en " + top.Times + One(top.Times, " momento", " momentos") + "." + (Programs.Tip(top.Process).Length > 0 ? " " + Programs.Tip(top.Process) : "") + " Solo cuento mientras estoy abierto.", "Ver cada momento", slow);
     }
     private static void Boot(string folder, Action<string, string, string, string, string, string, object> add)
     {

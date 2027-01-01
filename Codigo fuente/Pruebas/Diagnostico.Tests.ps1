@@ -25,6 +25,10 @@ Describe 'Momentos lentos' {
     }
     It 'si ninguno lo explica, es trabajo de Windows' { @([SlowWatch]::Blame((New-Photo @((New-Use 10 'a' 5))), (New-Photo @((New-Use 10 'a' 6))), 10, 95, 0, 0, 4, 0))[0].Name | Should -Be '' }
     It 'un proceso nuevo con el mismo número no hereda lo del anterior' { @([SlowWatch]::Blame((New-Photo @((New-Use 10 'viejo' 900))), (New-Photo @((New-Use 10 'nuevo' 30))), 10, 95, 0, 0, 4, 0))[0].Name | Should -Be 'nuevo' }
+    It 'dice qué servicio de Windows es, y nada si no es uno' {
+        $service = Get-CimInstance Win32_Service -Filter "State='Running' AND ProcessId > 0" | Group-Object ProcessId | Where-Object Count -eq 1 | Select-Object -First 1; [SlowWatch]::ServicesOf([int]$service.Name) | Should -Be $service.Group[0].DisplayName
+        [SlowWatch]::ServicesOf($PID) | Should -Be ''
+    }
     It 'distingue disco y memoria' {
         $r = @([SlowWatch]::Blame((New-Photo @((New-Use 10 'a' 5 0 100MB), (New-Use 12 'b' 5 0 3GB))), (New-Photo @((New-Use 10 'a' 5 800MB 100MB), (New-Use 12 'b' 5 0 3GB))), 10, 10, 99, 95, 4, 0))
         ($r | Where-Object Kind -eq 'Disco').Name | Should -Be 'a'; ($r | Where-Object Kind -eq 'Memoria').Name | Should -Be 'b'
