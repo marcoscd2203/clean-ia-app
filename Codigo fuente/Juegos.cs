@@ -208,11 +208,11 @@ public static class VideoRoom
 
 public sealed class GameState
 {
-    public int Id, Quieted, Closed, Cores, Hz, Services; public string Path = "", Name = ""; public bool Plan, Demanding, Own, Hard, Mode; public double Before, After; public long Freed, VideoFreed; public Programs.Model Model; public List<Programs.Model> Video = new List<Programs.Model>();
+    public int Id, Quieted, Closed, Cores, Hz, Services; public string Path = "", Name = ""; public bool Plan, Demanding, Own, Hard, Mode, Resting; public double Before, After; public long Freed, VideoFreed; public Programs.Model Model; public List<Programs.Model> Video = new List<Programs.Model>();
     // Qué se hizo y cuánto sirvió, con lo medido en esta partida.
     public string Say()
     {
-        string text = "Frené " + Quieted + (Quieted == 1 ? " programa" : " programas"); if (Before >= 1 && After < Before) text += ": usaban " + Before.ToString("0.#") + " % del procesador y ahora " + After.ToString("0.#") + " %"; text += ".";
+        if (Resting) return "Medí este juego y con el modo juego andaba peor, así que lo dejo como está: no freno nada."; string text = "Frené " + Quieted + (Quieted == 1 ? " programa" : " programas"); if (Before >= 1 && After < Before) text += ": usaban " + Before.ToString("0.#") + " % del procesador y ahora " + After.ToString("0.#") + " %"; text += ".";
         if (Closed > 0) text += " Cerré " + Closed + "."; if (Cores > 0) text += " Trabajan en núcleos aparte."; if (Freed >= 100L << 20) text += " Liberé " + Data.Size(Freed) + " de memoria."; if (VideoFreed >= 100L << 20) text += " Liberé " + Data.Size(VideoFreed) + " de la memoria de la placa de video.";
         if (Model != null) text += " " + Programs.ModelWarning(Model); if (Video.Count > 0) text += " " + Video[0].Name + " ocupa " + Data.Size(Video[0].Bytes) + " de la memoria de la placa: si lo cerrás, el juego anda mejor."; if (Plan || Mode) text += " Windows va a Alto rendimiento."; if (Hz > 0) text += " El monitor va a " + Hz + " Hz.";
         if (Hard) text += " Aprieto al máximo, como elegiste para este juego."; else if (Demanding) text += " Este juego venía lento, así que aprieto al máximo."; return text + " Al salir vuelve todo a como estaba.";
@@ -265,10 +265,16 @@ public sealed class GameMode
     private static string ScreenOf(int id) { try { using (Process one = Process.GetProcessById(id)) if (one.MainWindowHandle != IntPtr.Zero) return System.Windows.Forms.Screen.FromHandle(one.MainWindowHandle).DeviceName; } catch (Exception) { } return ""; }
 
     // También sirve para repasar durante la partida: suma lo que se abrió después y no repite lo ya hecho.
-    // bare: sin cerrar programas, para medir. hard: el juego va lento, así que lo demás trabaja solo con lo que sobra.
-    public GameState Start(int id, string path, bool bare = false, bool hard = false)
+    // bare: lo básico, mientras se espera para medir. test: todo menos cerrar programas, que después no se podrían volver a abrir. hard: el juego va lento, así que lo demás trabaja solo con lo que sobra.
+    public GameState Start(int id, string path, bool bare = false, bool hard = false, bool test = false)
     {
         Hashtable settings = Options.Read(folder); GameProfile own = GameProfile.Read(settings, path); Hashtable state = Saved(); if (state != null && Read_.Int(state["Id"]) != id) { Stop(); state = null; }
+        // Donde la medición dio peor no se toca nada. La partida se sigue igual, para el historial y las métricas.
+        bool rest = !bare && !test && FpsBook.Worse(folder, Games.NameOf(path)); if (state != null && Read_.Yes(state["Descansa"]) != rest) { Stop(); state = null; }
+        if (rest)
+        {
+            if (state == null) { state = new Hashtable(StringComparer.CurrentCultureIgnoreCase) { { "Id", id }, { "Ruta", path }, { "Nombre", Games.NameOf(path) }, { "Desde", DateTime.Now.ToString("o") }, { "Plan", "" }, { "PlanPuesto", "" }, { "Procesos", new object[0] }, { "Descansa", true } }; Save(state); } return Sum(state, own);
+        }
         if (state == null)
         {
             string active = Get("Plan"); state = new Hashtable(StringComparer.CurrentCultureIgnoreCase) { { "Id", id }, { "Ruta", path }, { "Nombre", Games.NameOf(path) }, { "Desde", DateTime.Now.ToString("o") }, { "Plan", active }, { "PlanPuesto", "" }, { "Procesos", new object[0] } };
@@ -294,7 +300,7 @@ public sealed class GameMode
             if (Touch && !Asks()) foreach (Hashtable one in Read_.Ask("SELECT Name, State FROM Win32_Service WHERE Name='WSearch' OR Name='SysMain' OR Name='DiagTrack'", "Name", "State")) if (Programs.Same(Read_.Text(one["State"]), "Running")) running.Add(Read_.Text(one["Name"])); state["Servicios"] = running.ToArray(); Save(state); Switch(running, true);
         }
         if (hard) state["Exigente"] = true; List<Hashtable> list = Read_.Tables(state["Procesos"]), found = new List<Hashtable>(); var done = new HashSet<string>(); foreach (Hashtable one in list) done.Add(Read_.Int(one["Id"]) + "|" + Read_.Text(one["Inicio"]));
-        Func<List<string>, string, bool> has = (some, name) => some.Exists(x => Programs.Same(x, name)); var close = new List<string>(); if (full) { close.AddRange(Memory_.Texts(settings, "CerrarAlJugar")); close.AddRange(own.Close); close.RemoveAll(one => has(own.Leave, one)); }
+        Func<List<string>, string, bool> has = (some, name) => some.Exists(x => Programs.Same(x, name)); var close = new List<string>(); if (full && !test) { close.AddRange(Memory_.Texts(settings, "CerrarAlJugar")); close.AddRange(own.Close); close.RemoveAll(one => has(own.Leave, one)); }
         // Los demás programas van a unos pocos núcleos aparte. El juego puede usar todos.
         uint[] cores = GameBooster.SpareCores(); List<string> closed = Memory_.Texts(state, "Cerrados");
         foreach (Process one in Process.GetProcesses()) using (one) try
@@ -320,7 +326,7 @@ public sealed class GameMode
     private static Programs.Model Model_(object one) { var row = one as Hashtable; return row == null ? null : new Programs.Model { Name = Read_.Text(row["Nombre"]), Bytes = WinQuery.Long(row["Bytes"]) }; }
     private static GameState Sum(Hashtable s, GameProfile own)
     {
-        return new GameState { Id = Read_.Int(s["Id"]), Path = Read_.Text(s["Ruta"]), Name = Read_.Text(s["Nombre"]), Quieted = Read_.Tables(s["Procesos"]).Count, Plan = Read_.Text(s["PlanPuesto"]).Length > 0, Before = Read_.Number(s["Antes"]), After = Read_.Number(s["Despues"]), Closed = Memory_.Texts(s, "Cerrados").Count, Cores = Read_.Int(s["Nucleos"]), Freed = WinQuery.Long(s["Liberada"]), Demanding = Read_.Yes(s["Exigente"]),
+        return new GameState { Id = Read_.Int(s["Id"]), Path = Read_.Text(s["Ruta"]), Name = Read_.Text(s["Nombre"]), Quieted = Read_.Tables(s["Procesos"]).Count, Plan = Read_.Text(s["PlanPuesto"]).Length > 0, Before = Read_.Number(s["Antes"]), After = Read_.Number(s["Despues"]), Closed = Memory_.Texts(s, "Cerrados").Count, Cores = Read_.Int(s["Nucleos"]), Freed = WinQuery.Long(s["Liberada"]), Resting = Read_.Yes(s["Descansa"]), Demanding = Read_.Yes(s["Exigente"]),
             Hz = Read_.Int(s["HzPuesto"]), Own = own.Own, Hard = own.Hard, Services = Memory_.Texts(s, "Servicios").Count, Mode = Read_.Text(s["ModoPuesto"]).Length > 0, Video = Read_.Tables(s["Video"]).ConvertAll(one => Model_(one)), VideoFreed = WinQuery.Long(s["VideoLibre"]), Model = Model_(s["IA"]) };
     }
 
@@ -474,11 +480,13 @@ public static class FpsMeter
         // Listo para cuando empiece el juego, sin volver a pedir permiso. A los 30 minutos se cansa.
         if (!wait("empezar", 1800)) return; AppRules.Launch("logman.exe", "stop " + name + " -ets");
         int code = AppRules.Launch("logman.exe", "start " + name + " -p {ca11c036-0102-4a2d-a6ad-f03cfed5d3c9} 0x2 5 -o \"" + Path.Combine(place, "traza.etl") + "\" -bs 128 -nb 16 64 -max 400 -ets"); if (code != 0) throw new InvalidOperationException("Windows no dejó medir (" + code + ").");
-        try { foreach (string provider in new[] { "{783aca0a-790e-4d7f-8451-aa850511c6b9} 0x2", "{802ec45a-1e99-4b83-9920-87c98277ba9d} 0x8000000" }) AppRules.Launch("logman.exe", "update " + name + " -p " + provider + " 5 -ets"); File.WriteAllText(Path.Combine(place, "grabando"), ""); wait("terminar", 300); } finally { AppRules.Launch("logman.exe", "stop " + name + " -ets"); }
+        try { foreach (string provider in new[] { "{783aca0a-790e-4d7f-8451-aa850511c6b9} 0x2", "{802ec45a-1e99-4b83-9920-87c98277ba9d} 0x8000000" }) AppRules.Launch("logman.exe", "update " + name + " -p " + provider + " 5 -ets"); File.WriteAllText(Path.Combine(place, "grabando"), ""); wait("terminar", 420); } finally { AppRules.Launch("logman.exe", "stop " + name + " -ets"); }
     }
-    // Corre callado mientras la persona abre el juego. Cuatro tramos alternados (sin, con, sin, con): así un cambio de escena no favorece a ninguno.
+    // Sin, con, con, sin: lo que cambia de a poco durante la partida (la escena, la temperatura) pesa lo mismo en los dos.
+    public static readonly bool[] Order = { false, true, true, false };
+    // Corre callado mientras la persona abre el juego. Se mide el modo juego entero, menos cerrar programas.
     // auto: la primera vez que se juega a algo, sin que nadie la pida. El modo juego queda puesto mientras espera a que empiece la partida.
-    public static FpsAnswer Measure(string folder, string place, bool auto, int part = 25, int warm = 40, int patience = 1500)
+    public static FpsAnswer Measure(string folder, string place, bool auto, int part = 25, int warm = 40, int patience = 1500, int settle = 8)
     {
         string cancel = Path.Combine(place, "cancelar"); Func<string, FpsAnswer> stop = text => { try { File.WriteAllText(cancel, ""); } catch (Exception) { } return new FpsAnswer { Why = text }; }; Func<FpsAnswer> reason = () => { string text = ""; try { text = File.ReadAllText(cancel); } catch (Exception) { } return new FpsAnswer { Why = text.Length > 0 ? text : "Cancelaste la medición." }; };
         Stopwatch clock = Stopwatch.StartNew(); List<string> known = Games.Known(); int seen = 0, me = Process.GetCurrentProcess().Id; GameBooster.Front game = null; var mode = new GameMode(folder);
@@ -487,13 +495,14 @@ public static class FpsMeter
         if (auto) mode.Start(game.Id, game.Path, true); Thread.Sleep(1000 * warm); string recording = Path.Combine(place, "grabando"); File.WriteAllText(Path.Combine(place, "empezar"), ""); for (int i = 0; i < 40 && !File.Exists(recording); i++) Thread.Sleep(500); if (File.Exists(cancel)) return reason(); if (!File.Exists(recording)) return stop("Windows no dejó medir: falta el permiso."); var parts = new List<KeyValuePair<bool, DateTime[]>>();
         try
         {
-            foreach (bool on in new[] { false, true, false, true })
+            foreach (bool on in Order)
             {
-                if (on) mode.Start(game.Id, game.Path, true); else mode.Stop(); Thread.Sleep(3000); DateTime from = DateTime.UtcNow; int away = 0; for (int i = 0; i < part; i++) { Thread.Sleep(1000); if (GameBooster.Foreground().Id != game.Id) away++; }
+                if (on) mode.Start(game.Id, game.Path, false, false, true); else mode.Stop(); Thread.Sleep(1000 * settle); DateTime from = DateTime.UtcNow; int away = 0; for (int i = 0; i < part; i++) { Thread.Sleep(1000); if (GameBooster.Foreground().Id != game.Id) away++; }
                 if (GameBooster.PathOf(game.Id) != game.Path) return stop("Cerraste el juego antes de terminar."); if (away > part / 4.0) return stop("Saliste del juego mientras medía. Probá de nuevo sin cambiar de ventana."); parts.Add(new KeyValuePair<bool, DateTime[]>(on, new[] { from, DateTime.UtcNow }));
             }
         }
-        finally { File.WriteAllText(Path.Combine(place, "terminar"), ""); if (!Read_.Yes(Options.Read(folder)["ModoJuego"])) mode.Stop(); }
+        // Se saca siempre: si está activado, la ventana lo vuelve a poner entero, o no, según cómo dio.
+        finally { File.WriteAllText(Path.Combine(place, "terminar"), ""); mode.Stop(); }
         // La traza se cierra del lado del administrador: se espera a poder abrirla.
         DateTime[] frames = null; string trace = Path.Combine(place, "traza.etl"); for (int i = 0; i < 30 && frames == null; i++) { Thread.Sleep(1000); try { using (File.Open(trace, FileMode.Open, FileAccess.Read, FileShare.None)) { } frames = FrameTrace.Read(trace, game.Id); } catch (Exception) { } }
         if (frames == null || frames.Length < 200) return stop("Ese juego no me dejó contar las imágenes."); string name = Games.NameOf(game.Path); FpsTest test = FpsBook.Save(folder, name, frames, parts); return test == null ? new FpsAnswer { Why = "Salieron muy pocas imágenes para comparar." } : new FpsAnswer { Name = name, Test = test };

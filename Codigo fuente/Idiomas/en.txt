@@ -5642,8 +5642,11 @@ en> $($test.Nombre): $([int]$test.Sin) FPS without game mode and $([int]$test.Co
 es>  El modo juego ayuda.
 en>  Game mode helps.
 
-es>  Con el modo juego anduvo peor: repetí la prueba y, si se confirma, apagalo.
-en>  With game mode it ran worse: repeat the test and, if it's confirmed, turn it off.
+es>  Con el modo juego anduvo peor, así que en este juego no lo uso. Para probar otra vez, medilo desde Diagnóstico.
+en>  With game mode it ran worse, so I don't use it in this game. To try again, measure it from Diagnostics.
+
+es> Medí este juego y con el modo juego andaba peor, así que lo dejo como está: no freno nada.
+en> I measured this game and it ran worse with game mode, so I leave it as it is: I don't slow anything.
 
 es>  No cambia nada que se note: en este juego, los demás programas no molestaban.
 en>  It changes nothing you'd notice: in this game, other programs weren't in the way.
@@ -14325,8 +14328,8 @@ en> {0}. Tap to see the history.
 es> Ya estoy midiendo: abrí el juego y jugá normal.
 en> I'm already measuring: open the game and play normally.
 
-es> 1.  Tocá «Empezar» y aceptá el permiso de Windows: hace falta para contar las imágenes.\n2.  Abrí el juego y entrá a una partida.\n3.  Jugá normal unos tres minutos, sin cambiar de ventana.\n\nMientras tanto prendo y apago el modo juego dos veces, y comparo. Cuando salgas del juego te aviso cómo dio. No cierro ningún programa.
-en> 1.  Tap “Start” and accept the Windows permission: it's needed to count the frames.\n2.  Open the game and enter a match.\n3.  Play normally for about three minutes, without switching windows.\n\nMeanwhile I turn game mode on and off twice, and compare. When you exit the game I'll tell you how it went. I don't close any program.
+es> 1.  Tocá «Empezar» y aceptá el permiso de Windows: hace falta para contar las imágenes.\n2.  Abrí el juego y entrá a una partida.\n3.  Jugá normal unos cuatro minutos, sin cambiar de ventana.\n\nMientras tanto prendo y apago el modo juego, y comparo. Cuando salgas del juego te aviso cómo dio. No cierro ningún programa.
+en> 1.  Tap “Start” and accept the Windows permission: it's needed to count the frames.\n2.  Open the game and enter a match.\n3.  Play normally for about four minutes, without switching windows.\n\nMeanwhile I turn game mode on and off, and compare. When you exit the game I'll tell you how it went. I don't close any program.
 
 es> Tus mediciones:
 en> Your measurements:
@@ -14337,8 +14340,8 @@ en> You didn't give the Windows permission, so I didn't measure anything.
 es> Probé tres veces: podés medirlo desde Diagnóstico.
 en> I tried three times: you can measure it from Diagnostics.
 
-es> Está {0}. Con el modo juego puesto, en cada partida:\n\n•  Cuento los FPS y miro la placa, la memoria y lo que trabaja de fondo.\n•  Si el juego va lento o da tirones, aprieto más ahí mismo. Al salir todo vuelve a como estaba.\n•  Al cerrarlo corrijo lo que falte en Windows, y en la partida siguiente compruebo si sirvió. Si anduvo peor, lo deshago.\n•  La primera vez en cada juego comparo los FPS con y sin modo juego. Son unos cuatro minutos y se repite una vez por mes.\n\nSolo lo hago si Windows no necesita mostrarte su cartel de permiso en medio de la partida.
-en> It's {0}. With game mode on, in every session:\n\n•  I count the FPS and watch the card, the memory and what works in the background.\n•  If the game runs slow or stutters, I tighten things right there. When you exit everything goes back to how it was.\n•  When you close it I fix what's missing in Windows, and in the next session I check whether it helped. If it ran worse, I undo it.\n•  The first time in each game I compare the FPS with and without game mode. It takes about four minutes and repeats once a month.\n\nI only do it if Windows doesn't need to show you its permission prompt in the middle of the game.
+es> Está {0}. Con el modo juego puesto, en cada partida:\n\n•  Cuento los FPS y miro la placa, la memoria y lo que trabaja de fondo.\n•  Si el juego va lento o da tirones, aprieto más ahí mismo. Al salir todo vuelve a como estaba.\n•  Al cerrarlo corrijo lo que falte en Windows, y en la partida siguiente compruebo si sirvió. Si anduvo peor, lo deshago.\n•  La primera vez en cada juego comparo los FPS con y sin modo juego. Son unos seis minutos y se repite una vez por mes. Si en un juego anda peor, ahí no lo uso.\n\nSolo lo hago si Windows no necesita mostrarte su cartel de permiso en medio de la partida.
+en> It's {0}. With game mode on, in every session:\n\n•  I count the FPS and watch the card, the memory and what works in the background.\n•  If the game runs slow or stutters, I tighten things right there. When you exit everything goes back to how it was.\n•  When you close it I fix what's missing in Windows, and in the next session I check whether it helped. If it ran worse, I undo it.\n•  The first time in each game I compare the FPS with and without game mode. It takes about six minutes and repeats once a month. If a game runs worse, I don't use it there.\n\nI only do it if Windows doesn't need to show you its permission prompt in the middle of the game.
 
 es> Listo: cierro {0} programas cuando juegues.
 en> Done: I close {0} programs when you play.
@@ -14902,3 +14905,6 @@ en> Up to date: {0} old
 
 es> El disco {0} se llena en {1}
 en> Drive {0} fills up in {1}
+
+es> Descansa
+en> =

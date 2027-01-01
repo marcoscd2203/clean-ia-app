@@ -506,7 +506,7 @@ function Get-FpsTests { @((Read-Json $fpsFile @{}).Pruebas | Where-Object { $_ }
 function Format-FpsResult($test) {
     $gain = 100 * ($test.Con - $test.Sin) / [Math]::Max(1, $test.Sin); $low = 100 * ($test.ConBajo - $test.SinBajo) / [Math]::Max(1, $test.SinBajo)
     $text = "$($test.Nombre): $([int]$test.Sin) FPS sin modo juego y $([int]$test.Con) con él. En los peores momentos, $([int]$test.SinBajo) y $([int]$test.ConBajo)."
-    $text + $(if ($gain -ge 3 -or $low -ge 5) { ' El modo juego ayuda.' } elseif ($gain -le -3 -or $low -le -5) { ' Con el modo juego anduvo peor: repetí la prueba y, si se confirma, apagalo.' } else { ' No cambia nada que se note: en este juego, los demás programas no molestaban.' })
+    $text + $(if ($gain -ge 3 -or $low -ge 5) { ' El modo juego ayuda.' } elseif ($gain -le -3 -or $low -le -5) { ' Con el modo juego anduvo peor, así que en este juego no lo uso. Para probar otra vez, medilo desde Diagnóstico.' } else { ' No cambia nada que se note: en este juego, los demás programas no molestaban.' })
 }
 
 # ---------------------------------------------------------------- Volver todo como estaba

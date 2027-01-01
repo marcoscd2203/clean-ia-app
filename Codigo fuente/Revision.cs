@@ -409,11 +409,14 @@ public static class FpsBook
     public static Hashtable Read(string folder) { return Data.Read(File_(folder)); }
     private static FpsTest Test(Hashtable one) { return new FpsTest { Name = Read_.Text(one["Nombre"]), Date = Read_.When(one["Fecha"]), Without = Read_.Number(one["Sin"]), With = Read_.Number(one["Con"]), LowWithout = Read_.Number(one["SinBajo"]), LowWith = Read_.Number(one["ConBajo"]) }; }
     public static List<FpsTest> Tests(Hashtable saved) { return Read_.Tables(saved["Pruebas"]).Select(Test).OrderByDescending(one => one.Date).ToList(); }
+    // 1 si el modo juego ayudó, -1 si anduvo peor, 0 si no se nota.
+    public static int Verdict(FpsTest one) { double gain = 100 * (one.With - one.Without) / Math.Max(1, one.Without), low = 100 * (one.LowWith - one.LowWithout) / Math.Max(1, one.LowWithout); return gain >= 3 || low >= 5 ? 1 : gain <= -3 || low <= -5 ? -1 : 0; }
+    // Según la última medición de ese juego: si anduvo peor con el modo juego, ahí no se usa. Una medición nueva lo cambia.
+    public static bool Worse(string folder, string name) { FpsTest last = Tests(Read(folder)).Find(one => Programs.Same(one.Name, name)); return last != null && Verdict(last) < 0; }
     // Menos de 3 % de diferencia entra en lo que varía una partida de un momento a otro: no se vende como mejora.
     public static string Say(FpsTest one)
     {
-        double gain = 100 * (one.With - one.Without) / Math.Max(1, one.Without), low = 100 * (one.LowWith - one.LowWithout) / Math.Max(1, one.LowWithout);
-        return one.Name + ": " + Convert.ToInt32(one.Without) + " FPS sin modo juego y " + Convert.ToInt32(one.With) + " con él. En los peores momentos, " + Convert.ToInt32(one.LowWithout) + " y " + Convert.ToInt32(one.LowWith) + "." + (gain >= 3 || low >= 5 ? " El modo juego ayuda." : gain <= -3 || low <= -5 ? " Con el modo juego anduvo peor: repetí la prueba y, si se confirma, apagalo." : " No cambia nada que se note: en este juego, los demás programas no molestaban.");
+        int verdict = Verdict(one); return one.Name + ": " + Convert.ToInt32(one.Without) + " FPS sin modo juego y " + Convert.ToInt32(one.With) + " con él. En los peores momentos, " + Convert.ToInt32(one.LowWithout) + " y " + Convert.ToInt32(one.LowWith) + "." + (verdict > 0 ? " El modo juego ayuda." : verdict < 0 ? " Con el modo juego anduvo peor, así que en este juego no lo uso. Para probar otra vez, medilo desde Diagnóstico." : " No cambia nada que se note: en este juego, los demás programas no molestaban.");
     }
     private static int Tries(Hashtable saved, string name) { var all = saved["Intentos"] as Hashtable; return all == null ? 0 : Read_.Int(all[name]); }
     // Con y sin modo juego en ese juego: la última medición o por qué todavía no hay.

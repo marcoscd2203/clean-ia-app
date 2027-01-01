@@ -1,6 +1,6 @@
 ﻿# Traspaso del proyecto NitroSweep PC Optimizer (antes «Clean IA App» y «Limpiador de IA»)
 
-Estado al **1/1/2027**, con la mudanza a C# terminada y publicada (3.0.0) y la 3.0.1 con las correcciones de la revisión: **para seguir, empezá por la sección 0 de `PENDIENTES.md`**. Documento para seguir el trabajo desde otra cuenta u otra sesión de Claude sin perder
+Estado al **1/1/2027**, con la mudanza a C# terminada y publicada (3.0.0), la 3.0.1 con las correcciones de la revisión y la 3.0.2 con el modo juego medido: **para seguir, empezá por la sección 0 de `PENDIENTES.md`**. Documento para seguir el trabajo desde otra cuenta u otra sesión de Claude sin perder
 nada. Leelo entero antes de tocar algo; después, [`PENDIENTES.md`](PENDIENTES.md) (bugs, pruebas sin hacer y plan)
 y [`README.md`](../README.md) (qué hace la app, para el usuario final).
 
@@ -371,6 +371,11 @@ usuarios. No hay forma de frenarlo después.
   esa versión quedaba en pausa 3 días. Ahora pregunta con `Get-Process` hasta que no esté, con un tope de 60 segundos. No volver a `Wait-Process`.
 - La espera la hace la versión instalada, no la nueva: el arreglo se nota recién en la actualización que sigue a la 2.10.1.
 - GitHub da 60 consultas por hora sin cuenta a cada conexión. Si se agotan, la app espera 15 minutos y vuelve a probar: pasó con la 2.10.1. Al probar, usar `gh` (con cuenta) y no `Invoke-RestMethod` a su API.
+
+### 3.0.2: el modo juego no se usa donde anda peor (1/1/2027)
+
+- `FpsBook.Verdict` decide si ayudó, no se nota o anduvo peor; `FpsBook.Worse` mira la última medición de ese juego. Si dio peor, `GameMode.Start` no toca nada (`Descansa` en `juego.json`, `GameState.Resting`) y la partida se sigue igual, para el historial y las métricas. Una medición nueva (sola una vez por mes, o desde Diagnóstico) lo cambia.
+- `FpsMeter.Measure` mide el modo juego completo (`test` en `GameMode.Start`): también servicios, memoria y placa. No cierra programas. El orden es sin, con, con, sin (`FpsMeter.Order`), con 8 segundos para asentarse. Al terminar siempre saca el modo juego, y la ventana lo vuelve a poner si corresponde.
 
 ### 3.0.1: revisión de errores del código nuevo (1/1/2027)
 
