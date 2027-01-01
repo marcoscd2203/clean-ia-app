@@ -5,6 +5,7 @@ BeforeAll {
     $source = Split-Path -Parent $PSScriptRoot
     if (-not ('FileTools' -as [type])) { Add-Type -Path (& (Join-Path $source 'Fuentes.ps1')) -ReferencedAssemblies System.Windows.Forms, System.Drawing }
     $dataFolder = Join-Path $TestDrive 'datos'; $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'; $approved = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run'; $mark = 'NitroSweepPrueba'
+    foreach ($key in $run, $approved) { if (-not (Test-Path $key)) { [void](New-Item $key -Force) } }
     function Clear-Mark { foreach ($place in $run, $approved) { foreach ($n in 1..3) { Remove-ItemProperty -Path $place -Name "$mark$n" -ErrorAction SilentlyContinue } } }
     function New-Entry([int]$n, [bool]$on = $true) {
         $file = Join-Path $TestDrive "programa$n.exe"; [IO.File]::WriteAllText($file, 'x'); Set-ItemProperty -Path $run -Name "$mark$n" -Value "`"$file`" --oculto"

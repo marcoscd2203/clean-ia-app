@@ -35,7 +35,7 @@ Assert ($kind.Tipo -eq 'Inno' -and $kind.Todos) 'la app se reconoce instalada pa
 # Un programa del arranque escalonado: la mudanza lo tiene que dejar como está, y la desinstalación de verdad, devolverlo a Windows.
 $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'; $approved = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run'; $later = Join-Path $env:LOCALAPPDATA 'LimpiadorIA\demorados.txt'
 function Set-Later {
-    Set-ItemProperty $run 'PruebaDespues' "`"$env:SystemRoot\System32\where.exe`""; if (-not (Test-Path $approved)) { [void](New-Item $approved -Force) }; Set-ItemProperty $approved 'PruebaDespues' ([byte[]](3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0))
+    foreach ($key in $run, $approved) { if (-not (Test-Path $key)) { [void](New-Item $key -Force) } }; Set-ItemProperty $run 'PruebaDespues' "`"$env:SystemRoot\System32\where.exe`""; Set-ItemProperty $approved 'PruebaDespues' ([byte[]](3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0))
     # Con el piloto automático, como en uso: sin él nadie abriría el programa, y la app lo devuelve a Windows al arrancar.
     [void][IO.Directory]::CreateDirectory((Split-Path $later)); [IO.File]::WriteAllText((Join-Path (Split-Path $later) 'ajustes.json'), '{"Bandeja":true,"AutoLimpieza":false}'); [IO.File]::WriteAllText($later, "programa`tRegistro`tHKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run`tPruebaDespues`tPrueba`t`r`n")
 }
