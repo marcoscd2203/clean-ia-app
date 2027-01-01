@@ -137,7 +137,7 @@ public static class SaveBook
         var made = new List<SaveResult>(); foreach (SavePlace one in plan.Places) { if (says != null) says("Copiando las partidas de " + one.Name + "…"); made.Add(Copy(one, drive, DateTime.Now, "")); }
         // Un juego desinstalado con sus guardados no es un error: su copia sigue.
         SaveResult bad = made.Find(one => one.Bad); plan.Unit = drive.Unit; plan.Serial = drive.Serial; plan.Error = bad == null ? "" : bad.Name + ": " + bad.Reason; if (bad == null) plan.Last = DateTime.Now; plan.Save(folder);
-        int fresh = made.Count(one => one.New); if (fresh > 0) Records.Log(folder, "Copia de partidas", fresh + " juegos", 0, "-> " + drive.Unit); return made;
+        int fresh = made.Count(one => one.New); if (fresh > 0) Records.Log(folder, "Copia de partidas", fresh + (fresh == 1 ? " juego" : " juegos"), 0, "-> " + drive.Unit); return made;
     }
 
     // Antes de volver atrás copia lo que hay ahora: así también se puede volver de la vuelta. Devuelve cuántos archivos volvieron.
@@ -147,7 +147,7 @@ public static class SaveBook
         if (!Versions(FolderOf(name, drive.Unit)).Exists(one => Programs.Same(one.Path, version))) throw new InvalidOperationException("Esa copia ya no está.");
         if (Directory.Exists(to.Path)) { SaveResult now = Copy(to, drive, DateTime.Now, version); if (!now.Ok) throw new InvalidOperationException("No pude guardar antes las partidas de ahora (" + now.Reason + "). Cerrá el juego y probá de nuevo; no cambié nada."); }
         if (says != null) says("Volviendo a las partidas de " + name + "…"); Directory.CreateDirectory(to.Path); FolderCopy.Tree(version, to.Path); CopyState state = CopyState.Compare(version, to.Path);
-        if (state.Pending > 0 || state.Unread > 0) throw new InvalidOperationException("Quedaron " + state.Pending + " archivos sin restaurar: el juego puede estar abierto. Cerralo y probá de nuevo."); Records.Log(folder, "Partidas restauradas", to.Path, 0, "<- " + version); return state.Files;
+        if (state.Pending > 0 || state.Unread > 0) throw new InvalidOperationException((state.Pending == 1 ? "Quedó 1 archivo" : "Quedaron " + state.Pending + " archivos") + " sin restaurar: el juego puede estar abierto. Cerralo y probá de nuevo."); Records.Log(folder, "Partidas restauradas", to.Path, 0, "<- " + version); return state.Files;
     }
 }
 
@@ -466,7 +466,7 @@ public static class Chores
     public static DateTime? Next(Hashtable task, DateTime now) { foreach (DateTime one in Moments(task, now, 400)) if (one > now) return one; return null; }
     public static string Days(Hashtable task)
     {
-        string only = Read_.Text(task["Dia"]); if (only.Length > 0) return DateTime.ParseExact(only, iso, CultureInfo.InvariantCulture).ToString("d/M/yyyy"); int[] some = Data.Many(task["Dias"]).Select(Read_.Int).ToArray(); if (some.Length == 7) return "Todos los días"; if (some.Length == 5 && Array.IndexOf(some, 0) < 0 && Array.IndexOf(some, 6) < 0) return "De lunes a viernes";
+        string only = Read_.Text(task["Dia"]); if (only.Length > 0) return DateTime.ParseExact(only, iso, CultureInfo.InvariantCulture).ToString(Idioma.T("d/M/yyyy")); int[] some = Data.Many(task["Dias"]).Select(Read_.Int).ToArray(); if (some.Length == 7) return "Todos los días"; if (some.Length == 5 && Array.IndexOf(some, 0) < 0 && Array.IndexOf(some, 6) < 0) return "De lunes a viernes";
         return string.Join(", ", some.Select(one => Idioma.T(new[] { "Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado" }[one])).ToArray());
     }
     private static void Change(string folder, Func<List<Hashtable>, IEnumerable<Hashtable>> change) { Data.Update(Options.Place(folder), old => { var all = old as Hashtable ?? new Hashtable(StringComparer.CurrentCultureIgnoreCase); all["Tareas"] = change(Read_.Tables(all["Tareas"])).ToArray<object>(); return all; }); }
@@ -507,7 +507,7 @@ public sealed class MonthData
         var parts = new List<string>(); CultureInfo culture = CultureInfo.CurrentCulture; Action<string, string> section = (name, body) => parts.Add("<section><h2>" + Safe(name) + "</h2>" + body + "</section>");
         if (Freed.Count > 0) { double top = Math.Max(1, Freed.Max(one => one.Bytes)); section("Espacio liberado", string.Concat(Freed.Select(one => "<div class=bar><span>" + Safe(one.When.ToString("MMMM yyyy", culture)) + "</span><i style=\"width:" + Convert.ToInt32(55 * one.Bytes / top) + "%\"></i><b>" + Safe(Data.Size(one.Bytes)) + "</b></div>").ToArray())); }
         if (Units.Count > 0) section("Espacio libre", Table(new[] { "Unidad", "Libre", "Total" }, Units.Select(one => new[] { one.Name, Data.Size(one.Free), Data.Size(one.Total) })));
-        if (Boot != null) { string text = "El último arranque medido fue el " + Boot.Date.ToString("d/M/yyyy") + ": la PC quedó tranquila en " + Boot.Seconds + " segundos."; if (Boot.Before.HasValue) text += " Los primeros que medí tardaban " + Boot.Before + " s y los últimos, " + Boot.Now + " s."; section("Arranque", "<p>" + Safe(text) + "</p>"); }
+        if (Boot != null) { string text = "El último arranque medido fue el " + Boot.Date.ToString(Idioma.T("d/M/yyyy")) + ": la PC quedó tranquila en " + Boot.Seconds + " segundos."; if (Boot.Before.HasValue) text += " Los primeros que medí tardaban " + Boot.Before + " s y los últimos, " + Boot.Now + " s."; section("Arranque", "<p>" + Safe(text) + "</p>"); }
         if (Heat != null) section("Temperatura al jugar", Table(new[] { "Mes", "Lo habitual", "Lo más alto" }, Heat.Months.Take(6).Select(one => new[] { one.Month.ToString("MMMM yyyy", culture), one.Degrees + " °C", one.Max + " °C" })));
         if (Discs.Count > 0) section("Salud de los discos", Table(new[] { "Disco", "Tipo", "Estado", "Desgaste" }, Discs.Select(one => new[] { one.Name, one.Kind, one.State, one.Wear.HasValue ? one.Wear + " %" : "—" })));
         List<GameHistory> games = Played.Where(one => one.Minutes >= 30).Take(10).ToList(); if (games.Count > 0) section("Juegos", Table(new[] { "Juego", "Jugado", "FPS", "Cómo anda" }, games.Select(one => new[] { one.Name, (one.Minutes / 60.0).ToString("0.#") + " h", one.Fps.HasValue && one.Fps > 0 ? one.Fps.ToString() : "—", one.Text })));
@@ -518,6 +518,6 @@ public sealed class MonthData
             ".when{color:#667;margin:2px 0 22px}section{border:1px solid #dde2ea;border-radius:12px;padding:16px 20px;margin:14px 0;break-inside:avoid}table{width:100%;border-collapse:collapse}",
             "th{text-align:left;font-weight:600;color:#667}th,td{padding:5px 8px 5px 0;border-bottom:1px solid #eef1f5}.bar{display:flex;align-items:center;gap:10px;margin:5px 0}.bar span{width:150px}",
             ".bar i{height:12px;min-width:2px;border-radius:6px;background:#12a150;-webkit-print-color-adjust:exact;print-color-adjust:exact}.bar b{font-weight:600}</style></head><body>",
-            "<h1>" + title + "</h1><p class=\"when\">NitroSweep · " + Date.ToString("d/M/yyyy HH:mm") + "</p>", string.Join("\r\n", parts.ToArray()), "</body></html>" });
+            "<h1>" + title + "</h1><p class=\"when\">NitroSweep · " + Date.ToString(Idioma.T("d/M/yyyy") + " HH:mm") + "</p>", string.Join("\r\n", parts.ToArray()), "</body></html>" });
     }
 }

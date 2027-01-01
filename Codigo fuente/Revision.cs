@@ -975,7 +975,7 @@ public static class Checkup
     {
         List<VideoCard> all = VideoCard.Read(); VideoCard old = all.Find(one => one.Old); const string name = "Controlador de video";
         if (old != null) add("video", name, "Mirar", old.Basic ? "Falta el controlador de la placa" : "Tiene " + Convert.ToInt32(old.Days / 30.0) + " meses", old.Name + ", versión " + old.Version + ". Bajá el nuevo de la página oficial de " + old.Maker + ": suele mejorar juegos y arreglar cuelgues.", "Abrir la página oficial", old);
-        else if (all.Count > 0) add("video", name, "Bien", "Al día: tiene " + Math.Max(0, all[0].Days) + " días", all[0].Name + ", versión " + all[0].Version + ".", "", all[0]);
+        else if (all.Count > 0) add("video", name, "Bien", "Al día: tiene " + Math.Max(0, all[0].Days) + (all[0].Days == 1 ? " día" : " días"), all[0].Name + ", versión " + all[0].Version + ".", "", all[0]);
     }
     private static void Crashes(Action<string, string, string, string, string, string, object> add)
     {

@@ -77,7 +77,7 @@ public static class Watchman
     public static string[] FullDisk(HistoryData history, Hashtable settings, string drive, long free, DateTime now)
     {
         long day; int? full; if (!history.Forecast(drive, free, now, out day, out full) || !full.HasValue || full.Value > 30 || Days(settings["UltimoAvisoDisco"], now) < 7) return null;
-        return new[] { "El disco " + drive.TrimEnd('\\') + " se llena en " + full.Value + " días", "Viene perdiendo " + Data.Size(-day) + " por día. Tocá para ver qué creció y qué se puede liberar.", "Inicio" };
+        return new[] { "El disco " + drive.TrimEnd('\\') + " se llena en " + full.Value + (full.Value == 1 ? " día" : " días"), "Viene perdiendo " + Data.Size(-day) + " por día. Tocá para ver qué creció y qué se puede liberar.", "Inicio" };
     }
     // Primero lo que más cargó: el globo corta los textos largos.
     public static string WeekText(string folder, WeekReport week, string drive, long free, DateTime now)

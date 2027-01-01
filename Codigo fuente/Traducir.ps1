@@ -142,7 +142,10 @@ function Get-WindowTexts {
     if (-not ('Textos' -as [type])) { Add-Type -Path (Join-Path $languageFolder 'Textos.cs') }
     foreach ($file in & (Join-Path $languageFolder 'Fuentes.ps1')) {
         $name = [IO.Path]::GetFileName($file); if ($name -in 'Ayudantes.cs', 'Diagnostico.cs', 'Herramientas.cs', 'Guardia.cs') { continue }
-        foreach ($text in [Textos]::Read([IO.File]::ReadAllText($file))) { if (Test-HumanText $text) { [pscustomobject]@{ Clave = $text; Archivo = $name; Identificador = $false } } }
+        # Lo que se anota en errores.log no se muestra traducido.
+        $code = [IO.File]::ReadAllText($file) -replace '(Fault|Try_)\("(?:[^"\\]|\\.)*"(?: \+ \w+ \+ "(?:[^"\\]|\\.)*")?(?: \+ \w+)?', '$1('
+        # «5 archivos»: la palabra sola no parece una frase, pero se muestra.
+        foreach ($text in [Textos]::Read($code)) { $text = $text -creplace '^\{0\}(?= [a-zñáéíóú]{3,}$)'; if ((Test-HumanText $text) -or ($text -cmatch '^(1| \(?|\{0\} \(| · )? ?[a-zñáéíóú]{3,}\)?\.?$' -and $text -match '^[ 1{]')) { [pscustomobject]@{ Clave = $text; Archivo = $name; Identificador = $false } } }
     }
 }
 

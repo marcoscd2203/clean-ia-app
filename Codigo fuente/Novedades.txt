@@ -1,4 +1,10 @@
 ﻿# Novedades de cada versión. La app las muestra después de actualizarse y salen en el Release de GitHub.
+## 3.0.1
+- Si apagabas el modo juego justo cuando estaba frenando los demás programas, quedaba puesto hasta cerrar el juego. Ahora se deshace enseguida.
+- En Juegos, la tecla Suprimir quita un juego por vez. Antes podía quitar dos.
+- Si algo falla mientras trabajo de fondo, lo anoto en mi registro de fallas: así se puede saber qué pasó y arreglarlo.
+- En inglés se traducen textos que seguían en español: el informe de la semana, los motivos de las sugerencias, el arranque y el registro. Las fechas del informe mensual y de las tareas salen como se escriben en inglés.
+- Digo «1 día», «1 juego» y «1 elemento» cuando es uno solo.
 ## 3.0.0
 - Me rehice por dentro para ser mucho más liviana: abierta uso cerca de un tercio de la memoria que usaba, y abro más rápido. Me ves igual y hago todo lo de siempre.
 - Con la ventana cerrada queda solo un guardián chico, de unos 25 MB, que vigila y te avisa.

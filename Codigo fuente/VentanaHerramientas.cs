@@ -67,7 +67,7 @@ public sealed partial class MainWindow
         say("velocidad", () => { List<Hashtable> tests = SpeedBook.Tests(folder); return tests.Count > 0 ? "La última es de " + age(Read_.When(tests[tests.Count - 1]["Fecha"])) : "Todavía sin medir"; });
         say("trabajo", () => work != null ? "Activo: " + work.Quieted + " programas frenados" : "Apagado"); say("limites", () => { int count = Read_.Tables(settings["Limitados"]).Count; return count == 1 ? "1 programa limitado" : count > 0 ? count + " programas limitados" : "Ninguno"; });
         say("semana", () => { string since = DateTime.Now.AddDays(-7).ToString("yyyy-MM-dd"); int days = LoadDiary.Read(folder).Week().Keys.Cast<string>().Count(one => string.CompareOrdinal(one, since) > 0); return days == 1 ? "1 día medido" : days > 0 ? days + " días medidos" : "Se arma con «Optimizar solo» activado"; });
-        say("tareas", () => { DateTime now = DateTime.Now; var next = Chores.All(settings).Select(one => new { What = Read_.Text(one["Que"]), When = Chores.Next(one, now) }).Where(one => one.When.HasValue).OrderBy(one => one.When.Value).FirstOrDefault(); return next == null ? "Ninguna" : Idioma.T(Chores.NameOf(next.What)) + ", el " + next.When.Value.ToString("d/M") + " a las " + next.When.Value.ToString("HH:mm"); });
+        say("tareas", () => { DateTime now = DateTime.Now; var next = Chores.All(settings).Select(one => new { What = Read_.Text(one["Que"]), When = Chores.Next(one, now) }).Where(one => one.When.HasValue).OrderBy(one => one.When.Value).FirstOrDefault(); return next == null ? "Ninguna" : Idioma.T(Chores.NameOf(next.What)) + ", el " + next.When.Value.ToString(Idioma.T("d/M")) + " a las " + next.When.Value.ToString("HH:mm"); });
         say("ordenar", () => { TidyRecord last = new Tidier(folder).History().FirstOrDefault(); return last == null ? null : "La última vez fue " + age(last.Date); }); return made;
     }
 
@@ -271,7 +271,7 @@ public sealed partial class MainWindow
         else if (what == "Partidas") AutoSaves(); else if (what == "Apagar" || what == "Suspender") powerTask = what;
         else if (what == "Analizar")
         {
-            NetReport net = network; Quiet("programada", () => Checkup.Run(folder, net), rows =>
+            NetReport net = network; Quiet("programada", () => Checkup.Run(folder, net, why => Fault("diagnóstico", why)), rows =>
             {
                 if (rows.Count == 0) return; findings = rows; findingsTime = DateTime.Now; FillDiag(); Badges(); Score_(); int watch = DiagCount(); Finding first = rows.Find(one => one.State == "Mal") ?? rows.Find(one => one.State == "Mirar");
                 Balloon("Revisé tu PC", watch == 0 ? "No veo problemas." : "Hay " + watch + (watch == 1 ? " cosa" : " cosas") + " para mirar: " + first.Name + ". Tocá para ver el detalle.", "Diagnóstico");
@@ -305,7 +305,7 @@ public sealed partial class MainWindow
 
     private void StartTools()
     {
-        toolTimer.Tick += delegate { if (toolBusy) return; toolBusy = true; try { ToolTick(); } catch (Exception) { } finally { toolBusy = false; } };
+        toolTimer.Tick += delegate { if (toolBusy) return; toolBusy = true; try { ToolTick(); } catch (Exception why) { Fault("herramientas", why); } finally { toolBusy = false; } };
         // Si la app se cortó en medio del modo trabajo, se deja todo como estaba.
         Quiet("trabajo-viejo", () => work == null && new WorkMode(folder).Stop(), done => SyncTools()); SyncTools();
     }

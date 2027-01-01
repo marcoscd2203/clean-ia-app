@@ -629,7 +629,7 @@ public sealed partial class MainWindow : Form
         heroCaption.Text = "Disco del sistema (" + root.TrimEnd('\\') + ")"; Flourish.Count(heroValue, free, Data.Size(free) + " libres de " + Data.Size(total), Data.Size(free)); heroBar.Tag = low ? "warn" : ""; heroBar.Value = 1 - free / (double)total;
         bool known = history.Forecast(root, free, now, out perDay, out full); heroForecast.Text = HistoryData.ForecastText(known, perDay, full, pilot, low, least, out warn); heroForecast.Tag = warn ? "warn" : "muted"; heroForecast.ForeColor = (Color)colors[warn ? "Warn" : "Muted"]; heroBar.ForeColor = (Color)colors[low ? "Warn" : "Accent"];
         ShowReady();
-        try { List<Hashtable> items = new Quarantine(folder).Items(); long bytes = 0; foreach (Hashtable one in items) bytes += Data.Long(one["Bytes"]); Put_("En cuarentena", bytes, items.Count > 0 ? items.Count + " elementos · se borran solos" : "vacía"); } catch (Exception) { Flourish.Put(stats["En cuarentena"][0], "—"); stats["En cuarentena"][1].Text = "no la pude leer"; }
+        try { List<Hashtable> items = new Quarantine(folder).Items(); long bytes = 0; foreach (Hashtable one in items) bytes += Data.Long(one["Bytes"]); Put_("En cuarentena", bytes, items.Count > 0 ? (items.Count == 1 ? "1 elemento · se borra solo" : items.Count + " elementos · se borran solos") : "vacía"); } catch (Exception) { Flourish.Put(stats["En cuarentena"][0], "—"); stats["En cuarentena"][1].Text = "no la pude leer"; }
         Put_("Liberado este mes", history.ThisMonth(now), CultureInfo.CurrentCulture.DateTimeFormat.GetMonthName(now.Month)); ShowDrives();
         activity.BeginUpdate(); activity.Items.Clear(); foreach (HistoryData.Entry one in HistoryData.Log(Data.Shared(Path.Combine(folder, "registro-limpieza.log")), 30)) { var item = new ListViewItem(one.Source + " · " + one.Action) { ToolTipText = one.Detail }; item.SubItems.Add(one.Bytes != 0 ? Data.Size(one.Bytes) : "").Tag = one.Bytes; item.SubItems.Add(Data.Age(one.When.ToString("o"))).Tag = one.When; activity.Items.Add(item); }
         activity.EndUpdate(); activity.FitColumns(); Score_(); DiagnoseIfOld();
@@ -674,7 +674,7 @@ public sealed partial class MainWindow : Form
         if (working) { statusText.Text = "Esperá a que termine lo que estoy haciendo."; return; } Busy(true); statusText.Text = "Mirando qué se puede limpiar…";
         System.Threading.Tasks.Task.Factory.StartNew(() =>
         {
-            Cleaner made = null; List<CacheRow> rows = null; string failed = null; try { made = new Cleaner(folder); rows = made.Measure(only ?? made.All(null), Say); } catch (Exception fault) { failed = fault.Message; }
+            Cleaner made = null; List<CacheRow> rows = null; string failed = null; try { made = new Cleaner(folder); rows = made.Measure(only ?? made.All(null), Say); } catch (Exception fault) { failed = fault.Message; Fault("analizar", fault); }
             Back(() =>
             {
                 Busy(false); if (failed != null) { statusText.Text = "No pude analizar: " + failed; Opened(); return; } cleaner = made; Progress_(0.5);
@@ -728,7 +728,7 @@ public sealed partial class MainWindow : Form
                 // Solo se cierra lo que se acaba de aceptar: si otra se abrió mientras tanto, se omite.
                 results = by.Clean(entries.FindAll(one => !open.Contains(one.Name)), "Manual", Say); if (open.Count > 0) results.AddRange(by.Clean(entries.FindAll(one => open.Contains(one.Name)), "Manual", Say, true, null));
             }
-            catch (Exception fault) { failed = fault.Message; }
+            catch (Exception fault) { failed = fault.Message; Fault("limpiar", fault); }
             Back(() =>
             {
                 Busy(false); if (results != null) { lastClean = results; cleanDetail.Visible = true; }
@@ -749,7 +749,7 @@ public sealed partial class MainWindow : Form
     private void Work<T>(string says, string failed, Func<T> work, Action<T> done)
     {
         if (working) { statusText.Text = "Esperá a que termine lo que estoy haciendo."; return; } Busy(true); statusText.Text = says;
-        System.Threading.Tasks.Task.Factory.StartNew(() => { T made = default(T); string why = null; try { made = work(); } catch (Exception fault) { why = fault.Message; } Back(() => { Busy(false); if (why != null) { statusText.Text = failed + ": " + why; return; } statusText.Text = ""; done(made); }); });
+        System.Threading.Tasks.Task.Factory.StartNew(() => { T made = default(T); string why = null; try { made = work(); } catch (Exception fault) { why = fault.Message; Fault("trabajo «" + says + "»", fault); } Back(() => { Busy(false); if (why != null) { statusText.Text = failed + ": " + why; return; } statusText.Text = ""; done(made); }); });
     }
     private void CleanNow() { Work("Limpiando…", "No pude limpiar", () => new AutoClean(folder).Run("Manual", Say), done => { settings = Options.Read(folder); auto.Text = PilotText(); Analyze(null, AutoClean.Say(done)); }); }
 
@@ -811,7 +811,7 @@ public sealed partial class MainWindow : Form
         if (working) { statusText.Text = "Esperá a que termine lo que estoy haciendo."; return; } Busy(true); string before = statusText.Text;
         System.Threading.Tasks.Task.Factory.StartNew(() =>
         {
-            List<Suggestion> some = null; string failed = null; try { some = new Suggester(folder).Find(Say); } catch (Exception fault) { failed = fault.Message; }
+            List<Suggestion> some = null; string failed = null; try { some = new Suggester(folder).Find(Say); } catch (Exception fault) { failed = fault.Message; Fault("buscar sugerencias", fault); }
             Back(() => { Busy(false); if (failed != null) { statusText.Text = "No pude buscar sugerencias: " + failed; Opened(); return; } Progress_(0.88); thoughts = some; thoughts.AddRange(Known(some)); Put("UltimoAnalisis", DateTime.Now.ToString("o")); statusText.Text = before; IdeasChanged(); if (apps == null) { afterScan = before; ScanApps(); } else if (startsAgain) ScanStarts(() => before, "Mirando qué arranca con Windows…"); startsAgain = false; if (Loaded && !working) Scanned(); });
         });
     }
@@ -841,7 +841,7 @@ public sealed partial class MainWindow : Form
         {
             var errors = new List<string>(); var done = new List<Suggestion>(); long moved = 0, joined = 0; int links = 0;
             try { var by = new Suggester(folder); foreach (Suggestion one in some) { Say("Moviendo " + one.Name + "…"); try { long bytes = by.Apply(one, "Manual"); if (one.Unify) { joined += bytes; links++; } else moved += bytes; done.Add(one); } catch (Exception fault) { errors.Add("• " + one.Name + ": " + fault.Message); } } if (done.Count > 0) Suggester.Decide(folder, done, true); }
-            catch (Exception fault) { errors.Add("• " + fault.Message); }
+            catch (Exception fault) { errors.Add("• " + fault.Message); Fault("sugerencias", fault); }
             Back(() =>
             {
                 Busy(false); foreach (Suggestion one in done) Forget(one);
@@ -874,7 +874,7 @@ public sealed partial class MainWindow : Form
 
     private void ShowQuarantine()
     {
-        List<Hashtable> items; TextLabel says = Array.Find(all, p => p.Name == "Cuarentena").Header.Subtitle; try { items = new Quarantine(folder).Items(); } catch (Exception fault) { kept.Items.Clear(); keptBack.Visible = keptDelete.Visible = keptEmpty.Visible = false; says.Text = "No pude leer la cuarentena: " + fault.Message; return; }
+        List<Hashtable> items; TextLabel says = Array.Find(all, p => p.Name == "Cuarentena").Header.Subtitle; try { items = new Quarantine(folder).Items(); } catch (Exception fault) { Fault("leer la cuarentena", fault); kept.Items.Clear(); keptBack.Visible = keptDelete.Visible = keptEmpty.Visible = false; says.Text = "No pude leer la cuarentena: " + fault.Message; return; }
         long total = 0; kept.BeginUpdate(); kept.Items.Clear();
         foreach (Hashtable one in items)
         {

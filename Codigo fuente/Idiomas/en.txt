@@ -14737,3 +14737,168 @@ en> {0} (last played {1})
 
 es> (ruta)
 en> (path)
+
+es>  archivos
+en>  files
+
+es>  elementos
+en>  items
+
+es>  elemento
+en>  item
+
+es> 1 elemento
+en> 1 item
+
+es>  meses
+en>  months
+
+es>  · temporales
+en>  · temporary files
+
+es>  corte
+en>  outage
+
+es>  cortes
+en>  outages
+
+es>  momento
+en>  moment
+
+es>  momentos
+en>  moments
+
+es>  arranque
+en>  startup
+
+es>  arranques
+en>  startups
+
+es>  juego
+en>  game
+
+es>  juegos
+en>  games
+
+es>  cambio
+en>  change
+
+es>  cambios
+en>  changes
+
+es>  origen
+en>  source
+
+es>  origen.
+en>  source.
+
+es>  app.
+en>  app.
+
+es>  apps.
+en>  apps.
+
+es>  (nueva)
+en>  (new)
+
+es>  resto
+en>  leftover
+
+es>  restos
+en>  leftovers
+
+es>  actualizaciones
+en>  updates
+
+es>  carpetas
+en>  folders
+
+es>  repetido
+en>  duplicate
+
+es>  repetidos
+en>  duplicates
+
+es>  parecida
+en>  similar
+
+es>  parecidas
+en>  similar
+
+es>  mejora
+en>  improvement
+
+es>  mejoras
+en>  improvements
+
+es>  proceso
+en>  process
+
+es>  procesos
+en>  processes
+
+es>  hilos
+en>  threads
+
+es>  cosa
+en>  thing
+
+es>  cosas
+en>  things
+
+es> hice {0}
+en> I made {0}
+
+es> , porque {0}
+en> , because {0}
+
+es>  ({0} ranuras)
+en>  ({0} slots)
+
+es> {0} (forzada)
+en> {0} (forced)
+
+es> {0} · proyecto {1}
+en> {0} · project {1}
+
+es> La app no se cerró a tiempo.
+en> The app didn't close in time.
+
+es> El instalador terminó con el código {0}.
+en> The installer finished with code {0}.
+
+es>  años
+en>  years
+
+es>  min
+en>  min
+
+es>  limitado
+en>  limited
+
+es>  libres
+en>  free
+
+es>  módulos
+en>  modules
+
+es> {0} sin restaurar: el juego puede estar abierto. Cerralo y probá de nuevo.
+en> {0} not restored: the game may be open. Close it and try again.
+
+es> Quedó 1 archivo
+en> 1 file was left
+
+es> Quedaron {0} archivos
+en> {0} files were left
+
+es> 1 elemento · se borra solo
+en> 1 item · deletes itself
+
+es> {0} en {1}
+en> {0} in {1}
+
+es> Al día: tiene {0}
+en> Up to date: {0} old
+
+es> El disco {0} se llena en {1}
+en> Drive {0} fills up in {1}

@@ -17,7 +17,7 @@ public sealed partial class MainWindow
     // Trabajos callados: no bloquean la ventana ni muestran progreso, y si fallan no dicen nada.
     private void Quiet<T>(string name, Func<T> work, Action<T> done)
     {
-        if (!quiet.Add(name)) return; var by = new Thread(() => { try { Frugal.BeginBackground(); } catch (Exception) { } T made = default(T); bool ok = false; try { made = work(); ok = true; } catch (Exception) { } Back(() => { quiet.Remove(name); if (ok) done(made); }); }) { IsBackground = true, Priority = ThreadPriority.BelowNormal }; by.SetApartmentState(ApartmentState.MTA); by.Start();
+        if (!quiet.Add(name)) return; var by = new Thread(() => { try { Frugal.BeginBackground(); } catch (Exception) { } T made = default(T); bool ok = false; try { made = work(); ok = true; } catch (Exception why) { Fault("tarea " + name, why); } Back(() => { quiet.Remove(name); if (ok) Try_("tarea " + name + ", al terminar", () => done(made)); }); }) { IsBackground = true, Priority = ThreadPriority.BelowNormal }; by.SetApartmentState(ApartmentState.MTA); by.Start();
     }
 
     private Banner_ Strip(string id, string title, int glyph, string text, ModernButton button, bool shown, Control before = null)
@@ -93,7 +93,7 @@ public sealed partial class MainWindow
     private void ShowRecycle()
     {
         string root = DiskRoot(); recycleDays = settings["DiasPapelera"] == null ? 30 : (int)Data.Long(settings["DiasPapelera"]); if (recycleDays <= 0) recycleDays = 30; Resize_(recycleOld, "Vaciar lo de más de " + recycleDays + " días"); recycleTitle.Text = "Papelera de " + root.TrimEnd('\\');
-        try { DriveRecycleBin.Usage use = DriveRecycleBin.Query(root); recycleText.Text = use.Items > 0 ? Data.Size(use.Bytes) + " en " + use.Items.ToString("N0") + " elementos" : "Vacía"; } catch (Exception) { recycleText.Text = "No se pudo leer"; }
+        try { DriveRecycleBin.Usage use = DriveRecycleBin.Query(root); recycleText.Text = use.Items > 0 ? Data.Size(use.Bytes) + " en " + Items_(use.Items.ToString("N0")) : "Vacía"; } catch (Exception) { recycleText.Text = "No se pudo leer"; }
     }
     private void PurgeRecycle()
     {
