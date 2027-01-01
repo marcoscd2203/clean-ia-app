@@ -84,6 +84,18 @@ Describe 'Modo juego' {
         $script:high = $false; $script:board.Plan = '381b4222-f694-41f0-9685-ff5bb260df2e'; $mode.Start($game.Id, $exe, $true, $false).Mode | Should -BeTrue; $script:board.Energia | Should -Be 'ded574b5-45a0-4f42-8737-46345c09c238'; [void]$mode.Stop(); $script:board.Energia | Should -Be '00000000-0000-0000-0000-000000000000'
     }
     It 'el que elegiste no tocar queda como estaba' { $p = New-Object GameProfile; $p.Leave.Add('fondo'); $p.Save($dataFolder, $exe); $mode = New-Mode; $mode.Start($game.Id, $exe, $false, $false).Quieted | Should -Be 0; [void]$mode.Stop(); $other.Refresh(); $other.PriorityClass | Should -Be 'Normal' }
+    It 'donde la medición dio peor no toca nada, y otra medición lo cambia' {
+        $note = { param($with, $days) @{ Fecha = (Get-Date).AddDays($days).ToString('o'); Nombre = [Games]::NameOf($exe); Sin = 100; Con = $with; SinBajo = 60; ConBajo = 60 } }; $plan = $script:board.Plan; $mode = New-Mode
+        Write-Json $fpsFile @{ Pruebas = @((& $note 120 -9), (& $note 90 -2)) }; $done = $mode.Start($game.Id, $exe, $false, $false); $done.Resting | Should -BeTrue; $done.Quieted | Should -Be 0; $done.Name | Should -Be ([Games]::NameOf($exe)); $done.Say() | Should -BeLike 'Medí este juego*'
+        [void]$mode.Start($game.Id, $exe, $false, $true); $other.Refresh(); $other.PriorityClass | Should -Be 'Normal'; $script:board.Plan | Should -Be $plan; $mode.Repair().Resting | Should -BeTrue
+        # Para medir se pone igual; si después da mejor, vuelve a usarse en la misma partida.
+        $mode.Start($game.Id, $exe, $false, $false, $true).Quieted | Should -Be 1; [void]$mode.Stop(); [void]$mode.Start($game.Id, $exe, $false, $false); Write-Json $fpsFile @{ Pruebas = @((& $note 90 -2), (& $note 120 0)) }
+        $again = $mode.Start($game.Id, $exe, $false, $false); $again.Resting | Should -BeFalse; $again.Quieted | Should -Be 1; $mode.Stop().Path | Should -Be $exe; $other.Refresh(); $other.PriorityClass | Should -Be 'Normal'; $script:board.Plan | Should -Be $plan
+    }
+    It 'para medir hace todo menos cerrar programas, y reparte los tramos parejos' {
+        Write-Json $settingsFile @{ CerrarAlJugar = @('fondo') }; $mode = New-Mode; $done = $mode.Start($game.Id, $exe, $false, $false, $true); $done.Quieted | Should -Be 1; $done.Closed | Should -Be 0; (Read-Json $gameFile $null).Entero | Should -BeTrue; [void]$mode.Stop()
+        $places = @{ $true = 0; $false = 0 }; for ($i = 0; $i -lt [FpsMeter]::Order.Count; $i++) { $places[[FpsMeter]::Order[$i]] += $i }; $places[$true] | Should -Be $places[$false]
+    }
     It 'pide memoria solo si se está por llenar, y una vez a cada programa' {
         $entry = New-Object Collections.Hashtable ([StringComparer]::CurrentCultureIgnoreCase); $entry['Id'] = $other.Id; $entry['Inicio'] = [string][GameBooster]::BornAt($other.Id); $list = New-ListOf 'Collections.Hashtable' @($entry)
         [GameMode]::Trim($list, 50, 80) | Should -Be 0; $entry['Vaciado'] | Should -BeNullOrEmpty; [void][GameMode]::Trim($list, 90, 80); $entry['Vaciado'] | Should -BeTrue; $at = $entry['VaciadoEn']; [GameMode]::Trim($list, 90, 80) | Should -Be 0; $entry['VaciadoEn'] | Should -Be $at

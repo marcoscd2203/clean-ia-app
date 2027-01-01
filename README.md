@@ -109,7 +109,7 @@ Te dice qué le pasa a tu PC, en un renglón por tema, y qué podés hacer:
 - **¿Por qué anda lenta?** Cuándo llegaron al límite el procesador, el disco o la memoria, y qué programa fue.
 - **Arranque:** cuánto tarda la PC en quedar tranquila y quién la demora.
 - **Frenos ocultos:** si la memoria, el procesador o el monitor trabajan por debajo de lo que pueden, y cómo arreglarlo.
-- **FPS antes y después:** compara un juego con y sin modo juego en la misma partida, y te dice si no cambia nada. Queda en el historial de cada juego y, si no se pudo medir, te explica por qué.
+- **FPS antes y después:** compara un juego con y sin modo juego en la misma partida, y te dice si no cambia nada. Si en un juego anda peor, ahí no lo usa. Queda en el historial de cada juego y, si no se pudo medir, te explica por qué.
 - **Internet:** respuesta, cortes, DNS y qué programas usaron la conexión.
 - **Temperatura, controlador de video, cuelgues y batería**, en palabras simples.
 - **Después de actualizar Windows:** te avisa si cambió ajustes tuyos y los deja como estaban con un clic.

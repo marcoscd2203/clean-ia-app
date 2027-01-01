@@ -19,7 +19,12 @@ en [`TRASPASO.md`](TRASPASO.md).
 
 **Sumado por el usuario el 31/12: registro de versiones.** Que se pueda saber cuántas PC tienen el programa y cuántas están en la última versión. Plan: la app manda una vez por día, al Worker propio, un código al azar y su versión, nada más: ni nombre, ni usuario, ni dirección guardada. Hay que cambiar lo que promete el README («no manda datos», y la insignia), contarlo en «Qué trae» y dejar cómo apagarlo. El Worker lo pega el usuario en Cloudflare. Hasta que todas tengan esa versión, las viejas no se ven.
 
-**Revisión de errores del código nuevo (1/1/2027, pedido del usuario): 3.0.1**, rama `claude/revision-general`. Lo corregido está en la sección 3.0.1 de `TRASPASO.md`.
+**¿El modo juego da FPS? (1/1/2027, pedido del usuario).** En su PC no hay ningún `fps.json`: nunca se midió con un juego real. Prueba propia con carga simulada, solo procesador, en escritorio oculto (Ryzen 5 5600X): con poco fondo no cambia (173 y 172 FPS); con fondo medio, +17 %; con 12 hilos de fondo a pleno, de 37 a 1405. Con cuadros muy cortos (más de 1500 FPS) y poco fondo, el promedio bajó 7 %. No se probó nada de la placa de video, el vaciado de memoria ni los servicios. Falta:
+- Medir con un juego real, y ver ahí que la medición completa termine bien. En las pruebas automáticas no se corre: necesita un juego adelante.
+
+Corregido en la 3.0.2, aprobado por el usuario: ver `TRASPASO.md`.
+
+**Revisión de errores del código nuevo (1/1/2027, pedido del usuario): 3.0.1**, publicada el 1/1/2027 a las 18:00 (PR 94), con la página web al día. Lo corregido está en la sección 3.0.1 de `TRASPASO.md`.
 
 - [ ] Queda por leer línea por línea lo que no entró en la revisión: `Ajustes.cs` (salvo la lista de valores), `Disco.cs`, `Aplicaciones.cs`, `Sugerencias.cs`, `Rendimiento.cs` y el resto de `Ventana*.cs`. Sus suites pasan.
 

@@ -1,4 +1,7 @@
 ﻿# What changed in each version, for the app in English. The Spanish list is in Novedades.txt.
+## 3.0.2
+- If a game runs worse with game mode when I measure it, I no longer use it in that game. Before, I only told you.
+- The FPS comparison now measures the whole game mode: also the memory, the graphics card and the services I pause. The only thing it doesn't do while measuring is close programs.
 ## 3.0.1
 - If you turned off game mode right while I was slowing the other programs, it stayed on until you closed the game. Now it is undone right away.
 - In Games, the Delete key removes one game at a time. Before, it could remove two.
