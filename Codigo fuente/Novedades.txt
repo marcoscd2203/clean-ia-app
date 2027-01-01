@@ -1,4 +1,10 @@
 ﻿# Novedades de cada versión. La app las muestra después de actualizarse y salen en el Release de GitHub.
+## 3.1.0
+- Arranque escalonado: en Arranque, «Abrir después» hace que un programa no se abra junto con Windows. Lo abro yo cuando la PC queda tranquila, y si elegís varios, de a uno.
+- Límite de subida: en Herramientas, elegí qué programas no pueden usar toda tu subida de internet, para que la nube o las copias no te suban el ping mientras jugás.
+- Copia de controladores: en Herramientas, guardo los de la placa de video, el sonido, la red y los demás en otro disco, y los repongo después de reinstalar Windows.
+- Lo que hice sola: en Herramientas, todo lo que hice por mi cuenta en los últimos 30 días. En Inicio te digo cuándo toca la próxima limpieza.
+- Si me desinstalás, los programas que abría después vuelven a abrirse con Windows y los límites de subida se quitan.
 ## 3.0.3
 - «¿Por qué anda lenta?» y el informe de la semana llaman a cada programa por su nombre: «Emulador de Android» o «Antivirus de Windows» en lugar de un nombre técnico. Si el culpable es un servicio de Windows, digo cuál.
 - También te digo qué hacer con el que más la frenó: si conviene cerrarlo o si termina solo.

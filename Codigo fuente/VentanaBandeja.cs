@@ -38,7 +38,7 @@ public sealed partial class MainWindow
         // Primero mide, aparte, y un momento después decide con lo que acaba de leer. En una partida manda el modo juego.
         sleepTimer.Tick += delegate { if (game == null && !quiet.Contains("juego")) { ProcessBoard.RefreshAsync(); loadTimer.Start(); } }; loadTimer.Tick += delegate { loadTimer.Stop(); if (game == null && !exiting) Try_("revisar la carga", LoadGuard); };
         if (Live && (On("Bandeja") || Tray)) autoTimer.Start(); StartWatching(); StartGames(); if (Live) Try_("dormir", StartSleeper); StartPerf(); StartTools(); if (Live && On("AtajoGlobal")) HotKey_(true);
-        if (Live && Tray && !Relayed) Quiet("arranque", () => { Guard.MeasureStart(folder); return true; }, done => { });
+        if (Live) Quiet("arranque", () => { if (Tray && !Relayed) try { Guard.MeasureStart(folder); } catch (Exception why) { Fault("arranque", why); } Paced.Run(folder, () => exiting || ended); return true; }, done => { }); Try_("escalonado", () => PacedCheck(false));
         if (Live) Try_("cuarentena", () => { int found_ = new Quarantine(folder).Repair(null); if (found_ > 0) afterText = "Encontré " + found_ + One(found_, " elemento", " elementos") + " en la cuarentena que no figuraban en la lista. Ya los podés restaurar."; });
         if (!Live) return; Try_("actualización", StartUpdates);
         if (Relayed) Try_("seguir al guardián", ResumeGuard);

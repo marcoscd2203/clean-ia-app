@@ -1,6 +1,6 @@
 ﻿# Prueba de punta a punta, con el instalador de verdad: de «para todos los usuarios» a «solo para mi cuenta».
 # Instala y desinstala, así que corre solo en las máquinas descartables de GitHub.
-param([Parameter(Mandatory)][string]$Setup)
+param([Parameter(Mandatory)][string]$Setup, [Parameter(Mandatory)][string]$Msi)
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true') { throw 'Esta prueba instala y desinstala la app: corre solo en GitHub.' }
 $source = Split-Path $PSScriptRoot
@@ -32,6 +32,16 @@ $exe = Join-Path (Get-Copy 'HKLM').InstallLocation 'CleanIAApp.exe'
 $kind = Get-InstallKind $exe
 Assert ($kind.Tipo -eq 'Inno' -and $kind.Todos) 'la app se reconoce instalada para todos'
 
+# Un programa del arranque escalonado: la mudanza lo tiene que dejar como está, y la desinstalación de verdad, devolverlo a Windows.
+$run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'; $approved = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run'; $later = Join-Path $env:LOCALAPPDATA 'LimpiadorIA\demorados.txt'
+function Set-Later {
+    Set-ItemProperty $run 'PruebaDespues' "`"$env:SystemRoot\System32\where.exe`""; if (-not (Test-Path $approved)) { [void](New-Item $approved -Force) }; Set-ItemProperty $approved 'PruebaDespues' ([byte[]](3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0))
+    [void][IO.Directory]::CreateDirectory((Split-Path $later)); [IO.File]::WriteAllText($later, "programa`tRegistro`tHKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run`tPruebaDespues`tPrueba`t`r`n")
+}
+function Test-Later { [IO.File]::Exists($later) -and [IO.File]::ReadAllText($later).Contains('PruebaDespues') -and ((Get-ItemProperty $approved).PruebaDespues[0] -band 1) -eq 1 }
+function Test-Back { ((Get-ItemProperty $approved).PruebaDespues[0] -band 1) -eq 0 -and -not ([IO.File]::Exists($later) -and [IO.File]::ReadAllText($later).Contains('PruebaDespues')) }
+Set-Later
+
 # Sin poder quitar la de todos, vuelve atrás.
 $key = "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\$innoAppKey"; $real = (Get-Copy 'HKLM').UninstallString
 Set-ItemProperty -LiteralPath $key -Name UninstallString -Value 'C:\no-existe\unins000.exe'
@@ -50,3 +60,15 @@ Assert ([IO.File]::Exists($new) -and $new.StartsWith($env:LOCALAPPDATA, 'Ordinal
 Assert (-not (Get-InstallKind $new).Todos) 'la próxima versión ya no necesita permiso'
 Assert ((Get-Shortcut 'DesktopDirectory') -and -not (Get-Shortcut 'CommonDesktopDirectory')) 'el ícono del escritorio pasó a la cuenta'
 Assert ($script:opened -contains $new) 'y se abrió la copia nueva'
+Assert (Test-Later) 'la mudanza no tocó el arranque escalonado'
+
+$process = Start-Process (Join-Path $mine.InstallLocation 'unins000.exe') -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
+for ($wait = 0; $wait -lt 30 -and (Get-Copy 'HKCU'); $wait++) { Start-Sleep -Seconds 1 }
+Assert (-not (Get-Copy 'HKCU') -and (Test-Back)) 'al desinstalarla, el programa demorado vuelve a abrirse con Windows'
+
+# Lo mismo con el .msi.
+Set-Later; $msi = (Resolve-Path $Msi).Path
+$process = Start-Process msiexec.exe -ArgumentList "/i `"$msi`" /qn /norestart" -Wait -PassThru
+Assert ($process.ExitCode -eq 0 -and (Test-Later)) 'el .msi se instala sin tocarlo'
+$process = Start-Process msiexec.exe -ArgumentList "/x `"$msi`" /qn /norestart" -Wait -PassThru
+Assert ($process.ExitCode -eq 0 -and (Test-Back)) 'y al desinstalar el .msi también vuelve'

@@ -381,6 +381,18 @@ begin
     OpenPage('ms-settings:optionalfeatures');
 end;
 
+// Al mudarse de «para todos» a la cuenta, o si la mudanza se arrepiente, se quita una copia y queda la otra.
+function OtherCopy(): Boolean;
+var
+  Key: String;
+begin
+  Key := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{5C0B7E2A-6B1D-4F0E-9A3C-8E2D4B7F1A60}_is1';
+  if IsAdminInstallMode() then
+    Result := RegKeyExists(HKCU, Key)
+  else
+    Result := RegKeyExists(HKLM64, Key) or RegKeyExists(HKLM32, Key);
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   DataDir: String;
@@ -388,7 +400,12 @@ var
 begin
   // La app abierta bloquearía su .exe y seguiría usando la carpeta de datos: se cierra antes.
   if CurUninstallStep = usUninstall then
+  begin
     Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM {#AppExe}', '', SW_HIDE, ewWaitUntilTerminated, Code);
+    // Los programas que abría la app vuelven a abrirse con Windows, y se quitan los límites de subida.
+    if not OtherCopy() then
+      Exec(ExpandConstant('{app}\{#AppExe}'), '--soltar', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  end;
   if CurUninstallStep <> usPostUninstall then
     Exit;
   // El lector de ventiladores se va con la app. En silencio no: así también se muda la app de «para todos» a la cuenta, y ahí tiene que quedar.

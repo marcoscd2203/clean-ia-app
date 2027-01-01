@@ -472,7 +472,7 @@ public static class Startup
             var list = new List<object>(); foreach (int i in shared) list.Add(new Hashtable { { "Tipo", items[i].Kind }, { "Ruta", items[i].Path }, { "Valor", items[i].Value }, { "Encender", on } }); string[] answers = null; try { answers = Raised.Ask(folder, "arranque", list.ToArray()); } catch (Exception) { }
             for (int i = 0; i < shared.Count; i++) errors[shared[i]] = answers == null || i >= answers.Length ? "no diste permiso" : answers[i].Length > 0 ? answers[i] : null;
         }
-        for (int i = 0; i < items.Count; i++) if (errors[i] == null) { Records.Log(folder, on ? "Arranque encendido" : "Arranque apagado", items[i].Name, 0, items[i].Command); Remember(folder, items[i], on); if (on) Forget(folder, items[i]); } return errors;
+        for (int i = 0; i < items.Count; i++) if (errors[i] == null) { Records.Log(folder, on ? "Arranque encendido" : "Arranque apagado", items[i].Name, 0, items[i].Command); Remember(folder, items[i], on); Paced.Drop(folder, items[i]); if (on) Forget(folder, items[i]); } return errors;
     }
 
     private static string MarkOf(Hashtable one) { return one["Tipo"] + "|" + one["Ruta"] + "|" + one["Valor"]; }
@@ -551,6 +551,7 @@ public static class Raised
                 if (args[1] == "ajuste") WindowsValue.Set(TweakValue.Ordered(one), owner); else if (args[1] == "lanzador") Launchers.Set(Launcher_.Saved(one), one["Encender"] is bool && (bool)one["Encender"], false); else if (args[1] == "arranque") Startup.Set(one["Tipo"] as string, one["Ruta"] as string, one["Valor"] as string, one["Encender"] is bool && (bool)one["Encender"]); else if (args[1] == "quitar") AppRules.Remove(one, owner); else if (args[1] == "restaurar") AppRules.Restore(one, owner); else if (args[1] == "optimizar") Disks.Optimize(one["Letra"] as string); else if (args[1] == "windows") bytes_ = WindowsSpace.Clear(one["Parte"] as string, out failed);
                 else if (args[1] == "limpiar") { WindowsParts.Done done = WindowsParts.Clear(WindowsParts.Windows, one["Parte"] as string, true); failed = done.Why; bytes_ = done.Bytes; files_ = done.Files; stuck_ = done.Failed; }
                 else if (args[1] == "juego-servicios") GameMode.Service(one["Servicio"] as string, one["Parar"] is bool && (bool)one["Parar"]); else if (args[1] == "fps-permiso") FpsMeter.Trace(one["Ruta"] as string);
+                else if (args[1] == "controladores-copiar") failed = DriverVault.Export(one["Carpeta"] as string); else if (args[1] == "controladores-reponer") failed = DriverVault.Install(one["Carpeta"] as string); else if (args[1] == "subida") UploadLimits.Set(one["Ruta"] as string, (int)Data.Long(one["Tope"]));
                 else if (args[1] == "compactar") VirtualDisks.Shrink(Array.ConvertAll(Data.Many(one["Rutas"]), x => (string)x)); else throw new InvalidOperationException("Pedido desconocido.");
             }
             catch (Exception fault) { failed = fault.Message; if (one["Indice"] != null) broken.Add(Data.Long(one["Indice"])); }

@@ -78,6 +78,7 @@ CREATE TABLE ``Media`` (``DiskId`` SHORT NOT NULL, ``LastSequence`` SHORT NOT NU
 CREATE TABLE ``Shortcut`` (``Shortcut`` CHAR(72) NOT NULL, ``Directory_`` CHAR(72) NOT NULL, ``Name`` CHAR(128) NOT NULL LOCALIZABLE, ``Component_`` CHAR(72) NOT NULL, ``Target`` CHAR(72) NOT NULL, ``Arguments`` CHAR(255), ``Description`` CHAR(255) LOCALIZABLE, ``Hotkey`` SHORT, ``Icon_`` CHAR(72), ``IconIndex`` SHORT, ``ShowCmd`` SHORT, ``WkDir`` CHAR(72), ``DisplayResourceDLL`` CHAR(255), ``DisplayResourceId`` SHORT, ``DescriptionResourceDLL`` CHAR(255), ``DescriptionResourceId`` SHORT PRIMARY KEY ``Shortcut``)
 CREATE TABLE ``Icon`` (``Name`` CHAR(72) NOT NULL, ``Data`` OBJECT NOT NULL PRIMARY KEY ``Name``)
 CREATE TABLE ``InstallExecuteSequence`` (``Action`` CHAR(72) NOT NULL, ``Condition`` CHAR(255), ``Sequence`` SHORT PRIMARY KEY ``Action``)
+CREATE TABLE ``CustomAction`` (``Action`` CHAR(72) NOT NULL, ``Type`` SHORT NOT NULL, ``Source`` CHAR(72), ``Target`` CHAR(255) PRIMARY KEY ``Action``)
 CREATE TABLE ``AdminExecuteSequence`` (``Action`` CHAR(72) NOT NULL, ``Condition`` CHAR(255), ``Sequence`` SHORT PRIMARY KEY ``Action``)
 CREATE TABLE ``InstallUISequence`` (``Action`` CHAR(72) NOT NULL, ``Condition`` CHAR(255), ``Sequence`` SHORT PRIMARY KEY ``Action``)
 CREATE TABLE ``Upgrade`` (``UpgradeCode`` CHAR(38) NOT NULL, ``VersionMin`` CHAR(20), ``VersionMax`` CHAR(20), ``Language`` CHAR(255), ``Attributes`` LONG NOT NULL, ``Remove`` CHAR(255), ``ActionProperty`` CHAR(72) NOT NULL PRIMARY KEY ``UpgradeCode``, ``VersionMin``, ``VersionMax``, ``Language``, ``Attributes``)
@@ -159,6 +160,10 @@ CREATE TABLE ``RegLocator`` (``Signature_`` CHAR(72) NOT NULL, ``Root`` SHORT NO
     foreach ($action in $execute.GetEnumerator()) {
         Add-Row 'InstallExecuteSequence' @('Action','Sequence') @($action.Key,$action.Value)
     }
+    # Al desinstalar del todo, no al actualizar: los programas del arranque escalonado vuelven a abrirse con Windows y se quitan los límites de subida.
+    # Tipo 18, un programa ya instalado, más 64: si falla, la desinstalación sigue.
+    Add-Row 'CustomAction' @('Action','Type','Source','Target') @('Soltar',82,'MainExe','--soltar')
+    Add-Row 'InstallExecuteSequence' @('Action','Condition','Sequence') @('Soltar','REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE',1420)
     foreach ($action in $admin.GetEnumerator()) {
         Add-Row 'AdminExecuteSequence' @('Action','Sequence') @($action.Key,$action.Value)
     }

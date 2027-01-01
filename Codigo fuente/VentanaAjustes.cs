@@ -154,7 +154,7 @@ public sealed partial class MainWindow
 
     // ---- Lo que cambia algo más que un ajuste
 
-    private void SetAutonomy(bool on) { Put("Bandeja", on); Preferences.WithWindows(on, Launcher); statusText.Text = on ? "Piloto automático activado. Me vas a encontrar en la bandeja, junto al reloj." : "Piloto automático apagado."; Autonomy(on); auto.Text = PilotText(); GuardSign(); SyncSettings(); }
+    private void SetAutonomy(bool on) { Put("Bandeja", on); Preferences.WithWindows(on, Launcher); if (!on) Try_("escalonado", () => PacedCheck(true)); statusText.Text = on ? "Piloto automático activado. Me vas a encontrar en la bandeja, junto al reloj." : "Piloto automático apagado."; Autonomy(on); auto.Text = PilotText(); GuardSign(); SyncSettings(); }
     private void SetAdmin(bool on)
     {
         if (on && !Preferences.CanElevate()) { SyncSettings(); Tell("No salió", "Tu cuenta de Windows no es de administrador. Con la clave de otra cuenta miraría los archivos de esa cuenta, no los tuyos."); return; }

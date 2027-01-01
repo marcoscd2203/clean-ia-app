@@ -69,7 +69,7 @@ Nada se borra enseguida: va a una **cuarentena** por 14 días, y hasta entonces 
 
 Lista tus programas y los de la Microsoft Store con su ícono, cuánto los usás y cuánto ocupan. Te recomienda desinstalar los que casi no abrís (nunca controladores ni componentes), los actualiza con winget y, al desinstalar, busca lo que dejaron: carpetas, accesos directos, registro, tareas y servicios. Todo eso va a la cuarentena, así que se puede deshacer.
 
-En **Arranque** apagás lo que se abre solo con Windows, sin desinstalar nada. Va junto con el Administrador de tareas: lo que cambies en uno se ve en el otro. Si querés, Gemini revisa la lista y te dice qué conviene desactivar y qué dejar activado.
+En **Arranque** apagás lo que se abre solo con Windows, sin desinstalar nada. Va junto con el Administrador de tareas: lo que cambies en uno se ve en el otro. Si querés, Gemini revisa la lista y te dice qué conviene desactivar y qué dejar activado. Con **Abrir después**, un programa no se abre junto con Windows: lo abre la app cuando la PC queda tranquila, de a uno.
 
 <table>
   <tr>
@@ -127,11 +127,14 @@ También arma una **imagen para compartir** con lo que ganó tu PC, y quita las 
 - **Mover juegos entre discos:** muestra cuáles están en un disco lento y los lleva a otro; la tienda los sigue encontrando.
 - **Prueba de velocidad:** procesador, memoria y disco en menos de un minuto, comparados con antes de tus cambios.
 - **Modo trabajo** y **límite por programa:** lo tuyo va primero, lo demás espera sin cerrarse, y todo vuelve a como estaba.
+- **Límite de subida:** un tope de internet para los programas que elijas, así la nube o las copias no te suben el ping. Windows no deja limitar así las descargas.
 - **Cámara, micrófono y ubicación:** quién los usó, cuándo, y un botón para quitarle el acceso.
 - **Controladores con problemas:** lo que falla o quedó viejo, con el enlace oficial.
+- **Copia de controladores:** los guarda en otro disco y los repone después de reinstalar Windows.
 - **Borrado seguro:** escribe encima antes de borrar. En un SSD no se puede asegurar, y la app lo dice.
 - **Ordenar Descargas y Escritorio:** por tipo o por mes, viendo todo antes y con deshacer.
 - **Programar tareas** (limpiar, revisar, copiar, suspender o apagar) e **informe mensual** para guardar o imprimir.
+- **Lo que hice sola:** todo lo que hizo por su cuenta en los últimos 30 días y cuándo toca la próxima limpieza.
 - **Informe de la semana:** qué programas cargaron más la PC, qué hace la app con cada uno, cuánta memoria se recuperó y la comparación con la semana anterior.
 
 ### 💬 Asistente (opcional)

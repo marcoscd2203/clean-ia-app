@@ -110,6 +110,7 @@ jobs:
         run: |
           .\Compilar.ps1
           .\Compilar-Setup.ps1
+          .\Compilar-Instalador.ps1
       - name: Mudar de verdad
         timeout-minutes: 12
-        run: .\Pruebas\Mudar-Instalacion.ps1 -Setup "..\Setup-Clean-IA-App-$((Get-Content version.txt -Raw).Trim()).exe"
+        run: .\Pruebas\Mudar-Instalacion.ps1 -Setup "..\Setup-Clean-IA-App-$((Get-Content version.txt -Raw).Trim()).exe" -Msi ..\Setup-Clean-IA-App.msi

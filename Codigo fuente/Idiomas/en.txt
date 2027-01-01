@@ -14989,3 +14989,246 @@ en>  days.
 
 es> A este ritmo {0} se llena en {1}
 en> At this rate {0} fills up in {1}
+
+es> demorados-hoy.txt
+en> =
+
+es> programa	{0}
+en> =
+
+es> No pude guardar la lista.
+en> I couldn't save the list.
+
+es> arranque escalonado
+en> staggered startup
+
+es> Arranque escalonado
+en> Staggered startup
+
+es> desde los {0} segundos de entrar
+en> from {0} seconds after signing in
+
+es> Controladores
+en> Drivers
+
+es> Windows no copió ningún controlador.
+en> Windows didn't copy any drivers.
+
+es> Copia de controladores
+en> Driver backup
+
+es>  controlador
+en>  driver
+
+es>  controladores
+en>  drivers
+
+es> Controladores repuestos
+en> Drivers restored
+
+es> Windows no pudo copiar los controladores
+en> Windows couldn't copy the drivers
+
+es> Windows no pudo reponer los controladores
+en> Windows couldn't restore the drivers
+
+es> Límite de subida
+en> Upload limit
+
+es> 1 programa
+en> 1 program
+
+es> Límite no permitido.
+en> Limit not allowed.
+
+es> Limpié lo que sobraba
+en> Cleaned up leftovers
+
+es> (Automática)
+en> (Automatic)
+
+es> Cerré programas que no usabas
+en> Closed programs you weren't using
+
+es> Volví a apagar lo que se reactivó solo
+en> Turned off again what came back on its own
+
+es> se había vuelto a activar
+en> had turned itself back on
+
+es> Abrí de a uno los programas del arranque
+en> Opened startup programs one at a time
+
+es> Copié tus partidas
+en> Backed up your saved games
+
+es> Me actualicé
+en> Updated myself
+
+es> Ajusté Windows con «Optimizar solo»
+en> Tuned Windows with "Optimize automatically"
+
+es> La limpieza automática está apagada.
+en> Automatic cleanup is off.
+
+es> Próxima limpieza: cuando dejes la PC libre un rato.
+en> Next cleanup: when you leave the PC idle for a while.
+
+es> Próxima limpieza: hoy, desde las {0}.
+en> Next cleanup: today, from {0}.
+
+es> Próxima limpieza: desde el {0}, cuando dejes la PC libre un rato. Antes, si falta lugar o se junta mucha basura.
+en> Next cleanup: from {0}, when you leave the PC idle for a while. Sooner if space runs low or a lot of junk builds up.
+
+es> Modo autónomo activo · última limpieza automática: {0}. {1}
+en> Autonomous mode on · last automatic cleanup: {0}. {1}
+
+es> Abrir después
+en> Open later
+
+es> La abro yo un rato después de prender, cuando la PC queda tranquila.
+en> I open it a while after you turn the PC on, once it settles down.
+
+es> Se abren después
+en> Open later
+
+es> Después
+en> Later
+
+es> La abro yo cuando la PC queda tranquila.
+en> I open it once the PC settles down.
+
+es> internet red ancho de banda ping lag subir nube onedrive
+en> internet network bandwidth ping lag upload cloud onedrive
+
+es> Un tope a lo que cada programa sube a internet, para que una copia a la nube no te suba el ping mientras jugás. Lo aplica Windows, también con NitroSweep cerrado.
+en> A cap on what each program uploads, so a cloud backup doesn't raise your ping while you play. Windows applies it, even with NitroSweep closed.
+
+es> Copiar o reponer
+en> Back up or restore
+
+es> drivers respaldo backup reinstalar formatear windows
+en> drivers backup reinstall format windows
+
+es> Guarda en otro disco los controladores que no vienen con Windows, para reinstalar sin tener que buscarlos. Después los repone desde la misma copia.
+en> Saves the drivers that don't come with Windows to another drive, so you can reinstall without hunting for them. Later it restores them from the same backup.
+
+es> Lo que hice sola
+en> What I did on my own
+
+es> Ver el resumen
+en> View the summary
+
+es> resumen automatico piloto proxima limpieza que hizo
+en> summary automatic pilot next cleanup what it did
+
+es> Qué limpié, cerré, copié o ajusté sin que lo pidieras en los últimos 30 días, y cuándo toca la próxima limpieza.
+en> What I cleaned, closed, backed up or tuned without being asked in the last 30 days, and when the next cleanup is due.
+
+es> {0}, hasta {1} Mbit/s
+en> {0}, up to {1} Mbit/s
+
+es> No pude cambiarla.
+en> I couldn't change it.
+
+es> Esa conviene que se abra desde el principio.
+en> That one is better opened right from the start.
+
+es> Está apagada. Encendela primero.
+en> It's off. Turn it on first.
+
+es> Deja de abrirse junto con Windows. La abro yo cuando la PC queda tranquila, entre uno y cuatro minutos después de entrar. Si elegís varias, van de a una.
+en> It stops opening along with Windows. I open it once the PC settles down, one to four minutes after you sign in. If you choose several, they go one at a time.
+
+es> Por ser de Microsoft Store, puede abrirse con su ventana a la vista.
+en> Since it's from the Microsoft Store, its window may show when it opens.
+
+es> Para eso tengo que arrancar con Windows: también activo el piloto automático.
+en> For that I need to start with Windows: I'll also turn on autopilot.
+
+es> Abrir después {0}
+en> Open {0} later
+
+es> Listo: {0} se abre un rato después de prender la compu.
+en> Done: {0} opens a while after you turn on the PC.
+
+es> No pude devolver al arranque: {0}.
+en> I couldn't put these back in startup: {0}.
+
+es> Los programas que abría después vuelven a abrirse con Windows.
+en> The programs I was opening later open with Windows again.
+
+es> Para que sirva después de reinstalar tiene que estar en otro disco. Conectá uno externo o un pendrive y volvé a entrar.
+en> To be useful after reinstalling, it has to be on another drive. Connect an external drive or a USB stick and come back.
+
+es> Hacer una copia ahora
+en> Make a backup now
+
+es> Reponer desde la copia elegida
+en> Restore from the chosen backup
+
+es> Copia
+en> Backup
+
+es> Guardo los de la placa de video, el sonido, la red y los demás que no vienen con Windows. Después de reinstalar, los reponés desde acá sin buscarlos. Quedan las dos últimas copias. Windows te pide permiso.
+en> I save the ones for the graphics card, sound, network and the rest that don't come with Windows. After reinstalling, you restore them from here without hunting for them. The last two backups are kept. Windows asks for your permission.
+
+es> No entran en {0}: hacen falta unos {1} y hay {2} libres.
+en> They don't fit on {0}: about {1} is needed and {2} is free.
+
+es> Copiando los controladores…
+en> Copying the drivers…
+
+es> Listo: guardé {0} ({1}) en {2}.
+en> Done: I saved {0} ({1}) to {2}.
+
+es> Reponer controladores
+en> Restore drivers
+
+es> Le paso a Windows los {0} controladores de esa copia. Si ya tiene uno mejor, deja el que está. La pantalla puede parpadear unos segundos.
+en> I hand Windows the {0} drivers from that backup. If it already has a better one, it keeps it. The screen may flicker for a few seconds.
+
+es> Reponer
+en> Restore
+
+es> Reponiendo los controladores…
+en> Restoring the drivers…
+
+es> Listo: repuse los controladores. Reiniciá la compu para terminar.
+en> Done: I restored the drivers. Restart the PC to finish.
+
+es> La última copia es de {0}
+en> The last backup is from {0}
+
+es> Mirando qué programas están abiertos…
+en> Checking which programs are open…
+
+es> Tope para cada uno
+en> Cap for each one
+
+es> Los marcados suben a internet como mucho a ese tope, y a los demás no les cambia nada. Sirve para la nube, las copias y las transmisiones, que suben el ping mientras jugás. Windows no deja limitar así las descargas: a un programa que baja, sumalo a «Cerrar al jugar». Vale también con NitroSweep cerrado.
+en> Checked programs upload at that cap at most; nothing changes for the rest. It helps with cloud sync, backups and streams, which raise your ping while you play. Windows doesn't allow limiting downloads this way: add a program that downloads to "Close when playing". It also works with NitroSweep closed.
+
+es> No pude con todos: {0}
+en> I couldn't do them all: {0}
+
+es> Listo: ningún programa tiene límite de subida.
+en> Done: no program has an upload limit.
+
+es> Listo: 1 programa sube a {0} Mbit/s como mucho.
+en> Done: 1 program uploads at {0} Mbit/s at most.
+
+es> Listo: {0} programas suben a {1} Mbit/s como mucho.
+en> Done: {0} programs upload at {1} Mbit/s at most.
+
+es> En los últimos 30 días no hizo falta que hiciera nada por mi cuenta.
+en> In the last 30 days I didn't need to do anything on my own.
+
+es> Qué hice
+en> What I did
+
+es> Los últimos 30 días, según mi registro.
+en> The last 30 days, according to my log.
+
+es> Ver todo el historial
+en> View full history
