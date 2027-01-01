@@ -36,7 +36,8 @@ Assert ($kind.Tipo -eq 'Inno' -and $kind.Todos) 'la app se reconoce instalada pa
 $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'; $approved = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run'; $later = Join-Path $env:LOCALAPPDATA 'LimpiadorIA\demorados.txt'
 function Set-Later {
     Set-ItemProperty $run 'PruebaDespues' "`"$env:SystemRoot\System32\where.exe`""; if (-not (Test-Path $approved)) { [void](New-Item $approved -Force) }; Set-ItemProperty $approved 'PruebaDespues' ([byte[]](3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0))
-    [void][IO.Directory]::CreateDirectory((Split-Path $later)); [IO.File]::WriteAllText($later, "programa`tRegistro`tHKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run`tPruebaDespues`tPrueba`t`r`n")
+    # Con el piloto automático, como en uso: sin él nadie abriría el programa, y la app lo devuelve a Windows al arrancar.
+    [void][IO.Directory]::CreateDirectory((Split-Path $later)); [IO.File]::WriteAllText((Join-Path (Split-Path $later) 'ajustes.json'), '{"Bandeja":true,"AutoLimpieza":false}'); [IO.File]::WriteAllText($later, "programa`tRegistro`tHKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run`tPruebaDespues`tPrueba`t`r`n")
 }
 function Test-Later { [IO.File]::Exists($later) -and [IO.File]::ReadAllText($later).Contains('PruebaDespues') -and ((Get-ItemProperty $approved).PruebaDespues[0] -band 1) -eq 1 }
 function Test-Back { ((Get-ItemProperty $approved).PruebaDespues[0] -band 1) -eq 0 -and -not ([IO.File]::Exists($later) -and [IO.File]::ReadAllText($later).Contains('PruebaDespues')) }
@@ -60,6 +61,7 @@ Assert ([IO.File]::Exists($new) -and $new.StartsWith($env:LOCALAPPDATA, 'Ordinal
 Assert (-not (Get-InstallKind $new).Todos) 'la próxima versión ya no necesita permiso'
 Assert ((Get-Shortcut 'DesktopDirectory') -and -not (Get-Shortcut 'CommonDesktopDirectory')) 'el ícono del escritorio pasó a la cuenta'
 Assert ($script:opened -contains $new) 'y se abrió la copia nueva'
+if (-not (Test-Later)) { Write-Host "estado: lista $([IO.File]::Exists($later)), entrada $((Get-ItemProperty $approved).PruebaDespues[0]), app $((Get-ItemProperty $run).LimpiadorIA)"; Get-Content (Join-Path (Split-Path $later) '*.log') -ErrorAction SilentlyContinue }
 Assert (Test-Later) 'la mudanza no tocó el arranque escalonado'
 
 $process = Start-Process (Join-Path $mine.InstallLocation 'unins000.exe') -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
