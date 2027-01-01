@@ -161,8 +161,13 @@ Context 'El pase al guardián' {
             [Watchman]::Hand($dataFolder, '9.9.9', [Options]::Read($dataFolder), '', $extra, $now); @([IO.File]::ReadAllLines($guardFile) | Sort-Object) -join "`n" | Should -Be ($old -join "`n")
         }
     }
-    It 'despierta a la completa cuando la despertaría el motor' {
-        $now = Get-Date; foreach ($tune in $true, $false) { foreach ($auto in $true, $false) { foreach ($days in $null, 0.2, 3) { $save = @{ OptimizarSolo = $tune; AutoLimpieza = $auto }; if ($null -ne $days) { $save.UltimaAutoLimpieza = $now.AddDays(-$days).ToString('o') }; Save-Settings $save; $new = [Watchman]::IdleFrom($dataFolder, [Options]::Read($dataFolder), $now); [Math]::Abs(($new - (Get-GuardIdle $now)).TotalSeconds) | Should -BeLessThan 2 } } }
+    It 'despierta a la completa solo cuando puede tocar algo' {
+        $now = Get-Date; $from = { [Math]::Round(([Watchman]::IdleFrom($dataFolder, [Options]::Read($dataFolder), $now) - $now).TotalDays, 2) }; $save = { param($days, $auto = $true, $space = 0) Save-Settings @{ OptimizarSolo = $false; AutoLimpieza = $auto; UmbralGB = $space; UltimaAutoLimpieza = $(if ($null -ne $days) { $now.AddDays(-$days).ToString('o') }) } }
+        # Ya limpió hace tres días y no hay apuro: recién a la semana. Antes la despertaba cada tres horas.
+        & $save 3; & $from | Should -Be 4; & $save 9; & $from | Should -Be 0.12; & $save $null; & $from | Should -Be 0.12; & $save 3 $false; & $from | Should -Be 30
+        # Con poco lugar o con basura junta, al día siguiente.
+        & $save 0.5 $true 900000; & $from | Should -Be 0.5; & $save 0.5; Write-Json (Join-Path $dataFolder 'limpiador.json') @{ Basura = @{ Fecha = $now.ToString('o'); Bytes = 20GB }; Caches = @{} }; & $from | Should -Be 0.5
+        Save-Settings @{ OptimizarSolo = $true; AutoLimpieza = $false }; & $from | Should -Be 0.12
     }
     It 'recibe lo que vio, una sola vez, y lo guarda donde lo lee el motor' {
         $ticks = (Get-Date).AddHours(-1).Ticks; $all = [Collections.Generic.List[string]]@("motivo`tcontrol`t", "abierto`t$ticks`tC:\Ejemplo\uno.exe", "abierto`t$ticks`tC:\Ejemplo\dos.exe", "libre`t$ticks`tC:\=5000;D:\=7000")

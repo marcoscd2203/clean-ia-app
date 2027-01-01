@@ -25,6 +25,16 @@ Describe 'Momentos lentos y calor' {
         @(& $show @($new | ForEach-Object { , @($_.From, $_.Seconds, $_.Kind, $_.Process, $_.Name, $_.Value) })) | Should -Be @(& $show @($old | ForEach-Object { , @($_.Desde, $_.Segundos, $_.Que, $_.Proceso, $_.Nombre, $_.Valor) }))
         $best = [SlowBook]::Top($new); "$($best.Kind) $($best.Name) $($best.Times) $($best.Seconds)" | Should -Be "$($top.Que) $($top.Nombre) $($top.Veces) $($top.Segundos)"; [SlowBook]::Top((New-ListOf 'SlowMoment' @())) | Should -BeNullOrEmpty
     }
+    It 'al culpable lo llama por su nombre, también en lo ya anotado, y dice qué hacer' {
+        $make = { param($ago, $kind, $name, $path) $one = New-Object SlowWatch+Spike; $one.When = (Get-Date).AddMinutes(-$ago); $one.Kind = $kind; $one.Name = $name; $one.Path = $path; $one.Value = 99; $one }
+        [SlowBook]::Add($dataFolder, [SlowWatch+Spike[]]@((& $make 50 'Disco' 'svchost' 'servicio:Windows Update'), (& $make 30 'Disco' 'mi-programa' 'C:\no\existe.exe'), (& $make 10 'Procesador' 'MsMpEng' ''))); ([SlowBook]::Read($dataFolder, 7) | ForEach-Object Name) -join '|' | Should -Be 'Antivirus de Windows|mi-programa|Windows · Windows Update'
+        $saved = { param($name) @{ Desde = (Get-Date).AddHours(-2).ToString('o'); Hasta = (Get-Date).AddHours(-1).ToString('o'); Que = 'Disco'; Proceso = $name; Nombre = $name; Valor = 99 } }; Write-Json $spikeFile @{ Picos = @((& $saved 'qemu-system-x86_64-headless')) }
+        $top = [SlowBook]::Top([SlowBook]::Read($dataFolder, 7)); $top.Name | Should -Be 'Emulador de Android'; [Programs]::Tip($top.Process) | Should -BeLike '*cerralo.'; [Programs]::Tip('mi-programa') | Should -Be ''; [Programs]::Clear('Mi título', 'svchost') | Should -Be 'Mi título'
+    }
+    It 'un arranque anotado dos veces no cuenta doble a cada programa' {
+        $row = { param($name, $cpu) @{ Proceso = $name; Nombre = $name; Cpu = $cpu; Leido = 1; A = 1 } }; Write-Json $bootFile @{ Arranques = @(@{ Fecha = (Get-Date).ToString('o'); Segundos = 30; Programas = @((& $row 'uno' 5), (& $row 'UNO' 7), (& $row 'dos' 2)) }) }
+        $made = [BootBook]::Report($dataFolder); ($made.Programs | ForEach-Object { "$($_.Process)=$($_.Cpu)" }) -join ' ' | Should -Be 'UNO=7 dos=2'
+    }
     It 'la historia del calor da lo mismo' {
         $now = Get-Date '2026-12-20 20:00'; foreach ($heat in 70, 80.5, 500) { Add-HeatSample $heat $now }; $old = [IO.File]::ReadAllText($heatFile); [IO.File]::Delete($heatFile); foreach ($heat in 70, 80.5, 500) { [HeatBook]::Add($dataFolder, $heat, $now) }
         (Read-Json $heatFile @{}).Dias[0].Suma | Should -Be 150.5; [HeatBook]::Report($dataFolder, $now) | Should -BeNullOrEmpty

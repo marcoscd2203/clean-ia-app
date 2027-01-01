@@ -372,6 +372,15 @@ usuarios. No hay forma de frenarlo después.
 - La espera la hace la versión instalada, no la nueva: el arreglo se nota recién en la actualización que sigue a la 2.10.1.
 - GitHub da 60 consultas por hora sin cuenta a cada conexión. Si se agotan, la app espera 15 minutos y vuelve a probar: pasó con la 2.10.1. Al probar, usar `gh` (con cuenta) y no `Invoke-RestMethod` a su API.
 
+### 3.0.3: nombres claros y menos trabajo de fondo (1/1/2027)
+
+Pedido del usuario: mejorar cada función. Se eligió mirando sus registros reales, no a ojo.
+
+- `Programs.Clear` y `Programs.Tip` (`Procesos.cs`): nombre y consejo para procesos que solo tienen nombre técnico (`qemu-system-*`, `MsMpEng`, `link`…). Valen también para lo ya anotado. Para `svchost`, `SlowWatch.ServicesOf` averigua el servicio y viaja en la ruta del pico como `servicio:Nombre`.
+- `AutoClean.Next`: desde cuándo puede tocar limpiar, con las reglas de `Due`. Antes `Watchman.IdleFrom` despertaba a la app completa cada tres horas de PC libre, desde el día siguiente a la última limpieza.
+- `BootBook.All` deja un solo renglón por programa: el arranque del 31/12 tenía siete repetidos.
+- La limpieza automática **no** está rota: corre a la semana de la última limpieza, también de las hechas a mano, y el usuario limpia cada pocos días.
+
 ### 3.0.2: el modo juego no se usa donde anda peor (1/1/2027)
 
 - `FpsBook.Verdict` decide si ayudó, no se nota o anduvo peor; `FpsBook.Worse` mira la última medición de ese juego. Si dio peor, `GameMode.Start` no toca nada (`Descansa` en `juego.json`, `GameState.Resting`) y la partida se sigue igual, para el historial y las métricas. Una medición nueva (sola una vez por mes, o desde Diagnóstico) lo cambia.

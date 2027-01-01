@@ -1,4 +1,9 @@
 ﻿# What changed in each version, for the app in English. The Spanish list is in Novedades.txt.
+## 3.0.3
+- "Why is it slow?" and the weekly report call each program by its name: "Android emulator" or "Windows antivirus" instead of a technical name. If a Windows service is to blame, I say which one.
+- I also tell you what to do about the one that slowed it down the most: whether to close it or whether it finishes on its own.
+- With the window closed I work less: I no longer wake up every three hours for a cleanup that isn't due yet.
+- A startup recorded twice no longer counts each program double.
 ## 3.0.2
 - If a game runs worse with game mode when I measure it, I no longer use it in that game. Before, I only told you.
 - The FPS comparison now measures the whole game mode: also the memory, the graphics card and the services I pause. The only thing it doesn't do while measuring is close programs.

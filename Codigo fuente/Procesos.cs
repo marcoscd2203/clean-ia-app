@@ -44,7 +44,25 @@ public static class Programs
     {
         path = path ?? ""; return Like(path, @"^[A-Za-z]:\\") && !Like(name, GameFriends) && (Like(name, Helpers) || !OfWindows(path)) && !path.StartsWith(game, StringComparison.OrdinalIgnoreCase) && !Like(path, @"\\(Windows Defender|WindowsApps\\Microsoft\.(Gaming|Xbox))");
     }
-    public static string Title(string path, string name) { string title = ""; if (!string.IsNullOrEmpty(path)) try { title = (FileVersionInfo.GetVersionInfo(path).FileDescription ?? "").Trim(); } catch (Exception) { } return title.Length > 0 ? title : name; }
+    // Los que salen seguido como culpables y solo tienen un nombre técnico: cómo se llaman y qué se puede hacer.
+    private static readonly string[][] known =
+    {
+        new[] { "^(msmpeng|mpdefendercoreservice|nissrv|mpcmdrun)$", "Antivirus de Windows", "Está revisando archivos: termina solo y conviene dejarlo." },
+        new[] { "^(qemu-system-.*-headless|emulator.*)$", "Emulador de Android", "Sigue trabajando aunque no veas su ventana: si no lo estás usando, cerralo." },
+        new[] { "^qemu-system-", "Emulador (QEMU)", "Sigue trabajando aunque no veas su ventana: si no lo estás usando, cerralo." },
+        new[] { "^(tiworker|trustedinstaller|wuauclt|musnotif.*|mousocoreworker)$", "Actualización de Windows", "Está instalando o preparando actualizaciones: termina sola." },
+        new[] { "^compattelrunner$", "Telemetría de Windows", "Junta datos de uso para Microsoft: se puede reducir desde Optimizar." },
+        new[] { "^search(indexer|protocolhost|filterhost)$", "Buscador de Windows", "Está anotando tus archivos para encontrarlos rápido: termina solo." },
+        new[] { "^(vmmem.*|vmwp)$", "Máquina virtual (WSL o Docker)", "Si no la estás usando, cerrá Docker o WSL." },
+        new[] { "^(link|cl|mspdbsrv)$", "Compilador de C++", "Es normal mientras se arma un programa." },
+        new[] { "^(go|compile)$", "Compilador de Go", "Es normal mientras se arma un programa." },
+        new[] { "^(java|javac|javaw)$", "Java", "" }, new[] { "^wmiprvse$", "Consultas de Windows", "" }, new[] { "^memory compression$", "Memoria comprimida de Windows", "" }, new[] { "^svchost$", "Servicio de Windows", "" }
+    };
+    private static string[] Known(string name) { return Array.Find(known, one => Like(name, one[0])); }
+    // El título, salvo que sea el nombre técnico repetido y se conozca uno mejor.
+    public static string Clear(string title, string name) { if (!string.IsNullOrEmpty(title) && !Same(title, name)) return title; string[] one = string.IsNullOrEmpty(name) ? null : Known(name); return one == null ? (string.IsNullOrEmpty(title) ? name : title) : one[1]; }
+    public static string Tip(string name) { string[] one = string.IsNullOrEmpty(name) ? null : Known(name); return one == null ? "" : one[2]; }
+    public static string Title(string path, string name) { string title = ""; if (!string.IsNullOrEmpty(path)) try { title = (FileVersionInfo.GetVersionInfo(path).FileDescription ?? "").Trim(); } catch (Exception) { } return title.Length > 0 ? title : Clear("", name); }
     public static string Company(string path) { try { return (FileVersionInfo.GetVersionInfo(path).CompanyName ?? "").Trim(); } catch (Exception) { return ""; } }
 
     // ---- El programa de IA. Suele ser varios: el que trabaja con la placa y los que lo abrieron, como su ventana. A ninguno se lo duerme ni se lo limita.
@@ -252,7 +270,7 @@ public sealed class LoadDiary
         }
         var made = new WeekReport { Days = mine.Days, Times = (int)mine.Times, Back = mine.Back, Busy = mine.Busy, Released = mine.Released, Asleep = (int)Math.Round(mine.Asleep / (double)Math.Max(1, mine.WithMemory)), Compares = mine.Days >= 3 && last.Days >= 3 && mine.Times >= 100 && last.Times >= 100, BackBefore = last.Back, BusyBefore = last.Busy };
         if (closed != null) foreach (object one in closed.Values) if (one is Hashtable && Array.Exists(Data.Many(((Hashtable)one)["Dias"]), x => x is string && !Before((string)x, start))) made.Closed++;
-        foreach (WeekProgram row in all.Values) { if (row.Title.Length == 0) row.Title = row.Name; row.Weight = Math.Round(row.Weight / Math.Max(1, mine.Times), 1); row.Present = (int)Math.Round(100.0 * times[row.Name] / Math.Max(1, mine.Times)); if (row.Weight < 0.1) continue; row.Action = Action_(row.Name, row.Path, row.Mine, settings, family); made.Programs.Add(row); }
+        foreach (WeekProgram row in all.Values) { row.Title = Programs.Clear(row.Title, row.Name); row.Weight = Math.Round(row.Weight / Math.Max(1, mine.Times), 1); row.Present = (int)Math.Round(100.0 * times[row.Name] / Math.Max(1, mine.Times)); if (row.Weight < 0.1) continue; row.Action = Action_(row.Name, row.Path, row.Mine, settings, family); made.Programs.Add(row); }
         made.Programs = Order.Stable(made.Programs, (a, b) => b.Weight.CompareTo(a.Weight)); if (made.Programs.Count > 10) made.Programs.RemoveRange(10, made.Programs.Count - 10); return made;
     }
     // Los números de la semana en palabras. Lo que cambió puede deberse a lo que hizo la persona, y se dice.
@@ -279,7 +297,7 @@ public sealed class LoadDiary
                 Seen one; if (!seen.TryGetValue(name, out one)) { seen[name] = one = new Seen { Entry = entry }; order.Add(name); } one.Days++; one.Idle |= idle; one.Use |= use; one.Times += Int(entry, "Reposo") + Int(entry, "Uso"); one.Cpu += Num(entry, "Cpu"); one.Disk += Num(entry, "Disco");
             }
         }
-        var found = new List<ChronicLoad>(); foreach (string name in order) { Seen one = seen[name]; if (one.Days < 3) continue; found.Add(new ChronicLoad { Name = name, Title = one.Entry["Titulo"] as string ?? "", Path = one.Entry["Ruta"] as string ?? "", Mine = Yes(one.Entry, "Mio"), Days = one.Days, Cpu = Math.Round(one.Cpu / Math.Max(1, one.Times), 1), Disk = (long)Math.Round(one.Disk / Math.Max(1, one.Times)), When = one.Idle && one.Use ? "siempre" : one.Idle ? "en reposo" : "mientras la usás" }); } return found;
+        var found = new List<ChronicLoad>(); foreach (string name in order) { Seen one = seen[name]; if (one.Days < 3) continue; found.Add(new ChronicLoad { Name = name, Title = Programs.Clear(one.Entry["Titulo"] as string, name), Path = one.Entry["Ruta"] as string ?? "", Mine = Yes(one.Entry, "Mio"), Days = one.Days, Cpu = Math.Round(one.Cpu / Math.Max(1, one.Times), 1), Disk = (long)Math.Round(one.Disk / Math.Max(1, one.Times)), When = one.Idle && one.Use ? "siempre" : one.Idle ? "en reposo" : "mientras la usás" }); } return found;
     }
     // Se puede limitar lo tuyo que no trabaja a propósito. Windows, el antivirus, los servicios y lo que hace falta para jugar quedan como están.
     public static bool CanLimit(ChronicLoad one) { return one.Mine && one.Path.Length > 0 && !Programs.Like(one.Name, Programs.SleepKeep) && !Programs.OfWindows(one.Path) && Programs.CanQuiet(one.Name, one.Path, @"?:\"); }
@@ -309,7 +327,7 @@ public sealed class Memory_
             foreach (string[] kind in new[] { new[] { "procesador", "Cpu" }, new[] { "memoria", "Bytes" }, new[] { "disco", "Disco" } })
             {
                 double sum = 0; int count = 0; string title = ""; foreach (Hashtable one in seen[name]) { double value = LocalAI.Number(one[kind[1]]); if (value > 0) { sum += value; count++; } string said = one["Titulo"] as string; if (!string.IsNullOrEmpty(said)) title = said; } if (count < 3) continue;
-                found.Add(new Hog { Name = title.Length > 0 ? title : name, What = kind[0], Times = count, Cpu = kind[0] == "procesador" ? (int)Math.Round(sum / count) : 0, Bytes = kind[0] == "procesador" ? 0 : (long)Math.Round(sum / count) }); break;
+                found.Add(new Hog { Name = Programs.Clear(title, name), What = kind[0], Times = count, Cpu = kind[0] == "procesador" ? (int)Math.Round(sum / count) : 0, Bytes = kind[0] == "procesador" ? 0 : (long)Math.Round(sum / count) }); break;
             }
         }
         return Order.Stable(found, (a, b) => a.Cpu != b.Cpu ? b.Cpu.CompareTo(a.Cpu) : b.Bytes.CompareTo(a.Bytes));

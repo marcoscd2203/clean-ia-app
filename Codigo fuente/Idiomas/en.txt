@@ -14908,3 +14908,84 @@ en> Drive {0} fills up in {1}
 
 es> Descansa
 en> =
+
+es> 1 elemento vencido
+en> 1 expired item
+
+es> {0} elementos vencidos
+en> {0} expired items
+
+es>  Borré {0} de la cuarentena.
+en>  I deleted {0} from quarantine.
+
+es> Antivirus de Windows
+en> Windows antivirus
+
+es> Está revisando archivos: termina solo y conviene dejarlo.
+en> It's checking files: it finishes on its own and it's best to leave it.
+
+es> Emulador de Android
+en> Android emulator
+
+es> Sigue trabajando aunque no veas su ventana: si no lo estás usando, cerralo.
+en> It keeps working even if you don't see its window: if you aren't using it, close it.
+
+es> Emulador (QEMU)
+en> Emulator (QEMU)
+
+es> Actualización de Windows
+en> Windows update
+
+es> Está instalando o preparando actualizaciones: termina sola.
+en> It's installing or preparing updates: it finishes on its own.
+
+es> Junta datos de uso para Microsoft: se puede reducir desde Optimizar.
+en> It collects usage data for Microsoft: you can reduce it from Optimize.
+
+es> Buscador de Windows
+en> Windows search
+
+es> Está anotando tus archivos para encontrarlos rápido: termina solo.
+en> It's indexing your files so they can be found quickly: it finishes on its own.
+
+es> Máquina virtual (WSL o Docker)
+en> Virtual machine (WSL or Docker)
+
+es> Si no la estás usando, cerrá Docker o WSL.
+en> If you aren't using it, close Docker or WSL.
+
+es> Compilador de C++
+en> C++ compiler
+
+es> Es normal mientras se arma un programa.
+en> This is normal while a program is being built.
+
+es> Compilador de Go
+en> Go compiler
+
+es> Java
+en> =
+
+es> Consultas de Windows
+en> Windows queries
+
+es> Memoria comprimida de Windows
+en> Windows compressed memory
+
+es> Servicio de Windows
+en> Windows service
+
+es> Windows · {0}
+en> =
+
+es> En los últimos 7 días, {0} tuvo {1} al límite {2} en total, en {3}.{4} Solo cuento mientras estoy abierto.
+en> In the last 7 days, {0} maxed out {1} for {2} in total, over {3}.{4} I only count while I'm open.
+
+es>  día.
+en>  day.
+
+es>  días.
+en>  days.
+
+es> A este ritmo {0} se llena en {1}
+en> At this rate {0} fills up in {1}

@@ -153,7 +153,7 @@ Describe 'Limpieza automática en C#' {
         Write-Json $quarantineFile @(@{ Id = '20260101-000000-abcdef'; Nombre = 'vencida'; Bytes = 5; Vence = '2026-02-01T00:00:00'; Elementos = @(@{ Original = 'C:\x\a.txt'; Guardado = "$slot\a.txt" }) }, @{ Id = 'reg'; Nombre = 'vigente'; Bytes = 7; Vence = '2099-02-01T00:00:00'; Elementos = @(); Registro = @(@{ Tipo = 'Clave' }) }); $by = New-Object AutoClean $box
         $lines = @($by.Preview($null)); $lines.Count | Should -Be 1; "$($lines[0].Group)|$($lines[0].Name)|$($lines[0].Bytes)|$($lines[0].Note)" | Should -Be (@((Get-AutoCleanupPreview $null).Lineas | ForEach-Object { "$($_.Grupo)|$($_.Nombre)|$($_.Bytes)|$($_.Nota)" }) -join "`n"); [IO.File]::Exists("$slot\a.txt") | Should -BeTrue
         $done = $by.Run('Manual', $null); $done.Expired | Should -Be 1; [IO.File]::Exists("$slot\a.txt") | Should -Be $false; @(Get-Quarantine).Count | Should -Be 1; $set = Read-Json $settingsFile @{}; $set.Tuyo | Should -Be 'queda'; ((Get-Date) - [DateTime]::Parse($set.UltimaAutoLimpieza)).TotalMinutes | Should -BeLessThan 2
-        [AutoClean]::Say($done) | Should -Be 'No había nada para limpiar. Borré 1 elementos vencidos de la cuarentena.'
+        [AutoClean]::Say($done) | Should -Be 'No había nada para limpiar. Borré 1 elemento vencido de la cuarentena.'
     }
 }
 

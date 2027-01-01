@@ -84,7 +84,7 @@ public static class Watchman
     {
         Hashtable read = Data.Read(Path.Combine(folder, "historial.json")); var history = new HistoryData(read); var parts = new List<string>(); long freed = 0; foreach (object item in Data.Many(read["Liberado"])) { var one = item as Hashtable; if (one != null && Read_.When(one["Fecha"]) >= now.AddDays(-7)) freed += Data.Long(one["Bytes"]); }
         if (week != null && week.Programs.Count > 0) parts.Add("Lo que más cargó de fondo: " + week.Programs[0].Title + "."); parts.Add(freed > 0 ? "Liberé " + Data.Size(freed) + "." : "Esta semana no hizo falta liberar espacio.");
-        long day; int? full; if (history.Forecast(drive, free, now, out day, out full) && full.HasValue && full.Value > 0) parts.Add("A este ritmo " + drive.TrimEnd('\\') + " se llena en " + full.Value + " días.");
+        long day; int? full; if (history.Forecast(drive, free, now, out day, out full) && full.HasValue && full.Value > 0) parts.Add("A este ritmo " + drive.TrimEnd('\\') + " se llena en " + full.Value + (full.Value == 1 ? " día." : " días."));
         List<HistoryData.Grown> grown = HistoryData.Growth(Data.Read(Path.Combine(folder, "crecimiento.json")), 200L * 1048576, 8); if (grown != null && grown.Count > 0) parts.Add("Lo que más creció: " + Path.GetFileName(grown[0].Path) + " (+" + Data.Size(grown[0].More) + ").");
         return string.Join(" ", parts.ConvertAll(one => Idioma.T(one)).ToArray());
     }
@@ -112,7 +112,7 @@ public static class Watchman
     {
         var times = new List<DateTime>(); Func<object, double, DateTime> after = (date, hours) => { DateTime when = Read_.When(date); return when == DateTime.MinValue ? now : when.AddHours(hours); };
         if (On(settings, "OptimizarSolo")) times.Add(after(new Memory_(folder).Read()["Fecha"], 24));
-        if (On(settings, "AutoLimpieza")) { times.Add(after(settings["UltimaAutoLimpieza"], 24)); Hashtable memory = new AutoClean(folder).Memory(); if (Data.Many(memory["Pendientes"]).Any(one => one != null) && Read_.When(memory["PendientesFecha"]) != DateTime.MinValue) times.Add(after(memory["PendientesFecha"], 3)); }
+        if (On(settings, "AutoLimpieza")) { var clean = new AutoClean(folder); times.Add(clean.Next(now)); Hashtable memory = clean.Memory(); if (Data.Many(memory["Pendientes"]).Any(one => one != null) && Read_.When(memory["PendientesFecha"]) != DateTime.MinValue) times.Add(after(memory["PendientesFecha"], 3)); }
         // Si ya miró y todavía no hacía falta, no insiste a cada rato.
         if (times.Count == 0) return now.AddDays(30); DateTime first = times.Min(); return first < now.AddHours(3) ? now.AddHours(3) : first;
     }
