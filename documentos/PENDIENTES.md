@@ -1,6 +1,6 @@
 ﻿# Pendientes de NitroSweep PC Optimizer (antes Clean IA App)
 
-Actualizado el **31/12/2026**. Versión publicada: **3.0.0** (31/12, 16:28). El contexto general está
+Actualizado el **1/1/2027**. Versión publicada: **3.0.0** (31/12, 16:28). El contexto general está
 en [`TRASPASO.md`](TRASPASO.md).
 
 **Pruebas (29/12):** el usuario confirmó que ya probó todas las funciones de las versiones anteriores a la 2.33.0. Esas casillas están marcadas
@@ -18,6 +18,10 @@ en [`TRASPASO.md`](TRASPASO.md).
 **Pedido del usuario del 31/12, en este orden:** terminar la mudanza; hacer todas las pruebas necesarias; aligerar el programa lo más posible **sin tocar interfaz, animaciones ni funciones**, midiendo antes y después; publicar la versión nueva, y comprobar que las PC tomaron la actualización (la suya, por la versión instalada; las demás, por las descargas del Release).
 
 **Sumado por el usuario el 31/12: registro de versiones.** Que se pueda saber cuántas PC tienen el programa y cuántas están en la última versión. Plan: la app manda una vez por día, al Worker propio, un código al azar y su versión, nada más: ni nombre, ni usuario, ni dirección guardada. Hay que cambiar lo que promete el README («no manda datos», y la insignia), contarlo en «Qué trae» y dejar cómo apagarlo. El Worker lo pega el usuario en Cloudflare. Hasta que todas tengan esa versión, las viejas no se ven.
+
+**Revisión de errores del código nuevo (1/1/2027, pedido del usuario): 3.0.1**, rama `claude/revision-general`. Lo corregido está en la sección 3.0.1 de `TRASPASO.md`.
+
+- [ ] Queda por leer línea por línea lo que no entró en la revisión: `Ajustes.cs` (salvo la lista de valores), `Disco.cs`, `Aplicaciones.cs`, `Sugerencias.cs`, `Rendimiento.cs` y el resto de `Ventana*.cs`. Sus suites pasan.
 
 **Dónde está todo:** rama `claude/ventana-csharp`, PR 88 en borrador. Copia de trabajo `D:\Clean App\.claude\worktrees\strange-bassi-d83c71`. La carpeta `.codex/` es ajena: no se toca ni se sube.
 

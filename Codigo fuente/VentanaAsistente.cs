@@ -47,7 +47,7 @@ public sealed partial class MainWindow
         job.Changed = () => Back(() => { if (asking != job || askKind != "pregunta") return; string now = job.Partial.Length > 0 ? job.Partial : job.Text; if (now != askSeen) { askSeen = now; Pending(now); } });
         System.Threading.Tasks.Task.Factory.StartNew(() =>
         {
-            T made = default(T); string why = ""; try { made = work(job); } catch (Exception fault) { why = fault.Message; }
+            T made = default(T); string why = ""; try { made = work(job); } catch (Exception fault) { why = fault.Message; Fault("asistente", fault); }
             Back(() => { asking = null; askKind = ""; if (kind != "pregunta" && !working && statusText.Text == Idioma.T(says)) statusText.Text = ""; try { done(made, why); } finally { AskControls(); } });
         }, System.Threading.Tasks.TaskCreationOptions.LongRunning); return true;
     }

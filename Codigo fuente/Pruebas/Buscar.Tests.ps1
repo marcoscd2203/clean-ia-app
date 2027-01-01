@@ -32,6 +32,12 @@ Describe 'Buscador' {
         $entries = @($index | ForEach-Object { @{ Nombre = $_.Name; Claves = $_.Words } })
         @([Finder]::Find($index, $_, 40) | ForEach-Object Name) -join '|' | Should -Be (@(Find-Entries $entries $_ | ForEach-Object { $_.Nombre }) -join '|')
     }
+    It 'lo que falla en otro hilo queda en el registro de fallas: <Modo>' -ForEach @{ Modo = 'Quiet'; Nombre = 'tarea prueba' }, @{ Modo = 'Work'; Nombre = 'trabajo «prueba»' } {
+        $bad = [Delegate]::CreateDelegate([Func[string]], "$folder\no-existe-$Modo.txt", [IO.File].GetMethod('ReadAllText', [type[]]@([string]))); $after = [Action[string]] { }
+        $given = if ($Modo -eq 'Quiet') { 'prueba', $bad, $after } else { 'prueba', 'No pude', $bad, $after }; $way = [MainWindow].GetMethods([Reflection.BindingFlags]'Instance,NonPublic') | Where-Object { $_.Name -eq $Modo -and $_.IsGenericMethodDefinition -and $_.GetParameters().Count -eq $given.Count } | Select-Object -First 1; [void]$way.MakeGenericMethod([string]).Invoke($window, [object[]]$given)
+        $clock = [Diagnostics.Stopwatch]::StartNew(); $log = ''; while ($log -notmatch "no-existe-$Modo" -and $clock.ElapsedMilliseconds -lt 5000) { Start-Sleep -Milliseconds 50; if ([IO.File]::Exists("$folder\errores.log")) { try { $log = [IO.File]::ReadAllText("$folder\errores.log") } catch { } } }
+        $log | Should -Match ([regex]::Escape($Nombre)); $log | Should -Match "no-existe-$Modo"
+    }
     It 'los atajos llevan a la misma página que en la versión completa' {
         $pages = 'A', 'B', 'C'
         foreach ($key in 'D1', 'D3', 'D4', 'NumPad2', 'Tab', 'F5', 'K') { foreach ($now in $pages) { foreach ($mix in 0..7) {
@@ -78,6 +84,11 @@ Describe 'La ventana en inglés' {
         @{ Es = 'en 5 orígenes'; En = 'in 5 sources' }
         @{ Es = 'Instalador descargado hace más de un mes.'; En = 'Installer downloaded more than a month ago.' }
         @{ Es = 'C: tiene 12,0 GB libres menos que el 7/12. Liberé 18,0 GB en 6 meses.'; En = 'C: has 12,0 GB less free than on 7/12. I freed 18,0 GB in 6 months.' }
+        @{ Es = '1662 archivos'; En = '1662 files' }
+        @{ Es = 'Steam: está abierta: la limpiaría cuando la cierres (319 MB)'; En = "Steam: it's open: I'd clean it once you close it (319 MB)" }
+        @{ Es = 'Instalador descargado hace más de un mes · la IA estima 9 % de que lo aceptes'; En = "Installer downloaded more than a month ago · the AI estimates a 9 % chance you'll accept it" }
+        @{ Es = 'La usás mucho: te conviene que ya esté abierta. Al prender usa 17 s de procesador.'; En = "You use it a lot: it's good to have it already open. At startup it uses 17 s of processor time." }
+        @{ Es = 'Miré la carga 20 veces en 4 días. Los programas de fondo usaron en promedio el 6.6 % del procesador, con la memoria al 51 %. En promedio dormían 8 procesos. Recuperé 832 MB de memoria de lo que no estabas usando, sumando todas las veces.'; En = 'I checked the load 20 times in 4 days. Background programs used 6.6% of the processor on average, with memory at 51%. On average 8 processes were asleep. I recovered 832 MB of memory from things you weren''t using, adding up every time.' }
         @{ Es = ''; En = '' }
     ) { [Idioma]::T($Es) | Should -Be $En }
     It 'lo que ya está en inglés queda igual' { foreach ($text in 'I restored Word to its place.', 'Cleanup', '3 days ago') { [Idioma]::T($text) | Should -Be $text } }

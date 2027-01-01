@@ -53,7 +53,7 @@ public sealed partial class MainWindow
         gameActions.Controls.AddRange(new Control[] { more, Button_("Perfil del juego…", 0xE8A5, ShowGameProfile, 8), Button_("Agregar un juego", 0xE710, AddGame, 8), Button_("Quitar juego", 0xE738, RemoveGame, 8) }); Maker.Stack(bar, new Control[] { gameActions, note }); bar.Resize += delegate { Maker.Compact(gameActions, bar.Width - S(100), false); };
         CardPanel card = Maker.Card(6, ""); card.Dock = DockStyle.Fill; gameList = List_(new[] { "Juego", "De dónde es", "Última vez", "Con modo juego" }, new[] { 330, 170, 130, 130 }, 3, 0, 10, 800); gameList.Columns[2].TextAlign = HorizontalAlignment.Right; gameList.Dock = DockStyle.Fill; gameList.CheckBoxes = true; gameList.MultiSelect = false; gameList.HideSelection = false; gameList.EmptyText = "Todavía no encontré juegos. Los voy sumando cuando los abras.";
         gameList.KeyDown += delegate(object sender, KeyEventArgs e) { if (e.KeyCode == Keys.Delete) { e.Handled = true; RemoveGame(); } };
-        gameList.ItemChecked += delegate(object sender, ItemCheckedEventArgs e) { var row = e.Item.Tag as GameRow; if (filling_ || row == null || row.On == e.Item.Checked) return; row.On = e.Item.Checked; Games.Mark(folder, row.Path, row.On); Fresh(); }; gameList.KeyDown += delegate(object sender, KeyEventArgs e) { if (e.KeyCode == Keys.Delete) { e.Handled = true; RemoveGame(); } }; card.Controls.Add(gameList);
+        gameList.ItemChecked += delegate(object sender, ItemCheckedEventArgs e) { var row = e.Item.Tag as GameRow; if (filling_ || row == null || row.On == e.Item.Checked) return; row.On = e.Item.Checked; Games.Mark(folder, row.Path, row.On); Fresh(); }; card.Controls.Add(gameList);
         Maker.Stack(info.Body, new Control[] { gameHero, Maker.Box(DockStyle.Top, 12, ""), GeminiCard("Juegos"), gemini["Juegos"].Gap, meters, Maker.Box(DockStyle.Top, 10, ""), fixCard, Maker.Box(DockStyle.Top, 8, ""), panelCard, Maker.Box(DockStyle.Top, 8, ""), bar, Maker.Box(DockStyle.Top, 6, ""), Maker.Box(DockStyle.Bottom, 12, ""), card }); PageScroll(info.Body, 110); info.Body.Resize += delegate { GameShape(); };
     }
     private void GameShape()
@@ -68,7 +68,7 @@ public sealed partial class MainWindow
     }
     private void StartGames()
     {
-        gameTimer.Tick += delegate { try { GameTick(); } catch (Exception) { } }; meterTimer.Tick += delegate { if (Visible && page != null && page.Name == "Juegos") GameMeters(); else meterTimer.Stop(); };
+        gameTimer.Tick += delegate { Try_("juegos", GameTick); }; meterTimer.Tick += delegate { if (Visible && page != null && page.Name == "Juegos") GameMeters(); else meterTimer.Stop(); };
         // Si la app se cortó en medio de una partida: sigue si el juego sigue abierto; si no, deja todo como estaba.
         Quiet("juego", () => new GameMode(folder).Repair(), made => { game = made; if (game != null && !On("ModoJuego")) StopMode(); GamesShown(); }); if (On("ModoJuego")) gameTimer.Start(); PanelKeys(true);
     }
@@ -146,7 +146,10 @@ public sealed partial class MainWindow
         // Dos veces seguidas: una pantalla de presentación no cuenta.
         if (gameSeen != front.Id) { gameSeen = front.Id; return; } if (fpsTried != front.Id) { fpsTried = front.Id; string name = Games.NameOf(front.Path); if (!working && work == null && FpsBook.Due(folder, name, settings)) { FpsBook.Try(folder, name); fpsName = name; RunFps(true); return; } } Boost(front.Id, front.Path, false);
     }
-    private void Boost(int id, string path, bool hard) { gameSwept = DateTime.Now; EndWork(); Quiet("juego", () => new GameMode(folder).Start(id, path, false, hard), made => { game = made; SyncLink(); GamesShown(); ModelNotice(); }); }
+    private void Boost(int id, string path, bool hard) { gameSwept = DateTime.Now; EndWork(); Quiet("juego", () => new GameMode(folder).Start(id, path, false, hard), made =>
+    {
+        // Lo apagaste mientras lo ponía: se deshace.
+        game = made; if (!On("ModoJuego")) { StopMode(); GamesShown(); return; } SyncLink(); GamesShown(); ModelNotice(); }); }
     // Una vez por partida: el programa de IA queda abierto, así que la persona tiene que saberlo.
     private void ModelNotice()
     {

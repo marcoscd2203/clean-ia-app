@@ -52,7 +52,7 @@ public sealed partial class MainWindow
     private void Diagnose()
     {
         if (quiet.Contains("diagnostico")) return; TakeSpikes(); if (diagRun != null) diagRun.Enabled = false; if (findings == null && diagHead != null) diagHead.Text = "Revisando tu PC…"; NetReport net = network;
-        Quiet("diagnostico", () => { try { return Checkup.Run(folder, net); } catch (Exception) { return new List<Finding>(); } }, rows =>
+        Quiet("diagnostico", () => { try { return Checkup.Run(folder, net, why => Fault("diagnóstico", why)); } catch (Exception why) { Fault("diagnóstico", why); return new List<Finding>(); } }, rows =>
         {
             if (diagRun != null) diagRun.Enabled = !working; if (rows.Count == 0) { if (diagHead != null) { diagHead.Text = "No pude terminar la revisión"; diagText.Text = "Probá de nuevo en un rato."; } if (score == null && scoreText != null) scoreText.Text = "No pude terminar la revisión"; return; }
             findings = rows; findingsTime = DateTime.Now; FillDiag(); Badges(); Score_();
@@ -263,7 +263,7 @@ public sealed partial class MainWindow
     private void WatchInstalls(bool on) { if (on) { InstallWatch.Start(InstallBook.Roots(), InstallBook.Skip); installTimer.Start(); } else { InstallWatch.Stop(); installTimer.Stop(); } }
     private void StartWatching()
     {
-        spikeTimer.Tick += delegate { try { TakeSpikes(); HeatWarning(); LeakWarning(); } catch (Exception) { } };
+        spikeTimer.Tick += delegate { Try_("vigilar la PC", () => { TakeSpikes(); HeatWarning(); LeakWarning(); }); };
         installTimer.Tick += delegate { if (quiet.Contains("instalaciones")) return; InstallWatch.Scan scan = InstallWatch.Take(); if (scan != null) Quiet("instalaciones", () => { InstallBook.Update(folder, scan, DateTime.Now); return true; }, made => { }); };
         Watch(On("MirarPicos")); WatchInstalls(On("VigilarInstalaciones"));
     }

@@ -1,4 +1,10 @@
 ﻿# What changed in each version, for the app in English. The Spanish list is in Novedades.txt.
+## 3.0.1
+- If you turned off game mode right while I was slowing the other programs, it stayed on until you closed the game. Now it is undone right away.
+- In Games, the Delete key removes one game at a time. Before, it could remove two.
+- If something fails while I work in the background, I write it in my error log, so it's possible to know what happened and fix it.
+- In English, texts that were still in Spanish are now translated: the weekly report, the reasons for suggestions, startup and the log. Dates in the monthly report and tasks are written the English way.
+- I say "1 day", "1 game" and "1 item" when there is only one.
 ## 3.0.0
 - I was rebuilt on the inside to be much lighter: while open I use about a third of the memory I used to, and I open faster. I look the same and do everything I always did.
 - With the window closed only a small guardian stays, about 25 MB, watching and letting you know.

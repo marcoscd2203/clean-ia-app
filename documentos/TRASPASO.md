@@ -1,6 +1,6 @@
 ﻿# Traspaso del proyecto NitroSweep PC Optimizer (antes «Clean IA App» y «Limpiador de IA»)
 
-Estado al **31/12/2026**, con la 2.36.12 publicada y la mudanza a C# en marcha (rama `claude/ventana-csharp`, PR 88): **para seguir, empezá por la sección 0 de `PENDIENTES.md`**. Documento para seguir el trabajo desde otra cuenta u otra sesión de Claude sin perder
+Estado al **1/1/2027**, con la mudanza a C# terminada y publicada (3.0.0) y la 3.0.1 con las correcciones de la revisión: **para seguir, empezá por la sección 0 de `PENDIENTES.md`**. Documento para seguir el trabajo desde otra cuenta u otra sesión de Claude sin perder
 nada. Leelo entero antes de tocar algo; después, [`PENDIENTES.md`](PENDIENTES.md) (bugs, pruebas sin hacer y plan)
 y [`README.md`](../README.md) (qué hace la app, para el usuario final).
 
@@ -371,6 +371,16 @@ usuarios. No hay forma de frenarlo después.
   esa versión quedaba en pausa 3 días. Ahora pregunta con `Get-Process` hasta que no esté, con un tope de 60 segundos. No volver a `Wait-Process`.
 - La espera la hace la versión instalada, no la nueva: el arreglo se nota recién en la actualización que sigue a la 2.10.1.
 - GitHub da 60 consultas por hora sin cuenta a cada conexión. Si se agotan, la app espera 15 minutos y vuelve a probar: pasó con la 2.10.1. Al probar, usar `gh` (con cuenta) y no `Invoke-RestMethod` a su API.
+
+### 3.0.1: revisión de errores del código nuevo (1/1/2027)
+
+- **Registro de fallas:** la ventana en C# se tragaba lo que fallaba en otro hilo; el motor viejo lo anotaba. Ahora `Quiet`, `Work`, `Assist` y los relojes llaman a `Fault` (`errores.log`). Antes de esta versión, que `errores.log` esté vacío no prueba que no hubo fallas.
+- **Modo juego:** apagarlo con un `Boost` en marcha no deshacía nada, porque `StopMode` usa el mismo nombre de tarea (`juego`) y `Quiet` la descartaba. Lo deshace el final de `Boost`.
+- **Suprimir en Juegos** estaba conectado dos veces.
+- **Inglés (`Idioma`):** dos frases seguidas, las que empiezan con « · » y las que llevan «: » adentro no se reconocían. `Get-WindowTexts` descartaba los textos de una sola palabra (« archivos»); ahora los pide, y no pide los de `Fault` y `Try_`.
+- **Fechas del informe mensual y de las tareas:** pasan por `Idioma.T("d/M/yyyy")`.
+- `Aplicaciones.Tests.ps1` da 6 fallas en esta PC con Pester 5.7.1 (desbordamiento al simular `Start-Process`). En GitHub, con Pester 6, pasan.
+- `Apertura.Tests.ps1`, «sin animaciones se abre directo», da unos 2300 ms en esta PC en escritorio oculto, también con la 3.0.0. Medido aparte, el cartel se cierra en 0,35 a 0,87 s. En GitHub pasa.
 
 ### 3.0.0: toda la app en C# (31/12)
 

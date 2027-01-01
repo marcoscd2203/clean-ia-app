@@ -77,7 +77,7 @@ public sealed partial class MainWindow
 
     private void StartPerf()
     {
-        perfTimer.Tick += delegate { WatchPerf(); }; fanTimer.Tick += delegate { try { FanTick(); } catch (Exception) { } }; limitTimer.Tick += delegate { LimitTick(); }; SetFanTimer(); LimitTick();
+        perfTimer.Tick += delegate { WatchPerf(); }; fanTimer.Tick += delegate { Try_("ventiladores", FanTick); }; limitTimer.Tick += delegate { LimitTick(); }; SetFanTimer(); LimitTick();
     }
     // Al cerrar del todo: lo frenado se suelta y los ventiladores que se prestaron al juego vuelven a lo suyo.
     private void EndPerf()

@@ -18,7 +18,7 @@ public sealed partial class MainWindow
     private bool Do<T>(string text, Func<T> work, Action<T> done)
     {
         if (working) { statusText.Text = "Esperá a que termine lo que estoy haciendo."; return false; } Busy(true); statusText.Text = text;
-        System.Threading.Tasks.Task.Factory.StartNew(() => { T made = default(T); string failed = null; try { made = work(); } catch (Exception fault) { failed = fault.Message; } Back(() => { Busy(false); statusText.Text = ""; if (failed != null) { Ask("No salió", failed, "Entendido", "", null, 468); return; } done(made); }); }); return true;
+        System.Threading.Tasks.Task.Factory.StartNew(() => { T made = default(T); string failed = null; try { made = work(); } catch (Exception fault) { failed = fault.Message; Fault("aplicaciones", fault); } Back(() => { Busy(false); statusText.Text = ""; if (failed != null) { Ask("No salió", failed, "Entendido", "", null, 468); return; } done(made); }); }); return true;
     }
     private AppList Rows(string[] names, int[] wide, int[] right, int[] spare)
     {
@@ -236,7 +236,7 @@ public sealed partial class MainWindow
         if (working || startReading || starts == null) return; string now; try { now = StartupState.Read(); } catch (Exception) { return; } if (now == startsSeen) return; startsSeen = now; startReading = true; List<AppInfo> known = apps ?? new List<AppInfo>();
         System.Threading.Tasks.Task.Factory.StartNew(() =>
         {
-            List<StartupEntry> some = null; try { some = Startup.Find(folder, known); Startup.Sync(folder, some); } catch (Exception) { }
+            List<StartupEntry> some = null; try { some = Startup.Find(folder, known); Startup.Sync(folder, some); } catch (Exception why) { Fault("arranque", why); }
             Back(() =>
             {
                 // Si mientras tanto la app cambió algo, esta lista ya es vieja: se lee de nuevo.

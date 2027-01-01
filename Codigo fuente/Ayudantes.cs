@@ -63,9 +63,15 @@ public static class Idioma
         string found; if (text.EndsWith(".", StringComparison.Ordinal) && words.TryGetValue(text.Substring(0, text.Length - 1), out found)) return found + ".";
         int at = 0; while (at < text.Length && (char.IsDigit(text[at]) || text[at] == '.' || text[at] == ',')) at++;
         if (at > 0 && at < text.Length && words.TryGetValue(text.Substring(at), out found)) return text.Substring(0, at) + found;
+        if (at > 0 && at < text.Length - 1 && text[at] == ' ' && words.TryGetValue(text.Substring(at + 1), out found)) return text.Substring(0, at + 1) + found;
         // «en» solo es muy corto para reconocer una frase; adelante de una cantidad, sí.
         if (text.Length > 3 && text.StartsWith("en ", StringComparison.Ordinal) && char.IsDigit(text[3]) && (found = Near(text.Substring(3))) != null) return "in " + found;
         return null;
+    }
+    // Una frase conocida entera, sin partirla. Nada, si no lo es.
+    private static string Whole(string text, int depth)
+    {
+        string found; if (depth > 6) return null; return words.TryGetValue(text, out found) ? found : Near(text) ?? Fill(text, depth) ?? Bare(text, depth);
     }
     private static string Bare(string text, int depth)
     {
@@ -81,9 +87,10 @@ public static class Idioma
             int at = parts[0].Length, end = text.Length - last.Length; if (end < at) continue; var data = new string[parts.Length - 1]; bool fits = true;
             for (int i = 1; i < parts.Length - 1 && fits; i++) { int next = text.IndexOf(parts[i], at, end - at, StringComparison.Ordinal); if (next < 0) fits = false; else { data[i - 1] = text.Substring(at, next - at); at = next + parts[i].Length; } }
             if (!fits) continue; data[data.Length - 1] = text.Substring(at, end - at);
-            // Si el dato del final trae otra oración, son dos frases seguidas y no una.
-            if (last.StartsWith(".", StringComparison.Ordinal) && data[data.Length - 1].Contains(". ")) continue;
-            return hole.Replace(one.English, m => { int i = m.Value[1] - '0'; return i < data.Length ? Part(data[i], depth + 1) : ""; });
+            // Si el dato del final trae otra oración, son dos frases seguidas y no una: lo que sigue se traduce aparte.
+            string rest = ""; int cut = last.StartsWith(".", StringComparison.Ordinal) ? data[data.Length - 1].IndexOf(". ", StringComparison.Ordinal) : -1;
+            if (cut >= 0) { if (last != "." || one.Letters < 20) continue; rest = data[data.Length - 1].Substring(cut + 1) + "."; data[data.Length - 1] = data[data.Length - 1].Substring(0, cut); }
+            return hole.Replace(one.English, m => { int i = m.Value[1] - '0'; return i < data.Length ? Part(data[i], depth + 1) : ""; }) + Part(rest, depth + 1);
         }
         return null;
     }
@@ -93,15 +100,23 @@ public static class Idioma
     {
         foreach (string mark in new[] { "\n", ". ", " · ", "; ", ": ", ", ", " (" })
         {
-            if (text.IndexOf(mark, StringComparison.Ordinal) < 0) continue; string[] all = text.Split(new[] { mark }, StringSplitOptions.None); bool changed = false;
+            if (text.IndexOf(mark, StringComparison.Ordinal) < 0) continue; string[] all = text.Split(new[] { mark }, StringSplitOptions.None); bool changed = false; var made = new System.Collections.Generic.List<string>(); string lead = mark == ". " ? " " : mark;
             for (int i = 0; i < all.Length; i++)
             {
+                // Hay frases que llevan adentro el mismo separador: primero se prueban los pedazos juntos.
+                if (mark == ": " || mark == " · ")
+                {
+                    string joined = null; int next = Math.Min(all.Length, i + 4); for (; next > i + 1; next--) if (next - i < all.Length && (joined = Whole(string.Join(mark, all, i, next - i), depth + 1)) != null) break;
+                    if (joined != null) { made.Add(joined); i = next - 1; changed = true; continue; }
+                }
                 // El punto es parte de la oración.
                 bool dot = mark == ". " && i < all.Length - 1, tail = mark == " (" && i > 0 && all[i].EndsWith(")", StringComparison.Ordinal); string was = all[i], now;
-                if (tail) now = Part(was.Substring(0, was.Length - 1), depth + 1) + ")"; else if (dot) { now = Part(was + ".", depth + 1); if (now == was + ".") now = Part(was, depth + 1); else if (now.EndsWith(".", StringComparison.Ordinal)) now = now.Substring(0, now.Length - 1); } else now = Part(was, depth + 1);
-                if (now != was) { all[i] = now; changed = true; }
+                // Y otras empiezan con él: « · la IA estima {0} %».
+                string led = i == 0 || was.Length == 0 ? null : Whole(lead + was + (dot ? "." : ""), depth + 1); if (led != null && led.StartsWith(lead, StringComparison.Ordinal)) { now = led.Substring(lead.Length); if (dot && now.EndsWith(".", StringComparison.Ordinal)) now = now.Substring(0, now.Length - 1); }
+                else if (tail) now = Part(was.Substring(0, was.Length - 1), depth + 1) + ")"; else if (dot) { now = Part(was + ".", depth + 1); if (now == was + ".") now = Part(was, depth + 1); else if (now.EndsWith(".", StringComparison.Ordinal)) now = now.Substring(0, now.Length - 1); } else now = Part(was, depth + 1);
+                made.Add(now); changed |= now != was;
             }
-            if (changed) return string.Join(mark, all);
+            if (changed) return string.Join(mark, made.ToArray());
         }
         return text;
     }
