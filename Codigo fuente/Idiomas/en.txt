@@ -2066,8 +2066,8 @@ en>  It also turns on autopilot, which cleans what's safe.
 es> Al abrir un juego, lo demás trabaja al mínimo.{0}
 en> When a game opens, everything else runs at a minimum.{0}
 
-es> Plan de Gemini
-en> Gemini's plan
+es> Plan del asistente
+en> Assistant's plan
 
 es> Ya está todo hecho: no queda nada de lo que propuso para cambiar.
 en> It's all done: there's nothing left to change from what it proposed.
@@ -2075,8 +2075,8 @@ en> It's all done: there's nothing left to change from what it proposed.
 es> Qué pasa
 en> What happens
 
-es> Lo eligió Gemini con los datos de tu PC. Destildá lo que no quieras: solo hago lo marcado.
-en> Gemini chose it using your PC's data. Uncheck what you don't want: I only do what's checked.
+es> Lo eligió el asistente con los datos de tu PC. Destildá lo que no quieras: solo hago lo marcado.
+en> The assistant chose it using your PC's data. Uncheck what you don't want: I only do what's checked.
 
 es>  La limpieza no se puede deshacer, pero los programas vuelven a crear eso solos.
 en>  Cleaning can't be undone, but programs create that again by themselves.
@@ -16427,3 +16427,159 @@ en> No driver held up the processor long enough to cut the sound. If it still cu
 
 es> {0} llegó a ocupar {1} ms seguidos, y eso puede cortar el sonido. Actualizá ese controlador desde la página del fabricante, o volvé al anterior si empezó después de actualizarlo.
 en> {0} took up to {1} ms in a row, and that can cut the sound. Update that driver from the manufacturer's page, or go back to the previous one if it started after updating it.
+
+es> Quedan {0} libres en el disco del sistema.
+en> {0} free on the system disk.
+
+es> Los discos están sanos y queda lugar.
+en> The disks are healthy and there is room left.
+
+es> Queda lugar. La salud de los discos se mira en Disco.
+en> There is room left. Disk health is checked in Disk.
+
+es> Todavía no hay datos de esto.
+en> There is no data about this yet.
+
+es> Toda la PC
+en> The whole PC
+
+es> Medido por la batería
+en> Measured by the battery
+
+es> Medido por la placa
+en> Measured by the card
+
+es> Estimado: esta placa no lo informa
+en> Estimated: this card does not report it
+
+es> Estimado por su uso
+en> Estimated from its use
+
+es> Placa madre, memoria, discos y fuente
+en> Motherboard, memory, disks and power supply
+
+es> Estimado
+en> Estimated
+
+es> {0} no está abierto. Abrilo y probá de nuevo, o elegí otro en «Quién contesta».
+en> {0} is not open. Open it and try again, or pick another one in "Who answers".
+
+es> Se cortó la respuesta de {0}. Probá de nuevo.
+en> The answer from {0} was cut off. Try again.
+
+es> {0} tardó demasiado. Probá con un modelo más chico.
+en> {0} took too long. Try a smaller model.
+
+es> Se cortó la conexión con {0}. Fijate que siga abierto.
+en> The connection to {0} was lost. Check that it is still open.
+
+es> {0} no pudo usar {1}. Puede faltarle memoria o que ya no esté: elegí otro en «Quién contesta».
+en> {0} could not use {1}. It may be short of memory or the model may be gone: pick another one in "Who answers".
+
+es> Cargando el modelo en tu PC y pensando…
+en> Loading the model on your PC and thinking…
+
+es> El modelo no contestó nada. Probá de nuevo o elegí otro en «Quién contesta».
+en> The model gave no answer. Try again or pick another one in "Who answers".
+
+es> Cuánta luz gasta
+en> How much power it uses
+
+es> electricidad watts vatios energia consumo factura tarifa kwh costo
+en> electricity watts power energy consumption bill rate kwh cost
+
+es> Cuántos watts usa la PC ahora y cuánto suma por mes con tu tarifa. La placa de video se mide; lo demás es una estimación, con un mínimo y un máximo.
+en> How many watts the PC uses now and what that adds up to per month at your rate. The graphics card is measured; the rest is an estimate, with a minimum and a maximum.
+
+es> Midiendo durante 10 segundos…
+en> Measuring for 10 seconds…
+
+es> De dónde sale
+en> Where it comes from
+
+es> Precio del kWh
+en> Price per kWh
+
+es> Por mes, usándola así {0} horas por día: entre {1} y {2} kWh.
+en> Per month, used like this {0} hours a day: between {1} and {2} kWh.
+
+es> Con tu tarifa, entre {0} y {1}.
+en> At your rate, between {0} and {1}.
+
+es> Horas por día
+en> Hours per day
+
+es> Precio del kWh, de tu factura
+en> Price per kWh, from your bill
+
+es> Horas de uso por día
+en> Hours of use per day
+
+es> Ahora gasta {0}
+en> It now uses {0}
+
+es> Lo informa la batería: es lo de toda la PC, con la pantalla.
+en> The battery reports it: it covers the whole PC, screen included.
+
+es> Con el procesador al {0} %. No cuenta el monitor ni los parlantes. Para un número exacto hace falta un medidor de enchufe.
+en> With the processor at {0}%. It leaves out the monitor and speakers. An exact number needs a plug-in meter.
+
+es> Guardar mi tarifa
+en> Save my rate
+
+es> Guardé tu tarifa.
+en> I saved your rate.
+
+es> Quién contesta
+en> Who answers
+
+es> Preguntame por tu PC o pedime que la limpie y la optimice. Contesta {0}, en esta PC y sin internet.
+en> Ask me about your PC, or ask me to clean and tune it. Answered by {0}, on this PC and without internet.
+
+es> Buscando modelos en esta PC…
+en> Looking for models on this PC…
+
+es> Ocupa
+en> Size
+
+es> Por internet
+en> Online
+
+es> Contesta mejor y no usa la memoria de tu PC. Manda la pregunta y el resumen de tu PC a Google.
+en> It answers better and does not use your PC's memory. It sends the question and your PC's summary to Google.
+
+es> Nada sale de tu PC. El modelo se carga recién al preguntar y usa memoria de la placa mientras contesta.
+en> Nothing leaves your PC. The model loads only when you ask and uses graphics memory while it answers.
+
+es> Elegí quién contesta tus preguntas. Con un modelo de tu PC no pido consejo solo: contesta nada más que cuando preguntás.
+en> Choose who answers your questions. With a model on your PC I don't ask for advice on my own: it answers only when you ask.
+
+es> No encontré modelos en esta PC. Para usar uno, abrí Ollama o LM Studio con un modelo bajado (en LM Studio, con su servidor encendido) y volvé acá.
+en> I found no models on this PC. To use one, open Ollama or LM Studio with a downloaded model (in LM Studio, with its server turned on) and come back here.
+
+es> Usar este
+en> Use this one
+
+es> Listo: contesta Gemini.
+en> Done: Gemini answers.
+
+es> Listo: contesta {0}, sin salir de tu PC.
+en> Done: {0} answers, without leaving your PC.
+
+es> Preguntale al asistente
+en> Ask the assistant
+
+es> Con cada pregunta le paso este resumen, lo que escribiste y lo último de la charla al modelo de tu PC. No sale de acá.
+en> With each question I pass this summary, what you wrote and the latest part of the chat to the model on your PC. It doesn't leave this PC.
+
+es> Estabilidad
+en> Stability
+
+es> Plan de Gemini
+en> Gemini's plan
+
+es> Lo eligió Gemini con los datos de tu PC. Destildá lo que no quieras: solo hago lo marcado.
+en> Gemini chose it using your PC's data. Uncheck what you don't want: I only do what's checked.
+
+es> {0}: Windows dice que puede fallar. Copiá lo importante a otro disco.
+en> {0}: Windows says it may fail. Copy what matters to another disk.

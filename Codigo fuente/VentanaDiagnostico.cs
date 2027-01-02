@@ -83,6 +83,14 @@ public sealed partial class MainWindow
     {
         if (findings == null || scoreRing == null) return; var disk = new DriveInfo(Path.GetPathRoot(Environment.SystemDirectory)); score = PcScore.Of(findings, disk.AvailableFreeSpace, disk.TotalSize, (settings["UmbralGB"] == null ? 20 : Data.Long(settings["UmbralGB"])) * 1073741824);
         bool low = score.Points < 55; scoreRing.Score = score.Points; scoreRing.Tag = low ? "warn" : ""; scoreRing.ForeColor = (Color)colors[low ? "Warn" : "Accent"]; scoreText.Text = score.Text; scoreLink.Visible = true; RoomForActions(Array.Find(all, p => p.Name == "Inicio").Header);
+        List<HealthArea> areas; try { areas = HealthBoard.Of(findings, HealthBoard.Disks_(folder), disk.AvailableFreeSpace, disk.TotalSize, (settings["UmbralGB"] == null ? 20 : Data.Long(settings["UmbralGB"])) * 1073741824); } catch (Exception why) { Fault("salud", why); return; }
+        foreach (HealthArea one in areas) { Control[] card; if (!areaCards.TryGetValue(one.Name, out card)) continue; string role = one.State == "Mal" ? "danger" : one.State == "Mirar" ? "warn" : one.State == "Bien" ? "accent" : "muted"; card[0].Tag = role; card[0].ForeColor = (Color)colors[role == "danger" ? "Danger" : role == "warn" ? "Warn" : role == "accent" ? "Accent" : "Muted"]; string tip = Idioma.T(one.Name) + ": " + Idioma.T(one.Text) + "\n" + Idioma.T(one.Detail); foreach (Control part in card) tips.SetToolTip(part, tip); card[2].AccessibleName = tip; }
+        areaNow = areas;
+    }
+    private readonly Dictionary<string, Control[]> areaCards = new Dictionary<string, Control[]>(); private List<HealthArea> areaNow;
+    private void OpenArea(string name)
+    {
+        HealthArea one = areaNow == null ? null : areaNow.Find(x => x.Name == name); if (one == null) { Open("Diagnóstico"); return; } if (one.Page != "Diagnóstico") { Open(one.Page); if (one.Id == "salud") ShowDiskHealth(); return; } if (one.Id.Length > 0) OpenDiagRow(one.Id); else Open("Diagnóstico");
     }
     // Qué baja el número, de lo que más resta a lo que menos, y un botón para ir a lo primero o a lo que elijas.
     private void ShowScore()

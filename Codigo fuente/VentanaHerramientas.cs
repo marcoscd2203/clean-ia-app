@@ -24,6 +24,7 @@ public sealed partial class MainWindow
             t("volver", "Juegos", "Recuperar una partida", "Elegir la partida", "restaurar guardado perdido saves", "Vuelve a una copia anterior de un juego. Antes guarda la partida de ahora, así también podés arrepentirte.", ShowSaveBack),
             t("mover", "Juegos", "Mover juegos entre discos", "Ver mis juegos", "ssd pasar carga lento steam", "Muestra cuánto pesa cada juego y en qué disco está, y lo lleva a otro. La tienda lo sigue encontrando donde estaba y se puede traer de vuelta.", ShowGameDrives),
             t("velocidad", "Rendimiento", "Prueba de velocidad", "Abrir la prueba", "benchmark medir rapidez procesador memoria disco", "Mide el procesador, la memoria y el disco en menos de un minuto, y compara con antes de los cambios que hiciste.", ShowSpeed),
+            t("consumo", "Rendimiento", "Cuánta luz gasta", "Medir 10 segundos", "electricidad watts vatios energia consumo factura tarifa kwh costo", "Cuántos watts usa la PC ahora y cuánto suma por mes con tu tarifa. La placa de video se mide; lo demás es una estimación, con un mínimo y un máximo.", ShowPower),
             t("latencia", "Rendimiento", "Microcortes de audio", "Medir 20 segundos", "sonido chasquidos ruido cortes latencia dpc isr latencymon crujidos", "Si el sonido hace chasquidos o se corta, mide qué controlador le saca tiempo al procesador. Poné música o lo que haga ruido mientras mide. Solo mira.", ShowLatency),
             t("trabajo", "Rendimiento", "Modo trabajo", "Elegir programas", "concentracion estudiar editar video render silencio avisos", "Como el modo juego, para editar, estudiar o generar imágenes: tus programas van primero, los demás esperan y los avisos se callan. No cierra nada.", ShowWork),
             t("workflows", "IA", "Revisar workflows de ComfyUI", "Revisar", "comfyui modelos nodos faltan lora checkpoint ia imagen workflow", "Busca qué modelos y qué nodos le faltan a cada workflow, y te dice dónde está el modelo si lo moviste. También lee el que queda guardado dentro de una imagen generada. Solo mira: no baja ni mueve nada.", ShowFlows),
@@ -128,6 +129,24 @@ public sealed partial class MainWindow
         if (File.Exists(file)) { names.Add("Los ajustes de NitroSweep"); does.Add(() => ImportFrom(file)); } names.Add("Abrir la guía"); does.Add(() => Launch(bag.Guide));
         Panel panel = Sheet(430, 40); panel.Controls.Add(Pick_("Qué reponer", names, 0, 0, 4, 400, at => what = at)); if (Ask("Reponer después de formatear", "De a una cosa por vez, en este orden. Podés volver a entrar cuando quieras.", "Reponer", "Cancelar", panel, 480)) does[Math.Max(0, what)]();
     }
+    private void ShowPower()
+    {
+        if (Wait_()) return; Do("Midiendo durante 10 segundos…", () => PowerUse.Measure(10), use =>
+        {
+            Panel panel = Sheet(760, 330); ModernList list = Told_(new[] { "Qué", "Ahora", "De dónde sale" }, new[] { 300, 150, 290 }, 1, 3, 760, 36); list.SetBounds(0, 0, S(760), S(160)); foreach (PowerPart one in use.Parts) { ListViewItem row = Row_(Idioma.T(one.Name), one, Idioma.T(one.How)); Cell(row, Watts_(one.Low, one.High), one.High, one.Measured ? "Accent" : null); Cell(row, one.How, null, "Muted"); list.Items.Add(row); }
+            TextLabel sum = Word_("", 0, 262, 760); sum.Height = S(66); double price = 0; int hours = (int)Math.Max(1, Math.Min(24, Data.Long(settings["HorasLuz"]))); var box = new TextBox { Font = Font_("Body"), MaxLength = 12, AccessibleName = Idioma.T("Precio del kWh"), Text = settings["TarifaLuz"] as string ?? "" }; CardPanel field = Field_(box, 10, 7); field.SetBounds(S(240), S(174), S(130), S(34));
+            Action say = () =>
+            {
+                double value; price = double.TryParse(box.Text.Trim().Replace(',', '.'), System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out value) ? value : 0;
+                string text = Idioma.T("Por mes, usándola así " + hours + " horas por día: entre " + PowerUse.Cost(use.Low, hours, 30, 1).ToString("0") + " y " + PowerUse.Cost(use.High, hours, 30, 1).ToString("0") + " kWh."); if (price > 0) text += " " + Idioma.T("Con tu tarifa, entre " + PowerUse.Cost(use.Low, hours, 30, price).ToString("N0") + " y " + PowerUse.Cost(use.High, hours, 30, price).ToString("N0") + "."); sum.Text = text;
+            };
+            box.TextChanged += delegate { say(); }; var many = new ModernNumber { Minimum = 1, Maximum = 24, Value = hours, Font = Font_("Body"), AccessibleName = Idioma.T("Horas por día") }; many.SetBounds(S(240), S(218), S(130), S(29)); many.ValueChanged += delegate { hours = (int)many.Value; say(); };
+            panel.Controls.AddRange(new Control[] { list, Word_("Precio del kWh, de tu factura", 0, 180, 236), field, Word_("Horas de uso por día", 0, 222, 236), many, sum }); say();
+            string title = "Ahora gasta " + Watts_(use.Low, use.High), told = use.Whole ? "Lo informa la batería: es lo de toda la PC, con la pantalla." : "Con el procesador al " + use.Cpu + " %. No cuenta el monitor ni los parlantes. Para un número exacto hace falta un medidor de enchufe.";
+            if (!Ask(title, told, "Guardar mi tarifa", "Cerrar", panel, 810)) return; Put("TarifaLuz", price > 0 ? box.Text.Trim() : ""); Put("HorasLuz", hours); statusText.Text = "Guardé tu tarifa.";
+        });
+    }
+    private static string Watts_(double low, double high) { return high - low < 1 ? low.ToString("0") + " W" : low.ToString("0") + " a " + high.ToString("0") + " W"; }
     private void ShowLatency()
     {
         if (Wait_()) return; Do("Midiendo durante 20 segundos: usá la PC como cuando se corta el sonido…", () => { try { LatencyReport made = LatencyReport.Parse(Raised.Ask(folder, "latencia", new object[] { new Hashtable { { "Segundos", 20 } } })[0]); if (made != null) made.Names(); return made; } catch (System.ComponentModel.Win32Exception) { return null; } }, made =>

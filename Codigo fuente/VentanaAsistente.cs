@@ -11,13 +11,14 @@ public sealed partial class MainWindow
 {
     // La charla vive solo mientras la app está abierta: no se guarda en el disco.
     private readonly List<AskTurn> chat = new List<AskTurn>(); private AskJob asking; private string askKind = "", askSeen = "", askOffered = "\0"; private int askFrom;
-    private RichTextBox chatBox; private TextBox askText; private ModernButton askSend, askSee, askNew; private CardPanel askSetup; private Panel askSetupGap, askOffersBox; private FlowLayoutPanel askOffers;
-    private bool AskReady { get { return Assistant.Accepted(settings); } }
+    private RichTextBox chatBox; private TextBox askText; private ModernButton askSend, askSee, askNew, askWho; private CardPanel askSetup; private Panel askSetupGap, askOffersBox; private FlowLayoutPanel askOffers;
+    private LocalModel AskLocal { get { return LocalModel.Of(settings["AsistenteLocal"]); } }
+    private bool AskReady { get { return AskLocal != null || Assistant.Accepted(settings); } }
 
     private void BuildAssistant()
     {
-        PageInfo info = Array.Find(all, p => p.Name == "Asistente"); PageHeader top = Header_(info); top.Subtitle.Text = "Preguntame por tu PC o pedime que la limpie y la optimice. Contesta Gemini, de Google.";
-        askSee = Button_("Qué ve", 0xE946, ShowAskData, 0); askNew = Button_("Charla nueva", 0xE710, () => { chat.Clear(); ShowChat(); AskControls(); }, 8); top.Actions.Controls.AddRange(new Control[] { askSee, askNew });
+        PageInfo info = Array.Find(all, p => p.Name == "Asistente"); PageHeader top = Header_(info); AskTitle(top);
+        askWho = Button_("Quién contesta", 0xE77B, ChooseWho, 0); askSee = Button_("Qué ve", 0xE946, ShowAskData, 8); askNew = Button_("Charla nueva", 0xE710, () => { chat.Clear(); ShowChat(); AskControls(); }, 8); top.Actions.Controls.AddRange(new Control[] { askWho, askSee, askNew });
         // Antes de la primera pregunta: qué se manda y a quién.
         askSetup = Maker.Card(18, "accent"); askSetup.Dock = DockStyle.Top; askSetup.Height = S(96); FlowLayoutPanel side = Maker.Flow(DockStyle.Right); side.Controls.Add(Main_("Ver y aceptar", 0, ShowTerms));
         Maker.Banner(askSetup, ((char)0xE8BD).ToString(), Font_("IconBig"), Maker.Label("Antes de empezar", Font_("Section"), "", true), Maker.Label("Contesta Gemini, por internet. Mirá qué se manda y, si estás de acuerdo, empezá.", Font_("Body"), "muted", true), side); askSetupGap = Maker.Box(DockStyle.Top, 12, ""); askSetup.Visible = askSetupGap.Visible = false;
@@ -35,15 +36,32 @@ public sealed partial class MainWindow
     // Qué se ve y qué se puede tocar, según lo que falte y lo que esté haciendo.
     private void AskControls()
     {
-        if (chatBox == null) return; bool ready_ = AskReady, busy = asking != null, mine = askKind == "pregunta"; Maker.Show(askSetup, !ready_); Maker.Show(askSetupGap, !ready_); askSee.Enabled = !busy; askNew.Enabled = !busy && chat.Count > 0; askText.Enabled = ready_; askSend.Enabled = ready_ && (!busy || mine);
+        if (chatBox == null) return; bool ready_ = AskReady, busy = asking != null, mine = askKind == "pregunta"; Maker.Show(askSetup, !ready_); Maker.Show(askSetupGap, !ready_); askSee.Enabled = askWho.Enabled = !busy; askNew.Enabled = !busy && chat.Count > 0; askText.Enabled = ready_; askSend.Enabled = ready_ && (!busy || mine);
         askSend.Glyph = ((char)(mine ? 0xE711 : 0xE724)).ToString(); Resize_(askSend, mine ? "Detener" : "Preguntar"); Offers(ready_ && !busy);
     }
+
+    // ---- Quién contesta: Gemini, por internet, o un modelo que ya está en esta PC
+
+    private void AskTitle(PageHeader top) { LocalModel local = AskLocal; top.Subtitle.Text = local == null ? "Preguntame por tu PC o pedime que la limpie y la optimice. Contesta Gemini, de Google." : "Preguntame por tu PC o pedime que la limpie y la optimice. Contesta " + local.Name + ", en esta PC y sin internet."; }
+    private void ChooseWho() { if (asking == null) Do("Buscando modelos en esta PC…", () => LocalChat.Find(), WhoDialog); }
+    private void WhoDialog(List<LocalModel> some)
+    {
+        LocalModel now = AskLocal; ModernList list = Told_(new[] { "Quién", "Dónde", "Ocupa", "Qué cambia" }, new[] { 250, 110, 90, 330 }, 2, Math.Min(8, some.Count + 1), 800, 58); list.MultiSelect = false; string chosen = now == null ? "" : now.Key;
+        ListViewItem first = Row_("Gemini", "", "Gemini"); Cell(first, "Por internet", null, "Muted"); Cell(first, "—", 0L, "Muted"); Cell(first, "Contesta mejor y no usa la memoria de tu PC. Manda la pregunta y el resumen de tu PC a Google.", null, null); list.Items.Add(first);
+        foreach (LocalModel one in some) { ListViewItem row = Row_(one.Name, one.Key, one.Name); Cell(row, one.App, null, "Muted"); Cell(row, one.Bytes > 0 ? Data.Size(one.Bytes) : "—", one.Bytes, null); Cell(row, "Nada sale de tu PC. El modelo se carga recién al preguntar y usa memoria de la placa mientras contesta.", null, null); list.Items.Add(row); }
+        foreach (ListViewItem one in list.Items) if ((string)one.Tag == chosen) one.Selected = true; if (list.SelectedItems.Count == 0) { first.Selected = true; chosen = ""; } list.SelectedIndexChanged += delegate { if (list.SelectedItems.Count > 0) chosen = (string)list.SelectedItems[0].Tag; };
+        string text = some.Count > 0 ? "Elegí quién contesta tus preguntas. Con un modelo de tu PC no pido consejo solo: contesta nada más que cuando preguntás." : "No encontré modelos en esta PC. Para usar uno, abrí Ollama o LM Studio con un modelo bajado (en LM Studio, con su servidor encendido) y volvé acá.";
+        if (!Ask("Quién contesta", text, "Usar este", "Cancelar", list, 850) || chosen == (now == null ? "" : now.Key)) return;
+        Put("AsistenteLocal", chosen); AskTitle(Array.Find(all, p => p.Name == "Asistente").Header); foreach (ModernButton one in askButtons) AskName(one); AskControls(); statusText.Text = chosen.Length == 0 ? "Listo: contesta Gemini." : "Listo: contesta " + AskLocal.Name + ", sin salir de tu PC.";
+    }
+    private readonly List<ModernButton> askButtons = new List<ModernButton>();
+    private void AskName(ModernButton one) { bool local = AskLocal != null; Resize_(one, local ? "Asistente" : "Gemini"); one.AccessibleName = Idioma.T(local ? "Preguntale al asistente" : "Preguntale a Gemini"); }
 
     // ---- Un pedido por vez, sin frenar la ventana
 
     private bool Assist<T>(string kind, string says, Func<AskJob, T> work, Action<T, string> done)
     {
-        if (asking != null) return false; var job = new AskJob(); asking = job; askKind = kind; AskControls(); if (kind != "pregunta") statusText.Text = says;
+        if (asking != null) return false; var job = new AskJob { Local = AskLocal }; asking = job; askKind = kind; AskControls(); if (kind != "pregunta") statusText.Text = says;
         job.Changed = () => Back(() => { if (asking != job || askKind != "pregunta") return; string now = job.Partial.Length > 0 ? job.Partial : job.Text; if (now != askSeen) { askSeen = now; Pending(now); } });
         System.Threading.Tasks.Task.Factory.StartNew(() =>
         {
@@ -117,7 +135,7 @@ public sealed partial class MainWindow
         AskData data = AskFacts(); Assist("datos", "Juntando lo que ve el asistente…", job => Assistant.Fresh(folder, data), (text, why) =>
         {
             if (why.Length > 0) { Tell("No salió", why); return; } var box = new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Font = Font_("Body"), TabStop = false, Text = string.Join("\r\n\r\n", Assistant.Shown(text)) }; CardPanel field = Field_(box, 12, 10); field.Size = new Size(S(652), S(330));
-            Ask("Qué ve el asistente", "Con cada pregunta mando este resumen, lo que escribiste y lo último de la charla al servidor de la app, que se lo pasa a Gemini. No lleva rutas, nombres de tus archivos ni tu usuario.", "Entendido", "", field, 700);
+            Ask("Qué ve el asistente", AskLocal != null ? "Con cada pregunta le paso este resumen, lo que escribiste y lo último de la charla al modelo de tu PC. No sale de acá." : "Con cada pregunta mando este resumen, lo que escribiste y lo último de la charla al servidor de la app, que se lo pasa a Gemini. No lleva rutas, nombres de tus archivos ni tu usuario.", "Entendido", "", field, 700);
         });
     }
 
@@ -129,7 +147,7 @@ public sealed partial class MainWindow
     private void AskButton(PageInfo info)
     {
         string question; if (!askPages.TryGetValue(info.Name, out question)) return; FlowLayoutPanel flow = info.Name == "Juegos" ? gameActions : info.Header.Actions; string name = info.Name; if (flow.Controls.Count > 0) flow.Controls[0].Margin = new Padding(S(8), flow.Controls[0].Margin.Top, flow.Controls[0].Margin.Right, flow.Controls[0].Margin.Bottom);
-        ModernButton made = Button_("Gemini", 0xE8BD, () => PageQuestion(name), 0); made.Name = name; made.AccessibleName = Idioma.T("Preguntale a Gemini"); flow.Controls.Add(made); flow.Controls.SetChildIndex(made, 0);
+        ModernButton made = Button_("Gemini", 0xE8BD, () => PageQuestion(name), 0); made.Name = name; made.AccessibleName = Idioma.T("Preguntale a Gemini"); askButtons.Add(made); if (AskLocal != null) AskName(made); flow.Controls.Add(made); flow.Controls.SetChildIndex(made, 0);
     }
     private void PageQuestion(string name) { Open("Asistente"); if (asking != null) return; string question = Idioma.T(askPages[name]); if (!AskReady) askText.Text = question; else Send(question); }
 
@@ -181,11 +199,11 @@ public sealed partial class MainWindow
     private void StartPlan(List<AskKey> items) { if (!Loaded) { statusText.Text = "Esperá a que termine de analizar la PC."; return; } Do("Armando el plan…", () => new Tweaker(folder).States(), now => { tweaks = now; if (tweakList != null) FillTweaks(); Fresh(); ShowPlan(Assistant.Plan(items, found, thoughts, starts, now, settings)); }); }
     private void ShowPlan(List<AskItem> plan)
     {
-        if (plan.Count == 0) { Tell("Plan de Gemini", "Ya está todo hecho: no queda nada de lo que propuso para cambiar."); return; } ModernList list = List_(new[] { "Qué", "Sección", "Tamaño", "Qué pasa" }, new[] { 270, 130, 85, 380 }, 2, 0, Math.Min(7, plan.Count) + 2, 900); list.CheckBoxes = true; list.DetailColumn = 3; list.SmallImageList.ImageSize = new Size(1, S(42)); var chosen = new List<AskItem>();
+        if (plan.Count == 0) { Tell("Plan del asistente", "Ya está todo hecho: no queda nada de lo que propuso para cambiar."); return; } ModernList list = List_(new[] { "Qué", "Sección", "Tamaño", "Qué pasa" }, new[] { 270, 130, 85, 380 }, 2, 0, Math.Min(7, plan.Count) + 2, 900); list.CheckBoxes = true; list.DetailColumn = 3; list.SmallImageList.ImageSize = new Size(1, S(42)); var chosen = new List<AskItem>();
         foreach (AskItem one in plan) { var row = new ListViewItem(one.Name) { Tag = one, Checked = true, ToolTipText = one.Name + ": " + one.Note }; row.SubItems.Add(one.Group); row.SubItems.Add(one.Bytes > 0 ? Data.Size(one.Bytes) : "—").Tag = one.Bytes; row.SubItems.Add(one.Note); list.Items.Add(row); }
-        Func<string, bool> has = kind => plan.Exists(one => one.Kind == kind); string text = Idioma.T("Lo eligió Gemini con los datos de tu PC. Destildá lo que no quieras: solo hago lo marcado."); if (has("Cache")) text += " " + Idioma.T("La limpieza no se puede deshacer, pero los programas vuelven a crear eso solos."); if (has("Sugerencia")) text += " " + Idioma.T("Lo que va a la cuarentena lo podés restaurar durante " + KeepDays() + " días.");
+        Func<string, bool> has = kind => plan.Exists(one => one.Kind == kind); string text = Idioma.T("Lo eligió el asistente con los datos de tu PC. Destildá lo que no quieras: solo hago lo marcado."); if (has("Cache")) text += " " + Idioma.T("La limpieza no se puede deshacer, pero los programas vuelven a crear eso solos."); if (has("Sugerencia")) text += " " + Idioma.T("Lo que va a la cuarentena lo podés restaurar durante " + KeepDays() + " días.");
         if (has("Ajuste") || has("Arranque") || has("Modo")) text += " " + Idioma.T("Los cambios de Windows y del arranque se pueden deshacer."); if (plan.Exists(one => one.Admin)) text += " " + Idioma.T("Windows te puede pedir permiso.");
-        if (!Ask("Plan de Gemini", text, "Hacer lo marcado", "Cancelar", Picks(list, chosen), 950)) return; if (chosen.Count == 0) { statusText.Text = "No marcaste nada, así que no cambié nada."; return; } int level = tune == null ? 0 : tune.Load.Level;
+        if (!Ask("Plan del asistente", text, "Hacer lo marcado", "Cancelar", Picks(list, chosen), 950)) return; if (chosen.Count == 0) { statusText.Text = "No marcaste nada, así que no cambié nada."; return; } int level = tune == null ? 0 : tune.Load.Level;
         Do("Haciendo el plan…", () => Assistant.Run(folder, plan, chosen, level, Say), done => PlanFinished(chosen, done));
     }
     private void PlanFinished(List<AskItem> chosen, Assistant.PlanDone done)

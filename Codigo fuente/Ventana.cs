@@ -578,7 +578,7 @@ public sealed partial class MainWindow : Form
         heroBar = new UsageBar { Location = new Point(0, S(78)), Height = S(10) }; heroForecast = Maker.Label("", Font_("Body"), "muted", false); heroForecast.Location = new Point(0, S(92)); heroForecast.Height = S(24); heroForecast.AutoEllipsis = true;
         text.Controls.AddRange(new Control[] { heroCaption, heroValue, heroBar, heroForecast }); text.Resize += delegate { heroBar.Width = heroForecast.Width = text.Width; }; Maker.Stack(hero, new Control[] { act, text });
 
-        TableLayoutPanel quick = Four(42), numbers = Four(106); string[,] go4 = { { "Acelerar la PC", "\uE945", "Optimizar" }, { "Preparar para jugar", "\uE7FC", "Juegos" }, { "Quitar programas", "\uE71D", "Aplicaciones" }, { "Preguntar a Gemini", "\uE8BD", "Asistente" } };
+        TableLayoutPanel quick = Four(42), numbers = Four(106), areas = Four(40); string[,] go4 = { { "Acelerar la PC", "\uE945", "Optimizar" }, { "Preparar para jugar", "\uE7FC", "Juegos" }, { "Quitar programas", "\uE71D", "Aplicaciones" }, { "Preguntar a Gemini", "\uE8BD", "Asistente" } };
         string[,] four = { { "Limpieza", "Listo para limpiar", "\uE74D" }, { "Sugerencias", "Sugerencias", "\uE82F" }, { "Cuarentena", "En cuarentena", "\uEA18" }, { "Historial", "Liberado este mes", "\uE73E" } };
         for (int i = 0; i < 4; i++)
         {
@@ -591,17 +591,24 @@ public sealed partial class MainWindow : Form
             foreach (Control one in new Control[] { card, caption, icon, value, detail }) { one.Cursor = Cursors.Hand; one.Click += delegate { Open(page); }; } stats[four[i, 1]] = new[] { value, detail }; card.TabIndex = i; numbers.Controls.Add(card, i, 0);
         }
 
+        // El estado por tema. Sale de lo que ya encontró Diagnóstico: tocar uno lleva ahí.
+        for (int i = 0; i < HealthBoard.Names.Length; i++)
+        {
+            string name = HealthBoard.Names[i]; CardPanel card = Maker.Card(10, "tocable"); card.Dock = DockStyle.Fill; card.TabIndex = i; TextLabel word = Maker.Label(name, Font_("Small"), "", false), dot = Maker.Label("●", Font_("Small"), "muted", false); dot.SetBounds(S(10), 0, S(16), S(40)); word.SetBounds(S(26), 0, S(80), S(40)); dot.TextAlign = word.TextAlign = ContentAlignment.MiddleLeft; word.AutoEllipsis = true;
+            card.Controls.AddRange(new Control[] { dot, word }); card.Resize += delegate { dot.Height = word.Height = card.Height; word.Width = card.Width - S(30); }; foreach (Control one in new Control[] { card, dot, word }) { one.Cursor = Cursors.Hand; one.Click += delegate { OpenArea(name); }; } areaCards[name] = new Control[] { dot, word, card }; areas.Controls.Add(card);
+        }
+
         var low = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 }; low.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 42)); low.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 58)); low.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         CardPanel units = Maker.Card(18, ""), recent = Maker.Card(18, ""); units.Dock = recent.Dock = DockStyle.Fill; units.Margin = Pad(0, 0, 12, 0); recent.Margin = Padding.Empty; drives = Maker.Box(DockStyle.Fill, 0, ""); drives.AutoScroll = true; drives.ClientSizeChanged += delegate { DriveTexts(); };
         TextLabel unitsTitle = Maker.Label("Unidades", Font_("Section"), "", false), recentTitle = Maker.Label("Actividad reciente", Font_("Section"), "", false); unitsTitle.Dock = recentTitle.Dock = DockStyle.Top; unitsTitle.Height = S(32); recentTitle.Height = S(34);
         activity = List_(new[] { "Qué", "Cuánto", "Cuándo" }, new[] { 200, 90, 110 }, 1, 0, 8, 400); activity.Columns[2].TextAlign = HorizontalAlignment.Right; activity.Dock = DockStyle.Fill; activity.HeaderStyle = ColumnHeaderStyle.None; activity.EmptyText = "Todavía no limpié nada.";
         Maker.Stack(units, new Control[] { unitsTitle, drives }); Maker.Stack(recent, new Control[] { recentTitle, activity }); units.TabIndex = 0; recent.TabIndex = 1; low.Controls.Add(units, 0, 0); low.Controls.Add(recent, 1, 0);
-        parts.AddRange(new Control[] { hero, Maker.Box(DockStyle.Top, 12, ""), quick, Maker.Box(DockStyle.Top, 12, ""), numbers, Maker.Box(DockStyle.Top, 14, ""), Maker.Box(DockStyle.Bottom, 12, ""), low }); Maker.Stack(info.Body, parts.ToArray());
+        parts.AddRange(new Control[] { hero, Maker.Box(DockStyle.Top, 12, ""), quick, Maker.Box(DockStyle.Top, 12, ""), numbers, Maker.Box(DockStyle.Top, 12, ""), areas, Maker.Box(DockStyle.Top, 14, ""), Maker.Box(DockStyle.Bottom, 12, ""), low }); Maker.Stack(info.Body, parts.ToArray());
         // En una ventana angosta, de a dos por renglón, y el botón de limpiar pasa abajo.
         homeShape = again =>
         {
             int room = host.ClientSize.Width - host.Padding.Horizontal; bool thin = room < S(650); if (room < 50 || (!again && homeShaped && thin == homeNarrow)) return; homeShaped = true; homeNarrow = thin;
-            Grid(quick, thin ? 2 : 4, 42, 25, 25, 25, 25); Grid(numbers, thin ? 2 : 4, 106, 25, 25, 25, 25); Grid(low, thin ? 1 : 2, 0, 42, 58); note.Visible = !thin; peek.Margin = thin ? Pad(14, 12, 0, 0) : Pad(0, 6, 0, 0);
+            Grid(quick, thin ? 2 : 4, 42, 25, 25, 25, 25); Grid(numbers, thin ? 2 : 4, 106, 25, 25, 25, 25); Grid(areas, thin ? 3 : 6, 40, 17, 17, 17, 17, 16, 16); Grid(low, thin ? 1 : 2, 0, 42, 58); note.Visible = !thin; peek.Margin = thin ? Pad(14, 12, 0, 0) : Pad(0, 6, 0, 0);
             act.FlowDirection = thin ? FlowDirection.LeftToRight : FlowDirection.TopDown; act.Padding = thin ? Pad(0, 10, 0, 0) : Pad(16, 7, 0, 0); act.Dock = thin ? DockStyle.Bottom : DockStyle.Right; hero.Height = S(thin ? 218 : 166); info.Body.PerformLayout();
         };
         // Unidades y Actividad tienen al menos 170 de alto: si no entran, aparece la barra de desplazamiento.

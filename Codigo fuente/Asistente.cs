@@ -38,7 +38,7 @@ public sealed class AskData
 // Un pedido en marcha: se puede cortar desde la ventana.
 public sealed class AskJob
 {
-    public volatile bool Cancel; public volatile string Text = "", Partial = ""; internal volatile HttpWebRequest Request; public Action Changed;
+    public volatile bool Cancel; public volatile string Text = "", Partial = ""; public LocalModel Local; internal volatile HttpWebRequest Request; public Action Changed;
     public void Stop() { Cancel = true; HttpWebRequest now = Request; if (now != null) try { now.Abort(); } catch (Exception) { } }
     internal void Tell(string text, bool partial) { if (partial) Partial = text; else Text = text; Action say = Changed; if (say != null) say(); }
 }
@@ -59,7 +59,8 @@ public static class Assistant
     // 2: la charla y los planes. 3: además, la ayuda sola en Optimizar, Juegos y cada partida.
     public const int Terms = 3; public const int MaxContext = 11900, MaxInput = 11900;
     public static bool Accepted(Hashtable settings) { return Data.Long(settings["AsistentePermiso"]) >= 2; }
-    public static bool Alone(Hashtable settings) { return !(settings["GeminiAyuda"] is bool && !(bool)settings["GeminiAyuda"]) && Data.Long(settings["AsistentePermiso"]) >= 3; }
+    // Con un modelo de esta PC no se le pregunta solo a nadie: ni a Gemini, ni se carga el modelo sin que la persona pregunte.
+    public static bool Alone(Hashtable settings) { return LocalModel.Of(settings["AsistenteLocal"]) == null && !(settings["GeminiAyuda"] is bool && !(bool)settings["GeminiAyuda"]) && Data.Long(settings["AsistentePermiso"]) >= 3; }
 
     // ---- Servidor: un Worker de Cloudflare con la clave de Gemini, las instrucciones y los límites. Las pruebas ponen uno de mentira.
 
@@ -274,12 +275,13 @@ public static class Assistant
         question = question.Trim(); if (question.Length == 0) throw new InvalidOperationException("Escribí una pregunta."); job.Tell("Mirando cómo está tu PC…", false); data.Codes = new Dictionary<string, AskKey>(StringComparer.OrdinalIgnoreCase);
         if (Programs.Like(question, @"arranque|se abren? sol[oa]s?|\bprend|al iniciar|startup|boot")) data.StartDetail = true; string context = look != null ? look(data) : Fresh(folder, data); if (job.Cancel) return new AskAnswer { Cancelled = true };
         // El servidor pide las respuestas en español: con la app en inglés se lo aclaro acá.
-        job.Tell("Pensando…", false); string said = Input(question, before); if (Idioma.English) said += "\n\n(Answer in English, not in Spanish.)"; string known = context + " " + question + " " + Join(before.Where(one => one.Mine || one.Done).Select(one => one.Text), " "); bool doubt = false; string final = ""; var made = new AskAnswer();
+        job.Tell(job.Local == null ? "Pensando…" : "Cargando el modelo en tu PC y pensando…", false); string said = Input(question, before); if (Idioma.English) said += "\n\n(Answer in English, not in Spanish.)"; string known = context + " " + question + " " + Join(before.Where(one => one.Mine || one.Done).Select(one => one.Text), " "); bool doubt = false; string final = ""; var made = new AskAnswer();
         // Si da una cifra que no está en los datos, se le pide una vez más; si insiste, se avisa.
         for (int turn = 1; turn <= 2; turn++)
         {
             var raw = new StringBuilder(); Stopwatch painted = Stopwatch.StartNew(); final = "";
-            Events(Request(context, said), job, part =>
+            if (job.Local != null) final = LocalChat.Talk(job.Local, context, said, job, text => { raw.Append(text); if (painted.ElapsedMilliseconds >= 80) { job.Tell(Clean(Partial(raw.ToString())), true); painted.Restart(); } });
+            else Events(Request(context, said), job, part =>
             {
                 string kind = part["event_type"] as string; var delta = part["delta"] as Hashtable; if (kind == "step.delta" && delta != null && delta["type"] as string == "text") raw.Append(delta["text"] as string); if (kind == "interaction.completed") { var end = part["interaction"] as Hashtable; final = end == null ? "" : end["status"] as string; }
                 if (painted.ElapsedMilliseconds >= 80) { job.Tell(Clean(Partial(raw.ToString())), true); painted.Restart(); }
@@ -288,7 +290,7 @@ public static class Assistant
             if (turn == 1) said += "\n\nTu respuesta anterior fue: " + Limit(made.Text, 1500) + "\nEstas cifras no están en los DATOS: " + Join(wrong) + ". Contestá de nuevo la misma pregunta usando solo cifras copiadas de los DATOS, sin mencionar esta corrección.";
         }
         string warning = DiskWarning(data, question, made.Text); if (warning.Length > 0 && made.Text.Length > 0 && !job.Cancel) made.Text += "\n\n" + warning; if (doubt && made.Text.Length > 0) made.Text += "\n\nNo pude confirmar alguna de estas cifras: mirala en su página.";
-        if (made.Text.Length == 0 && !job.Cancel) throw new InvalidOperationException("Gemini no contestó nada. Probá de nuevo.");
+        if (made.Text.Length == 0 && !job.Cancel) throw new InvalidOperationException(job.Local == null ? "Gemini no contestó nada. Probá de nuevo." : "El modelo no contestó nada. Probá de nuevo o elegí otro en «Quién contesta».");
         // Solo lo que de verdad estaba en la lista. Un plan sin nada adentro no se ofrece.
         made.Items = made.Codes.Where(data.Codes.ContainsKey).Select(one => data.Codes[one]).ToList(); if (job.Cancel || (made.Action == "plan" && made.Items.Count == 0)) made.Action = ""; made.Cancelled = job.Cancel; made.Cut = final == "incomplete"; return made;
     }

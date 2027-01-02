@@ -399,6 +399,36 @@ Describe 'Microcortes de audio' {
     }
 }
 
+Describe 'Panel de salud' {
+    BeforeAll { function Get-Find($id, $state) { $f = New-Object Finding; $f.Id = $id; $f.State = $state; $f.Result = "de $id"; $f }; function Get-Areas($rows, $disks, $free = 500GB) { $l = New-Object 'Collections.Generic.List[Finding]'; $rows | ForEach-Object { $l.Add($_) }; $r = @{}; foreach ($a in [HealthBoard]::Of($l, $disks, $free, 1000GB, 20GB)) { $r[$a.Name] = $a }; $r } }
+    It 'de cada tema muestra lo peor y lleva a ese renglón' { $r = Get-Areas @((Get-Find 'lenta' 'Bien'), (Get-Find 'arranque' 'Mirar'), (Get-Find 'fuga' 'Mal'), (Get-Find 'calor' 'Bien')) $null; "$($r.Velocidad.State) $($r.Velocidad.Id)" | Should -Be 'Mal fuga'; $r.Temperatura.Text | Should -Be 'Bien'; $r.Copias.Text | Should -Be 'Sin datos'; $r.Count | Should -Be 6 }
+    It 'un disco que falla manda sobre el espacio' { $r = Get-Areas @((Get-Find 'calor' 'Bien')) @{ 'Disco A' = 'Atención'; 'Disco B' = 'Mal'; 'Disco C' = 'Bien' } 5GB; "$($r.Discos.State) $($r.Discos.Page)" | Should -Be 'Mal Disco'; $r.Discos.Detail | Should -Match 'Disco B'; (Get-Areas @((Get-Find 'calor' 'Bien')) $null 5GB).Discos.Page | Should -Be 'Limpieza' }
+}
+
+Describe 'Consumo' {
+    It 'lo medido va exacto y lo demás con un mínimo y un máximo' { $p = [PowerUse]::Of(120, -1, 50, 90, 16, $false); $p.Parts[0].Low | Should -Be 120; $p.Parts[0].Measured | Should -BeTrue; $p.Parts[1].Measured | Should -BeFalse; $p.Low | Should -BeGreaterThan 120; $p.High | Should -BeGreaterThan $p.Low; $p.High | Should -BeLessThan 320 }
+    It 'más uso, más gasto; y la batería manda' { [PowerUse]::Of(20, -1, 90, 5, 8, $false).Middle | Should -BeGreaterThan ([PowerUse]::Of(20, -1, 5, 5, 8, $false).Middle); $b = [PowerUse]::Of(-1, 23.5, 50, 5, 8, $true); $b.Parts.Count | Should -Be 1; $b.Middle | Should -Be 23.5 }
+    It 'la cuenta del mes' { [PowerUse]::Cost(200, 8, 30, 100) | Should -Be 4800 }
+}
+
+Describe 'Asistente en esta PC' {
+    BeforeAll {
+        if (-not ('ServidorFalso' -as [type])) { Add-Type -Path (Join-Path $PSScriptRoot 'ServidorFalso.cs') }; $was = [LocalChat]::OllamaPort, [LocalChat]::StudioPort
+        function Invoke-Local($app, $name) { $m = New-Object LocalModel; $m.App = $app; $m.Name = $name; $job = New-Object AskJob; $job.Local = $m; $data = New-Object AskData; $look = [Func[AskData, string]] { param($d) 'Disco C: 77 GB libres de 500 GB.' }; [Assistant]::Ask($TestDrive, '¿Cómo está el disco?', (New-Object 'Collections.Generic.List[AskTurn]'), $data, $job, $look) }
+    }
+    BeforeEach { $fake = New-Object ServidorFalso; [LocalChat]::OllamaPort = $fake.Port; [LocalChat]::StudioPort = $fake.Port }
+    AfterEach { $fake.Dispose() }
+    AfterAll { [LocalChat]::OllamaPort, [LocalChat]::StudioPort = $was }
+    It 'encuentra los modelos de los dos y deja afuera los que no contestan' { $fake.Answers['/api/tags'] = '{"models":[{"name":"qwen3:8b","size":5000},{"name":"nomic-embed-text","size":9}]}'; $fake.Answers['/v1/models'] = '{"data":[{"id":"gemma-3"},{"id":"text-embedding-x"}]}'; @([LocalChat]::Find() | ForEach-Object Key) -join ' ' | Should -Be 'Ollama|qwen3:8b LM Studio|gemma-3' }
+    It 'contesta Ollama' {
+        $fake.Answers['/api/chat'] = (@('{"message":{"content":"{\"respuesta\":\"Te quedan "}}', '{"message":{"content":"77 GB libres.\",\"accion\":\"disco\",\"elementos\":[]}"}}', '{"message":{"content":""},"done":true,"done_reason":"stop"}') -join "`n"); $r = Invoke-Local 'Ollama' 'qwen3:8b'; $r.Text | Should -Be 'Te quedan 77 GB libres.'; $r.Action | Should -Be 'disco'
+        $sent = ConvertFrom-Json $fake.Taken()[0].Substring(10); $sent.model | Should -Be 'qwen3:8b'; $sent.messages[0].content | Should -Match '77 GB libres de 500'; $sent.keep_alive | Should -Be '2m'
+    }
+    It 'contesta LM Studio, y si se corta por larga lo dice' { $fake.Answers['/v1/chat/completions'] = (@('data: {"choices":[{"delta":{"content":"{\"respuesta\":\"Quedan 77 GB"},"finish_reason":null}]}', 'data: {"choices":[{"delta":{},"finish_reason":"length"}]}', 'data: [DONE]') -join "`n"); $r = Invoke-Local 'LM Studio' 'gemma-3'; $r.Text | Should -Be 'Quedan 77 GB'; $r.Cut | Should -BeTrue }
+    It 'explica los errores' { $fake.Codes['/api/chat'] = 500; $fake.Answers['/api/chat'] = '{}'; { Invoke-Local 'Ollama' 'x' } | Should -Throw '*elegí otro*'; $fake.Codes['/api/chat'] = 200; $fake.Answers['/api/chat'] = '{"message":{"content":"a"}}'; { Invoke-Local 'Ollama' 'x' } | Should -Throw '*Se cortó*'; $fake.Dispose(); { Invoke-Local 'Ollama' 'x' } | Should -Throw '*no está abierto*' }
+    It 'con un modelo propio, Gemini no revisa nada solo' { [Assistant]::Alone(@{ AsistentePermiso = 3 }) | Should -BeTrue; [Assistant]::Alone(@{ AsistentePermiso = 3; AsistenteLocal = 'Ollama|x' }) | Should -BeFalse; [LocalModel]::Of('roto') | Should -BeNullOrEmpty }
+}
+
 Describe 'Liberar una cantidad' {
     BeforeAll { function New-Plan([hashtable]$sizes) { $list = New-Object 'Collections.Generic.List[DeepItem]'; foreach ($key in $sizes.Keys) { $x = New-Object DeepItem; $x.Id = $key; $x.Name = $key; $x.Bytes = [long]($sizes[$key] * 1GB); $list.Add($x) }; , $list }; function Get-On($plan) { (@($plan | Where-Object On | ForEach-Object Id) | Sort-Object) -join ',' } }
     It 'elige lo que llega con lo que menos sobra' { $p = New-Plan @{ a = 20; b = 6; c = 4.5; d = 3 }; [DeepClean]::Choose($p, [string[]]('a', 'b', 'c', 'd'), 10GB) | Should -Be 0; Get-On $p | Should -Be 'b,c' }
