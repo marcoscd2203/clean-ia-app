@@ -268,6 +268,8 @@ public sealed class GameMode
     // bare: lo básico, mientras se espera para medir. test: todo menos cerrar programas, que después no se podrían volver a abrir. hard: el juego va lento, así que lo demás trabaja solo con lo que sobra.
     public GameState Start(int id, string path, bool bare = false, bool hard = false, bool test = false)
     {
+        // Un perfil de otra actividad se saca antes: si no, lo que puso quedaría anotado como lo tuyo.
+        new Profiles(folder).Stop();
         Hashtable settings = Options.Read(folder); GameProfile own = GameProfile.Read(settings, path); Hashtable state = Saved(); if (state != null && Read_.Int(state["Id"]) != id) { Stop(); state = null; }
         // Donde la medición dio peor no se toca nada. La partida se sigue igual, para el historial y las métricas.
         bool rest = !bare && !test && FpsBook.Worse(folder, Games.NameOf(path)); if (state != null && Read_.Yes(state["Descansa"]) != rest) { Stop(); state = null; }

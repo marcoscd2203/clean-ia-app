@@ -12,7 +12,7 @@ public static class Options
         // Ctrl+Shift+F9, F10 y F11, como los guarda Windows.
         "TeclaActivar", 196728, "TeclaMostrar", 196729, "TeclaEsquina", 196730, "Idioma", "auto" };
     private static readonly string[] off = { "Bandeja", "Administrador", "ResumenSemanal", "OptimizarSolo", "ModoJuego", "DormirFondo", "CerrarSinUso", "AsistenteAcepto", "RefriLiquida", "VentPrestado", "PanelJuego", "PanelBarra", "PanelTeclas", "PanelVisto" };
-    private static readonly string[] lists = { "Exclusiones", "AppsIgnoradas", "DormirSi", "DormirNo", "JuegosSi", "JuegosNo", "JuegosOcultos", "CerrarAlJugar", "ArranqueApagado", "Limitados", "LimitesSubida", "Tareas" };
+    private static readonly string[] lists = { "Exclusiones", "AppsIgnoradas", "DormirSi", "DormirNo", "JuegosSi", "JuegosNo", "JuegosOcultos", "CerrarAlJugar", "ArranqueApagado", "Limitados", "LimitesSubida", "Tareas", "Perfiles" };
 
     public static string Place(string folder) { return Path.Combine(folder, "ajustes.json"); }
     public static Hashtable Read(string folder) { return Fill(Data.Read(Place(folder))); }

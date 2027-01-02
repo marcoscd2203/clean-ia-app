@@ -24,7 +24,7 @@ Describe 'La página' {
     It 'tiene las mismas herramientas, en el mismo orden y con los mismos textos' {
         $hidden = [Reflection.BindingFlags]'Instance,NonPublic,Public'; $window = [Runtime.Serialization.FormatterServices]::GetUninitializedObject([MainWindow]); [GC]::SuppressFinalize($window)
         # Las que se sumaron después de la mudanza no están en la versión de siempre.
-        $later = 'subida', 'copia-controladores', 'sola', 'workflows', 'cola', 'reparar', 'verificar', 'formatear', 'tirones', 'latencia', 'consumo'; $every = [MainWindow].GetMethod('Tools', $hidden).Invoke($window, @()); $mine = @($every | Where-Object { $_.GetType().GetField('Id', $hidden).GetValue($_) -notin $later }); $every.Length - $mine.Length | Should -Be $later.Count; $mine.Length | Should -Be $toolCatalog.Count
+        $later = 'subida', 'copia-controladores', 'sola', 'workflows', 'cola', 'reparar', 'verificar', 'formatear', 'tirones', 'latencia', 'consumo', 'perfiles'; $every = [MainWindow].GetMethod('Tools', $hidden).Invoke($window, @()); $mine = @($every | Where-Object { $_.GetType().GetField('Id', $hidden).GetValue($_) -notin $later }); $every.Length - $mine.Length | Should -Be $later.Count; $mine.Length | Should -Be $toolCatalog.Count
         for ($i = 0; $i -lt $mine.Length; $i++) { foreach ($pair in @('Id', 'Id'), @('Group', 'Grupo'), @('Name', 'Nombre'), @('Button', 'Boton'), @('Words', 'Claves'), @('What', 'Que')) { $mine[$i].GetType().GetField($pair[0], $hidden).GetValue($mine[$i]) | Should -BeExactly $toolCatalog[$i][$pair[1]] } }
     }
     It 'ofrece las mismas tareas y los mismos días' {

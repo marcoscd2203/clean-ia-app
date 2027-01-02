@@ -429,6 +429,25 @@ Describe 'Asistente en esta PC' {
     It 'con un modelo propio, Gemini no revisa nada solo' { [Assistant]::Alone(@{ AsistentePermiso = 3 }) | Should -BeTrue; [Assistant]::Alone(@{ AsistentePermiso = 3; AsistenteLocal = 'Ollama|x' }) | Should -BeFalse; [LocalModel]::Of('roto') | Should -BeNullOrEmpty }
 }
 
+Describe 'Perfiles por actividad' {
+    BeforeAll {
+        $toast = 'HKCU:\Software\NitroSweepPruebaPerfil'; function Get-Doing($kind) { $d = New-Object Doing; $d.Kind = $kind; $d }
+        function New-Profile { $script:plan = 'el-mio'; $p = New-Object Profiles $profileFolder; $p.ToastKey = 'Software\NitroSweepPruebaPerfil'; $p.Get = [Func[string]] { $script:plan }; $p.Set = [Action[string]] { param($x) $script:plan = $x }; $p.Has = [Func[string, bool]] { param($x) $true }; $p }
+    }
+    BeforeEach { $script:profileFolder = Join-Path $TestDrive ([guid]::NewGuid().ToString('N')); [void][IO.Directory]::CreateDirectory($profileFolder); if (Test-Path $toast) { Remove-Item $toast -Recurse } }
+    AfterAll { if (Test-Path $toast) { Remove-Item $toast -Recurse } }
+    It 'si coinciden varias, manda una sola' {
+        [Profiles]::Choose($true, $true, (Get-Doing 'grabar'), $true, $true) | Should -Be 'juego'; [Profiles]::Choose($false, $true, (Get-Doing 'grabar'), $true, $true) | Should -Be 'trabajo'; [Profiles]::Choose($false, $false, (Get-Doing 'llamada'), $true, $true) | Should -Be 'llamada'
+        [Profiles]::Choose($false, $false, (Get-Doing 'render'), $true, $true) | Should -Be 'bateria'; [Profiles]::Choose($false, $false, (Get-Doing 'ia'), $false, $true) | Should -Be 'ia'; [Profiles]::Choose($false, $false, (Get-Doing ''), $false, $true) | Should -Be 'mantenimiento'; [Profiles]::Choose($false, $false, (Get-Doing ''), $false, $false) | Should -Be ''
+    }
+    It 'pasa de uno a otro sin perder lo tuyo' {
+        $p = New-Profile; $want = [string[]]('render', 'grabar', 'bateria'); $p.Turn('render', $want) | Should -Be 'render'; $plan | Should -BeLike '8c5e7fda*'; $p.Turn('render', $want) | Should -Be 'render'; $p.Turn('bateria', $want) | Should -Be 'bateria'; $plan | Should -BeLike 'a1841308*'; $p.Turn('', $want) | Should -Be ''; $plan | Should -Be 'el-mio'; $p.Current | Should -Be ''
+    }
+    It 'calla los avisos y los devuelve' { $p = New-Profile; [void]$p.Turn('grabar', [string[]]('grabar')); (Get-ItemProperty $toast).ToastEnabled | Should -Be 0; $plan | Should -Be 'el-mio'; $p.Stop() | Should -BeTrue; (Get-ItemProperty $toast).ToastEnabled | Should -BeNullOrEmpty; $p.Stop() | Should -BeFalse }
+    It 'lo que cambiaste vos en el medio queda' { $p = New-Profile; [void]$p.Turn('ia', [string[]]('ia')); $script:plan = 'otro'; [void]$p.Stop(); $plan | Should -Be 'otro' }
+    It 'sin marcarlo no toca nada' { $p = New-Profile; $p.Turn('ia', [string[]]('render')) | Should -Be ''; $p.Turn('juego', [string[]]('juego')) | Should -Be ''; $plan | Should -Be 'el-mio'; Test-Path (Join-Path $profileFolder 'perfil.json') | Should -BeFalse }
+}
+
 Describe 'Liberar una cantidad' {
     BeforeAll { function New-Plan([hashtable]$sizes) { $list = New-Object 'Collections.Generic.List[DeepItem]'; foreach ($key in $sizes.Keys) { $x = New-Object DeepItem; $x.Id = $key; $x.Name = $key; $x.Bytes = [long]($sizes[$key] * 1GB); $list.Add($x) }; , $list }; function Get-On($plan) { (@($plan | Where-Object On | ForEach-Object Id) | Sort-Object) -join ',' } }
     It 'elige lo que llega con lo que menos sobra' { $p = New-Plan @{ a = 20; b = 6; c = 4.5; d = 3 }; [DeepClean]::Choose($p, [string[]]('a', 'b', 'c', 'd'), 10GB) | Should -Be 0; Get-On $p | Should -Be 'b,c' }

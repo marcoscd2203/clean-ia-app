@@ -253,7 +253,7 @@ public sealed partial class MainWindow
     {
         if (ended) return; ended = exiting = true; foreach (System.Windows.Forms.Timer one in new[] { autoTimer, noteTimer, sleepTimer, loadTimer, openTimer, relayTimer, trimTimer, updateTimer, spikeTimer, installTimer }) one.Stop(); if (asking != null) asking.Stop(); if (fpsFolder.Length > 0) StopFps(); Try_("cerrar", EndTools); Try_("cerrar", EndPerf);
         // Los que duermen siguen así si queda el guardián. Si me cierro del todo, se despiertan y se deja listo el próximo arranque.
-        if (!handing) Try_("cerrar", () => { WakeAll(); if (!Live) return; List<string> again; new Memory_(folder).Closed(Sleeper.TakeClosed(), DateTime.Now, out again); UseWatch.Save(Path.Combine(folder, "uso-real.txt")); if (Launcher.Length > 0 && On("Bandeja")) SendGuard(); });
+        if (!handing) Try_("cerrar", () => new Profiles(folder).Stop()); if (!handing) Try_("cerrar", () => { WakeAll(); if (!Live) return; List<string> again; new Memory_(folder).Closed(Sleeper.TakeClosed(), DateTime.Now, out again); UseWatch.Save(Path.Combine(folder, "uso-real.txt")); if (Launcher.Length > 0 && On("Bandeja")) SendGuard(); });
         if (Live) Try_("cerrar", SaveDiary); Try_("cerrar", EndGames); ShowSignal.Stop(); HotKey_(false); if (tray != null) { tray.Visible = false; tray.Dispose(); } SlowWatch.Stop(); LeakWatch.Stop(); if (Live && context != null) context.ExitThread();
     }
 
@@ -271,8 +271,9 @@ public sealed partial class MainWindow
     private void OwnPace()
     {
         int factor = selfWatch.Add(!Visible && !working && quiet.Count == 0 && game == null), every = 120000 * factor; if (sleepTimer.Interval != every) sleepTimer.Interval = every; if (!Live || exiting) return;
-        bool playing = game != null || fpsFolder.Length > 0 && FpsMeter.Playing != 0; Quiet("actividad", () => Activity.Look(playing), now => { });
+        bool playing = game != null || fpsFolder.Length > 0 && FpsMeter.Playing != 0; ICollection<string> wanted = Memory_.Texts(settings, "Perfiles"); Quiet("actividad", () => { Activity.Look(playing); return Profiles.Step(folder, wanted, playing); }, now => { if (now == profileNow) return; profileNow = now; ToolsAgain(); });
     }
+    private string profileNow = "";
     private void OwnMemory()
     {
         if (Visible || trimTimer.Enabled || DateTime.Now < trimNext) return; bool large; using (Process me = Process.GetCurrentProcess()) large = me.WorkingSet64 >= 83886080 || me.PrivateMemorySize64 >= 157286400; if (!large) return; trimNext = DateTime.Now.AddMinutes(5); Trim();

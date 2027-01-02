@@ -16583,3 +16583,78 @@ en> Gemini chose it using your PC's data. Uncheck what you don't want: I only do
 
 es> {0}: Windows dice que puede fallar. Copiá lo importante a otro disco.
 en> {0}: Windows says it may fail. Copy what matters to another disk.
+
+es> Lo maneja el modo juego, en la página Juegos.
+en> Game mode handles it, on the Games page.
+
+es> Lo empezás vos desde «Modo trabajo», en Herramientas.
+en> You start it from "Work mode", in Tools.
+
+es> Calla los avisos de Windows, para que no salgan en el video.
+en> Silences Windows notifications, so they don't show up in the video.
+
+es> Calla los avisos de Windows mientras dura la llamada.
+en> Silences Windows notifications during the call.
+
+es> Pone el plan de energía de alto rendimiento. Con batería, no.
+en> Switches to the high performance power plan. Not on battery.
+
+es> Pone el plan de energía de alto rendimiento. A ese programa no lo freno ni lo cierro.
+en> Switches to the high performance power plan. I never slow down or close that program.
+
+es> Pone el plan de ahorro de energía hasta que la enchufes.
+en> Switches to the power saver plan until you plug it in.
+
+es> Con la PC sin uso, hago de a una las tareas pesadas. Ya funciona solo.
+en> When the PC is idle, I do heavy tasks one at a time. It already works on its own.
+
+es> Grabación
+en> Recording
+
+es> Videollamada
+en> Video call
+
+es> IA generando
+en> AI generating
+
+es> Mantenimiento
+en> Maintenance
+
+es> Perfiles por actividad
+en> Profiles by activity
+
+es> perfil actividad grabar obs llamada zoom teams render ia bateria silenciar avisos energia
+en> profile activity record obs call zoom teams render ai battery mute notifications power
+
+es> Cambia Windows según lo que estés haciendo: grabar, una llamada, un render, la IA o con batería. Manda uno solo, y al terminar vuelve todo a como estaba.
+en> Adjusts Windows to what you're doing: recording, a call, a render, AI or running on battery. Only one is in charge, and when it ends everything goes back to how it was.
+
+es> Actividad
+en> Activity
+
+es> Puesto
+en> On
+
+es> Marcá los que quieras. Si coinciden varios, manda el de más arriba; el modo juego y el modo trabajo van antes que todos. Tardo un par de minutos en reconocer la actividad, y al terminar dejo Windows como estaba.
+en> Check the ones you want. If several apply, the topmost one is in charge; game mode and work mode come before all of them. I take a couple of minutes to recognize the activity, and when it ends I leave Windows as it was.
+
+es> Los perfiles quedaron apagados.
+en> Profiles are now off.
+
+es> Listo: 1 perfil encendido.
+en> Done: 1 profile on.
+
+es> Listo: {0} perfiles encendidos.
+en> Done: {0} profiles on.
+
+es> Perfiles
+en> Profiles
+
+es> Render
+en> Rendering
+
+es> Perfil
+en> Profile
+
+es> Elegir
+en> Choose
