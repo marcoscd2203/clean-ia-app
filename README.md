@@ -82,7 +82,7 @@ En **Arranque** apagás lo que se abre solo con Windows, sin desinstalar nada. V
 
 Analiza la PC (memoria, procesador, discos, arranque y programas de fondo), le pone un puntaje y propone qué mejorar según para qué la uses: juegos, internet, oficina o todo a la vez. Revisa unos 50 ajustes de Windows 10 y 11 y separa lo que **te conviene** de lo que es **a gusto tuyo**. Cada uno dice qué hace y qué se pierde. Cambia solo lo que marques, con un único pedido de permiso, y **Deshacer** devuelve cada valor exactamente a como estaba.
 
-Al entrar ves solo lo que te conviene y un botón, **Optimizar ahora**. «Ver todos» muestra los ajustes completos para elegir uno por uno.
+Al entrar ves solo lo que te conviene y un botón, **Optimizar ahora**. **Aplicar recomendados** hace de una todos los ajustes de Windows que te convienen, sin marcar uno por uno. «Ver todos» muestra los ajustes completos para elegir uno por uno.
 
 **Quitar procesos**: lista los programas y servicios que trabajan solos y dice qué se pierde sin cada uno. Los que marques se cierran y se apaga todo lo que los levanta (servicio, tarea programada y arranque). Si uno se vuelve a activar por su cuenta, la app lo apaga de nuevo o te avisa. Los mismos procesos se ven en la lista de la página: tocás uno para quitarlo o volver a activarlo. No desinstala nada. El antivirus, los controladores y lo esencial de Windows no aparecen.
 

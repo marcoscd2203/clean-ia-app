@@ -372,6 +372,10 @@ usuarios. No hay forma de frenarlo después.
 - La espera la hace la versión instalada, no la nueva: el arreglo se nota recién en la actualización que sigue a la 2.10.1.
 - GitHub da 60 consultas por hora sin cuenta a cada conexión. Si se agotan, la app espera 15 minutos y vuelve a probar: pasó con la 2.10.1. Al probar, usar `gh` (con cuenta) y no `Invoke-RestMethod` a su API.
 
+### 3.1.1: «Aplicar recomendados» (1/1/2027)
+
+Pedido del usuario. `SystemAnalysis.Advised` da los ajustes de Windows marcados en el plan y sin hacer, menos los de `Rechazados` (lo que deshizo). No toca programas, arranque ni límites: eso es «Optimizar ahora». El botón va junto a ese y se ve solo si queda alguno (`advisedOn`). `ChangeTweaks` es el aviso que comparte con «Aplicar marcados».
+
 ### 3.1.0: arranque escalonado, subida, controladores y «Lo que hice sola» (1/1/2027)
 
 Pedido del usuario: de cinco ideas eligió cuatro. La que quedó afuera es «¿Por qué no se duerme la PC?».
