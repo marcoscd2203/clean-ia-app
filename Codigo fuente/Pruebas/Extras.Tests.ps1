@@ -178,6 +178,23 @@ Describe 'Qué está haciendo la PC' {
     }
 }
 
+Describe '¿Por qué no se suspende?' {
+    It 'explica según lo que encuentra' {
+        $f = New-Object SleepFacts; $f.Minutes = 0; $f.Say()[1] | Should -Be 'Windows no la suspende solo'; $f.Minutes = 30; $f.Say()[0] | Should -Be 'Bien'; $f.Blocked = $true; $f.Say()[0] | Should -Be 'Info'
+        $row = New-Object SleepRow; $row.Name = 'chrome'; $f.Blocks.Add($row); $f.Say()[1] | Should -Be 'chrome no la deja suspenderse'; $f.Can = $false; $f.Say()[0] | Should -Be 'Info'
+    }
+    It 'entiende lo que contesta Windows en <idioma>' -ForEach @(
+        @{ idioma = 'inglés'; text = "DISPLAY:`r`n[PROCESS] \Device\HarddiskVolume3\Program Files\vlc\vlc.exe`r`nPlaying`r`n`r`nSYSTEM:`r`n[DRIVER] Realtek Audio (HDAUDIO\FUNC_01&VEN_10EC\5&1)`r`nAn audio stream is currently in use.`r`n[PROCESS] \Device\HarddiskVolume3\Apps\copia.exe`r`n`r`nAWAYMODE:`r`nNone.`r`n`r`nEXECUTION:`r`nNone.`r`n`r`nPERFBOOST:`r`n[PROCESS] \Device\x\otro.exe`r`n" }
+        @{ idioma = 'español'; text = "PANTALLA:`r`nNinguno.`r`n`r`nSISTEMA:`r`n[CONTROLADOR] Realtek Audio (HDAUDIO\FUNC_01&VEN_10EC\5&1)`r`nHay una secuencia de audio en uso.`r`n[PROCESO] \Device\HarddiskVolume3\Apps\copia.exe`r`n`r`nMODO AUSENTE:`r`nNinguno.`r`n" }
+    ) { $rows = [SleepBook]::Requests($text); ($rows | ForEach-Object Name) -join ',' | Should -Be 'Realtek Audio,copia'; $rows[0].Text | Should -Match 'audio' }
+    It 'junta la respuesta con permiso, con las tareas que la despiertan' {
+        $f = New-Object SleepFacts; [SleepBook]::Add($f, 'Windows dijo que no'); $f.Asked | Should -BeFalse
+        [SleepBook]::Add($f, "ok`nSYSTEM:`nNone.`n`n----`nTimer set by [PROCESS] \Device\HarddiskVolume3\Windows\System32\svchost.exe expires at 3:00:00 on 5/1/2027.`n  Reason: Windows will execute 'NT TASK\Copia nocturna' scheduled task that requested waking the computer.`n"); $f.Asked | Should -BeTrue; $f.Blocks.Count | Should -Be 0; $f.Timers[0].Name | Should -Be 'NT TASK\Copia nocturna'
+    }
+    It 'saca del registro quién la despertó, y no cuenta «ninguno» como aparato' { [SleepBook]::Waker("<Data Name='WakeSourceText'>Mouse &amp; teclado</Data>") | Should -Be 'Mouse & teclado'; [SleepBook]::Lines("Mouse`r`nNINGUNO`r`n`r`nTeclado").Count | Should -Be 2 }
+    It 'lo que se ve sin permisos sale rápido y sin fallar' { $f = [SleepBook]::Read($false); $f.Minutes | Should -BeGreaterOrEqual -1; $f.Say().Count | Should -Be 3 }
+}
+
 Describe 'La app se controla a sí misma' {
     It 'si gasta de más mira menos seguido, y vuelve cuando se calma' {
         $w = New-Object SelfWatch; $script:used = 0.0; $script:time = 0.0; function Step-Minutes($count, $share, $resting = $true) { foreach ($i in 1..$count) { $script:time += 60; $script:used += 60 * 12 * $share / 100; [void]$w.Add($used, $time, 12, $resting) } }

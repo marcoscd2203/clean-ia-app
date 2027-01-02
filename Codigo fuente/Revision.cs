@@ -938,7 +938,7 @@ public static class Checkup
     public static List<Finding> Run(string folder, NetReport net, Action<Exception> failed = null)
     {
         var rows = new List<Finding>(); List<SlowMoment> slow = SlowBook.Read(folder); Hashtable settings = Options.Read(folder); Action<string, string, string, string, string, string, object> add = (id, name, state, result, detail, button, data) => rows.Add(new Finding { Id = id, Name = name, State = state, Result = result, Detail = detail, Button = button, Data = data });
-        foreach (Action part in new Action[] { () => Slow(slow, add), () => Boot(folder, add), () => Effect(folder, add), () => Fps(folder, settings, add), () => Net(net, add), () => Heat(folder, slow, add), () => Video(add), () => Crashes(add), () => Battery(folder, add), () => Drift(folder, add), () => Leaks(add), () => Limits(add), () => Advice(folder, add), () => Guard(add), () => Devices(add), () => Copies(folder, add), () => Extensions(add), () => Installs(folder, settings, add), () => Games(folder, add), () => Saves(folder, add) }) try { part(); } catch (Exception fault) { if (failed != null) failed(fault); }
+        foreach (Action part in new Action[] { () => Slow(slow, add), () => Boot(folder, add), () => Effect(folder, add), () => Fps(folder, settings, add), () => Net(net, add), () => Heat(folder, slow, add), () => Video(add), () => Crashes(add), () => Battery(folder, add), () => Rest(add), () => Drift(folder, add), () => Leaks(add), () => Limits(add), () => Advice(folder, add), () => Guard(add), () => Devices(add), () => Copies(folder, add), () => Extensions(add), () => Installs(folder, settings, add), () => Games(folder, add), () => Saves(folder, add) }) try { part(); } catch (Exception fault) { if (failed != null) failed(fault); }
         return rows;
     }
     private static void Slow(List<SlowMoment> slow, Action<string, string, string, string, string, string, object> add)
@@ -997,6 +997,11 @@ public static class Checkup
     private static void Battery(string folder, Action<string, string, string, string, string, string, object> add)
     {
         BatteryReport one = BatteryReport.Read(folder); if (one == null) return; add("bateria", "Batería", one.Health < 70 ? "Mirar" : "Bien", "Guarda el " + one.Health + " % de cuando era nueva", (one.Cycles > 0 ? "Tuvo " + one.Cycles + " cargas completas. " : "") + (one.Health < 70 ? "Ya dura bastante menos: pensá en cambiarla. " : "") + "Lo que más la gasta es el brillo y los programas que trabajan de fondo.", "Ver qué la gasta", one);
+    }
+    private static void Rest(Action<string, string, string, string, string, string, object> add)
+    {
+        bool battery = false; try { battery = System.Windows.Forms.SystemInformation.PowerStatus.PowerLineStatus == System.Windows.Forms.PowerLineStatus.Offline; } catch (Exception) { }
+        SleepFacts one = SleepBook.Read(battery); string[] said = one.Say(); add("suspension", "¿Por qué no se suspende?", said[0], said[1], said[2], "Ver qué la despierta", one);
     }
     private static void Drift(string folder, Action<string, string, string, string, string, string, object> add)
     {

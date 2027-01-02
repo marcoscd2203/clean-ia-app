@@ -102,7 +102,7 @@ public sealed partial class MainWindow
         switch (one.Id)
         {
             case "lenta": ShowSlow((List<SlowMoment>)one.Data); break; case "arranque": ShowBoot((BootReport)one.Data); break; case "efecto": ShowEffect((ChangeEffect)one.Data); break; case "fps": if (FpsRunning) StopFps(); else StartFps((List<FpsTest>)one.Data); break; case "internet": TestNet(); break;
-            case "video": var card = (VideoCard)one.Data; if (card.Page.StartsWith("https://")) Launch(card.Page); break; case "cuelgues": ShowCrashes((List<Crash>)one.Data); break; case "calor": ShowHeat((HeatReport)one.Data); break; case "antivirus": ShowSecurity(); break; case "bateria": ShowProcesses(); break;
+            case "video": var card = (VideoCard)one.Data; if (card.Page.StartsWith("https://")) Launch(card.Page); break; case "cuelgues": ShowCrashes((List<Crash>)one.Data); break; case "calor": ShowHeat((HeatReport)one.Data); break; case "antivirus": ShowSecurity(); break; case "bateria": ShowProcesses(); break; case "suspension": ShowRest((SleepFacts)one.Data); break;
             case "windows": ShowDrift((WindowsDrift)one.Data); break; case "fuga": ShowLeaks((List<Leaking>)one.Data); break; case "mejorar": ShowUpgrades((List<Upgrade>)one.Data); break; case "frenos": ShowLimits((List<HiddenLimit>)one.Data); break; case "dispositivos": ShowDevices((List<BadDevice>)one.Data); break;
             case "copias": ShowCopies(); break; case "extensiones": ShowExtensions((List<Extension>)one.Data); break; case "instalaciones": ShowInstalls((List<InstallNote>)one.Data); break; case "juegos": OpenTool("historial"); break; case "partidas": OpenTool("partidas"); break;
         }
@@ -141,6 +141,18 @@ public sealed partial class MainWindow
     {
         ModernList list = Told_(new[] { "Qué pasó", "Dónde", "Veces", "Última vez", "Qué significa" }, new[] { 140, 200, 60, 110, 350 }, 2, Math.Min(9, all.Count) + 2, 880); foreach (Crash one in all.Take(60)) { var row = new ListViewItem(one.Kind) { ToolTipText = Idioma.T(one.Text) }; Cell(row, one.Name, null, null); Cell(row, one.Times.ToString(), one.Times, null); Cell(row, Day_(one.When, "d/M HH:mm"), one.When, null); Cell(row, one.Text, null, null); list.Items.Add(row); }
         Ask("Cuelgues y pantallas azules", "Lo que Windows anotó en los últimos 30 días, de lo más grave a lo más leve.", "Entendido", "", list, 930);
+    }
+
+    // Quién impide suspenderla pide permiso; lo demás se ve siempre.
+    private void ShowRest(SleepFacts facts)
+    {
+        ModernList list = Told_(new[] { "Qué", "Quién", "Detalle" }, new[] { 170, 260, 350 }, 3, 9, 790); Action<string, string, string> add = (what, who, text) => { ListViewItem row = Row_(what, null, text); Cell(row, who, null, null); Cell(row, text, null, null); list.Items.Add(row); };
+        foreach (SleepRow one in facts.Blocks) add("No la deja dormir", one.Name, one.Text); foreach (SleepRow one in facts.Timers) add("La va a despertar", one.Name, one.Text);
+        if (facts.Woke.HasValue) add("La despertó", facts.WokeBy.Length > 0 ? facts.WokeBy : "Windows no anotó quién", Day_(facts.Woke.Value, "d/M HH:mm")); foreach (string one in facts.Devices) add("Puede despertarla", one, "Se cambia en el Administrador de dispositivos, en «Administración de energía».");
+        list.EmptyText = "No hay nada anotado."; string[] said = facts.Say();
+        if (facts.Asked) { Ask("¿Por qué no se suspende?", said[1] + ".\n" + said[2], "Entendido", "", list, 840); return; }
+        if (!Ask("¿Por qué no se suspende?", said[1] + ".\n" + said[2], "Ver quién lo impide", "Cerrar", list, 840)) return;
+        Do("Preguntándole a Windows…", () => { string[] told = Raised.Ask(folder, "suspension", new object[] { new Hashtable { { "Indice", 0 } } }); SleepBook.Add(facts, told.FirstOrDefault()); return facts; }, made => { if (!made.Asked) { statusText.Text = "No diste el permiso de Windows, así que no pude ver quién la mantiene despierta."; return; } ShowRest(made); });
     }
 
     private void TestNet() { Do("Probando la conexión…", () => NetReport.Read(Say), made => { network = made; statusText.Text = Idioma.T(made.Verdict()[1]) + "."; findingsTime = DateTime.MinValue; Diagnose(); if (made.Connected) ShowNet(made); }); }

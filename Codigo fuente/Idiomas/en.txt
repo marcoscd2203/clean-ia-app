@@ -15503,3 +15503,93 @@ en> Automatic cleaning on.
 
 es> Guardado: queda en «Más», y vuelve solo si falta algo nuevo.
 en> Put away: it stays under "More", and comes back only if something new is missing.
+
+es> ¿Por qué no se suspende?
+en> Why won't it sleep?
+
+es> Ver qué la despierta
+en> See what wakes it
+
+es> Estás jugando
+en> You're playing
+
+es> Estás en una llamada
+en> You're on a call
+
+es> Estás grabando o transmitiendo
+en> You're recording or streaming
+
+es> Hay un render en marcha
+en> A render is running
+
+es> La IA está generando
+en> AI is generating
+
+es> Esta PC no ofrece la suspensión
+en> This PC doesn't offer sleep
+
+es> El BIOS o el controlador de video no la permiten. Con el controlador al día suele volver.
+en> The BIOS or the video driver doesn't allow it. It usually comes back with an up-to-date driver.
+
+es> Windows no la suspende solo
+en> Windows doesn't put it to sleep
+
+es> En el plan de energía la suspensión está en «Nunca». Si la dejás trabajando, está bien así.
+en> Sleep is set to “Never” in the power plan. If you leave it working, that's fine.
+
+es> {0} no la deja suspenderse
+en> {0} is keeping it awake
+
+es> Mientras siga así, la PC no se duerme sola. Cerralo o terminá lo que está haciendo: si es una descarga, un video o una copia, es normal.
+en> While this continues, the PC won't sleep on its own. Close it or finish what it's doing: for a download, a video or a backup, it's normal.
+
+es> Algo no la deja suspenderse ahora
+en> Something is keeping it awake now
+
+es> Un programa o un aparato le pide a Windows seguir despierta. Para saber cuál, Windows pide permiso de administrador.
+en> A program or device is asking Windows to stay awake. To find out which one, Windows asks for administrator permission.
+
+es> Nada lo impide ahora
+en> Nothing is preventing it now
+
+es> Se suspende sola a los {0} min sin usarla. 
+en> It sleeps after {0} min without use. 
+
+es> {0}Si igual se despierta sola, mirá qué aparatos y tareas pueden prenderla.
+en> {0}If it still wakes up on its own, check which devices and tasks can turn it on.
+
+es> Trabajo
+en> Work
+
+es> Sistema
+en> System
+
+es> Quién
+en> Who
+
+es> No la deja dormir
+en> Keeps it awake
+
+es> La va a despertar
+en> Will wake it
+
+es> La despertó
+en> Woke it
+
+es> Windows no anotó quién
+en> Windows didn't record who
+
+es> Puede despertarla
+en> Can wake it
+
+es> Se cambia en el Administrador de dispositivos, en «Administración de energía».
+en> Change it in Device Manager, under “Power Management”.
+
+es> No hay nada anotado.
+en> Nothing recorded.
+
+es> Ver quién lo impide
+en> See who prevents it
+
+es> No diste el permiso de Windows, así que no pude ver quién la mantiene despierta.
+en> You didn't give Windows permission, so I couldn't see who keeps it awake.
