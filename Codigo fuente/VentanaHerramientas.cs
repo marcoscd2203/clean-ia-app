@@ -24,6 +24,7 @@ public sealed partial class MainWindow
             t("volver", "Juegos", "Recuperar una partida", "Elegir la partida", "restaurar guardado perdido saves", "Vuelve a una copia anterior de un juego. Antes guarda la partida de ahora, así también podés arrepentirte.", ShowSaveBack),
             t("mover", "Juegos", "Mover juegos entre discos", "Ver mis juegos", "ssd pasar carga lento steam", "Muestra cuánto pesa cada juego y en qué disco está, y lo lleva a otro. La tienda lo sigue encontrando donde estaba y se puede traer de vuelta.", ShowGameDrives),
             t("velocidad", "Rendimiento", "Prueba de velocidad", "Abrir la prueba", "benchmark medir rapidez procesador memoria disco", "Mide el procesador, la memoria y el disco en menos de un minuto, y compara con antes de los cambios que hiciste.", ShowSpeed),
+            t("red-carga", "Rendimiento", "Internet con la conexión ocupada", "Medir", "ping lag bufferbloat latencia velocidad bajada subida juegos llamadas internet", "Mide cuánto tarda en contestar internet en reposo, bajando y subiendo. Si sube mucho, se traban los juegos y las llamadas, y te propongo el límite de subida.", ShowLoadedNet),
             t("perfiles", "Rendimiento", "Perfiles por actividad", "Elegir", "perfil actividad grabar obs llamada zoom teams render ia bateria silenciar avisos energia", "Cambia Windows según lo que estés haciendo: grabar, una llamada, un render, la IA o con batería. Manda uno solo, y al terminar vuelve todo a como estaba.", ShowProfiles),
             t("consumo", "Rendimiento", "Cuánta luz gasta", "Medir 10 segundos", "electricidad watts vatios energia consumo factura tarifa kwh costo", "Cuántos watts usa la PC ahora y cuánto suma por mes con tu tarifa. La placa de video se mide; lo demás es una estimación, con un mínimo y un máximo.", ShowPower),
             t("latencia", "Rendimiento", "Microcortes de audio", "Medir 20 segundos", "sonido chasquidos ruido cortes latencia dpc isr latencymon crujidos", "Si el sonido hace chasquidos o se corta, mide qué controlador le saca tiempo al procesador. Poné música o lo que haga ruido mientras mide. Solo mira.", ShowLatency),
@@ -129,6 +130,16 @@ public sealed partial class MainWindow
         if (bag.Saves.Count > 0) { names.Add("Las partidas"); does.Add(() => Do("Reponiendo las partidas…", () => bag.PutSaves(folder, Say), made => Tell("Reponer las partidas", "Repuestas: " + made[0] + ". Ya había otras y no las toqué: " + made[1] + ". Con problemas: " + made[2] + "."))); }
         if (File.Exists(file)) { names.Add("Los ajustes de NitroSweep"); does.Add(() => ImportFrom(file)); } names.Add("Abrir la guía"); does.Add(() => Launch(bag.Guide));
         Panel panel = Sheet(430, 40); panel.Controls.Add(Pick_("Qué reponer", names, 0, 0, 4, 400, at => what = at)); if (Ask("Reponer después de formatear", "De a una cosa por vez, en este orden. Podés volver a entrar cuando quieras.", "Reponer", "Cancelar", panel, 480)) does[Math.Max(0, what)]();
+    }
+    private void ShowLoadedNet()
+    {
+        if (Wait_()) return; if (!Ask("Internet con la conexión ocupada", "Tarda unos 25 segundos y usa hasta 300 MB: si pagás por los datos, mejor no. Los datos de prueba van y vienen del servidor de pruebas de velocidad de Cloudflare, que ve tu dirección de internet, como cualquier página. Cerrá antes las descargas.", "Medir", "Cancelar", null, 600)) return;
+        Do("Midiendo la respuesta en reposo…", () => LoadedNet.Measure(Say), made =>
+        {
+            ModernList list = Told_(new[] { "Momento", "Respuesta", "En los peores", "Velocidad", "Cómo está" }, new[] { 170, 120, 130, 140, 170 }, 1, 3, 760, 36); Right_(list, 2, 3); Action<NetStage, string> add = (one, grade) => { ListViewItem row = Row_(Idioma.T(one.Name), one, Idioma.T(one.Name)); Cell(row, one.Ms < 0 ? "—" : one.Ms.ToString("0") + " ms", one.Ms, null); Cell(row, one.Worst < 0 ? "—" : one.Worst.ToString("0") + " ms", one.Worst, "Muted"); Cell(row, one.Mbps < 0 ? "—" : one.Mbps.ToString("0") + " Mbit/s", one.Mbps, null); Cell(row, grade == "Mal" ? "Atención" : grade == "Mirar" ? "Para mirar" : grade == "Bien" ? "Bien" : "—", null, grade == "Mal" ? "Danger" : grade == "Mirar" ? "Warn" : grade == "Bien" ? "Accent" : "Muted"); list.Items.Add(row); };
+            add(made.Rest, ""); add(made.Down, made.DownGrade); add(made.Up, made.UpGrade); int cap = LoadedNet.Cap(made.Up.Mbps, UploadLimits.Caps); bool limit = cap > 0 && (made.UpGrade == "Mal" || made.UpGrade == "Mirar"); string text = Idioma.T(made.Advice()) + (limit ? " " + Idioma.T("Con tu conexión, el tope que conviene es de " + cap + " Mbit/s.") : "") + "\n" + Idioma.T("La prueba usó " + Data.Size(made.Bytes) + ".");
+            if (Ask("Internet con la conexión ocupada", text, limit ? "Elegir qué limitar" : "Entendido", limit ? "Cerrar" : "", list, 810) && limit) { Put("TopeSubida", cap); ShowUploadLimits(); }
+        });
     }
     private void ShowProfiles()
     {

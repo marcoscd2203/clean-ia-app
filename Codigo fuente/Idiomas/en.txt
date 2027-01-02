@@ -16658,3 +16658,75 @@ en> Profile
 
 es> Elegir
 en> Choose
+
+es> En reposo
+en> Idle
+
+es> Subiendo
+en> Uploading
+
+es> No pude medir con la conexión ocupada. Probá de nuevo en un rato.
+en> I couldn't measure with the connection busy. Try again in a while.
+
+es> Cuando algo sube archivos, internet tarda más en contestar: se traban los juegos y las llamadas. Un límite de subida a la nube y a las copias lo evita.
+en> When something uploads files, the internet takes longer to answer: games and calls stutter. An upload limit on the cloud and backups prevents it.
+
+es> Cuando algo sube archivos, internet tarda más en contestar: se traban los juegos y las llamadas. Un límite de subida a la nube y a las copias lo evita. También pasa al bajar: eso se arregla en el módem, con la opción QoS o SQM.
+en> When something uploads files, the internet takes longer to answer: games and calls stutter. An upload limit on the cloud and backups prevents it. It also happens when downloading: that is fixed in the router, with the QoS or SQM option.
+
+es> Cuando algo baja archivos, internet tarda más en contestar. Poné las descargas de juegos en otro horario, o activá QoS o SQM en el módem si lo tiene.
+en> When something downloads files, the internet takes longer to answer. Move game downloads to another time, or turn on QoS or SQM in the router if it has it.
+
+es> Aunque la conexión esté ocupada, internet contesta rápido. No hace falta cambiar nada.
+en> Even with the connection busy, the internet answers quickly. Nothing needs changing.
+
+es> Midiendo la respuesta en reposo…
+en> Measuring the idle response…
+
+es> No pude llegar a internet, o tu red no deja hacer esta prueba.
+en> I couldn't reach the internet, or your network doesn't allow this test.
+
+es> Bajando datos de prueba…
+en> Downloading test data…
+
+es> Subiendo datos de prueba…
+en> Uploading test data…
+
+es> Internet con la conexión ocupada
+en> Internet while the connection is busy
+
+es> ping lag bufferbloat latencia velocidad bajada subida juegos llamadas internet
+en> ping lag bufferbloat latency speed download upload games calls internet
+
+es> Mide cuánto tarda en contestar internet en reposo, bajando y subiendo. Si sube mucho, se traban los juegos y las llamadas, y te propongo el límite de subida.
+en> Measures how long the internet takes to answer when idle, downloading and uploading. If it rises a lot, games and calls stutter, and I suggest an upload limit.
+
+es> Tarda unos 25 segundos y usa hasta 300 MB: si pagás por los datos, mejor no. Los datos de prueba van y vienen del servidor de pruebas de velocidad de Cloudflare, que ve tu dirección de internet, como cualquier página. Cerrá antes las descargas.
+en> It takes about 25 seconds and uses up to 300 MB: if you pay for data, better not. The test data goes to and from Cloudflare's speed test server, which sees your internet address, like any web page. Close any downloads first.
+
+es> Medir
+en> Measure
+
+es> Momento
+en> Moment
+
+es> En los peores
+en> At worst
+
+es> Cómo está
+en> How it is
+
+es> Con tu conexión, el tope que conviene es de {0} Mbit/s.
+en> With your connection, the best cap is {0} Mbit/s.
+
+es> La prueba usó {0}.
+en> The test used {0}.
+
+es> Elegir qué limitar
+en> Choose what to limit
+
+es>  También pasa al bajar: eso se arregla en el módem, con la opción QoS o SQM.
+en>  It also happens when downloading: that is fixed in the router, with the QoS or SQM option.
+
+es> Cuando algo sube archivos, internet tarda más en contestar: se traban los juegos y las llamadas. Un límite de subida a la nube y a las copias lo evita.{0}
+en> When something uploads files, the internet takes longer to answer: games and calls stutter. An upload limit on the cloud and backups prevents it.{0}

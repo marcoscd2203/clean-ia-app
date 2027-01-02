@@ -448,6 +448,13 @@ Describe 'Perfiles por actividad' {
     It 'sin marcarlo no toca nada' { $p = New-Profile; $p.Turn('ia', [string[]]('render')) | Should -Be ''; $p.Turn('juego', [string[]]('juego')) | Should -Be ''; $plan | Should -Be 'el-mio'; Test-Path (Join-Path $profileFolder 'perfil.json') | Should -BeFalse }
 }
 
+Describe 'Internet con la conexión ocupada' {
+    BeforeAll { function Get-Stage($ms, $mb = 1, $lost = 0) { $s = New-Object NetStage; $s.Ms = $ms; $s.Bytes = $mb; $s.Sent = 50; $s.Lost = $lost; $s }; function Get-Net($down, $up) { $n = New-Object LoadedNet; $n.Rest = Get-Stage 10; $n.Down = Get-Stage $down; $n.Up = Get-Stage $up; $n } }
+    It 'juzga por cuánto sube la respuesta, y por lo que se pierde' { [LoadedNet]::Grade((Get-Stage 10), (Get-Stage 25)) | Should -Be 'Bien'; [LoadedNet]::Grade((Get-Stage 10), (Get-Stage 60)) | Should -Be 'Mirar'; [LoadedNet]::Grade((Get-Stage 10), (Get-Stage 300)) | Should -Be 'Mal'; [LoadedNet]::Grade((Get-Stage 10), (Get-Stage 12 1 8)) | Should -Be 'Mal'; [LoadedNet]::Grade((Get-Stage 10), (Get-Stage 300 0)) | Should -Be '' }
+    It 'aconseja según lo que falla' { (Get-Net 12 300).Advice() | Should -Match 'límite de subida'; (Get-Net 300 12).Advice() | Should -Match 'QoS'; (Get-Net 12 12).Advice() | Should -Match 'No hace falta' }
+    It 'propone un tope que deje lugar' { [LoadedNet]::Cap(30, [UploadLimits]::Caps) | Should -Be 20; [LoadedNet]::Cap(5, [UploadLimits]::Caps) | Should -Be 2; [LoadedNet]::Cap(1, [UploadLimits]::Caps) | Should -Be 0 }
+}
+
 Describe 'Liberar una cantidad' {
     BeforeAll { function New-Plan([hashtable]$sizes) { $list = New-Object 'Collections.Generic.List[DeepItem]'; foreach ($key in $sizes.Keys) { $x = New-Object DeepItem; $x.Id = $key; $x.Name = $key; $x.Bytes = [long]($sizes[$key] * 1GB); $list.Add($x) }; , $list }; function Get-On($plan) { (@($plan | Where-Object On | ForEach-Object Id) | Sort-Object) -join ',' } }
     It 'elige lo que llega con lo que menos sobra' { $p = New-Plan @{ a = 20; b = 6; c = 4.5; d = 3 }; [DeepClean]::Choose($p, [string[]]('a', 'b', 'c', 'd'), 10GB) | Should -Be 0; Get-On $p | Should -Be 'b,c' }
