@@ -339,6 +339,23 @@ Describe 'Reparar Windows' {
     It 'dice el resultado, también cuando no salió' { $j = [Repair]::All[0]; [Repair]::Say($j, 'ok|sano') | Should -Match 'sano'; [Repair]::Say($j, $null) | Should -Match 'No se pudo'; [Repair]::Say($j, 'no diste permiso') | Should -Match 'permiso'; { [Repair]::Run('formatear') } | Should -Throw }
 }
 
+Describe 'Verificar copias' {
+    BeforeEach {
+        $script:vault = Join-Path ([IO.Path]::GetTempPath()) "verif-$([guid]::NewGuid().ToString('N').Substring(0, 8))"; foreach ($p in 'de\sub', 'copia\sub') { [void][IO.Directory]::CreateDirectory("$vault\$p") }
+        $script:when = [DateTime]'2026-12-01'; foreach ($p in 'a.txt', 'sub\b.txt') { foreach ($d in 'de', 'copia') { [IO.File]::WriteAllText("$vault\$d\$p", "datos $p"); [IO.File]::SetLastWriteTime("$vault\$d\$p", $when) } }
+        $script:case = New-Object CopyCase; $case.Path = "$vault\copia"; $case.Source = "$vault\de"
+        function Set-Rot($file) { [IO.File]::WriteAllText($file, 'DATOS a.txt'); [IO.File]::SetLastWriteTime($file, $when) }
+    }
+    AfterEach { if ($vault -like '*\verif-*') { Remove-Item -LiteralPath $vault -Recurse -Force } }
+    It 'compara con el original y repone la muestra, sin tocar la copia' { $r = [CopyCheck]::Check($case, $null); "$($r.Ok) $($r.Files) $($r.Proved) $($r.Sampled)" | Should -Be 'True 2 2 2'; @([IO.Directory]::GetFiles("$vault\copia")).Count | Should -Be 1 }
+    It 've un archivo dañado la primera vez, por el original' { Set-Rot "$vault\copia\a.txt"; $r = [CopyCheck]::Check($case, $null); "$($r.Ok) $($r.Bad) $($r.First)" | Should -Be 'False 1 a.txt' }
+    It 'sin original usa la suma guardada, y lo sigue diciendo después' {
+        $case.Source = ''; $r = [CopyCheck]::Check($case, $null); "$($r.Ok) $($r.Fresh)" | Should -Be 'True 2'; Set-Rot "$vault\copia\a.txt"; 1..2 | ForEach-Object { [CopyCheck]::Check($case, $null).Bad | Should -Be 1 }
+        [IO.File]::Delete("$vault\copia\sub\b.txt"); 1..2 | ForEach-Object { [CopyCheck]::Check($case, $null).Missing | Should -Be 1 }
+    }
+    It 'un archivo que cambiaste de verdad no es un daño' { [void][CopyCheck]::Check($case, $null); foreach ($d in 'de', 'copia') { [IO.File]::WriteAllText("$vault\$d\a.txt", 'otra version'); [IO.File]::SetLastWriteTime("$vault\$d\a.txt", $when.AddDays(1)) }; [CopyCheck]::Check($case, $null).Ok | Should -BeTrue }
+}
+
 Describe 'Liberar una cantidad' {
     BeforeAll { function New-Plan([hashtable]$sizes) { $list = New-Object 'Collections.Generic.List[DeepItem]'; foreach ($key in $sizes.Keys) { $x = New-Object DeepItem; $x.Id = $key; $x.Name = $key; $x.Bytes = [long]($sizes[$key] * 1GB); $list.Add($x) }; , $list }; function Get-On($plan) { (@($plan | Where-Object On | ForEach-Object Id) | Sort-Object) -join ',' } }
     It 'elige lo que llega con lo que menos sobra' { $p = New-Plan @{ a = 20; b = 6; c = 4.5; d = 3 }; [DeepClean]::Choose($p, [string[]]('a', 'b', 'c', 'd'), 10GB) | Should -Be 0; Get-On $p | Should -Be 'b,c' }

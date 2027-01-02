@@ -33,6 +33,7 @@ public sealed partial class MainWindow
             t("controladores", "Seguridad", "Controladores con problemas", "Revisar ahora", "drivers viejos dispositivos actualizar", "Qué piezas fallan y cuáles tienen un controlador de hace años, con el enlace a la página oficial. No instalo nada.", CheckDrivers),
             t("copia-controladores", "Seguridad", "Copia de controladores", "Copiar o reponer", "drivers respaldo backup reinstalar formatear windows", "Guarda en otro disco los controladores que no vienen con Windows, para reinstalar sin tener que buscarlos. Después los repone desde la misma copia.", ShowDriverCopy),
             t("borrado", "Seguridad", "Borrado seguro", "Elegir qué borrar", "triturar destruir archivos definitivo wipe shred", "Escribe encima de los archivos antes de borrarlos, para que sea mucho más difícil recuperarlos. En un SSD no se puede asegurar.", PickErase),
+            t("verificar", "Seguridad", "Verificar las copias", "Elegir copias", "backup respaldo comprobar suma dañado restaurar prueba partidas controladores carpetas", "Lee enteras tus copias de partidas, carpetas y controladores, busca archivos dañados y repone una muestra en una carpeta aparte para ver que sirven. No toca los archivos de la copia.", ShowVerify),
             t("reparar", "Seguridad", "Reparar Windows", "Elegir qué reparar", "sfc dism chkdsk winsock errores arreglar internet iconos dañado", "Usa las herramientas de Windows para arreglar sus archivos, el disco, la conexión o los íconos. De a una, cuando vos querés, y te digo cómo quedó.", ShowRepair),
             t("ordenar", "Uso diario", "Ordenar Descargas y Escritorio", "Elegir la carpeta", "organizar archivos carpetas tipo fecha", "Agrupa los archivos sueltos por tipo o por mes. Ves todo antes de mover nada, y después se puede deshacer.", ShowTidy),
             t("tareas", "Uso diario", "Programar tareas", "Ver y agregar", "horario apagar suspender automatico hora", "Limpiar, revisar, copiar las partidas, suspender o apagar la PC a la hora que elijas.", () => { while (ShowChores()) { } }),
@@ -80,6 +81,23 @@ public sealed partial class MainWindow
             aiWait = null; SyncTools(); ToolsAgain(); if (wait.Then == "apagar") { PowerCount("Apagar", "Terminó la IA."); return; } if (wait.Then == "avisar") { SendNote("Terminó la IA", "No queda nada en la cola.", "ia"); return; }
             Quiet("cola-liberar", () => queues.Count(one => VideoRoom.Release(one.Id, one.Name)), freed => SendNote("Terminó la IA", freed > 0 ? "Liberé la memoria de video. El programa sigue abierto." : "No queda nada en la cola. No pude liberar la memoria de video.", "ia"));
         });
+    }
+    private void ShowVerify()
+    {
+        if (Wait_()) return; Do("Buscando las copias…", () => CopyCheck.Find(folder), found =>
+        {
+            if (found.Count == 0) { Tell("Verificar las copias", "No encontré ninguna copia. Si está en un disco externo, conectalo y probá de nuevo."); return; }
+            ModernList list = List_(new[] { "Copia", "Tipo", "Fecha", "Tamaño" }, new[] { 300, 130, 150, 100 }, 3, 0, Math.Min(10, found.Count), 720); list.CheckBoxes = true; var newest = new HashSet<string>();
+            foreach (CopyCase one in found.OrderByDescending(x => x.Date ?? DateTime.MinValue)) { var row = new ListViewItem(one.Kind == "Controladores" ? Path.GetPathRoot(one.Path).TrimEnd('\\') : one.Name) { Tag = one, ToolTipText = one.Path, Checked = newest.Add(one.Kind + "|" + (one.Kind == "Controladores" ? "" : one.Name)) }; Cell(row, one.Kind, null, "Muted"); Cell(row, one.Date.HasValue ? Day_(one.Date.Value, "d/M/yyyy HH:mm") : "—", one.Date ?? DateTime.MinValue, null); Cell(row, Data.Size(one.Bytes), one.Bytes, null); list.Items.Add(row); }
+            if (!Ask("Verificar las copias", "Marqué la última de cada una. Leo cada archivo entero, así que las copias grandes tardan: en un disco externo, unos minutos cada 20 GB.", "Verificar", "Cancelar", list, 770)) return; List<CopyCase> chosen = list.CheckedItems.Cast<ListViewItem>().Select(row => (CopyCase)row.Tag).ToList(); if (chosen.Count == 0) return;
+            Do("Verificando las copias…", () => chosen.ConvertAll(one => CopyCheck.Check(one, Say)), Verified);
+        });
+    }
+    private void Verified(List<CopyVerdict> made)
+    {
+        int bad = made.Count(one => !one.Ok); Records.Log(folder, "Copias verificadas", made.Count.ToString(), 0, bad == 0 ? "Sin problemas" : "Con problemas: " + bad); statusText.Text = bad == 0 ? "Las copias están bien." : "Hay copias con problemas.";
+        ModernList list = Told_(new[] { "Copia", "Estado", "Detalle" }, new[] { 220, 110, 520 }, -1, 9, 870, 50); foreach (CopyVerdict one in made.OrderBy(x => x.Ok)) { ListViewItem row = Row_(one.Of.Kind == "Controladores" ? Idioma.T("Controladores") : one.Of.Name, one, one.Of.Path); Cell(row, one.Ok ? "Bien" : "Mirar", null, one.Ok ? "Accent" : "Warn"); Cell(row, CopyCheck.Say(one), null, null); list.Items.Add(row); }
+        Ask("Verificar las copias", bad == 0 ? "Se pueden leer y la muestra se repuso bien." : "Las que dicen «Mirar» no son de fiar: hacé una copia nueva, y si se repite, cambiá de disco.", "Entendido", "", list, 920);
     }
     private void ShowRepair()
     {

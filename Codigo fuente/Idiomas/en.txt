@@ -16019,3 +16019,81 @@ en> Choose one. Windows asks for permission, and you can keep using the PC meanw
 
 es> Reparando: {0}…
 en> Repairing: {0}…
+
+es> Verificando la copia: {0} de {1}
+en> Verifying the copy: {0} of {1}
+
+es> La copia está vacía.
+en> The copy is empty.
+
+es> 1 archivo dañado
+en> 1 damaged file
+
+es> {0} archivos dañados
+en> {0} damaged files
+
+es> falta 1 archivo
+en> 1 file missing
+
+es> faltan {0} archivos
+en> {0} files missing
+
+es> 1 archivo no se pudo leer
+en> 1 file couldn't be read
+
+es> {0} archivos no se pudieron leer
+en> {0} files couldn't be read
+
+es> la muestra no se pudo reponer bien
+en> the sample couldn't be restored correctly
+
+es> Comparé {0} archivos y están iguales.
+en> I compared {0} files and they match.
+
+es> Pude leer todo. {0} archivos no tenían con qué compararse: guardé su suma para la próxima.
+en> I could read everything. {0} files had nothing to compare with: I saved their checksum for next time.
+
+es> Verificar las copias
+en> Verify the copies
+
+es> Elegir copias
+en> Choose copies
+
+es> backup respaldo comprobar suma dañado restaurar prueba partidas controladores carpetas
+en> backup check checksum damaged restore test saves drivers folders
+
+es> Lee enteras tus copias de partidas, carpetas y controladores, busca archivos dañados y repone una muestra en una carpeta aparte para ver que sirven. No toca los archivos de la copia.
+en> Reads your copies of saves, folders and drivers in full, looks for damaged files and restores a sample to a separate folder to see that they work. It doesn't touch the copied files.
+
+es> No encontré ninguna copia. Si está en un disco externo, conectalo y probá de nuevo.
+en> I didn't find any copies. If they're on an external drive, connect it and try again.
+
+es> Marqué la última de cada una. Leo cada archivo entero, así que las copias grandes tardan: en un disco externo, unos minutos cada 20 GB.
+en> I ticked the latest of each. I read every file in full, so large copies take a while: on an external drive, a few minutes per 20 GB.
+
+es> Verificar
+en> Verify
+
+es> Verificando las copias…
+en> Verifying the copies…
+
+es> Copias verificadas
+en> Copies verified
+
+es> Sin problemas
+en> No problems
+
+es> Con problemas: {0}
+en> With problems: {0}
+
+es> Las copias están bien.
+en> The copies are fine.
+
+es> Hay copias con problemas.
+en> Some copies have problems.
+
+es> Se pueden leer y la muestra se repuso bien.
+en> They can be read and the sample was restored correctly.
+
+es> Las que dicen «Mirar» no son de fiar: hacé una copia nueva, y si se repite, cambiá de disco.
+en> The ones marked “Check” can't be trusted: make a new copy, and if it happens again, change the drive.
