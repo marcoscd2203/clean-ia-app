@@ -7649,14 +7649,26 @@ en> They show over the game, in a separate window that lets clicks through. If t
 es> al jugar
 en> when playing
 
+es> con mi lector
+en> with my reader
+
 es> con Afterburner
 en> with Afterburner
+
+es> Windows no da la temperatura del procesador ni los ventiladores del gabinete. La del procesador la tomo de MSI Afterburner o Core Temp, si están abiertos.
+en> Windows doesn't provide the processor temperature or the case fans. I take the processor's from MSI Afterburner or Core Temp, if they're open.
 
 es> no la informa
 en> not reported
 
-es> Windows no da la temperatura del procesador ni los ventiladores del gabinete. La del procesador la tomo de MSI Afterburner o Core Temp, si están abiertos.
-en> Windows doesn't provide the processor temperature or the case fans. I take the processor's from MSI Afterburner or Core Temp, if they're open.
+es> Windows no da la temperatura del procesador ni los ventiladores del gabinete. La del procesador la da mi lector, que se instala desde Rendimiento; sin él, la tomo de MSI Afterburner o Core Temp, si están abiertos.
+en> Windows doesn't provide the processor temperature or the case fans. My reader, which you install from Performance, gives the processor's; without it, I take it from MSI Afterburner or Core Temp, if they're open.
+
+es> Métricas en {0}
+en> Metrics in {0}
+
+es> Si no las viste, poné el juego en «ventana sin bordes» desde sus opciones: usa la pantalla completa exclusiva y las puede tapar.
+en> If you didn't see them, set the game to “borderless window” in its options: it uses exclusive full screen, which can cover them.
 
 es> Listo: abrí un juego y vas a ver las métricas.
 en> Done: open a game and you'll see the metrics.
@@ -15488,3 +15500,6 @@ en> Do it
 
 es> Limpieza automática activada.
 en> Automatic cleaning on.
+
+es> Guardado: queda en «Más», y vuelve solo si falta algo nuevo.
+en> Put away: it stays under "More", and comes back only if something new is missing.

@@ -1,4 +1,9 @@
 ﻿# Novedades de cada versión. La app las muestra después de actualizarse y salen en el Release de GitHub.
+## 3.2.1
+- En Juegos, «Qué arreglé y qué falta» tiene el botón «Entendido»: lo guarda, y vuelve solo si falta algo nuevo. Mientras tanto lo encontrás en «Más».
+- Las métricas sobre el juego se ven desde la primera partida: antes quedaban escondidas los primeros minutos, mientras comparaba los FPS con y sin modo juego.
+- Las métricas salen de mi propio motor, también la temperatura del procesador si instalaste mi lector en Rendimiento. MSI Afterburner o Core Temp quedan solo de respaldo.
+- Los FPS son más precisos: cuentan el último segundo en lugar de tres, y si el juego se traba no queda el número viejo.
 ## 3.2.0
 - Escalonar solo, en Arranque: mido cuánto pesa cada programa al prender y, a los que más frenan, los abro después, de a uno. Decido según tu PC y lo que más usás. No toco lo que hace falta desde el principio, y en «Ver cuánto pesan» te digo por qué.
 - Aprende: si abrís uno antes de su turno, lo adelanto; si te pasa seguido, vuelve a abrirse con Windows. Y si abrirlos después no hizo más rápido el arranque, los devuelvo.

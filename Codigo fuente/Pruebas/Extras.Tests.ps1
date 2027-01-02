@@ -143,6 +143,22 @@ Describe 'Qué conviene activar' {
     It 'lee los datos anotados, en una PC nueva también' { $f = [Advisor]::Look($dataFolder, (Get-Date)); "$($f.Games) $($f.MemoryMoments) $($f.BootSeconds)" | Should -Be '0 0 0'; $f.Ram | Should -BeGreaterThan 0 }
 }
 
+Describe 'El cartel de Juegos se guarda con «Entendido»' {
+    BeforeAll { function New-Fixes { $list = New-Object 'Collections.Generic.List[FixRow]'; foreach ($one in $args) { $row = New-Object FixRow; $row.State, $row.Name = $one -split ':'; $list.Add($row) }; , $list } }
+    It 'se ve hasta que lo guardás, y vuelve solo con algo nuevo' {
+        $rows = New-Fixes 'Falta:Un juego' 'Arreglado:Modo Juego'; [FixRow]::News($null, $rows) | Should -BeTrue; $seen = [FixRow]::Seen($null, $rows); $seen | Should -Be 'Un juego'; [FixRow]::News($seen, $rows) | Should -BeFalse
+        [FixRow]::News($seen, (New-Fixes 'Falta:Un juego' 'Arreglado:Modo Juego' 'Arreglado:Otra cosa')) | Should -BeFalse; $more = New-Fixes 'Falta:Un juego' 'Falta:Resizable BAR'; [FixRow]::News($seen, $more) | Should -BeTrue; [FixRow]::News([FixRow]::Seen($seen, $more), $rows) | Should -BeFalse
+    }
+    It 'sin nada pendiente también queda guardado' { $rows = New-Fixes 'Arreglado:Modo Juego'; $seen = [FixRow]::Seen($null, $rows); $seen.Count | Should -Be 0; [FixRow]::News($seen, $rows) | Should -BeFalse; [FixRow]::News($seen, (New-Object 'Collections.Generic.List[FixRow]')) | Should -BeFalse }
+}
+
+Describe 'Las métricas, con motor propio' {
+    BeforeAll { function New-Frames([double[]]$gaps, [long]$end) { $q = New-Object 'Collections.Generic.Queue[long]'; $sum = ($gaps | Measure-Object -Sum).Sum; $at = $end - [long]($sum * 10000); $q.Enqueue($at); foreach ($g in $gaps) { $at += [long]($g * 10000); $q.Enqueue($at) }; , $q } }
+    It 'cuenta <fps> FPS con menos de medio de error' -ForEach @(@{ fps = 30 }, @{ fps = 59.94 }, @{ fps = 60 }, @{ fps = 144 }, @{ fps = 240 }) { $now = [DateTime]::UtcNow.ToFileTimeUtc(); [Math]::Abs([LiveFrames]::Rate((New-Frames (@(1000 / $fps) * [int](3 * $fps)) ($now - 3000000)), $now) - $fps) | Should -BeLessThan 0.5 }
+    It 'un cambio se nota en un segundo' { $now = [DateTime]::UtcNow.ToFileTimeUtc(); [LiveFrames]::Rate((New-Frames (@(1000 / 120) * 240 + @(1000 / 40) * 40) $now), $now) | Should -BeLessThan 41 }
+    It 'si el juego deja de dibujar no queda el número viejo, y uno muy lento también se cuenta' { $now = [DateTime]::UtcNow.ToFileTimeUtc(); [LiveFrames]::Rate((New-Frames (@(1000 / 60) * 120) ($now - 25000000)), $now) | Should -Be 0; [Math]::Abs([LiveFrames]::Rate((New-Frames (@(200) * 20) $now), $now) - 5) | Should -BeLessThan 0.2 }
+}
+
 Describe 'Copia de controladores' {
     BeforeEach { if ([IO.Directory]::Exists($dataFolder)) { [IO.Directory]::Delete($dataFolder, $true) }; [void][IO.Directory]::CreateDirectory($dataFolder); $disk = Join-Path $TestDrive ([guid]::NewGuid().ToString('N')); $good = [Func[string, string]] { param($to) foreach ($n in 'video', 'red') { [void][IO.Directory]::CreateDirectory("$to\$n.inf_1"); [IO.File]::WriteAllText("$to\$n.inf_1\$n.inf", 'abc') }; '' } }
     It 'guarda, cuenta y deja las dos últimas' {

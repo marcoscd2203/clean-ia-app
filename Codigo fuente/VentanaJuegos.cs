@@ -11,7 +11,7 @@ using System.Windows.Forms;
 // La página Juegos de la ventana en C#: el modo juego, lo que mira en cada partida, la medición de FPS, el perfil de cada juego y las métricas en pantalla. Mismos textos que la versión completa.
 public sealed partial class MainWindow
 {
-    private GameHero gameHero; private ModernButton gameSwitch, gameTweaks, panelFps, panelShow, fixShow; private GameMeter meterCpu, meterMemory, meterQuiet; private ModernList gameList; private FixBoard fixBoard; private TextLabel fixTitle, panelText; private ModernCheck panelOn; private CardPanel panelCard, fixCard; private FlowLayoutPanel panelFlow, gameActions;
+    private GameHero gameHero; private ModernButton gameSwitch, gameTweaks, panelFps, panelShow, fixShow; private GameMeter meterCpu, meterMemory, meterQuiet; private ModernList gameList; private FixBoard fixBoard; private TextLabel fixTitle, panelText; private ModernCheck panelOn; private CardPanel panelCard, fixCard; private Panel fixGap; private FlowLayoutPanel panelFlow, gameActions;
     private GameState game; private GameStats gameStats; private readonly System.Windows.Forms.Timer gameTimer = new System.Windows.Forms.Timer { Interval = 5000 }, meterTimer = new System.Windows.Forms.Timer { Interval = 1500 };
     private List<string> knownGames; private DateTime knownTime, notGameTime, gameSwept, fixTime; private string notGame = "", fpsFolder = "", fpsName = ""; private int gameSeen, fpsTried, modelTold, linkTried; private bool linkMine, fpsAuto; private List<FixRow> fixes = new List<FixRow>(); private long videoTotal = -1;
     private FrameLink frameLink; private DateTime frameLinkAt; private GamePanel gamePanel; private int gamePanelId = -1; private bool panelFree; private int panelForceId; private bool panelForceOn; private readonly List<GlobalHotKey> panelKeys = new List<GlobalHotKey>();
@@ -42,10 +42,10 @@ public sealed partial class MainWindow
         TextLabel icon = Maker.Label(((char)0xE9D9).ToString(), Font_("IconBig"), "accent", false); icon.Dock = DockStyle.Left; icon.Width = S(44); icon.TextAlign = ContentAlignment.MiddleLeft; TextLabel title = Maker.Label("Métricas en pantalla", Font_("Strong"), "", false); title.Dock = DockStyle.Top; title.Height = S(22);
         Maker.Stack(panelCard, new Control[] { icon, panelFlow, title, panelText }); panelCard.Resize += delegate { Maker.Compact(panelFlow, panelCard.Width - S(300), false); };
 
-        fixCard = Maker.Card(10, ""); fixCard.Dock = DockStyle.Top; fixCard.Height = S(96); fixCard.Padding = Pad(18, 12, 16, 12); Panel head = Maker.Box(DockStyle.Top, 40, ""); FlowLayoutPanel fixFlow = Maker.Flow(DockStyle.Right); fixShow = Button_("Ver detalle", 0xE8A5, ShowFixes, 0); fixFlow.Controls.Add(fixShow);
+        fixCard = Maker.Card(10, ""); fixCard.Dock = DockStyle.Top; fixCard.Height = S(96); fixCard.Padding = Pad(18, 12, 16, 12); Panel head = Maker.Box(DockStyle.Top, 40, ""); FlowLayoutPanel fixFlow = Maker.Flow(DockStyle.Right); fixShow = Button_("Ver detalle", 0xE8A5, ShowFixes, 0); fixFlow.Controls.AddRange(new Control[] { fixShow, Button_("Entendido", 0xE73E, HideFixes, 8) });
         fixTitle = Maker.Label("Qué arreglé y qué falta", Font_("Section"), "", false); fixTitle.Dock = DockStyle.Fill; fixTitle.TextAlign = ContentAlignment.MiddleLeft; fixTitle.AutoEllipsis = true; Maker.Stack(head, new Control[] { fixFlow, fixTitle });
         fixBoard = new FixBoard { Dock = DockStyle.Fill, Font = Font_("Body"), SmallFont = Font_("Small"), StrongFont = Font_("Strong"), DoneTitle = Idioma.T("Lo que arreglé"), LeftTitle = Idioma.T("Lo que falta"), DoneEmpty = Idioma.T("Todavía nada: se completa solo con el modo juego."), LeftEmpty = Idioma.T("Nada: está todo listo para jugar."), Notice = Idioma.T("Mirando cómo está la PC para jugar…") };
-        fixBoard.HeightWanted += delegate { fixCard.Height = fixCard.Padding.Vertical + head.Height + fixBoard.Wanted; }; fixBoard.Click += delegate { if (fixShow.Enabled) ShowFixes(); }; Maker.Stack(fixCard, new Control[] { head, fixBoard });
+        fixBoard.HeightWanted += delegate { fixCard.Height = fixCard.Padding.Vertical + head.Height + fixBoard.Wanted; }; fixBoard.Click += delegate { if (fixShow.Enabled) ShowFixes(); }; Maker.Stack(fixCard, new Control[] { head, fixBoard }); fixCard.Resize += delegate { Maker.Compact(fixFlow, fixCard.Width - S(260), false); }; fixGap = Maker.Box(DockStyle.Top, 8, ""); fixCard.Visible = fixGap.Visible = settings["ArreglosVistos"] == null;
 
         Panel bar = Maker.Box(DockStyle.Top, 44, ""); gameActions = Maker.Flow(DockStyle.Right); TextLabel note = Maker.Label("Los marcados activan el modo juego.", Font_("Body"), "muted", false); note.Dock = DockStyle.Fill; note.TextAlign = ContentAlignment.MiddleLeft; note.AutoEllipsis = true;
         ModernButton more = MenuButton("Más", 0xE713, 0, "Qué arreglé y qué falta…", new Action(ShowFixes), "Cerrar al jugar…", new Action(ShowGameClose), "¿Mi PC corre este juego?…", new Action(CheckGame), "Historial por juego…", new Action(() => OpenTool("historial")), "Copia de partidas…", new Action(() => OpenTool("partidas")), "Mover juegos entre discos…", new Action(() => OpenTool("mover")), "Ping por región…", new Action(TestRegions),
@@ -54,7 +54,7 @@ public sealed partial class MainWindow
         CardPanel card = Maker.Card(6, ""); card.Dock = DockStyle.Fill; gameList = List_(new[] { "Juego", "De dónde es", "Última vez", "Con modo juego" }, new[] { 330, 170, 130, 130 }, 3, 0, 10, 800); gameList.Columns[2].TextAlign = HorizontalAlignment.Right; gameList.Dock = DockStyle.Fill; gameList.CheckBoxes = true; gameList.MultiSelect = false; gameList.HideSelection = false; gameList.EmptyText = "Todavía no encontré juegos. Los voy sumando cuando los abras.";
         gameList.KeyDown += delegate(object sender, KeyEventArgs e) { if (e.KeyCode == Keys.Delete) { e.Handled = true; RemoveGame(); } };
         gameList.ItemChecked += delegate(object sender, ItemCheckedEventArgs e) { var row = e.Item.Tag as GameRow; if (filling_ || row == null || row.On == e.Item.Checked) return; row.On = e.Item.Checked; Games.Mark(folder, row.Path, row.On); Fresh(); }; card.Controls.Add(gameList);
-        Maker.Stack(info.Body, new Control[] { gameHero, Maker.Box(DockStyle.Top, 12, ""), GeminiCard("Juegos"), gemini["Juegos"].Gap, meters, Maker.Box(DockStyle.Top, 10, ""), fixCard, Maker.Box(DockStyle.Top, 8, ""), panelCard, Maker.Box(DockStyle.Top, 8, ""), bar, Maker.Box(DockStyle.Top, 6, ""), Maker.Box(DockStyle.Bottom, 12, ""), card }); PageScroll(info.Body, 110); info.Body.Resize += delegate { GameShape(); };
+        Maker.Stack(info.Body, new Control[] { gameHero, Maker.Box(DockStyle.Top, 12, ""), GeminiCard("Juegos"), gemini["Juegos"].Gap, meters, Maker.Box(DockStyle.Top, 10, ""), fixCard, fixGap, panelCard, Maker.Box(DockStyle.Top, 8, ""), bar, Maker.Box(DockStyle.Top, 6, ""), Maker.Box(DockStyle.Bottom, 12, ""), card }); PageScroll(info.Body, 110); info.Body.Resize += delegate { GameShape(); };
     }
     private void GameShape()
     {
@@ -105,10 +105,12 @@ public sealed partial class MainWindow
         int wait = fixes.Exists(one => one.Name == "Programa de IA abierto") ? 1 : 10; if (game != null || (!now && fixes.Count > 0 && (DateTime.Now - fixTime).TotalMinutes < wait)) { FixesShown(); return; }
         fixTime = DateTime.Now; bool apply = On("ModoJuego") && On("MedirFps"); List<string> fresh = new List<string>(); Quiet("arreglos-juego", () => new GameTuning(folder).Fixes(apply, out fresh), rows => { fixes = rows; FixesShown(); if (fresh.Count > 0) statusText.Text = "Preparé Windows para jugar: " + string.Join(", ", fresh.ConvertAll(Idioma.T)) + ". Se deshace desde Optimizar."; });
     }
+    // «Entendido» guarda el cartel. Vuelve solo si falta algo que todavía no viste; mientras tanto, está en «Más».
+    private void HideFixes() { Put("ArreglosVistos", FixRow.Seen(settings["ArreglosVistos"], fixes)); FixesShown(); statusText.Text = "Guardado: queda en «Más», y vuelve solo si falta algo nuevo."; }
     // Primero lo que hice yo; lo que ya venía bien va después.
     private void FixesShown()
     {
-        if (fixBoard == null) return; fixShow.Enabled = fixes.Count > 0; if (fixes.Count == 0) return; List<FixRow> done = fixes.FindAll(one => one.State == "Arreglado"), left = fixes.FindAll(one => one.State == "Falta"); done.AddRange(fixes.FindAll(one => one.State == "Bien")); fixTitle.Text = left.Count > 0 ? "Qué arreglé y qué falta" : "Todo listo para jugar";
+        if (fixBoard == null) return; bool news = FixRow.News(settings["ArreglosVistos"], fixes); Maker.Show(fixCard, news); Maker.Show(fixGap, news); fixShow.Enabled = fixes.Count > 0; if (fixes.Count == 0) return; List<FixRow> done = fixes.FindAll(one => one.State == "Arreglado"), left = fixes.FindAll(one => one.State == "Falta"); done.AddRange(fixes.FindAll(one => one.State == "Bien")); fixTitle.Text = left.Count > 0 ? "Qué arreglé y qué falta" : "Todo listo para jugar";
         Func<List<FixRow>, bool, string[]> of = (rows, name) => rows.ConvertAll(one => Idioma.T(name ? one.Name : one.Text)).ToArray(); fixBoard.SetRows(of(done, true), of(done, false), of(left, true), of(left, false));
     }
     private void ShowFixes()
@@ -133,7 +135,7 @@ public sealed partial class MainWindow
     }
     private void GameTick()
     {
-        if (quiet.Contains("juego") || quiet.Contains("fps") || IsDisposed) return;
+        if (quiet.Contains("fps") && !IsDisposed) SyncPanel(); if (quiet.Contains("juego") || quiet.Contains("fps") || IsDisposed) return;
         if (game != null)
         {
             if (GameBooster.PathOf(game.Id) != game.Path) { Quiet("juego", () => new GameMode(folder).Stop(), done => { game = null; SyncLink(); GamesShown(); if (done != null) statusText.Text = "Terminó " + done.Name + ": dejé todo como estaba."; GameOver(done); }); return; }
@@ -228,7 +230,7 @@ public sealed partial class MainWindow
         Quiet("fps-permiso", () => { string why; try { why = Raised.Ask(folder, "fps-permiso", new object[] { new Hashtable { { "Indice", 0 }, { "Ruta", place } } }).FirstOrDefault() ?? ""; } catch (Exception) { why = "No diste el permiso de Windows, así que no medí nada."; } if (why.Length > 0 && Directory.Exists(place)) File.WriteAllText(Path.Combine(place, "cancelar"), why); return true; }, made => { });
         Quiet("fps", () => { try { return auto_ ? FpsMeter.Measure(folder, place, true, 25, 150, 60) : FpsMeter.Measure(folder, place, false); } catch (Exception fault) { return new FpsAnswer { Why = fault.Message }; } finally { try { File.WriteAllText(Path.Combine(place, "terminar"), ""); } catch (Exception) { } } }, made =>
         {
-            fpsFolder = ""; game = null; GamesShown(); bool ok = made.Test != null; string text = ok ? FpsBook.Say(made.Test) : made.Why;
+            fpsFolder = ""; game = null; FpsMeter.Playing = 0; GamesShown(); bool ok = made.Test != null; string text = ok ? FpsBook.Say(made.Test) : made.Why;
             // Queda anotado por qué, en Diagnóstico y en el historial. Avisa una sola vez, cuando ya no va a insistir.
             if (fpsAuto && !ok) { if (FpsBook.Miss(folder, fpsName, text) < 3) return; text = fpsName + ": " + Idioma.T(text) + " " + Idioma.T("Probé tres veces: podés medirlo desde Diagnóstico."); }
             statusText.Text = text; Balloon(ok ? "Listo: medí los FPS" : "No pude medir los FPS", text, "Diagnóstico"); DiagnoseAgain();
@@ -375,10 +377,10 @@ public sealed partial class MainWindow
             };
             CardPanel field = Field_(box, 10, 7); field.SetBounds(S(x), S(298), S(198), S(34)); panel.Controls.AddRange(new Control[] { label, field }); x += 210;
         }
-        TextLabel hint = Maker.Label("Tocá un cuadro\ny apretá las teclas.", Font_("Small"), "muted", true); hint.Location = new Point(S(640), S(298)); panel.Controls.AddRange(new Control[] { hint, picture }); preview(); tips.SetToolTip(values["cpu-temp"], "Windows no da la temperatura del procesador ni los ventiladores del gabinete. La del procesador la tomo de MSI Afterburner o Core Temp, si están abiertos.");
+        TextLabel hint = Maker.Label("Tocá un cuadro\ny apretá las teclas.", Font_("Small"), "muted", true); hint.Location = new Point(S(640), S(298)); panel.Controls.AddRange(new Control[] { hint, picture }); preview(); tips.SetToolTip(values["cpu-temp"], "Windows no da la temperatura del procesador ni los ventiladores del gabinete. La del procesador la da mi lector, que se instala desde Rendimiento; sin él, la tomo de MSI Afterburner o Core Temp, si están abiertos.");
         // Una copia escondida mide mientras tanto, para mostrar al lado de cada dato lo que da en esta PC.
         PanelKeys(false); var probe = new GamePanel(0, new PanelLook(), frameLink, (float)screenScale) { Hushed = true, Probe = true }; var watch = new System.Windows.Forms.Timer { Interval = 1000 };
-        watch.Tick += delegate { Dictionary<string, double> data = probe.Last; if (data.Count > 0) foreach (var one in values) { string text = GamePanel.Format(data, one.Key); one.Value.Text = text.Length > 0 ? text : Array.IndexOf(panelFpsData, one.Key) >= 0 ? "al jugar" : one.Key == "cpu-temp" ? "con Afterburner" : "no la informa"; } }; watch.Start(); bool ok;
+        watch.Tick += delegate { Dictionary<string, double> data = probe.Last; if (data.Count > 0) foreach (var one in values) { string text = GamePanel.Format(data, one.Key); one.Value.Text = text.Length > 0 ? text : Array.IndexOf(panelFpsData, one.Key) >= 0 ? "al jugar" : one.Key == "cpu-temp" ? "con mi lector" : "no la informa"; } }; watch.Start(); bool ok;
         try { ok = Ask("Métricas en pantalla", "Se ven sobre el juego, en una ventana aparte que deja pasar los clics. Si no aparecen, poné el juego en «ventana sin bordes». Para los FPS, Windows te pide permiso una vez por sesión." + (On("ModoJuego") ? "" : " Para saber cuándo jugás, también activo el modo juego."), "Guardar", "Cancelar", panel, 850); } finally { watch.Dispose(); probe.Close(); probe.Dispose(); if (picture.Image != null) picture.Image.Dispose(); }
         if (!ok) { PanelKeys(true); return; } foreach (string name in new[] { "PanelJuego", "PanelEsquina", "PanelDatos", "PanelBarra", "PanelTamano", "PanelColor", "PanelFondo", "PanelTeclas", "TeclaActivar", "TeclaMostrar", "TeclaEsquina" }) Put(name, choice[name]); Put("PanelVisto", true); bool on_ = On("PanelJuego"); if (on_ && !On("ModoJuego")) EnableGames();
         string note = on_ ? "Listo: abrí un juego y vas a ver las métricas." : "Listo: no muestro las métricas."; if (on_ && WantsFps(settings)) { if (!StartLink()) note = "Muestro las métricas sin los FPS: no diste el permiso de Windows."; } else StopLink(); note = Idioma.T(note); List<string> taken = PanelKeys(true); if (taken.Count > 0) note += " " + Idioma.T("Otro programa ya usa " + string.Join(" y ", taken) + ": elegí otra tecla."); ClosePanel(); SyncPanel(); PanelCard_(); statusText.Text = note;
@@ -400,25 +402,34 @@ public sealed partial class MainWindow
     {
         if (game == null) { if (linkMine) { linkMine = false; if (!panelFree) StopLink(); } GameEyes.Close(); return; } if (frameLink != null || linkTried == game.Id || !On("MedirFps") || Raised.Prompts()) return; linkTried = game.Id; linkMine = StartLink(); if (linkMine) ClosePanel();
     }
-    private void ClosePanel() { if (gamePanel != null) { gamePanel.Close(); gamePanel.Dispose(); gamePanel = null; } gamePanelId = -1; }
+    private void ClosePanel() { if (gamePanel != null) { if (gamePanel.Alone) PanelHint(); gamePanel.Close(); gamePanel.Dispose(); gamePanel = null; } gamePanelId = -1; }
     // Lo elegido para todos, o lo del perfil del juego que está abierto. La tecla manda sobre el perfil hasta que termina la partida.
+    // En pantalla completa exclusiva las métricas pueden quedar tapadas: se dice cómo arreglarlo, una vez por juego.
+    private string panelPath = "";
+    private void PanelHint()
+    {
+        if (panelPath.Length == 0) return; var told = new List<object>(Data.Many(settings["PanelAvisado"])); if (told.Contains(panelPath)) return; told.Add(panelPath); Put("PanelAvisado", told.ToArray());
+        Balloon("Métricas en " + Games.NameOf(panelPath), "Si no las viste, poné el juego en «ventana sin bordes» desde sus opciones: usa la pantalla completa exclusiva y las puede tapar.", "Juegos");
+    }
+    private int PanelId { get { return game != null ? game.Id : FpsMeter.Playing; } }
+    private string PanelPath { get { return game != null ? game.Path : FpsMeter.Playing != 0 ? FpsMeter.PlayingPath : ""; } }
     private Hashtable PanelSettings()
     {
-        if (game == null) return settings; var made = new Hashtable(settings, StringComparer.CurrentCultureIgnoreCase); string own = GameProfile.Read(settings, game.Path).Panel; if (own.Length > 0) made["PanelJuego"] = own != "no"; if (own == "fps") made["PanelDatos"] = new[] { "fps", "fps-bajo" }; else if (own == "todas") made["PanelDatos"] = panelAll; if (panelForceId == game.Id) made["PanelJuego"] = panelForceOn; return made;
+        string path = PanelPath; if (path.Length == 0) return settings; var made = new Hashtable(settings, StringComparer.CurrentCultureIgnoreCase); string own = GameProfile.Read(settings, path).Panel; if (own.Length > 0) made["PanelJuego"] = own != "no"; if (own == "fps") made["PanelDatos"] = new[] { "fps", "fps-bajo" }; else if (own == "todas") made["PanelDatos"] = panelAll; if (panelForceId == PanelId) made["PanelJuego"] = panelForceOn; return made;
     }
     // En una partida siguen al juego. Con la tecla también se pueden ver sobre cualquier programa.
     private void SyncPanel()
     {
-        Hashtable now = PanelSettings(); int id = game != null && Yes_(now["PanelJuego"]) ? game.Id : panelFree ? 0 : -1; if (id == gamePanelId) return; ClosePanel(); if (id < 0) return;
-        if (frameLink == null && WantsFps(now) && !Raised.Prompts()) StartLink(); gamePanel = new GamePanel(id, Look_(now), frameLink, (float)screenScale); gamePanelId = id;
+        Hashtable now = PanelSettings(); int id = PanelId != 0 && Yes_(now["PanelJuego"]) ? PanelId : panelFree ? 0 : -1; if (id == gamePanelId) return; ClosePanel(); if (id < 0) return;
+        if (frameLink == null && WantsFps(now) && !Raised.Prompts()) StartLink(); gamePanel = new GamePanel(id, Look_(now), frameLink, (float)screenScale); gamePanelId = id; panelPath = PanelPath;
     }
     private void SwitchPanel()
     {
-        if (game != null && GameProfile.Read(settings, game.Path).Panel.Length > 0) { panelForceOn = !Yes_(PanelSettings()["PanelJuego"]); panelForceId = game.Id; SyncPanel(); PanelCard_(); return; } bool on = !On("PanelJuego"); Put("PanelJuego", on); if (on && !On("ModoJuego")) EnableGames();
+        if (PanelId != 0 && GameProfile.Read(settings, PanelPath).Panel.Length > 0) { panelForceOn = !Yes_(PanelSettings()["PanelJuego"]); panelForceId = PanelId; SyncPanel(); PanelCard_(); return; } bool on = !On("PanelJuego"); Put("PanelJuego", on); if (on && !On("ModoJuego")) EnableGames();
         // Sin una partida, se ven igual: así se nota que quedaron activadas.
-        panelFree = on && game == null; SyncPanel(); PanelCard_(); statusText.Text = on ? "Métricas activadas: se ven solas al abrir un juego." : "Métricas apagadas.";
+        panelFree = on && PanelId == 0; SyncPanel(); PanelCard_(); statusText.Text = on ? "Métricas activadas: se ven solas al abrir un juego." : "Métricas apagadas.";
     }
-    private void TogglePanel() { if (gamePanel != null && game != null) gamePanel.Toggle(); else { panelFree = !panelFree; SyncPanel(); } PanelCard_(); }
+    private void TogglePanel() { if (gamePanel != null && PanelId != 0) gamePanel.Toggle(); else { panelFree = !panelFree; SyncPanel(); } PanelCard_(); }
     private void MovePanel() { int at = Array.IndexOf(new[] { "arriba-izquierda", "arriba-derecha", "abajo-derecha", "abajo-izquierda" }, settings["PanelEsquina"] as string); Put("PanelEsquina", at < 0 ? "arriba-derecha" : new[] { "arriba-derecha", "abajo-derecha", "abajo-izquierda", "arriba-izquierda" }[at]); if (gamePanel != null) gamePanel.Apply(Look_(PanelSettings())); }
     // Las teclas andan también adentro del juego. Devuelve las que ya usa otro programa.
     private List<string> PanelKeys(bool on)

@@ -1,4 +1,9 @@
 ﻿# What changed in each version, for the app in English. The Spanish list is in Novedades.txt.
+## 3.2.1
+- In Games, "What I fixed and what's missing" has a "Got it" button: it puts the card away, and it comes back only if something new is missing. Meanwhile you find it under "More".
+- On-screen metrics show from the first session: before, they stayed hidden for the first few minutes while I compared FPS with and without game mode.
+- Metrics come from my own engine, also the processor temperature if you installed my reader in Performance. MSI Afterburner or Core Temp remain only as a backup.
+- FPS are more accurate: they count the last second instead of three, and if the game freezes the old number doesn't stay.
 ## 3.2.0
 - Stagger automatically, in Startup: I measure how heavy each program is when the PC starts and open the ones that slow it down the most later, one at a time. I decide based on your PC and what you use most. I don't touch what is needed from the beginning, and "See how heavy they are" tells you why.
 - It learns: if you open one before its turn, I move it up; if that happens often, it opens with Windows again. And if opening them later didn't make startup faster, I put them back.
