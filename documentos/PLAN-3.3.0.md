@@ -1,0 +1,86 @@
+# Plan de la 3.3.0: una sola etapa, una sola publicación
+
+Pedido del usuario del 2/1/2027: 22 funciones y 13 mejoras, todas en una única actualización, sin versiones intermedias. Parte de la 3.2.1. La 3.2.0 ya salió, así que el número es 3.3.0.
+
+**Estado:** aprobado por el usuario el 2/1/2027 y en marcha, en la rama `claude/3.3.0`.
+
+## Cómo se trabaja
+
+- Una rama, `claude/3.3.0`, desde `main`. Nada se publica hasta que esté todo.
+- Cada punto se cierra con lo mismo: código, prueba en Pester, textos en inglés, deshacer si cambia algo, y medición de memoria y procesador. Si la app gasta más, se corrige antes de seguir.
+- Nada nuevo queda abierto siempre: sigue habiendo un solo guardián. Lo pesado se abre a pedido o con la PC sin usar.
+- No se pierde ninguna función, animación ni ajuste guardado. Sin dependencias nuevas.
+
+## Lista de trabajo, en orden
+
+### Medir y corregir
+- [ ] Guardar los números de la 3.2.1: memoria, procesador, disco, apertura y arranque; en la bandeja, con la ventana abierta y con métricas.
+- [ ] Leer línea por línea lo que quedó sin revisar (lista en `PENDIENTES.md`) y corregir errores y código repetido.
+
+### Base liviana
+- [ ] 33 Mediciones compartidas: un solo lugar lee los sensores y reparte (`Sensors`, `LoadMeter`, `PerfMonitor`).
+- [ ] 30 Coordinador: una tarea pesada por vez, con prioridad y pausa. Reemplaza los relojes sueltos que se pueda.
+- [ ] 23 Consumo mínimo: al jugar, generar con IA, grabar, transmitir o renderizar. Al terminar, retoma de a poco.
+- [ ] 24 Autocontrol: la app se mide y baja su ritmo si se pasa de la meta.
+- [ ] 31 Análisis incremental: recordar lo ya revisado y mirar solo lo que cambió.
+- [ ] 32 Abrir cada herramienta recién cuando se usa y soltarla al salir.
+- [ ] 34 Mantenimiento sin uso: ya está; pasa al coordinador.
+
+### Registro de cambios, del que dependen varias
+- [ ] 1 ¿Qué cambió en mi PC? Ampliar `InstallBook`, `DatedChange` y `ChangeEffect`. Página Diagnóstico.
+- [ ] 12 Seguimiento de instalaciones: foto antes y después; lo usa `Desinstalar.cs`. Página Aplicaciones.
+- [ ] 3 Deshacer por sesión: agrupar `Restorer` por fecha y operación, y avisar si algo cambió después. Página Historial.
+- [ ] 6 Beneficio real y 29 Optimización adaptativa: medir antes y después, ofrecer volver atrás y no recomendar más lo que empeoró. Página Optimizar.
+- [ ] 27 Registro de fallos: cruzar `CrashBook` y `ErrorBook` con los cambios recientes. Página Diagnóstico.
+
+### Diagnóstico
+- [ ] 2 Liberar X GB: elegir la combinación de menor riesgo y separar lo liberado de lo que queda en cuarentena. Página Limpieza.
+- [ ] 4 Tirones: tiempos de cuadro de `LiveFrames` cruzados con procesador, placa, memorias, disco y programas. Página Juegos.
+- [ ] 7 ¿Por qué no se suspende? `powercfg` y el registro de Windows, a pedido.
+- [ ] 8 Internet bajo carga: respuesta en reposo, bajando y subiendo, a pedido; propone el límite de `UploadLimits`. Falta elegir el servidor.
+- [ ] 11 Conflictos: otros optimizadores, control de ventiladores, superposiciones y planes de energía.
+- [ ] 15 SSD: desgaste, escrituras, horas, temperaturas y errores, con su historia. Página Disco.
+- [ ] 19 Microcortes de audio: latencias DPC e ISR, a pedido y con permiso.
+- [ ] 25 Alertas de temperatura, sobre `HeatBook` y `Cooling`.
+- [ ] 26 Procesos descontrolados, sobre `LeakWatch`, `ChronicLoad` y `LoadDiary`.
+- [ ] 28 Panel de salud, en Inicio: junta lo anterior sin medir de nuevo.
+
+### IA y actividades
+- [ ] 5 Modo IA: detectar trabajo real, cola, memoria de video, evitar la suspensión y elegir qué hacer al terminar. A ese programa no se lo frena ni se lo cierra.
+- [ ] 10 Workflows de ComfyUI: modelos y nodos que faltan, y dónde están si se movieron. Herramientas.
+- [ ] 13 Perfiles: juego, IA, trabajo, grabación, videollamada, render, batería y mantenimiento. Si coinciden varias, manda una sola: el orden se define con pruebas.
+- [ ] 14 Consumo: la placa se mide; el resto se estima y se dice. El costo usa la tarifa que cargue la persona.
+- [ ] 17 Asistente local: Ollama y LM Studio, solo en la propia PC; el modelo se carga al preguntar.
+
+### Reparar y respaldar
+- [ ] 9 Reparar Windows: de a una, a pedido, comprobando el resultado.
+- [ ] 16 Verificar copias: comparar por suma y restaurar una muestra en una carpeta aparte.
+- [ ] 18 Informe técnico: HTML y JSON; PDF desde la impresión de Windows. Oculta datos personales.
+- [ ] 20 Preparar para formatear: programas por winget, controladores, partidas, ajustes, workflows y nodos, con verificación y guía de regreso.
+
+### Ajustar lo que ya hay
+- [ ] 21 y 22: revisar el escalonado solo y los consejos con datos de uso real.
+- [ ] Juegos, Limpieza, Optimizar y Diagnóstico: las mejoras de la lista del usuario. Solo entra lo que muestre una mejora medida.
+- [ ] Sin vaciar la memoria a la fuerza: Windows tiene que volver a leer todo del disco.
+
+### Cierre
+- [ ] 35 Segunda pasada de optimización.
+- [ ] Todas las suites, acá y en GitHub; actualización desde la 3.2.1; deshacer y restaurar.
+- [ ] Comparar sin la app, con la 3.2.1 y con la 3.3.0.
+- [ ] README, TRASPASO, PENDIENTES, web y capturas.
+- [ ] Firmar, publicar una sola vez y contar las PC.
+
+## Metas
+
+| Estado | Memoria | Procesador |
+|---|---|---|
+| Segundo plano | 15-25 MB | menos de 0,1 % |
+| Jugando sin métricas | 15-25 MB | menos de 0,2 % |
+| Ventana abierta, quieta | 50-80 MB | menos de 0,5 % |
+| Métricas de juego | 30-50 MB | menos de 1 % |
+
+Medido el 2/1/2027 con la 3.2.0 en la bandeja, recién abierta, 50 segundos: 23,5 MB en uso y 0,018 %.
+
+## Lo que necesita al usuario
+- Jugar unos minutos y generar imágenes con ComfyUI, con y sin la app.
+- Equipos con Windows 10, placa AMD o Intel, dos placas o portátil. Lo que no se pueda probar se publica marcado como «sin probar».
