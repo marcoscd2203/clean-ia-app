@@ -33,6 +33,7 @@ public sealed partial class MainWindow
             t("controladores", "Seguridad", "Controladores con problemas", "Revisar ahora", "drivers viejos dispositivos actualizar", "Qué piezas fallan y cuáles tienen un controlador de hace años, con el enlace a la página oficial. No instalo nada.", CheckDrivers),
             t("copia-controladores", "Seguridad", "Copia de controladores", "Copiar o reponer", "drivers respaldo backup reinstalar formatear windows", "Guarda en otro disco los controladores que no vienen con Windows, para reinstalar sin tener que buscarlos. Después los repone desde la misma copia.", ShowDriverCopy),
             t("borrado", "Seguridad", "Borrado seguro", "Elegir qué borrar", "triturar destruir archivos definitivo wipe shred", "Escribe encima de los archivos antes de borrarlos, para que sea mucho más difícil recuperarlos. En un SSD no se puede asegurar.", PickErase),
+            t("reparar", "Seguridad", "Reparar Windows", "Elegir qué reparar", "sfc dism chkdsk winsock errores arreglar internet iconos dañado", "Usa las herramientas de Windows para arreglar sus archivos, el disco, la conexión o los íconos. De a una, cuando vos querés, y te digo cómo quedó.", ShowRepair),
             t("ordenar", "Uso diario", "Ordenar Descargas y Escritorio", "Elegir la carpeta", "organizar archivos carpetas tipo fecha", "Agrupa los archivos sueltos por tipo o por mes. Ves todo antes de mover nada, y después se puede deshacer.", ShowTidy),
             t("tareas", "Uso diario", "Programar tareas", "Ver y agregar", "horario apagar suspender automatico hora", "Limpiar, revisar, copiar las partidas, suspender o apagar la PC a la hora que elijas.", () => { while (ShowChores()) { } }),
             t("sola", "Uso diario", "Lo que hice sola", "Ver el resumen", "resumen automatico piloto proxima limpieza que hizo", "Qué limpié, cerré, copié o ajusté sin que lo pidieras en los últimos 30 días, y cuándo toca la próxima limpieza.", ShowDeeds),
@@ -79,6 +80,14 @@ public sealed partial class MainWindow
             aiWait = null; SyncTools(); ToolsAgain(); if (wait.Then == "apagar") { PowerCount("Apagar", "Terminó la IA."); return; } if (wait.Then == "avisar") { SendNote("Terminó la IA", "No queda nada en la cola.", "ia"); return; }
             Quiet("cola-liberar", () => queues.Count(one => VideoRoom.Release(one.Id, one.Name)), freed => SendNote("Terminó la IA", freed > 0 ? "Liberé la memoria de video. El programa sigue abierto." : "No queda nada en la cola. No pude liberar la memoria de video.", "ia"));
         });
+    }
+    private void ShowRepair()
+    {
+        if (Wait_()) return; ModernList list = Told_(new[] { "Qué", "Tarda", "Cuándo sirve" }, new[] { 220, 110, 520 }, -1, 8, 870, 58); list.MultiSelect = false; RepairJob job = Repair.All[0]; foreach (RepairJob one in Repair.All) { ListViewItem row = Row_(Idioma.T(one.Name), one, Idioma.T(one.When)); Cell(row, one.Time, null, "Muted"); Cell(row, one.When, null, null); list.Items.Add(row); } list.Items[0].Selected = true;
+        list.SelectedIndexChanged += delegate { if (list.SelectedItems.Count > 0) job = (RepairJob)list.SelectedItems[0].Tag; };
+        if (!Ask("Reparar Windows", "Elegí una. Windows te pide permiso, y mientras tanto podés seguir usando la PC. No toca tus archivos.", "Reparar", "Cancelar", list, 920)) return;
+        Do("Reparando: " + Idioma.T(job.Name).ToLower() + "…", () => { if (job.Id == "iconos") return Repair.Icons(); try { return Raised.Ask(folder, "reparar", new object[] { new Hashtable { { "Indice", 0 }, { "Que", job.Id } } }).FirstOrDefault(); } catch (System.ComponentModel.Win32Exception) { return "no diste permiso"; } },
+            answer => { string said = Repair.Say(job, answer); Records.Log(folder, "Reparar Windows", job.Name, 0, said); statusText.Text = said; Tell(job.Name, said); });
     }
     private void ShowFlows()
     {

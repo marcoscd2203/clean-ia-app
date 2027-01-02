@@ -41,6 +41,7 @@ public static class DiskLives
     {
         double years = Years(life), daily = Daily(points); string text = "escribió " + Data.Size((long)life.Written) + "; " + life.Hours.ToString("N0") + " h prendido"; if (daily >= 0) text += "; " + Data.Size((long)daily) + " por día"; if (years > 10) text += "; a este ritmo le quedan más de 10 años"; else if (years >= 1) text += "; a este ritmo le quedan " + Convert.ToInt32(years) + " años o más de uso seguido"; else if (years >= 0) text += "; le queda menos de un año a este ritmo"; return text;
     }
+    public static int Hottest() { int most = 0; for (int i = 0; i < 8; i++) try { DiskLife one = Ask(i.ToString()); if (one != null) most = Math.Max(most, one.Heat); } catch (Exception) { } return most; }
     private static double Big(byte[] log, int at) { return BitConverter.ToUInt64(log, at) + BitConverter.ToUInt64(log, at + 8) * 18446744073709551616.0; }
     public static DiskLife Parse(byte[] log)
     {

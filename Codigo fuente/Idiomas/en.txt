@@ -15926,3 +15926,96 @@ en> Nothing left in the queue. I couldn't free the video memory.
 
 es>  modelos
 en>  models
+
+es> Archivos de Windows
+en> Windows files
+
+es> Errores raros, ventanas que no abren o Windows que se cierra solo. Compara cada archivo de Windows con el original y cambia los dañados.
+en> Odd errors, windows that won't open or Windows closing by itself. It compares every Windows file with the original and replaces the damaged ones.
+
+es> 10 a 30 min
+en> 10 to 30 min
+
+es> Errores del disco de Windows
+en> Windows drive errors
+
+es> Archivos que no se pueden abrir o copiar. Lo revisa sin reiniciar; si encuentra algo, Windows lo arregla en el próximo encendido.
+en> Files that can't be opened or copied. It checks without restarting; if it finds something, Windows fixes it at the next startup.
+
+es> 1 a 10 min
+en> 1 to 10 min
+
+es> Conexión a internet
+en> Internet connection
+
+es> Hay señal pero no abre páginas. Borra las direcciones guardadas y deja la conexión de Windows como de fábrica. Una VPN puede necesitar que la reinstales.
+en> There's a signal but pages won't open. It clears saved addresses and resets the Windows connection to its defaults. A VPN may need to be reinstalled.
+
+es> 1 min
+en> 1 min
+
+es> Íconos en blanco o cambiados
+en> Blank or wrong icons
+
+es> Los íconos se ven mal. Le pide a Windows que los arme de nuevo.
+en> Icons look wrong. It asks Windows to build them again.
+
+es> unos segundos
+en> a few seconds
+
+es> Windows no contestó
+en> Windows didn't answer
+
+es> No se pudo: {0}.
+en> It couldn't be done: {0}.
+
+es> Está sano: no hizo falta arreglar nada.
+en> It's healthy: nothing needed fixing.
+
+es> Encontró errores y los arregló.
+en> It found errors and fixed them.
+
+es> Había archivos dañados y los arregló. Reiniciá la compu para terminar.
+en> There were damaged files and it fixed them. Restart the computer to finish.
+
+es> Encontró errores. Reiniciá la compu para que Windows los arregle, y copiá antes lo importante.
+en> It found errors. Restart the computer so Windows can fix them, and copy anything important first.
+
+es> Quedaron archivos dañados que Windows no pudo arreglar solo. Suele hacer falta reinstalar Windows encima, sin perder tus cosas.
+en> Some damaged files remain that Windows couldn't fix on its own. Usually Windows has to be reinstalled over itself, without losing your things.
+
+es> Listo. Reiniciá la compu para terminar.
+en> Done. Restart the computer to finish.
+
+es> Windows terminó con un aviso ({0}). Probá de nuevo después de reiniciar.
+en> Windows finished with a warning ({0}). Try again after restarting.
+
+es> Un SSD se calentó
+en> An SSD got hot
+
+es> Llegó a {0} °C. Con ese calor se frena solo: dejale aire o ponele un disipador.
+en> It reached {0} °C. At that heat it slows itself down: give it air or fit a heatsink.
+
+es> Reparar Windows
+en> Repair Windows
+
+es> Elegir qué reparar
+en> Choose what to repair
+
+es> sfc dism chkdsk winsock errores arreglar internet iconos dañado
+en> sfc dism chkdsk winsock errors fix internet icons damaged
+
+es> Usa las herramientas de Windows para arreglar sus archivos, el disco, la conexión o los íconos. De a una, cuando vos querés, y te digo cómo quedó.
+en> Uses Windows' own tools to fix its files, the drive, the connection or the icons. One at a time, when you want, and I tell you how it went.
+
+es> Tarda
+en> Takes
+
+es> Cuándo sirve
+en> When it helps
+
+es> Elegí una. Windows te pide permiso, y mientras tanto podés seguir usando la PC. No toca tus archivos.
+en> Choose one. Windows asks for permission, and you can keep using the PC meanwhile. It doesn't touch your files.
+
+es> Reparando: {0}…
+en> Repairing: {0}…

@@ -319,8 +319,11 @@ public sealed partial class MainWindow
         }
         if (found.Count > 0) SlowBook.Add(folder, found);
     }
+    private DateTime driveHeat;
     private void HeatWarning()
     {
+        // Los SSD, cada diez minutos: pasados los 70 °C se frenan solos.
+        if ((DateTime.Now - driveHeat).TotalMinutes >= 10) { driveHeat = DateTime.Now; if (!Hushed() && (DateTime.Now - Read_.When(settings["UltimoAvisoSsd"])).TotalDays >= 3) Quiet("calor-ssd", DiskLives.Hottest, most => { if (most < 70) return; Put("UltimoAvisoSsd", DateTime.Now.ToString("o")); Balloon("Un SSD se calentó", "Llegó a " + most + " °C. Con ese calor se frena solo: dejale aire o ponele un disipador.", "Disco"); }); }
         if (heatNote == 0 || Hushed()) return; int heat = heatNote; heatNote = 0; DateTime last = Read_.When(settings["UltimoAvisoCalor"]); if ((DateTime.Now - last).TotalDays < 3) return; Put("UltimoAvisoCalor", DateTime.Now.ToString("o")); Balloon("La placa de video se calentó", "Llegó a " + heat + " °C. Limpiá los ventiladores y dejale aire.", "Diagnóstico");
     }
     private void LeakWarning() { if (Hushed()) return; foreach (Leaking one in Leaking.Read()) if (leaksTold.Add(one.Process)) { Balloon("Un programa no para de pedir memoria", one.Name + " ya usa " + Data.Size(one.Now) + ". Tocá para ver qué hacer.", "Diagnóstico"); return; } }

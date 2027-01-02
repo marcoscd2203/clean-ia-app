@@ -329,6 +329,16 @@ Describe 'Cuando termine la IA' {
     }
 }
 
+Describe 'Reparar Windows' {
+    It 'lee del registro de Windows cómo quedó: <want>' -ForEach @(
+        @{ want = 'sano'; log = "x [SR] Verifying 100 components`nx [SR] Verify complete`nx [SR] Repairing 0 components`nx [SR] Repair complete" }
+        @{ want = 'arreglado'; log = "x [SR] Verifying 1`nx [SR] Repairing corrupted file [ml:520]`nx [SR] Repair complete" }
+        @{ want = 'falta'; log = "x [SR] Verifying 1`nx [SR] Cannot repair member file [l:20]" }
+        @{ want = 'nada'; log = 'otra cosa' }
+    ) { [Repair]::Judge($log) | Should -Be $want }
+    It 'dice el resultado, también cuando no salió' { $j = [Repair]::All[0]; [Repair]::Say($j, 'ok|sano') | Should -Match 'sano'; [Repair]::Say($j, $null) | Should -Match 'No se pudo'; [Repair]::Say($j, 'no diste permiso') | Should -Match 'permiso'; { [Repair]::Run('formatear') } | Should -Throw }
+}
+
 Describe 'Liberar una cantidad' {
     BeforeAll { function New-Plan([hashtable]$sizes) { $list = New-Object 'Collections.Generic.List[DeepItem]'; foreach ($key in $sizes.Keys) { $x = New-Object DeepItem; $x.Id = $key; $x.Name = $key; $x.Bytes = [long]($sizes[$key] * 1GB); $list.Add($x) }; , $list }; function Get-On($plan) { (@($plan | Where-Object On | ForEach-Object Id) | Sort-Object) -join ',' } }
     It 'elige lo que llega con lo que menos sobra' { $p = New-Plan @{ a = 20; b = 6; c = 4.5; d = 3 }; [DeepClean]::Choose($p, [string[]]('a', 'b', 'c', 'd'), 10GB) | Should -Be 0; Get-On $p | Should -Be 'b,c' }

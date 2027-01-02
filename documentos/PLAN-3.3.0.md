@@ -41,8 +41,8 @@ Pedido del usuario del 2/1/2027: 22 funciones y 13 mejoras, todas en una única 
 - [x] (`Conflictos.cs`, solo avisa) 11 Conflictos: otros optimizadores, control de ventiladores, superposiciones y planes de energía.
 - [x] (`Discovida.cs`, NVMe sin permisos; SATA solo como administrador) 15 SSD: desgaste, escrituras, horas, temperaturas y errores, con su historia. Página Disco.
 - [ ] 19 Microcortes de audio: latencias DPC e ISR, a pedido y con permiso.
-- [ ] 25 Alertas de temperatura, sobre `HeatBook` y `Cooling`.
-- [ ] 26 Procesos descontrolados, sobre `LeakWatch`, `ChronicLoad` y `LoadDiary`.
+- [x] (placa y procesador ya estaban; sumado el SSD) 25 Alertas de temperatura, sobre `HeatBook` y `Cooling`.
+- [x] (ya estaba: `LeakWarning`, `SlowWatch` y `ChronicLoad` avisan) 26 Procesos descontrolados, sobre `LeakWatch`, `ChronicLoad` y `LoadDiary`.
 - [ ] 28 Panel de salud, en Inicio: junta lo anterior sin medir de nuevo.
 
 ### IA y actividades
@@ -53,7 +53,7 @@ Pedido del usuario del 2/1/2027: 22 funciones y 13 mejoras, todas en una única 
 - [ ] 17 Asistente local: Ollama y LM Studio, solo en la propia PC; el modelo se carga al preguntar.
 
 ### Reparar y respaldar
-- [ ] 9 Reparar Windows: de a una, a pedido, comprobando el resultado.
+- [x] (`Reparar.cs`; falta correrlo de verdad con permiso) 9 Reparar Windows: de a una, a pedido, comprobando el resultado.
 - [ ] 16 Verificar copias: comparar por suma y restaurar una muestra en una carpeta aparte.
 - [ ] 18 Informe técnico: HTML y JSON; PDF desde la impresión de Windows. Oculta datos personales.
 - [ ] 20 Preparar para formatear: programas por winget, controladores, partidas, ajustes, workflows y nodos, con verificación y guía de regreso.
