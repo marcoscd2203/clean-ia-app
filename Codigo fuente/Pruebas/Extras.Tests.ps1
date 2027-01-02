@@ -159,6 +159,33 @@ Describe 'Las métricas, con motor propio' {
     It 'si el juego deja de dibujar no queda el número viejo, y uno muy lento también se cuenta' { $now = [DateTime]::UtcNow.ToFileTimeUtc(); [LiveFrames]::Rate((New-Frames (@(1000 / 60) * 120) ($now - 25000000)), $now) | Should -Be 0; [Math]::Abs([LiveFrames]::Rate((New-Frames (@(200) * 20) $now), $now) - 5) | Should -BeLessThan 0.2 }
 }
 
+Describe 'Qué está haciendo la PC' {
+    BeforeAll { function New-Live($name, $cpu) { $x = New-Object LiveProgram; $x.Name = $name; $x.Title = $name; $x.Cpu = $cpu; $x }; function Get-Kind([object[]]$all, $cores = 12, $playing = $false, [string[]]$mic = @()) { [Activity]::Judge([LiveProgram[]]$all, $cores, $playing, $mic).Kind } }
+    BeforeEach { [Activity]::Forget() }
+    AfterAll { [Activity]::Forget() }
+    It 'reconoce <kind> con <name>' -ForEach @(@{ kind = 'ia'; name = 'python'; cpu = 7 }, @{ kind = 'ia'; name = 'ollama_llama_server'; cpu = 30 }, @{ kind = 'grabar'; name = 'obs64'; cpu = 4 }, @{ kind = 'render'; name = 'blender'; cpu = 60 }) { Get-Kind @((New-Live $name $cpu), (New-Live 'chrome' 3)) | Should -Be $kind }
+    It 'abierto sin trabajar no cuenta: <name>' -ForEach @(@{ name = 'python' }, @{ name = 'obs64' }, @{ name = 'blender' }) { Get-Kind @(New-Live $name 0.4) | Should -Be '' }
+    It 'un juego manda, y una llamada va antes que grabar' { Get-Kind @(New-Live 'python' 50) 12 $true | Should -Be 'juego'; Get-Kind @(New-Live 'obs64' 5) 12 $false 'Discord' | Should -Be 'llamada'; Get-Kind @(New-Live 'chrome' 1) 12 $false 'grabadora' | Should -Be '' }
+    It 'un pico suelto no la cambia, y para terminar espera tres miradas' {
+        $ia = New-Object Doing; $ia.Kind = 'ia'; $none = New-Object Doing; $at = Get-Date; [void][Activity]::Feed($none, $at); [Activity]::Feed($ia, $at).Kind | Should -Be ''; [Activity]::Feed($none, $at).Kind | Should -Be ''
+        [void][Activity]::Feed($ia, $at); [Activity]::Feed($ia, $at).Kind | Should -Be 'ia'; [Activity]::Hold($at.AddMinutes(5)) | Should -BeTrue; [Activity]::Hold($at.AddHours(13)) | Should -BeFalse; [void][Activity]::Feed($none, $at); [Activity]::Feed($none, $at).Kind | Should -Be 'ia'; [Activity]::Feed($none, $at).Kind | Should -Be ''; [Activity]::Hold($at) | Should -BeFalse
+    }
+    It 'la limpieza sola espera, salvo con el disco casi lleno' {
+        $ia = New-Object Doing; $ia.Kind = 'ia'; [void][Activity]::Feed($ia, (Get-Date)); foreach ($low in $false, $true) { $w = New-Object CleanWatch $low; $w.Busy = [Func[bool]] { $false }; $w.Idle = [Func[int]] { 9999 }; $w.Others = [Func[int]] { 0 }; $w.Go() | Should -Be $low; $w.Why | Should -Be $(if ($low) { '' } else { 'pesado' }) }
+    }
+    It 'lee quién usa el micrófono' {
+        $place = 'Software\NitroSweepPrueba-' + [Guid]::NewGuid().ToString('N'); try { foreach ($one in @('NonPackaged\C:#a#Discord.exe', 5, 0), @('NonPackaged\C:#a#viejo.exe', 5, 9), @('MSTeams_8wekyb3d8bbwe', 5, 0)) { $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey("$place\microphone\$($one[0])"); $key.SetValue('LastUsedTimeStart', [long]$one[1], 'QWord'); $key.SetValue('LastUsedTimeStop', [long]$one[2], 'QWord'); $key.Close() }; (@([Activity]::Mic($place)) | Sort-Object) -join ',' | Should -Be 'Discord,ms-teams' } finally { [Microsoft.Win32.Registry]::CurrentUser.DeleteSubKeyTree($place, $false) }
+    }
+}
+
+Describe 'La app se controla a sí misma' {
+    It 'si gasta de más mira menos seguido, y vuelve cuando se calma' {
+        $w = New-Object SelfWatch; $script:used = 0.0; $script:time = 0.0; function Step-Minutes($count, $share, $resting = $true) { foreach ($i in 1..$count) { $script:time += 60; $script:used += 60 * 12 * $share / 100; [void]$w.Add($used, $time, 12, $resting) } }
+        Step-Minutes 6 0.1; $w.Factor | Should -Be 1; Step-Minutes 5 3; $w.Factor | Should -Be 2; Step-Minutes 15 3; $w.Factor | Should -Be 4; Step-Minutes 10 0.1; $w.Factor | Should -Be 1; Step-Minutes 12 9 $false; $w.Factor | Should -Be 1
+    }
+    It 'lo pesado va de a uno y lo demás no espera' { [Turns]::IsHeavy('crecimiento') | Should -BeTrue; [Turns]::IsHeavy('analisis') | Should -BeFalse }
+}
+
 Describe 'Copia de controladores' {
     BeforeEach { if ([IO.Directory]::Exists($dataFolder)) { [IO.Directory]::Delete($dataFolder, $true) }; [void][IO.Directory]::CreateDirectory($dataFolder); $disk = Join-Path $TestDrive ([guid]::NewGuid().ToString('N')); $good = [Func[string, string]] { param($to) foreach ($n in 'video', 'red') { [void][IO.Directory]::CreateDirectory("$to\$n.inf_1"); [IO.File]::WriteAllText("$to\$n.inf_1\$n.inf", 'abc') }; '' } }
     It 'guarda, cuenta y deja las dos últimas' {

@@ -293,7 +293,7 @@ public sealed class CleanWatch
         if (Why.Length > 0) return false; DateTime now = Now(); if (now < next) return true; next = now.AddSeconds(1);
         try
         {
-            int idle = Idle(); if (!begun) { begun = true; away = idle >= 180; } if (Busy()) { Why = "juego"; return false; } if (!AutoClean.Keep(away, low, false, idle)) { Why = "volviste"; return false; }
+            int idle = Idle(); if (!begun) { begun = true; away = idle >= 180; } if (Busy()) { Why = "juego"; return false; } if (!low && Activity.Hold(now)) { Why = "pesado"; return false; } if (!AutoClean.Keep(away, low, false, idle)) { Why = "volviste"; return false; }
             // Con el disco casi lleno solo la para un juego: hacer lugar apura más.
             loaded = !low && Others() >= Heavy ? loaded + 1 : 0; if (loaded >= Times) { Why = "pesado"; return false; }
         }

@@ -86,6 +86,9 @@ public sealed partial class MainWindow
         autoTimer.Interval = 1800000; guardNext = DateTime.Now.AddMinutes(30); guardWork = false; if (working) return; Fresh(); Try_("espacio", () => Records.Free(folder, null));
         // Qué programas están abiertos: así sé cuáles usás. Queda solo en esta PC.
         Try_("uso", () => Watchman.Used(folder, null));
+        // Recién abierta no sé qué está haciendo la PC: lo miro antes de ponerme a trabajar.
+        if (Live && !Activity.Looked) { bool playing = game != null; Quiet("actividad", () => Activity.Look(playing), now_ => { autoTimer.Interval = 1000; }); if (!Activity.Looked) { autoTimer.Interval = 15000; return; } }
+        if (!Hushed() && Activity.Hold(DateTime.Now)) { autoTimer.Interval = 300000; guardIdle = guardNext = DateTime.Now.AddMinutes(30); return; }
         // Mientras jugás o presentás no limpio: el disco y la CPU son tuyos. Vuelvo a mirar en 30 minutos.
         if (Hushed()) { if (On("AutoLimpieza") && AutoClean.WasCut(new AutoClean(folder).Memory())) autoTimer.Interval = 300000; return; } DateTime now = DateTime.Now;
         // Hecha la vuelta, el guardián no necesita llamarme hasta dentro de un rato, o hasta que la PC quede libre y haya algo pendiente.
@@ -263,6 +266,13 @@ public sealed partial class MainWindow
         if (working || quiet.Count > 0) { trimTimer.Stop(); return; } try { if (Visible && Presence.IdleSeconds() < 2) return; } catch (Exception) { } trimTimer.Stop(); try { if (Visible) Frugal.Collect(); else Frugal.Trim(); } catch (Exception) { }
     }
     // En la bandeja cualquier reloj puede volver a traer la memoria: se mira cada minuto y se devuelve cada 5, como mucho.
+    // Cada minuto: qué está haciendo la PC y cuánto gasto yo. Las dos cosas salen de lo que ya se mide.
+    private readonly SelfWatch selfWatch = new SelfWatch();
+    private void OwnPace()
+    {
+        int factor = selfWatch.Add(!Visible && !working && quiet.Count == 0 && game == null), every = 120000 * factor; if (sleepTimer.Interval != every) sleepTimer.Interval = every; if (!Live || exiting) return;
+        bool playing = game != null || fpsFolder.Length > 0 && FpsMeter.Playing != 0; Quiet("actividad", () => Activity.Look(playing), now => { });
+    }
     private void OwnMemory()
     {
         if (Visible || trimTimer.Enabled || DateTime.Now < trimNext) return; bool large; using (Process me = Process.GetCurrentProcess()) large = me.WorkingSet64 >= 83886080 || me.PrivateMemorySize64 >= 157286400; if (!large) return; trimNext = DateTime.Now.AddMinutes(5); Trim();

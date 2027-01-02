@@ -19,9 +19,9 @@ Pedido del usuario del 2/1/2027: 22 funciones y 13 mejoras, todas en una única 
 
 ### Base liviana
 - [ ] 33 Mediciones compartidas: un solo lugar lee los sensores y reparte (`Sensors`, `LoadMeter`, `PerfMonitor`).
-- [ ] 30 Coordinador: una tarea pesada por vez, con prioridad y pausa. Reemplaza los relojes sueltos que se pueda.
-- [ ] 23 Consumo mínimo: al jugar, generar con IA, grabar, transmitir o renderizar. Al terminar, retoma de a poco.
-- [ ] 24 Autocontrol: la app se mide y baja su ritmo si se pasa de la meta.
+- [ ] (en parte: lo pesado va de a uno, `Turns`) 30 Coordinador: una tarea pesada por vez, con prioridad y pausa. Reemplaza los relojes sueltos que se pueda.
+- [ ] (en parte: limpieza, tareas y actualización esperan; `Ritmo.cs`) 23 Consumo mínimo: al jugar, generar con IA, grabar, transmitir o renderizar. Al terminar, retoma de a poco.
+- [x] (`SelfWatch`) 24 Autocontrol: la app se mide y baja su ritmo si se pasa de la meta.
 - [ ] 31 Análisis incremental: recordar lo ya revisado y mirar solo lo que cambió.
 - [ ] 32 Abrir cada herramienta recién cuando se usa y soltarla al salir.
 - [ ] 34 Mantenimiento sin uso: ya está; pasa al coordinador.

@@ -1791,6 +1791,8 @@ public static class ProcessBoard
     // La última lectura, y cuántas van: así la página sabe si hay algo nuevo.
     public static LiveProgram[] Last { get { lock (gate) return last; } }
     public static int Turn { get { return turn; } }
+    // Segundos desde la última lectura.
+    public static double Age { get { lock (gate) return beforeAt == DateTime.MinValue ? double.MaxValue : (DateTime.UtcNow - beforeAt).TotalSeconds; } }
 
     // Mide aparte, sin hacer esperar a la ventana.
     public static void RefreshAsync()

@@ -17,7 +17,7 @@ public sealed partial class MainWindow
     // Trabajos callados: no bloquean la ventana ni muestran progreso, y si fallan no dicen nada.
     private void Quiet<T>(string name, Func<T> work, Action<T> done)
     {
-        if (!quiet.Add(name)) return; var by = new Thread(() => { try { Frugal.BeginBackground(); } catch (Exception) { } T made = default(T); bool ok = false; try { made = work(); ok = true; } catch (Exception why) { Fault("tarea " + name, why); } Back(() => { quiet.Remove(name); if (ok) Try_("tarea " + name + ", al terminar", () => done(made)); }); }) { IsBackground = true, Priority = ThreadPriority.BelowNormal }; by.SetApartmentState(ApartmentState.MTA); by.Start();
+        if (!quiet.Add(name)) return; var by = new Thread(() => { try { Frugal.BeginBackground(); } catch (Exception) { } T made = default(T); bool ok = false; try { made = Turns.Run(name, work); ok = true; } catch (Exception why) { Fault("tarea " + name, why); } Back(() => { quiet.Remove(name); if (ok) Try_("tarea " + name + ", al terminar", () => done(made)); }); }) { IsBackground = true, Priority = ThreadPriority.BelowNormal }; by.SetApartmentState(ApartmentState.MTA); by.Start();
     }
 
     private Banner_ Strip(string id, string title, int glyph, string text, ModernButton button, bool shown, Control before = null)
