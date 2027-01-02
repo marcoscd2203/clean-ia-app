@@ -265,6 +265,18 @@ Describe 'Deshacer por sesión' {
     }
 }
 
+Describe 'La vida del SSD' {
+    It 'lee lo que contesta el disco' {
+        $log = New-Object byte[] 512; [BitConverter]::GetBytes([uint16]310).CopyTo($log, 1); $log[3] = 100; $log[5] = 8; [BitConverter]::GetBytes([uint64]66000000).CopyTo($log, 48); [BitConverter]::GetBytes([uint64]22704).CopyTo($log, 128); $l = [DiskLives]::Parse($log)
+        "$($l.Heat) $($l.Wear) $($l.Hours) $([math]::Round($l.Written / 1e12, 1)) $($l.Warns)" | Should -Be "37 8 22704 $(33.8) False"; [DiskLives]::Parse((New-Object byte[] 512)) | Should -BeNullOrEmpty
+    }
+    It 'calcula cuánto le queda, y no inventa con poco uso' { $l = New-Object DiskLife; $l.Wear = 50; $l.Hours = 8766; [DiskLives]::Years($l) | Should -Be 1; $l.Wear = 1; [DiskLives]::Years($l) | Should -Be -1 }
+    It 'guarda un punto por día y saca lo escrito por día' {
+        $l = New-Object DiskLife; $l.Written = 1e12; $t = Get-Date; $a = [DiskLives]::Add($null, $l, $t.AddDays(-10)); [DiskLives]::Daily([DiskLives]::Points($a.ToArray())) | Should -Be -1
+        $l.Written = 1.1e12; $a = [DiskLives]::Add($a.ToArray(), $l, $t); $l.Written = 1.2e12; $a = [DiskLives]::Add($a.ToArray(), $l, $t); $a.Count | Should -Be 2; [math]::Round([DiskLives]::Daily([DiskLives]::Points($a.ToArray())) / 1e9) | Should -Be 20
+    }
+}
+
 Describe 'Liberar una cantidad' {
     BeforeAll { function New-Plan([hashtable]$sizes) { $list = New-Object 'Collections.Generic.List[DeepItem]'; foreach ($key in $sizes.Keys) { $x = New-Object DeepItem; $x.Id = $key; $x.Name = $key; $x.Bytes = [long]($sizes[$key] * 1GB); $list.Add($x) }; , $list }; function Get-On($plan) { (@($plan | Where-Object On | ForEach-Object Id) | Sort-Object) -join ',' } }
     It 'elige lo que llega con lo que menos sobra' { $p = New-Plan @{ a = 20; b = 6; c = 4.5; d = 3 }; [DeepClean]::Choose($p, [string[]]('a', 'b', 'c', 'd'), 10GB) | Should -Be 0; Get-On $p | Should -Be 'b,c' }

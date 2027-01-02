@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -29,7 +30,7 @@ public static class WinQuery
 }
 
 // ---------------------------------------------------------------- Los discos
-public sealed class DiskState { public string Id = "", Name = "", Kind = "", State = ""; public long Bytes; public List<string> Letters = new List<string>(), Notes = new List<string>(); public int? Wear, Heat; }
+public sealed class DiskState { public string Id = "", Name = "", Kind = "", State = ""; public long Bytes; public List<string> Letters = new List<string>(), Notes = new List<string>(); public int? Wear, Heat; public DiskLife Life; public List<LifePoint> Past = new List<LifePoint>(); }
 public sealed class DriveState { public string Letter = "", Name = "", Kind = "", Volume = "", Advice = "", Text = ""; public long Bytes, Free; public int Health, Broken = -1; public DateTime? Last; }
 
 public static class Disks
@@ -63,6 +64,8 @@ public static class Disks
                 });
             }
             catch (Exception) { }
+            // Sin permisos, el propio disco lo dice si es NVMe.
+            try { one.Life = DiskLives.Ask(id); } catch (Exception) { } if (one.Life != null) { if (one.Wear == null) one.Wear = one.Life.Wear; if (one.Heat == null) one.Heat = one.Life.Heat; if (one.Life.Warns && one.State == "Bien") { one.State = "Atención"; one.Notes.Add("el disco avisa que algo anda mal"); } if (one.Life.Errors > 0) one.Notes.Add(one.Life.Errors + " errores que no pudo corregir"); }
             if (one.Wear >= 90 && one.State == "Bien") { one.State = "Atención"; one.Notes.Add("desgaste del " + one.Wear + " %"); } found.Add(one);
         }
         return found;
@@ -71,8 +74,9 @@ public static class Disks
     // Mide la salud y dice qué discos empeoraron desde la última vez.
     public static List<DiskState> Update(string folder, out List<DiskState> worse)
     {
-        string file = Path.Combine(folder, "salud.json"); var before = Data.Read(file)["Estados"] as Hashtable ?? new Hashtable(); List<DiskState> disks = Health(); worse = disks.FindAll(one => (one.State == "Atención" || one.State == "Mal") && before[one.Name] as string != one.State);
-        var states = new Hashtable(); foreach (DiskState one in disks) states[one.Name] = one.State; Data.Update(file, all => new Hashtable { { "Fecha", DateTime.Now.ToString("o") }, { "Estados", states } }); return disks;
+        string file = Path.Combine(folder, "salud.json"); Hashtable saved = Data.Read(file); var before = saved["Estados"] as Hashtable ?? new Hashtable(); List<DiskState> disks = Health(); worse = disks.FindAll(one => (one.State == "Atención" || one.State == "Mal") && before[one.Name] as string != one.State);
+        var states = new Hashtable(); foreach (DiskState one in disks) states[one.Name] = one.State; var lives = saved["Vida"] as Hashtable ?? new Hashtable(); foreach (DiskState one in disks) if (one.Life != null) { string key = one.Name + " " + one.Id; List<Hashtable> past = DiskLives.Add(lives[key], one.Life, DateTime.Now); lives[key] = past.ToArray<object>(); one.Past = DiskLives.Points(lives[key]); }
+        Data.Update(file, all => new Hashtable { { "Fecha", DateTime.Now.ToString("o") }, { "Estados", states }, { "Vida", lives } }); return disks;
     }
 
     // Unidades internas que Windows sabe optimizar, y cuándo lo hizo por última vez. Las USB quedan afuera.

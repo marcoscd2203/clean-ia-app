@@ -15680,3 +15680,33 @@ en> Undo checked
 
 es> Listo: deshice lo que marcaste. Reiniciá la compu para terminar.
 en> Done: I undid what you checked. Restart the PC to finish.
+
+es> el disco avisa que algo anda mal
+en> the disk warns that something is wrong
+
+es> {0} errores que no pudo corregir
+en> {0} errors it couldn't correct
+
+es> escribió {0}; {1} h prendido
+en> wrote {0}; on for {1} h
+
+es> ; {0} por día
+en> ; {0} per day
+
+es> ; a este ritmo le quedan más de 10 años
+en> ; at this rate it has more than 10 years left
+
+es> ; a este ritmo le quedan {0} años o más de uso seguido
+en> ; at this rate it has {0} or more years of continuous use left
+
+es> ; le queda menos de un año a este ritmo
+en> ; less than a year left at this rate
+
+es> Vida
+en> Life
+
+es> Escrito
+en> Written
+
+es> Lo que Windows sabe de cada disco. Si uno dice «Atención» o «Mal», copiá lo importante a otro lado cuanto antes. En los discos que no son NVMe, el desgaste y la temperatura solo aparecen si me abrís como administrador.
+en> What Windows knows about each disk. If one says “Warning” or “Bad”, copy what matters somewhere else as soon as possible. On disks that aren't NVMe, wear and temperature only appear if you open me as administrator.
