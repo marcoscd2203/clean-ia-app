@@ -1,6 +1,6 @@
 ﻿# Pendientes de NitroSweep PC Optimizer (antes Clean IA App)
 
-Actualizado el **1/1/2027**. Versión publicada: **3.0.2** (1/1, 18:48); la **3.0.3** está en `main`, firmada y sin publicar; la **3.1.0**, que la incluye, en la rama `claude/funciones-3.1`. El contexto general está
+Actualizado el **1/1/2027**. Versión publicada: **3.1.0** (1/1, 21:57), con la página web y sus seis capturas al día. La 3.0.3 no salió suelta: va adentro. El contexto general está
 en [`TRASPASO.md`](TRASPASO.md).
 
 **Pruebas (29/12):** el usuario confirmó que ya probó todas las funciones de las versiones anteriores a la 2.33.0. Esas casillas están marcadas
