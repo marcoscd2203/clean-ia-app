@@ -374,7 +374,13 @@ public sealed class GameHealth
     }
 }
 public sealed class HeavyOne { public string Process = "", Name = "", Path = ""; public bool Mine; public double Cpu; }
-public sealed class FixRow { public string State = "", Name = "", Text = "", Who = ""; }
+public sealed class FixRow
+{
+    public string State = "", Name = "", Text = "", Who = "";
+    // Lo que faltaba cuando dijiste «Entendido», con lo de las veces anteriores. Sin nada guardado, el cartel se ve siempre.
+    public static object[] Seen(object before, List<FixRow> rows) { var all = new List<object>(Data.Many(before)); foreach (FixRow one in rows) if (one.State == "Falta" && !all.Contains(one.Name)) all.Add(one.Name); return all.ToArray(); }
+    public static bool News(object seen, List<FixRow> rows) { if (seen == null) return true; var all = new List<object>(Data.Many(seen)); return rows.Exists(one => one.State == "Falta" && !all.Contains(one.Name)); }
+}
 public sealed class TuneAnswer
 {
     public string Name = "", State = ""; public int Fps, Before; public bool Bad; public List<string> Causes = new List<string>(), Done = new List<string>(), Undone = new List<string>(); public List<HeavyOne> Limit = new List<HeavyOne>();
@@ -486,13 +492,15 @@ public static class FpsMeter
     public static readonly bool[] Order = { false, true, true, false };
     // Corre callado mientras la persona abre el juego. Se mide el modo juego entero, menos cerrar programas.
     // auto: la primera vez que se juega a algo, sin que nadie la pida. El modo juego queda puesto mientras espera a que empiece la partida.
+    // El juego que se está midiendo: mientras tanto la ventana no tiene una partida, pero las métricas se ven igual.
+    public static volatile int Playing; public static volatile string PlayingPath = "";
     public static FpsAnswer Measure(string folder, string place, bool auto, int part = 25, int warm = 40, int patience = 1500, int settle = 8)
     {
         string cancel = Path.Combine(place, "cancelar"); Func<string, FpsAnswer> stop = text => { try { File.WriteAllText(cancel, ""); } catch (Exception) { } return new FpsAnswer { Why = text }; }; Func<FpsAnswer> reason = () => { string text = ""; try { text = File.ReadAllText(cancel); } catch (Exception) { } return new FpsAnswer { Why = text.Length > 0 ? text : "Cancelaste la medición." }; };
         Stopwatch clock = Stopwatch.StartNew(); List<string> known = Games.Known(); int seen = 0, me = Process.GetCurrentProcess().Id; GameBooster.Front game = null; var mode = new GameMode(folder);
         while (game == null) { if (File.Exists(cancel)) return reason(); if (clock.Elapsed.TotalSeconds > patience) return stop("No abriste ningún juego, así que no medí nada."); Thread.Sleep(3000); GameBooster.Front front = GameBooster.Foreground(); if (!string.IsNullOrEmpty(front.Path) && front.Id != me && Games.Is(front.Path, front.FullScreen, Options.Read(folder), known)) { if (seen == front.Id) game = front; else seen = front.Id; } else seen = 0; }
         // El menú y la carga no cuentan.
-        if (auto) mode.Start(game.Id, game.Path, true); Thread.Sleep(1000 * warm); string recording = Path.Combine(place, "grabando"); File.WriteAllText(Path.Combine(place, "empezar"), ""); for (int i = 0; i < 40 && !File.Exists(recording); i++) Thread.Sleep(500); if (File.Exists(cancel)) return reason(); if (!File.Exists(recording)) return stop("Windows no dejó medir: falta el permiso."); var parts = new List<KeyValuePair<bool, DateTime[]>>();
+        PlayingPath = game.Path; Playing = game.Id; if (auto) mode.Start(game.Id, game.Path, true); Thread.Sleep(1000 * warm); string recording = Path.Combine(place, "grabando"); File.WriteAllText(Path.Combine(place, "empezar"), ""); for (int i = 0; i < 40 && !File.Exists(recording); i++) Thread.Sleep(500); if (File.Exists(cancel)) return reason(); if (!File.Exists(recording)) return stop("Windows no dejó medir: falta el permiso."); var parts = new List<KeyValuePair<bool, DateTime[]>>();
         try
         {
             foreach (bool on in Order)

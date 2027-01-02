@@ -1,6 +1,6 @@
 ﻿# Traspaso del proyecto NitroSweep PC Optimizer (antes «Clean IA App» y «Limpiador de IA»)
 
-Estado al **2/1/2027**, con la mudanza a C# terminada y publicada (3.0.0), la 3.0.1 con las correcciones de la revisión la 3.0.2 con el modo juego medido, y la 3.1.0 con cuatro funciones nuevas, que incluye la 3.0.3, y la 3.1.1 con «Aplicar recomendados»: **para seguir, empezá por la sección 0 de `PENDIENTES.md`**. Documento para seguir el trabajo desde otra cuenta u otra sesión de Claude sin perder
+Estado al **2/1/2027**, con la mudanza a C# terminada y publicada (3.0.0), la 3.0.1 con las correcciones de la revisión la 3.0.2 con el modo juego medido, y la 3.1.0 con cuatro funciones nuevas, que incluye la 3.0.3, la 3.1.1 con «Aplicar recomendados» y la 3.2.0 con el escalonado que decide solo: **para seguir, empezá por la sección 0 de `PENDIENTES.md`**. Documento para seguir el trabajo desde otra cuenta u otra sesión de Claude sin perder
 nada. Leelo entero antes de tocar algo; después, [`PENDIENTES.md`](PENDIENTES.md) (bugs, pruebas sin hacer y plan)
 y [`README.md`](../README.md) (qué hace la app, para el usuario final).
 
@@ -372,7 +372,16 @@ usuarios. No hay forma de frenarlo después.
 - La espera la hace la versión instalada, no la nueva: el arreglo se nota recién en la actualización que sigue a la 2.10.1.
 - GitHub da 60 consultas por hora sin cuenta a cada conexión. Si se agotan, la app espera 15 minutos y vuelve a probar: pasó con la 2.10.1. Al probar, usar `gh` (con cuenta) y no `Invoke-RestMethod` a su API.
 
-### 3.2.0: escalonado que decide solo, limpieza que se retoma y consejos (2/1/2027)
+### 3.2.1: «Entendido» y métricas con motor propio (2/1/2027)
+
+- **«Entendido» en el cartel de Juegos:** `HideFixes` guarda en `ArreglosVistos` lo que faltaba. Vuelve solo si falta algo nuevo (`FixRow.News`); mientras tanto sigue en «Más».
+- **Por qué no se veían las métricas:** durante la primera medición de FPS (unos 6 minutos) `game` es null y el panel no se abría. Ahora `FpsMeter.Playing` y `PlayingPath` dicen qué juego se mide, y `PanelId`/`PanelPath` los usan.
+- **Pantalla completa exclusiva:** una ventana encima puede no verse. `GamePanel.Alone` lo detecta y, al cerrar el juego, avisa una vez por juego (`PanelAvisado`).
+- **Motor propio, decisión del usuario:** nada de dibujar ni contar a través de RivaTuner (se probó y se sacó). La temperatura del procesador sale primero de nuestro lector (`Sensors.Own`, `BoardFans`); Afterburner y Core Temp, solo de respaldo.
+- **FPS:** `LiveFrames.Rate` cuenta el último segundo hasta la última imagen (hasta 3 s si hay menos de diez) y da 0 a los 2 s sin imágenes.
+- **Comparado en la PC del usuario, 32 s:** la placa coincide con `nvidia-smi`; temperatura del procesador 49,6 contra 49,1 de Afterburner; uso 11,4 contra 10,8 %. La memoria de video cuenta también la reservada, como Afterburner. La velocidad del procesador es el promedio de los núcleos, como el Administrador de tareas. Los FPS se probaron con tiempos armados, no con un juego.
+
+### 3.2.0: escalonado que decide solo, limpieza que se retoma y consejos (publicada el 2/1/2027, 6:02)
 
 Tres pedidos del usuario, con una condición: que la app siga liviana. Nada mide cosas nuevas ni agrega procesos: todo sale de los archivos que ya se guardaban.
 

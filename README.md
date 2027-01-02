@@ -165,7 +165,7 @@ Antes de jugar podés ver el **ping por región** y si **tu PC corre un juego**,
 | Ctrl+Shift+F10 | Las muestran u ocultan |
 | Ctrl+Shift+F11 | Las cambian de esquina |
 
-Para contar los FPS, Windows pide permiso una vez por sesión. La temperatura del procesador se ve si está abierto MSI Afterburner o Core Temp: Windows no la informa por su cuenta.
+Para contar los FPS, Windows pide permiso una vez por sesión. Las mediciones son de la propia app. La temperatura del procesador la da su lector, que se instala desde Rendimiento; sin él, se toma de MSI Afterburner o Core Temp si están abiertos. Si un juego en pantalla completa exclusiva tapa las métricas, ponelo en «ventana sin bordes».
 
 ### 💽 Disco, historial y salud
 

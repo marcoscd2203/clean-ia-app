@@ -270,14 +270,21 @@ public sealed class LiveFrames : IDisposable
     public double Low() { lock (times) return Worst(recent, DateTime.UtcNow.ToFileTimeUtc()); }
     public void Clear() { lock (times) { foreach (var queue in times) queue.Clear(); recent.Clear(); } }
 
-    // Imágenes por segundo de los últimos dos segundos. Windows entrega los sucesos de a tandas: se cuenta por su hora, no por cuándo llegan.
+    // Imágenes por segundo del último segundo, hasta la última imagen que llegó: Windows entrega los sucesos de a tandas, así que se cuenta por su hora.
+    // Con menos de diez imágenes se mira hasta tres segundos, para que un juego muy lento no salte de un número a otro.
     public static double Rate(Queue<long> queue, long now)
     {
         const long second = 10000000;
-        while (queue.Count > 0 && now - queue.Peek() > 3 * second) queue.Dequeue();
-        if (queue.Count < 3) return 0;
-        long first = queue.Peek(), last = first; foreach (long time in queue) last = Math.Max(last, time);
-        return last - first < second / 4 ? 0 : (queue.Count - 1) * (double)second / (last - first);
+        while (queue.Count > 0 && now - queue.Peek() > 5 * second) queue.Dequeue();
+        if (queue.Count < 3) return 0; long[] all = queue.ToArray(); Array.Sort(all); long last = all[all.Length - 1];
+        // Dejó de dibujar: no se sigue mostrando el número de antes.
+        if (now - last > 2 * second) return 0;
+        foreach (long span in new[] { second, 3 * second })
+        {
+            int from = all.Length - 1; while (from > 0 && last - all[from - 1] <= span) from--; int gaps = all.Length - 1 - from; long wide = last - all[from];
+            if (gaps >= 10 || span > second) return gaps < 2 || wide < second / 4 ? 0 : gaps * (double)second / wide;
+        }
+        return 0;
     }
 
     // Los FPS del 1 % de imágenes más lentas del último medio minuto: los tirones que el promedio esconde.
@@ -386,7 +393,7 @@ public sealed class Sensors : IDisposable
         data["cpu-uso"] = meter.Cpu();
         // Abrir los contadores de Windows puede tardar segundos la primera vez: la velocidad se suma después de mostrar lo demás.
         double mhz = started ? Speed() : 0; started = true; if (mhz > 0) data["cpu-mhz"] = mhz;
-        double heat = CpuHeat(); if (heat > 0) data["cpu-temp"] = heat;
+        double heat = Own ? OwnHeat() : 0; if (heat <= 0) heat = CpuHeat(); if (heat > 0) data["cpu-temp"] = heat;
         var memory = new Memory { Length = (uint)Marshal.SizeOf(typeof(Memory)) };
         if (GlobalMemoryStatusEx(ref memory)) { data["ram-uso"] = memory.Load; data["ram-gb"] = (memory.Total - memory.Free) / 1073741824.0; data["ram-total"] = memory.Total / 1073741824.0; }
         if (!nvidia || !Nvidia(data)) Other(data);
@@ -496,6 +503,13 @@ public sealed class Sensors : IDisposable
             return 0;
         }
         catch (Exception) { noSpeed = true; return 0; }
+    }
+
+    // La del lector propio, el mismo de los ventiladores. Mientras se mira se lo mantiene despierto; si se lo deja de llamar, se cierra solo.
+    public volatile bool Own; private DateTime woke = DateTime.MinValue; private bool noOwn;
+    private double OwnHeat()
+    {
+        if (noOwn) return 0; if ((DateTime.Now - woke).TotalSeconds >= 5) { woke = DateTime.Now; if (!BoardFans.Wake()) { noOwn = true; return 0; } } double heat; BoardFans.Read(BoardFans.Map, out heat); return heat;
     }
 
     // Windows no informa la temperatura del procesador y leerla pide instalar un controlador. Si está abierto un programa que ya la mide, se usa la suya.
@@ -608,6 +622,8 @@ public sealed class GamePanel : Form
     // La copia escondida de la configuración: mide, pero no le cambia a la otra qué juego mirar.
     public volatile bool Probe;
     public bool Painted { get; private set; }
+    // El juego maneja la pantalla él solo (pantalla completa exclusiva): una ventana encima no siempre se ve.
+    public volatile bool Alone;
     public Dictionary<string, double> Last = new Dictionary<string, double>();
 
     // game en 0: se ve sobre cualquier programa, y los FPS son los del que esté adelante.
@@ -615,7 +631,7 @@ public sealed class GamePanel : Form
     {
         Game = game; this.zoom = zoom; Link = link;
         FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual; TopMost = true; AutoScaleMode = AutoScaleMode.None; Text = "NitroSweep";
-        Apply(look);
+        sensors.Own = Array.IndexOf(look.Items, "cpu-temp") >= 0; Apply(look);
         IntPtr made = Handle; // El reloj trabaja en otro hilo: necesita la ventana creada.
         timer = new System.Threading.Timer(delegate { if (Interlocked.Exchange(ref working, 1) == 1) return; try { Tick(); } catch { } finally { working = 0; Align(); } }, null, 100, 1000);
     }
@@ -699,6 +715,7 @@ public sealed class GamePanel : Form
         if (ended) return;
         int front = GameBooster.Foreground().Id, game = Game; bool show = !Hushed && (game == 0 || front == game);
         if (Link != null && !Probe) Link.Target = game != 0 ? game : front;
+        if (show && game != 0 && !Alone && Presence.OwnsScreen()) Alone = true;
         var data = sensors.Read(Link); data["hora"] = Math.Floor(DateTime.Now.TimeOfDay.TotalSeconds) / 60; var next = Cells(data, look.Items);
         if (!ended && !IsDisposed) BeginInvoke((Action)delegate { if (ended) return; Last = data; wanted = show; SetRows(next); Place(); });
     }
