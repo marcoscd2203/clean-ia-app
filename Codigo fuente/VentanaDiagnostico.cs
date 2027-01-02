@@ -271,8 +271,8 @@ public sealed partial class MainWindow
 
     private void SaveReport()
     {
-        if (findings == null) { statusText.Text = "Esperá a que termine la revisión."; return; } string path; using (var pick = new SaveFileDialog { Filter = Idioma.T("Texto (*.txt)|*.txt"), FileName = Idioma.T("Informe de la PC.txt") }) { if (pick.ShowDialog(this) != DialogResult.OK) return; path = pick.FileName; }
-        List<Finding> rows = findings; Do("Armando el informe…", () => { File.WriteAllText(path, ErrorBook.Report(folder, version, rows, Hardware.Read()), new System.Text.UTF8Encoding(true)); return true; }, made => { statusText.Text = "Guardé el informe. Saqué tu usuario y el nombre de la PC; dale una leída antes de mandarlo."; OpenPlace(path); });
+        if (findings == null) { statusText.Text = "Esperá a que termine la revisión."; return; } string path; using (var pick = new SaveFileDialog { Filter = Idioma.T("Texto (*.txt)|*.txt") + "|" + Idioma.T("Informe técnico") + " (*.html)|*.html|" + Idioma.T("Datos") + " (*.json)|*.json", FileName = Idioma.T("Informe de la PC") }) { if (pick.ShowDialog(this) != DialogResult.OK) return; path = pick.FileName; }
+        List<Finding> rows = findings; Do("Armando el informe…", () => { string end = Path.GetExtension(path).ToLowerInvariant(); File.WriteAllText(path, end == ".html" ? TechReport.Page(TechReport.Gather(folder, version, rows)) : end == ".json" ? Data.Write(TechReport.Gather(folder, version, rows)) : ErrorBook.Report(folder, version, rows, Hardware.Read()), new System.Text.UTF8Encoding(end != ".json")); return true; }, made => { statusText.Text = "Guardé el informe. Saqué tu usuario y el nombre de la PC; dale una leída antes de mandarlo."; OpenPlace(path); });
     }
 
     // ---- Volver todo como estaba

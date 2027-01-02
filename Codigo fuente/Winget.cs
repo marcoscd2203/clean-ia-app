@@ -41,6 +41,9 @@ public static class Winget
         return found;
     }
 
+    // La lista de lo instalado, para reponerla en otra instalación de Windows.
+    public static void Export(string file) { int code; Run(string.Join(" ", "export", "-o", "\"" + file + "\"", "--source", "winget", "--accept-source-agreements", "--disable-interactivity"), out code); if (code != 0 && !File.Exists(file)) throw new InvalidOperationException("winget no pudo armar la lista (código " + code + ")."); }
+
     public static List<WingetApp> Upgrades() { int code; return Table(Run("upgrade --include-unknown --accept-source-agreements --disable-interactivity", out code), 4).FindAll(one => one.Id.IndexOf("CleanIA", StringComparison.OrdinalIgnoreCase) < 0); }
 
     // Busca los programas que se quitaron. Exact: el nombre es el mismo.

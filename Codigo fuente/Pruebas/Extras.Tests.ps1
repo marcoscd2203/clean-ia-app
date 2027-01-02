@@ -356,6 +356,24 @@ Describe 'Verificar copias' {
     It 'un archivo que cambiaste de verdad no es un daño' { [void][CopyCheck]::Check($case, $null); foreach ($d in 'de', 'copia') { [IO.File]::WriteAllText("$vault\$d\a.txt", 'otra version'); [IO.File]::SetLastWriteTime("$vault\$d\a.txt", $when.AddDays(1)) }; [CopyCheck]::Check($case, $null).Ok | Should -BeTrue }
 }
 
+Describe 'Preparar para formatear e informe técnico' {
+    BeforeAll { $script:trip = Join-Path ([IO.Path]::GetTempPath()) "viaje-$([guid]::NewGuid().ToString('N').Substring(0, 8))"; foreach ($p in 'datos', 'disco', 'guardadas\Juego uno') { [void][IO.Directory]::CreateDirectory("$trip\$p") }; [IO.File]::WriteAllText("$trip\guardadas\Juego uno\a.sav", 'partida') }
+    AfterAll { if ($trip -like '*\viaje-*') { Remove-Item -LiteralPath $trip -Recurse -Force } }
+    It 'guarda, verifica y después repone solo donde no hay nada' {
+        [IO.File]::WriteAllText("$trip\datos\ajustes.json", "{""InstalacionesIA"":{""Fecha"":""$([DateTime]::Now.ToString('o'))"",""Lista"":[]}}"); $roots = New-Object SaveRoots; foreach ($f in 'Saved', 'Local', 'Low', 'Roaming', 'Documents', 'Steam', 'Ubisoft') { $roots.$f = "$trip\nada" }; $roots.Saved = "$trip\guardadas"; $disk = New-Object CopyDrive; $disk.Unit = "$trip\disco\"; $disk.Free = 100GB
+        $export = [Action[string]] { param($file) [IO.File]::WriteAllText($file, '{"Sources":[{"SourceDetails":{"Name":"winget"},"Packages":[{"PackageIdentifier":"Mozilla.Firefox"},{"PackageIdentifier":"malo & calc"}]}]}') }
+        $bag = [Luggage]::Pack("$trip\datos", $disk, (New-Object 'Collections.Generic.List[AppInfo]'), $false, $null, [DateTime]::Now, $export, $roots)
+        @($bag.Steps | Where-Object State -ne 'Listo' | ForEach-Object { "$($_.Id): $($_.Detail)" }) -join ';' | Should -Be ''; $discs = New-Object 'Collections.Generic.List[CopyDrive]'; $discs.Add($disk); $back = [Luggage]::All($discs); $back.Count | Should -Be 1; $back[0].Saves.Count | Should -Be 1; @([Luggage]::Packages($back[0]) | ForEach-Object Id) | Should -Be 'Mozilla.Firefox'
+        [IO.File]::ReadAllText($bag.Guide) | Should -Match 'Partidas guardadas|Saved games'; ($back[0].PutSaves("$trip\datos", $null) -join ',') | Should -Be '0,1,0'; Remove-Item -LiteralPath "$trip\guardadas\Juego uno" -Recurse -Force; ($back[0].PutSaves("$trip\datos", $null) -join ',') | Should -Be '1,0,0'; [IO.File]::ReadAllText("$trip\guardadas\Juego uno\a.sav") | Should -Be 'partida'
+    }
+    It 'las rutas sirven aunque el usuario nuevo se llame distinto' { $at = [Environment]::GetFolderPath('LocalApplicationData') + '\Juego'; [Luggage]::Loose($at) | Should -Be '%LOCALAPPDATA%\Juego'; [Luggage]::Fixed('%LOCALAPPDATA%\Juego') | Should -Be $at }
+    It 'el informe no lleva tu usuario ni el nombre de la PC, y se puede leer como datos' {
+        $row = New-Object Finding; $row.Id = 'calor'; $row.Name = 'Temperatura'; $row.State = 'Bien'; $row.Result = "en $([Environment]::GetFolderPath('UserProfile'))\x <b> de $([Environment]::MachineName)"; $mine = New-Object Finding; $mine.Id = 'juegos'; $mine.Name = 'privado-xyz'; $rows = New-Object 'Collections.Generic.List[Finding]'; $rows.Add($row); $rows.Add($mine)
+        $data = [TechReport]::Gather("$trip\datos", '9.9', $rows); $json = [Data]::Write($data); $page = [TechReport]::Page($data); foreach ($text in $json, $page) { $text | Should -Not -Match "(?i)(?<!\w)($([regex]::Escape([Environment]::UserName))|$([regex]::Escape([Environment]::MachineName)))(?!\w)"; $text | Should -Not -Match 'privado-xyz' }
+        $page | Should -Match '&lt;b&gt;'; ($json | ConvertFrom-Json).Programa | Should -Be 'NitroSweep 9.9'
+    }
+}
+
 Describe 'Liberar una cantidad' {
     BeforeAll { function New-Plan([hashtable]$sizes) { $list = New-Object 'Collections.Generic.List[DeepItem]'; foreach ($key in $sizes.Keys) { $x = New-Object DeepItem; $x.Id = $key; $x.Name = $key; $x.Bytes = [long]($sizes[$key] * 1GB); $list.Add($x) }; , $list }; function Get-On($plan) { (@($plan | Where-Object On | ForEach-Object Id) | Sort-Object) -join ',' } }
     It 'elige lo que llega con lo que menos sobra' { $p = New-Plan @{ a = 20; b = 6; c = 4.5; d = 3 }; [DeepClean]::Choose($p, [string[]]('a', 'b', 'c', 'd'), 10GB) | Should -Be 0; Get-On $p | Should -Be 'b,c' }

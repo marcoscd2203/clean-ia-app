@@ -55,8 +55,8 @@ Pedido del usuario del 2/1/2027: 22 funciones y 13 mejoras, todas en una única 
 ### Reparar y respaldar
 - [x] (`Reparar.cs`; falta correrlo de verdad con permiso) 9 Reparar Windows: de a una, a pedido, comprobando el resultado.
 - [x] (`Verificar.cs`; partidas, carpetas y controladores) 16 Verificar copias: comparar por suma y restaurar una muestra en una carpeta aparte.
-- [ ] 18 Informe técnico: HTML y JSON; PDF desde la impresión de Windows. Oculta datos personales.
-- [ ] 20 Preparar para formatear: programas por winget, controladores, partidas, ajustes, workflows y nodos, con verificación y guía de regreso.
+- [x] (`TechReport` en `Equipaje.cs`) 18 Informe técnico: HTML y JSON; PDF desde la impresión de Windows. Oculta datos personales.
+- [x] (`Luggage` en `Equipaje.cs`; falta probar el regreso en un Windows recién instalado) 20 Preparar para formatear: programas por winget, controladores, partidas, ajustes, workflows y nodos, con verificación y guía de regreso.
 
 ### Ajustar lo que ya hay
 - [ ] 21 y 22: revisar el escalonado solo y los consejos con datos de uso real.

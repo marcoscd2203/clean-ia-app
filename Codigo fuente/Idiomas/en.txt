@@ -16097,3 +16097,231 @@ en> They can be read and the sample was restored correctly.
 
 es> Las que dicen «Mirar» no son de fiar: hacé una copia nueva, y si se repite, cambiá de disco.
 en> The ones marked “Check” can't be trusted: make a new copy, and if it happens again, change the drive.
+
+es> winget no pudo armar la lista (código {0}).
+en> winget couldn't build the list (code {0}).
+
+es> Equipo
+en> Computer
+
+es> Memorias
+en> Memory modules
+
+es> Lugar
+en> Slot
+
+es> Espacio
+en> Space
+
+es> Revisión
+en> Check
+
+es> Fallas
+en> Failures
+
+es> Errores de la app
+en> App errors
+
+es> Informe técnico
+en> Technical report
+
+es> Guardando: {0}…
+en> Saving: {0}…
+
+es> Windows no pudo armar la lista para reinstalar. Quedó la lista de nombres.
+en> Windows couldn't build the reinstall list. The list of names was saved.
+
+es> {0} se pueden volver a instalar solos. Los demás están en la lista de nombres.
+en> {0} can be reinstalled automatically. The rest are in the list of names.
+
+es> Partidas guardadas
+en> Saved games
+
+es> No encontré partidas en esta PC.
+en> I didn't find any saved games on this PC.
+
+es> Copiadas y verificadas: {0}.
+en> Copied and verified: {0}.
+
+es> Sin copiar
+en> Not copied
+
+es> Workflows: {0}. Nodos anotados: {1}. Los modelos no se copian: quedó la lista con su tamaño.
+en> Workflows: {0}. Nodes noted: {1}. Models aren't copied: a list with their sizes was saved.
+
+es> Ajustes de NitroSweep
+en> NitroSweep settings
+
+es> Guardados, con lo aprendido.
+en> Saved, with what was learned.
+
+es> No se pudieron guardar.
+en> They couldn't be saved.
+
+es> Copiados: {0}.
+en> Copied: {0}.
+
+es> Preparar para formatear
+en> Prepare for a reinstall
+
+es> Guía de regreso.html
+en> Guía de regreso.html
+
+es> Copiada el {0}
+en> Copied on {0}
+
+es> Qué quedó guardado
+en> What was saved
+
+es> Carpetas tuyas en el disco de Windows
+en> Your folders on the Windows drive
+
+es> Antes de formatear
+en> Before formatting
+
+es> Copiá las carpetas de arriba que digan «Sin copiar». Esta herramienta no las copia.
+en> Copy the folders above marked “Not copied”. This tool doesn't copy them.
+
+es> Fijate que tus navegadores tengan la sincronización activada, o exportá los favoritos y las contraseñas.
+en> Check that sync is on in your browsers, or export your bookmarks and passwords.
+
+es> Anotá las licencias de los programas pagos y cerrá la sesión en los que limitan la cantidad de PC.
+en> Write down the licences of paid programs and sign out of those that limit the number of PCs.
+
+es> Si usás verificación en dos pasos, comprobá que podés entrar desde otro dispositivo.
+en> If you use two-step verification, check that you can sign in from another device.
+
+es> Si el disco está cifrado con BitLocker, guardá la clave de recuperación: está en tu cuenta de Microsoft.
+en> If the drive is encrypted with BitLocker, save the recovery key: it's in your Microsoft account.
+
+es> Desconectá este disco antes de instalar Windows, así no lo borrás por error.
+en> Disconnect this drive before installing Windows so you don't erase it by mistake.
+
+es> Después de instalar Windows
+en> After installing Windows
+
+es> Conectate a internet y dejá que Windows Update termine.
+en> Connect to the internet and let Windows Update finish.
+
+es> Conectá este disco e instalá NitroSweep desde su página.
+en> Connect this drive and install NitroSweep from its website.
+
+es> Entrá a Herramientas, «Preparar para formatear», y elegí «Ya formateé: reponer».
+en> Go to Tools, “Prepare for a reinstall”, and choose “Already reinstalled: restore”.
+
+es> Reponé primero los controladores, después los programas y al final las partidas.
+en> Restore the drivers first, then the programs and finally the saves.
+
+es> Instalá a mano lo que no esté en winget: los nombres están en programas.txt.
+en> Install by hand whatever isn't in winget: the names are in programas.txt.
+
+es> ComfyUI: instalalo, copiá la carpeta «user» de acá y bajá los nodos de nodos.txt.
+en> ComfyUI: install it, copy the “user” folder from here and download the nodes in nodos.txt.
+
+es> Guía de regreso
+en> Return guide
+
+es> Sources
+en> Sources
+
+es> Reponiendo las partidas de {0}…
+en> Restoring the saves of {0}…
+
+es> Partidas repuestas
+en> Saves restored
+
+es> reinstalar windows formateo mudanza lista programas guia winget reponer equipaje
+en> reinstall windows format move program list guide winget restore
+
+es> Guarda en otro disco la lista de programas, las partidas, los controladores, tus ajustes y los workflows, con una guía de regreso. Después de reinstalar, los repone. No formatea nada.
+en> Saves the program list, saved games, drivers, your settings and workflows to another drive, with a return guide. After reinstalling, it restores them. It doesn't format anything.
+
+es> Tiene que guardarse en otro disco, porque el de Windows se borra. Conectá uno externo o un pendrive y volvé a entrar.
+en> It has to be saved to another drive, because the Windows one gets erased. Connect an external drive or a USB stick and come back.
+
+es> Guardar todo antes de formatear
+en> Save everything before formatting
+
+es> Ya formateé: reponer
+en> Already reinstalled: restore
+
+es> Guardar en
+en> Save to
+
+es> Copiarlos también (pide permiso)
+en> Copy them too (asks for permission)
+
+es> No copiarlos
+en> Don't copy them
+
+es> Reponer de
+en> Restore from
+
+es> No borro ni formateo nada. Tus documentos, fotos y descargas no entran: la guía te dice cuáles siguen sin copia.
+en> I don't delete or format anything. Your documents, photos and downloads aren't included: the guide tells you which still have no copy.
+
+es> Ese lugar se puede borrar
+en> That place could be erased
+
+es> Está en el mismo disco que Windows. Si al formatear borrás el disco entero, se pierde también esto.
+en> It's on the same drive as Windows. If you erase the whole drive when formatting, this is lost too.
+
+es> Guardar igual
+en> Save anyway
+
+es> Guardando…
+en> Saving…
+
+es> Listo: quedó todo guardado en {0}.
+en> Done: everything was saved to {0}.
+
+es> Guardé lo que se pudo: mirá qué falta antes de formatear.
+en> I saved what I could: check what's missing before formatting.
+
+es> Quedó todo guardado y verificado. La guía tiene lo que falta hacer a mano.
+en> Everything was saved and verified. The guide has what's left to do by hand.
+
+es> Algo no se guardó. No formatees hasta resolver lo que dice «Falta».
+en> Something wasn't saved. Don't format until you sort out what says “Missing”.
+
+es> Abrir la guía
+en> Open the guide
+
+es> Los controladores
+en> The drivers
+
+es> Los programas
+en> The programs
+
+es> Reponer los programas
+en> Restore the programs
+
+es> Los instalo de a uno con winget, en su última versión. Algunos piden permiso.
+en> I install them one by one with winget, in their latest version. Some ask for permission.
+
+es> Instalar los marcados
+en> Install the ticked ones
+
+es> Las partidas
+en> The saves
+
+es> Reponiendo las partidas…
+en> Restoring the saves…
+
+es> Reponer las partidas
+en> Restore the saves
+
+es> Repuestas: {0}. Ya había otras y no las toqué: {1}. Con problemas: {2}.
+en> Restored: {0}. Others were already there and I left them alone: {1}. With problems: {2}.
+
+es> Los ajustes de NitroSweep
+en> NitroSweep settings
+
+es> Qué reponer
+en> What to restore
+
+es> Reponer después de formatear
+en> Restore after reinstalling
+
+es> De a una cosa por vez, en este orden. Podés volver a entrar cuando quieras.
+en> One thing at a time, in this order. You can come back whenever you like.
