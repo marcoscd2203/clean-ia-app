@@ -80,8 +80,8 @@ Describe 'Límite de subida' {
     # Cambia Windows de verdad: solo en las máquinas descartables de GitHub.
     It 'Windows recibe la regla, la cambia y la saca' -Skip:($env:GITHUB_ACTIONS -ne 'true') {
         $path = 'C:\Carpeta con espacio\prueba.exe'; $name = [UploadLimits]::NameOf($path); $read = { @(Get-NetQosPolicy | Where-Object Name -eq $name) }
-        [UploadLimits]::Set($path, 5); $rule = & $read; $rule.Count | Should -Be 1; $rule[0].AppPathNameMatchCondition | Should -Be $path; [long]$rule[0].ThrottleRateAction | Should -Be 5000000
-        [UploadLimits]::Set($path, 1); $rule = & $read; $rule.Count | Should -Be 1; [long]$rule[0].ThrottleRateAction | Should -Be 1000000; [UploadLimits]::Set($path, 0); (& $read).Count | Should -Be 0
+        [UploadLimits]::Set($path, 5); $rule = @(& $read); $rule.Count | Should -Be 1; $rule[0].AppPathNameMatchCondition | Should -Be $path; [long]$rule[0].ThrottleRateAction | Should -Be 5000000
+        [UploadLimits]::Set($path, 1); $rule = @(& $read); $rule.Count | Should -Be 1; [long]$rule[0].ThrottleRateAction | Should -Be 1000000; [UploadLimits]::Set($path, 0); @(& $read).Count | Should -Be 0
     }
 }
 
