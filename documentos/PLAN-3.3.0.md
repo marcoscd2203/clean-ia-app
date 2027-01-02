@@ -61,6 +61,8 @@ Pedido del usuario del 2/1/2027: 22 funciones y 13 mejoras, todas en una única 
 ### Ajustar lo que ya hay
 - [ ] 21 y 22: revisar el escalonado solo y los consejos con datos de uso real.
 - [ ] Juegos, Limpieza, Optimizar y Diagnóstico: las mejoras de la lista del usuario. Solo entra lo que muestre una mejora medida.
+- [x] Limpieza más rápida, pedido del usuario: `DeleteBatch` borra de a cuatro. 4000 archivos: de 813-854 ms a 235-301 ms en la prueba de laboratorio, con casi el mismo procesador.
+- [x] Navegadores que vuelven como estaban (`AppDoor`), pedido del usuario. Tres pestañas de Edge, comprobado. Falta una extensión real, varios perfiles y Firefox de verdad.
 - [ ] Sin vaciar la memoria a la fuerza: Windows tiene que volver a leer todo del disco.
 
 ### Cierre

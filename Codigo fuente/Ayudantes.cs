@@ -790,6 +790,22 @@ public static class FileTools
         }
     }
 
+    private static void DeleteBatch(List<FileInfo> files, DeleteResult result)
+    {
+        if (files.Count < 8) foreach (FileInfo file in files) DeleteOne(file, result);
+        else
+        {
+            var fault = new Exception[1];
+            System.Threading.Tasks.Parallel.ForEach(files, new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Math.Min(4, Environment.ProcessorCount / 2)) }, () => new DeleteResult(), (file, state, own) =>
+            {
+                try { DeleteOne(file, own); } catch (Exception error) { lock (fault) if (fault[0] == null) fault[0] = error; state.Stop(); }
+                return own;
+            }, own => { lock (result) { result.Bytes += own.Bytes; result.Files += own.Files; result.Failed += own.Failed; if (result.FirstError == null) result.FirstError = own.FirstError; } });
+            if (fault[0] != null) { files.Clear(); throw fault[0]; }
+        }
+        files.Clear();
+    }
+
     // Se pregunta antes de cada archivo, solo en el hilo que lo puso: una caché de miles de archivos también se puede cortar a la mitad.
     [ThreadStatic] public static Func<bool> Go;
 
@@ -809,6 +825,7 @@ public static class FileTools
         DateTime limit = DateTime.UtcNow.AddDays(-minAgeDays);
         var folders = new Stack<DirectoryInfo>();
         var visited = new List<DirectoryInfo>();
+        var batch = new List<FileInfo>();
         folders.Push(new DirectoryInfo(root));
         while (folders.Count > 0)
         {
@@ -826,10 +843,13 @@ public static class FileTools
                 var file = (FileInfo)child;
                 if ((file.Attributes & FileAttributes.System) != 0) continue;
                 if (minAgeDays > 0 && file.LastWriteTimeUtc > limit) continue;
-                if (Go != null && !Go()) return result;
-                DeleteOne(file, result);
+                // Borra de a cuatro a la vez, en tandas chicas. Si hay que cortar, termina la tanda y para.
+                if (Go != null && !Go()) { DeleteBatch(batch, result); return result; }
+                batch.Add(file);
+                if (batch.Count >= 64) DeleteBatch(batch, result);
             }
         }
+        DeleteBatch(batch, result);
         // Quita subcarpetas vacías, nunca la raíz de la caché.
         for (int index = visited.Count - 1; index > 0; index--)
         {

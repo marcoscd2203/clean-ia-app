@@ -290,6 +290,17 @@ Describe 'Si un cambio empeoró' {
     }
 }
 
+Describe 'Borrar rápido' {
+    It 'borra todo lo que puede, cuenta bien y respeta lo que está en uso y los enlaces' {
+        $d = Join-Path ([IO.Path]::GetTempPath()) "rapido-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+        try {
+            foreach ($s in 1..5) { [void][IO.Directory]::CreateDirectory("$d\c\$s"); foreach ($i in 1..120) { [IO.File]::WriteAllText("$d\c\$s\$i.tmp", '1234') } }; [IO.File]::SetAttributes("$d\c\2\7.tmp", 'ReadOnly'); [void][IO.Directory]::CreateDirectory("$d\afuera"); [IO.File]::WriteAllText("$d\afuera\mio.txt", 'x'); & "$env:SystemRoot\System32\cmd.exe" /d /c mklink /J "$d\c\enlace" "$d\afuera" | Out-Null
+            $open = [IO.File]::Open("$d\c\3\50.tmp", 'Open', 'Read', 'ReadWrite, Delete'); try { $r = [FileTools]::DeleteFiles("$d\c", 0) } finally { $open.Dispose() }
+            "$($r.Files) $($r.Bytes) $($r.Failed)" | Should -Be '599 2396 1'; $r.FirstError | Should -Match '50\.tmp'; [IO.File]::Exists("$d\c\3\50.tmp") | Should -BeTrue; [IO.File]::Exists("$d\afuera\mio.txt") | Should -BeTrue; [IO.Directory]::Exists("$d\c\1") | Should -BeFalse
+        } finally { if ([IO.Directory]::Exists("$d\c\enlace")) { [IO.Directory]::Delete("$d\c\enlace") }; if ($d -like '*\rapido-*') { Remove-Item -LiteralPath $d -Recurse -Force } }
+    }
+}
+
 Describe 'Liberar una cantidad' {
     BeforeAll { function New-Plan([hashtable]$sizes) { $list = New-Object 'Collections.Generic.List[DeepItem]'; foreach ($key in $sizes.Keys) { $x = New-Object DeepItem; $x.Id = $key; $x.Name = $key; $x.Bytes = [long]($sizes[$key] * 1GB); $list.Add($x) }; , $list }; function Get-On($plan) { (@($plan | Where-Object On | ForEach-Object Id) | Sort-Object) -join ',' } }
     It 'elige lo que llega con lo que menos sobra' { $p = New-Plan @{ a = 20; b = 6; c = 4.5; d = 3 }; [DeepClean]::Choose($p, [string[]]('a', 'b', 'c', 'd'), 10GB) | Should -Be 0; Get-On $p | Should -Be 'b,c' }
