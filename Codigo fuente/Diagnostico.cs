@@ -121,6 +121,8 @@ public sealed class ProgramUse
     public long InUse;
     // En qué sesión corre: los servicios van en la 0.
     public int Session;
+    // Quién lo abrió. Cero si no se pudo saber.
+    public int Parent;
 
     [StructLayout(LayoutKind.Sequential)] private struct Io { public ulong ReadOps, WriteOps, OtherOps, ReadBytes, WriteBytes, OtherBytes; }
     [DllImport("kernel32.dll")] private static extern IntPtr OpenProcess(uint access, bool inherit, int id);
@@ -153,7 +155,7 @@ public sealed class ProgramUse
                         int length = Marshal.ReadInt16(row, 56) / 2; IntPtr text = Marshal.ReadIntPtr(row, 64);
                         string name = text == IntPtr.Zero ? "" : Marshal.PtrToStringUni(text, length);
                         if (name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) name = name.Substring(0, name.Length - 4);
-                        var use = new ProgramUse { Id = id, Name = name, Memory = Marshal.ReadInt64(row, 200), InUse = Marshal.ReadInt64(row, 8), Session = Marshal.ReadInt32(row, 100), Seconds = (Marshal.ReadInt64(row, 40) + Marshal.ReadInt64(row, 48)) / 1e7,
+                        var use = new ProgramUse { Id = id, Name = name, Memory = Marshal.ReadInt64(row, 200), InUse = Marshal.ReadInt64(row, 8), Session = Marshal.ReadInt32(row, 100), Parent = (int)Marshal.ReadInt64(row, 88), Seconds = (Marshal.ReadInt64(row, 40) + Marshal.ReadInt64(row, 48)) / 1e7,
                             Read = Marshal.ReadInt64(row, 232), Written = Marshal.ReadInt64(row, 240), Other = Marshal.ReadInt64(row, 248) };
                         long born = Marshal.ReadInt64(row, 32); if (born > 0) use.Started = DateTime.FromFileTime(born);
                         found[id] = use;

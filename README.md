@@ -43,7 +43,7 @@ Borra las cachés que los programas recrean solos: navegadores, sombreadores de 
 
 Cada origen tiene tres niveles: **Automático** (lo limpia sola), **Sugerido** (te pregunta) y **Nunca**.
 
-**Limpieza a fondo:** elegís un disco y ves en una sola lista lo que se puede borrar sin afectar a tus programas ni a Windows, con lo que ocupa y un consejo en cada fila. Tus documentos, fotos, descargas y partidas nunca cuentan como caché.
+**Limpieza a fondo:** elegís un disco, o cuánto espacio necesitás, y ves en una sola lista lo que se puede borrar sin afectar a tus programas ni a Windows, con lo que ocupa y un consejo en cada fila. Tus documentos, fotos, descargas y partidas nunca cuentan como caché.
 
 La limpieza automática mide una vez por día y trabaja cuando se juntó bastante y no estás usando la PC. Si una caché se vuelve a llenar enseguida, la deja un tiempo. Si volvés a la PC, abrís un juego u otro programa necesita la máquina, se corta. Lo que quedó lo retoma cuando la PC está libre: si fue por un juego o un programa pesado, a partir de los diez minutos.
 
@@ -62,6 +62,8 @@ Nada se borra enseguida: va a una **cuarentena** por 14 días, y hasta entonces 
 - **Modelos repetidos sin perder nada:** si el mismo `.safetensors`, `.ckpt` o `.gguf` está en ComfyUI, WebUI, LM Studio y Descargas, deja una sola copia y las demás rutas siguen funcionando (enlace duro).
 - **Carpetas de IA a otro disco:** lleva los modelos de ComfyUI, Hugging Face u Ollama a otra unidad. Los programas los siguen encontrando donde estaban, y lo que bajes después también va ahí.
 - **Modelos de ComfyUI sin usar:** los que ningún workflow ni imagen tuya menciona.
+- **Revisar workflows de ComfyUI:** qué modelos y nodos le faltan a cada uno, y dónde está el modelo si lo moviste.
+- **Cuando termine la IA:** mira la cola de ComfyUI y, al terminar, te avisa, libera la memoria de video o apaga la PC.
 
 <p align="center"><img src="documentos/imagenes/carpetas-ia.png" width="620" alt="Diálogo Carpetas de IA para llevar modelos a otra unidad"></p>
 
@@ -106,11 +108,16 @@ No trae trucos sin efecto como «liberar RAM» o limpiar el registro.
 
 Te dice qué le pasa a tu PC, en un renglón por tema, y qué podés hacer:
 
+- **Estado de la PC,** en Inicio: velocidad, temperatura, discos, estabilidad, seguridad y copias, de un vistazo.
+- **¿Qué cambió en mi PC?** Programas, controladores y actualizaciones con su fecha, también al lado de cada cuelgue.
+- **¿Sirvieron los cambios?** Compara antes y después de cada ajuste. Si uno empeoró algo, te ofrece volver atrás y no lo recomienda más.
 - **¿Por qué anda lenta?** Cuándo llegaron al límite el procesador, el disco o la memoria, y qué programa fue.
 - **Arranque:** cuánto tarda la PC en quedar tranquila y quién la demora.
 - **Frenos ocultos:** si la memoria, el procesador o el monitor trabajan por debajo de lo que pueden, y cómo arreglarlo.
 - **FPS antes y después:** compara un juego con y sin modo juego en la misma partida, y te dice si no cambia nada. Si en un juego anda peor, ahí no lo usa. Queda en el historial de cada juego y, si no se pudo medir, te explica por qué.
 - **Internet:** respuesta, cortes, DNS y qué programas usaron la conexión.
+- **Tirones en los juegos:** cuántas veces se trabó cada partida y qué pasaba en la PC en ese momento.
+- **Conflictos:** otros optimizadores, controles de ventiladores o superposiciones que se pisan entre sí.
 - **Temperatura, controlador de video, cuelgues y batería**, en palabras simples.
 - **Después de actualizar Windows:** te avisa si cambió ajustes tuyos y los deja como estaban con un clic.
 - **Memoria que no para de crecer:** qué programa pide cada vez más, y lo reinicia si querés.
@@ -131,6 +138,13 @@ También arma una **imagen para compartir** con lo que ganó tu PC, y quita las 
 - **Cámara, micrófono y ubicación:** quién los usó, cuándo, y un botón para quitarle el acceso.
 - **Controladores con problemas:** lo que falla o quedó viejo, con el enlace oficial.
 - **Copia de controladores:** los guarda en otro disco y los repone después de reinstalar Windows.
+- **Verificar las copias:** lee enteras tus copias de partidas, carpetas y controladores, y busca archivos dañados.
+- **Preparar para formatear:** guarda en otro disco la lista de programas, las partidas, los controladores y lo de ComfyUI, con una guía para volver.
+- **Reparar Windows:** sus archivos, el disco, la conexión o los íconos, de a una y comprobando cómo quedó.
+- **Internet con la conexión ocupada:** cuánto tarda en contestar mientras baja y sube algo, y qué tope poner.
+- **Microcortes de audio:** qué controlador le saca tiempo al procesador.
+- **Cuánta luz gasta:** la placa de video se mide; lo demás es una estimación, y la app lo dice.
+- **Perfiles por actividad** (opcional): cambia Windows mientras grabás, estás en una llamada, renderizás, genera la IA o usás la batería, y después vuelve a como estaba.
 - **Borrado seguro:** escribe encima antes de borrar. En un SSD no se puede asegurar, y la app lo dice.
 - **Ordenar Descargas y Escritorio:** por tipo o por mes, viendo todo antes y con deshacer.
 - **Programar tareas** (limpiar, revisar, copiar, suspender o apagar) e **informe mensual** para guardar o imprimir.
@@ -139,7 +153,7 @@ También arma una **imagen para compartir** con lo que ganó tu PC, y quita las 
 
 ### 💬 Asistente (opcional)
 
-Preguntale en palabras qué conviene limpiar o por qué anda lenta la PC, o pedile que limpie, que optimice, que ordene el arranque o que la prepare para jugar. Contesta Gemini, de Google, por internet. No hace falta ninguna clave ni cuenta: la primera vez te cuenta qué manda y te pide permiso. Google pide ser mayor de 18 años.
+Preguntale en palabras qué conviene limpiar o por qué anda lenta la PC, o pedile que limpie, que optimice, que ordene el arranque o que la prepare para jugar. Contesta Gemini, de Google, por internet, o un modelo de **Ollama** que tengas en tu PC, sin que nada salga de ella: se elige en «Quién contesta». Para Gemini no hace falta ninguna clave ni cuenta: la primera vez te cuenta qué manda y te pide permiso. Google pide ser mayor de 18 años.
 
 Con cada pregunta se manda lo que escribís, lo último de la charla y un resumen de la PC que incluye nombres de programas y de juegos, pero no rutas, nombres de archivos ni tu usuario. **Qué ve** lo muestra entero. Va al servidor de NitroSweep (un Worker de Cloudflare, con el código en [`servidor`](servidor/src/index.js)), que se lo pasa a Gemini. El servidor no guarda lo que preguntás: solo cuenta las preguntas del día, con un código que cambia en lugar de tu dirección de internet. Google puede usar lo que recibe para mejorar sus productos y lo pueden leer personas. Hay un límite de preguntas por día, y no está disponible en Europa, Suiza ni Reino Unido.
 
@@ -172,7 +186,7 @@ Para contar los FPS, Windows pide permiso una vez por sesión. Las mediciones so
 - **Mapa del disco:** cuanto más grande el rectángulo, más ocupa. Doble clic para entrar; clic derecho para llevarlo a otra unidad o preguntar «¿Qué es esto?».
 - **Espacio que guarda Windows:** versión anterior, hibernación, puntos de restauración viejos y compresión.
 - **Discos virtuales de WSL y Docker:** los compacta, porque nunca se achican solos.
-- **Salud de los discos:** te avisa si Windows dice que uno anda mal.
+- **Salud de los discos:** te avisa si Windows dice que uno anda mal, y muestra el desgaste, las horas y lo escrito en los SSD.
 - **Historial:** cómo cambió el espacio libre, lo que liberó cada mes y qué carpetas crecieron.
 
 <table>

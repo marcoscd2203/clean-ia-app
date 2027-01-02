@@ -85,6 +85,8 @@ en> Remove programs
 
 es> Preguntar a Gemini
 en> Ask Gemini
+es> Preguntar al asistente
+en> Ask the assistant
 
 es> Qué
 en> What
@@ -2066,8 +2068,8 @@ en>  It also turns on autopilot, which cleans what's safe.
 es> Al abrir un juego, lo demás trabaja al mínimo.{0}
 en> When a game opens, everything else runs at a minimum.{0}
 
-es> Plan de Gemini
-en> Gemini's plan
+es> Plan del asistente
+en> Assistant's plan
 
 es> Ya está todo hecho: no queda nada de lo que propuso para cambiar.
 en> It's all done: there's nothing left to change from what it proposed.
@@ -2075,8 +2077,8 @@ en> It's all done: there's nothing left to change from what it proposed.
 es> Qué pasa
 en> What happens
 
-es> Lo eligió Gemini con los datos de tu PC. Destildá lo que no quieras: solo hago lo marcado.
-en> Gemini chose it using your PC's data. Uncheck what you don't want: I only do what's checked.
+es> Lo eligió el asistente con los datos de tu PC. Destildá lo que no quieras: solo hago lo marcado.
+en> The assistant chose it using your PC's data. Uncheck what you don't want: I only do what's checked.
 
 es>  La limpieza no se puede deshacer, pero los programas vuelven a crear eso solos.
 en>  Cleaning can't be undone, but programs create that again by themselves.
@@ -15503,3 +15505,1230 @@ en> Automatic cleaning on.
 
 es> Guardado: queda en «Más», y vuelve solo si falta algo nuevo.
 en> Put away: it stays under "More", and comes back only if something new is missing.
+
+es> ¿Por qué no se suspende?
+en> Why won't it sleep?
+
+es> Ver qué la despierta
+en> See what wakes it
+
+es> Estás jugando
+en> You're playing
+
+es> Estás en una llamada
+en> You're on a call
+
+es> Estás grabando o transmitiendo
+en> You're recording or streaming
+
+es> Hay un render en marcha
+en> A render is running
+
+es> La IA está generando
+en> AI is generating
+
+es> Esta PC no ofrece la suspensión
+en> This PC doesn't offer sleep
+
+es> El BIOS o el controlador de video no la permiten. Con el controlador al día suele volver.
+en> The BIOS or the video driver doesn't allow it. It usually comes back with an up-to-date driver.
+
+es> Windows no la suspende solo
+en> Windows doesn't put it to sleep
+
+es> En el plan de energía la suspensión está en «Nunca». Si la dejás trabajando, está bien así.
+en> Sleep is set to “Never” in the power plan. If you leave it working, that's fine.
+
+es> {0} no la deja suspenderse
+en> {0} is keeping it awake
+
+es> Mientras siga así, la PC no se duerme sola. Cerralo o terminá lo que está haciendo: si es una descarga, un video o una copia, es normal.
+en> While this continues, the PC won't sleep on its own. Close it or finish what it's doing: for a download, a video or a backup, it's normal.
+
+es> Algo no la deja suspenderse ahora
+en> Something is keeping it awake now
+
+es> Un programa o un aparato le pide a Windows seguir despierta. Para saber cuál, Windows pide permiso de administrador.
+en> A program or device is asking Windows to stay awake. To find out which one, Windows asks for administrator permission.
+
+es> Nada lo impide ahora
+en> Nothing is preventing it now
+
+es> Se suspende sola a los {0} min sin usarla. 
+en> It sleeps after {0} min without use. 
+
+es> {0}Si igual se despierta sola, mirá qué aparatos y tareas pueden prenderla.
+en> {0}If it still wakes up on its own, check which devices and tasks can turn it on.
+
+es> Trabajo
+en> Work
+
+es> Sistema
+en> System
+
+es> Quién
+en> Who
+
+es> No la deja dormir
+en> Keeps it awake
+
+es> La va a despertar
+en> Will wake it
+
+es> La despertó
+en> Woke it
+
+es> Windows no anotó quién
+en> Windows didn't record who
+
+es> Puede despertarla
+en> Can wake it
+
+es> Se cambia en el Administrador de dispositivos, en «Administración de energía».
+en> Change it in Device Manager, under “Power Management”.
+
+es> No hay nada anotado.
+en> Nothing recorded.
+
+es> Ver quién lo impide
+en> See who prevents it
+
+es> No diste el permiso de Windows, así que no pude ver quién la mantiene despierta.
+en> You didn't give Windows permission, so I couldn't see who keeps it awake.
+
+es> Cuánto liberar
+en> How much to free
+
+es> Todo lo que conviene
+en> Everything recommended
+
+es> Liberar {0} GB
+en> Free {0} GB
+
+es> Faltan {0}: mirá lo que dice «Elegís vos».
+en> {0} short: check the ones marked “Your choice”.
+
+es> ¿Qué cambió en mi PC?
+en> What changed on my PC?
+
+es> Anoto desde hoy
+en> Recording from today
+
+es> Nada en los últimos 7 días
+en> Nothing in the last 7 days
+
+es> 1 cambio en 7 días
+en> 1 change in 7 days
+
+es> {0} cambios en 7 días
+en> {0} changes in 7 days
+
+es> Una vez por día anoto qué programas, controladores, servicios, tareas y partes de Windows aparecieron, cambiaron o se fueron. Sirve para saber qué pasó antes de que algo empezara a andar mal.
+en> Once a day I note which programs, drivers, services, tasks and parts of Windows appeared, changed or went away. It helps you see what happened before something started to go wrong.
+
+es> automático
+en> automatic
+
+es> Nuevo
+en> New
+
+es> Cambió
+en> Changed
+
+es> Foto
+en> Snapshot
+
+es> Controlador
+en> Driver
+
+es> Ajuste mío
+en> My tweak
+
+es> No anoté cambios en los tres días anteriores.
+en> I recorded no changes in the three days before.
+
+es> Poco antes cambió:
+en> Changed shortly before:
+
+es> Es una pista, no una prueba.
+en> It's a clue, not proof.
+
+es> Cómo quedó
+en> Result
+
+es> Lo más nuevo primero. La hora es la de mi revisión diaria: el cambio fue entre esa y la anterior.
+en> Newest first. The time is that of my daily check: the change happened between that one and the previous one.
+
+es> Elegí uno para ver qué cambió poco antes.
+en> Choose one to see what changed shortly before.
+
+es> Qué deshacer
+en> What to undo
+
+es> 1 cambio
+en> 1 change
+
+es> {0} cambios
+en> {0} changes
+
+es> Esto cambió después y no lo toco: {0}.
+en> This changed later, so I leave it alone: {0}.
+
+es> Deshago lo marcado, también lo que cambiaste en «Seguridad». Windows puede pedirte permiso hasta tres veces.
+en> I undo what is checked, including what you changed in “Security”. Windows may ask for permission up to three times.
+
+es> Deshacer lo marcado
+en> Undo checked
+
+es> Listo: deshice lo que marcaste. Reiniciá la compu para terminar.
+en> Done: I undid what you checked. Restart the PC to finish.
+
+es> el disco avisa que algo anda mal
+en> the disk warns that something is wrong
+
+es> {0} errores que no pudo corregir
+en> {0} errors it couldn't correct
+
+es> escribió {0}; {1} h prendido
+en> wrote {0}; on for {1} h
+
+es> ; {0} por día
+en> ; {0} per day
+
+es> ; a este ritmo le quedan más de 10 años
+en> ; at this rate it has more than 10 years left
+
+es> ; a este ritmo le quedan {0} años o más de uso seguido
+en> ; at this rate it has {0} or more years of continuous use left
+
+es> ; le queda menos de un año a este ritmo
+en> ; less than a year left at this rate
+
+es> Vida
+en> Life
+
+es> Escrito
+en> Written
+
+es> Lo que Windows sabe de cada disco. Si uno dice «Atención» o «Mal», copiá lo importante a otro lado cuanto antes. En los discos que no son NVMe, el desgaste y la temperatura solo aparecen si me abrís como administrador.
+en> What Windows knows about each disk. If one says “Warning” or “Bad”, copy what matters somewhere else as soon as possible. On disks that aren't NVMe, wear and temperature only appear if you open me as administrator.
+
+es> Programas que se pisan
+en> Programs that clash
+
+es> No encontré ninguno
+en> I found none
+
+es> Miro si hay dos programas abiertos manejando lo mismo: ventiladores, placa de video, luces u optimización.
+en> I check whether two open programs control the same thing: fans, graphics card, lights or optimization.
+
+es> Ver cuáles
+en> See which
+
+es> Qué manejan
+en> What they control
+
+es> Quiénes
+en> Who
+
+es> Por qué importa
+en> Why it matters
+
+es> Son programas abiertos ahora que hacen el mismo trabajo. No cierro ninguno: elegís vos.
+en> These programs are open now and do the same job. I don't close any: you choose.
+
+es> Ajustes de la placa de video
+en> Graphics card settings
+
+es> Luces
+en> Lights
+
+es> Optimizadores
+en> Optimizers
+
+es> Información sobre el juego
+en> On-screen game info
+
+es> Dos programas mandando sobre los mismos ventiladores los hacen subir y bajar sin sentido. Dejá que los maneje uno solo.
+en> Two programs controlling the same fans make them speed up and slow down for no reason. Let only one manage them.
+
+es> Cada uno pone su propia velocidad y su propio límite, y gana el último que se abre. Quedate con uno.
+en> Each sets its own speed and limit, and the last one opened wins. Keep one.
+
+es> Se pelean por las mismas luces, y suelen gastar procesador todo el tiempo. Con uno alcanza.
+en> They fight over the same lights and usually use the processor all the time. One is enough.
+
+es> Hace un trabajo parecido al mío. Si los dos cambian lo mismo, es difícil saber qué sirvió: dejá que cada ajuste lo maneje uno solo.
+en> It does a job similar to mine. If both change the same thing, it's hard to know what helped: let only one manage each setting.
+
+es> Cada uno dibuja encima del juego. Si un juego se cierra o da tirones, probá con uno solo.
+en> Each draws on top of the game. If a game crashes or stutters, try just one.
+
+es> Si volvés atrás, no te los recomiendo más.
+en> If you go back, I won't recommend them again.
+
+es> Volver atrás
+en> Go back
+
+es> Revisar workflows de ComfyUI
+en> Check ComfyUI workflows
+
+es> Busca qué modelos y qué nodos le faltan a cada workflow, y te dice dónde está el modelo si lo moviste. También lee el que queda guardado dentro de una imagen generada. Solo mira: no baja ni mueve nada.
+en> Finds which models and nodes each workflow is missing, and tells you where a model is if you moved it. It also reads the one stored inside a generated image. It only looks: nothing is downloaded or moved.
+
+es> Revisando los workflows…
+en> Checking workflows…
+
+es> Cuál
+en> Which
+
+es> No hay workflows guardados en ComfyUI. Elegí un archivo o una imagen generada.
+en> There are no saved workflows in ComfyUI. Choose a file or a generated image.
+
+es> No lo pude leer
+en> I couldn't read it
+
+es> 1 modelo
+en> 1 model
+
+es> {0} modelos
+en> {0} models
+
+es> Está todo para usarlo.
+en> Everything it needs is here.
+
+es> Falta el nodo
+en> Missing node
+
+es> Se instala desde ComfyUI Manager.
+en> Install it from ComfyUI Manager.
+
+es> Modelo movido
+en> Moved model
+
+es> Está en {0}
+en> It's in {0}
+
+es> Falta el modelo
+en> Missing model
+
+es> Lo usa {0}
+en> Used by {0}
+
+es> Comparo lo que pide cada workflow con lo que hay instalado. Lo silenciado no cuenta.
+en> I compare what each workflow needs with what is installed. Muted nodes don't count.
+
+es> Elegir un archivo…
+en> Choose a file…
+
+es> Workflow o imagen
+en> Workflow or image
+
+es> No encontré ComfyUI en esta PC.
+en> I didn't find ComfyUI on this PC.
+
+es> es demasiado grande
+en> it's too big
+
+es> la imagen no tiene un workflow adentro
+en> the image has no workflow inside
+
+es> no es un workflow de ComfyUI
+en> it isn't a ComfyUI workflow
+
+es> no se pudo leer
+en> it couldn't be read
+
+es> IA
+en> AI
+
+es> Nodo
+en> Node
+
+es> Workflow
+en> Workflow
+
+es> comfyui modelos nodos faltan lora checkpoint ia imagen workflow
+en> comfyui models nodes missing lora checkpoint ai image workflow
+
+es> Cuando termine la IA
+en> When AI finishes
+
+es> Elegir qué hacer
+en> Choose what to do
+
+es> comfyui cola generar imagenes terminar apagar liberar memoria video ollama
+en> comfyui queue generate images finish shut down free video memory ollama
+
+es> Mira cuánto falta en la cola de ComfyUI y, al terminar, te avisa, libera la memoria de video o apaga la PC. Nunca frena ni cierra a la IA.
+en> Watches how much is left in the ComfyUI queue and, when it finishes, notifies you, frees video memory or shuts down the PC. It never slows down or closes the AI.
+
+es> Faltan {0}
+en> {0} left
+
+es> Esperando
+en> Waiting
+
+es> Es la tarea que programaste.
+en> It's the task you scheduled.
+
+es> Guardá lo que tengas abierto. Segundos que faltan:
+en> Save anything you have open. Seconds left:
+
+es> Segundos que faltan:
+en> Seconds left:
+
+es> Mirando la cola…
+en> Checking the queue…
+
+es> Nada
+en> Nothing
+
+es> Avisarme
+en> Notify me
+
+es> Avisarme y liberar la memoria de video
+en> Notify me and free video memory
+
+es> Al terminar
+en> When it finishes
+
+es> ComfyUI no está abierto o no contesta. Si usás otro programa de IA, me fijo si está trabajando.
+en> ComfyUI isn't open or doesn't answer. If you use another AI program, I check whether it's working.
+
+es> ComfyUI está abierto y sin nada en la cola. Espero a que empiece y a que termine.
+en> ComfyUI is open with nothing in the queue. I'll wait for it to start and finish.
+
+es> Generando: {0}. En espera: {1}.
+en> Generating: {0}. Waiting: {1}.
+
+es> Antes de apagar te doy un minuto para cancelarlo.
+en> Before shutting down I give you a minute to cancel.
+
+es> No hago nada al terminar.
+en> I'll do nothing when it finishes.
+
+es> Listo: me fijo cada 20 segundos.
+en> Done: I check every 20 seconds.
+
+es> Terminó la IA.
+en> AI has finished.
+
+es> Terminó la IA
+en> AI has finished
+
+es> No queda nada en la cola.
+en> Nothing left in the queue.
+
+es> Liberé la memoria de video. El programa sigue abierto.
+en> I freed the video memory. The program is still open.
+
+es> No queda nada en la cola. No pude liberar la memoria de video.
+en> Nothing left in the queue. I couldn't free the video memory.
+
+es>  modelos
+en>  models
+
+es> Archivos de Windows
+en> Windows files
+
+es> Errores raros, ventanas que no abren o Windows que se cierra solo. Compara cada archivo de Windows con el original y cambia los dañados.
+en> Odd errors, windows that won't open or Windows closing by itself. It compares every Windows file with the original and replaces the damaged ones.
+
+es> 10 a 30 min
+en> 10 to 30 min
+
+es> Errores del disco de Windows
+en> Windows drive errors
+
+es> Archivos que no se pueden abrir o copiar. Lo revisa sin reiniciar; si encuentra algo, Windows lo arregla en el próximo encendido.
+en> Files that can't be opened or copied. It checks without restarting; if it finds something, Windows fixes it at the next startup.
+
+es> 1 a 10 min
+en> 1 to 10 min
+
+es> Conexión a internet
+en> Internet connection
+
+es> Hay señal pero no abre páginas. Borra las direcciones guardadas y deja la conexión de Windows como de fábrica. Una VPN puede necesitar que la reinstales.
+en> There's a signal but pages won't open. It clears saved addresses and resets the Windows connection to its defaults. A VPN may need to be reinstalled.
+
+es> 1 min
+en> 1 min
+
+es> Íconos en blanco o cambiados
+en> Blank or wrong icons
+
+es> Los íconos se ven mal. Le pide a Windows que los arme de nuevo.
+en> Icons look wrong. It asks Windows to build them again.
+
+es> unos segundos
+en> a few seconds
+
+es> Windows no contestó
+en> Windows didn't answer
+
+es> No se pudo: {0}.
+en> It couldn't be done: {0}.
+
+es> Está sano: no hizo falta arreglar nada.
+en> It's healthy: nothing needed fixing.
+
+es> Encontró errores y los arregló.
+en> It found errors and fixed them.
+
+es> Había archivos dañados y los arregló. Reiniciá la compu para terminar.
+en> There were damaged files and it fixed them. Restart the computer to finish.
+
+es> Encontró errores. Reiniciá la compu para que Windows los arregle, y copiá antes lo importante.
+en> It found errors. Restart the computer so Windows can fix them, and copy anything important first.
+
+es> Quedaron archivos dañados que Windows no pudo arreglar solo. Suele hacer falta reinstalar Windows encima, sin perder tus cosas.
+en> Some damaged files remain that Windows couldn't fix on its own. Usually Windows has to be reinstalled over itself, without losing your things.
+
+es> Listo. Reiniciá la compu para terminar.
+en> Done. Restart the computer to finish.
+
+es> Windows terminó con un aviso ({0}). Probá de nuevo después de reiniciar.
+en> Windows finished with a warning ({0}). Try again after restarting.
+
+es> Un SSD se calentó
+en> An SSD got hot
+
+es> Llegó a {0} °C. Con ese calor se frena solo: dejale aire o ponele un disipador.
+en> It reached {0} °C. At that heat it slows itself down: give it air or fit a heatsink.
+
+es> Reparar Windows
+en> Repair Windows
+
+es> Elegir qué reparar
+en> Choose what to repair
+
+es> sfc dism chkdsk winsock errores arreglar internet iconos dañado
+en> sfc dism chkdsk winsock errors fix internet icons damaged
+
+es> Usa las herramientas de Windows para arreglar sus archivos, el disco, la conexión o los íconos. De a una, cuando vos querés, y te digo cómo quedó.
+en> Uses Windows' own tools to fix its files, the drive, the connection or the icons. One at a time, when you want, and I tell you how it went.
+
+es> Tarda
+en> Takes
+
+es> Cuándo sirve
+en> When it helps
+
+es> Elegí una. Windows te pide permiso, y mientras tanto podés seguir usando la PC. No toca tus archivos.
+en> Choose one. Windows asks for permission, and you can keep using the PC meanwhile. It doesn't touch your files.
+
+es> Reparando: {0}…
+en> Repairing: {0}…
+
+es> Verificando la copia: {0} de {1}
+en> Verifying the copy: {0} of {1}
+
+es> La copia está vacía.
+en> The copy is empty.
+
+es> 1 archivo dañado
+en> 1 damaged file
+
+es> {0} archivos dañados
+en> {0} damaged files
+
+es> falta 1 archivo
+en> 1 file missing
+
+es> faltan {0} archivos
+en> {0} files missing
+
+es> 1 archivo no se pudo leer
+en> 1 file couldn't be read
+
+es> {0} archivos no se pudieron leer
+en> {0} files couldn't be read
+
+es> la muestra no se pudo reponer bien
+en> the sample couldn't be restored correctly
+
+es> Comparé {0} archivos y están iguales.
+en> I compared {0} files and they match.
+
+es> Pude leer todo. {0} archivos no tenían con qué compararse: guardé su suma para la próxima.
+en> I could read everything. {0} files had nothing to compare with: I saved their checksum for next time.
+
+es> Verificar las copias
+en> Verify the copies
+
+es> Elegir copias
+en> Choose copies
+
+es> backup respaldo comprobar suma dañado restaurar prueba partidas controladores carpetas
+en> backup check checksum damaged restore test saves drivers folders
+
+es> Lee enteras tus copias de partidas, carpetas y controladores, busca archivos dañados y repone una muestra en una carpeta aparte para ver que sirven. No toca los archivos de la copia.
+en> Reads your copies of saves, folders and drivers in full, looks for damaged files and restores a sample to a separate folder to see that they work. It doesn't touch the copied files.
+
+es> No encontré ninguna copia. Si está en un disco externo, conectalo y probá de nuevo.
+en> I didn't find any copies. If they're on an external drive, connect it and try again.
+
+es> Marqué la última de cada una. Leo cada archivo entero, así que las copias grandes tardan: en un disco externo, unos minutos cada 20 GB.
+en> I ticked the latest of each. I read every file in full, so large copies take a while: on an external drive, a few minutes per 20 GB.
+
+es> Verificar
+en> Verify
+
+es> Verificando las copias…
+en> Verifying the copies…
+
+es> Copias verificadas
+en> Copies verified
+
+es> Sin problemas
+en> No problems
+
+es> Con problemas: {0}
+en> With problems: {0}
+
+es> Las copias están bien.
+en> The copies are fine.
+
+es> Hay copias con problemas.
+en> Some copies have problems.
+
+es> Se pueden leer y la muestra se repuso bien.
+en> They can be read and the sample was restored correctly.
+
+es> Las que dicen «Mirar» no son de fiar: hacé una copia nueva, y si se repite, cambiá de disco.
+en> The ones marked “Check” can't be trusted: make a new copy, and if it happens again, change the drive.
+
+es> winget no pudo armar la lista (código {0}).
+en> winget couldn't build the list (code {0}).
+
+es> Equipo
+en> Computer
+
+es> Memorias
+en> Memory modules
+
+es> Lugar
+en> Slot
+
+es> Espacio
+en> Space
+
+es> Revisión
+en> Check
+
+es> Fallas
+en> Failures
+
+es> Errores de la app
+en> App errors
+
+es> Informe técnico
+en> Technical report
+
+es> Guardando: {0}…
+en> Saving: {0}…
+
+es> Windows no pudo armar la lista para reinstalar. Quedó la lista de nombres.
+en> Windows couldn't build the reinstall list. The list of names was saved.
+
+es> {0} se pueden volver a instalar solos. Los demás están en la lista de nombres.
+en> {0} can be reinstalled automatically. The rest are in the list of names.
+
+es> Partidas guardadas
+en> Saved games
+
+es> No encontré partidas en esta PC.
+en> I didn't find any saved games on this PC.
+
+es> Copiadas y verificadas: {0}.
+en> Copied and verified: {0}.
+
+es> Sin copiar
+en> Not copied
+
+es> Workflows: {0}. Nodos anotados: {1}. Los modelos no se copian: quedó la lista con su tamaño.
+en> Workflows: {0}. Nodes noted: {1}. Models aren't copied: a list with their sizes was saved.
+
+es> Ajustes de NitroSweep
+en> NitroSweep settings
+
+es> Guardados, con lo aprendido.
+en> Saved, with what was learned.
+
+es> No se pudieron guardar.
+en> They couldn't be saved.
+
+es> Copiados: {0}.
+en> Copied: {0}.
+
+es> Preparar para formatear
+en> Prepare for a reinstall
+
+es> Guía de regreso.html
+en> Guía de regreso.html
+
+es> Copiada el {0}
+en> Copied on {0}
+
+es> Qué quedó guardado
+en> What was saved
+
+es> Carpetas tuyas en el disco de Windows
+en> Your folders on the Windows drive
+
+es> Antes de formatear
+en> Before formatting
+
+es> Copiá las carpetas de arriba que digan «Sin copiar». Esta herramienta no las copia.
+en> Copy the folders above marked “Not copied”. This tool doesn't copy them.
+
+es> Fijate que tus navegadores tengan la sincronización activada, o exportá los favoritos y las contraseñas.
+en> Check that sync is on in your browsers, or export your bookmarks and passwords.
+
+es> Anotá las licencias de los programas pagos y cerrá la sesión en los que limitan la cantidad de PC.
+en> Write down the licences of paid programs and sign out of those that limit the number of PCs.
+
+es> Si usás verificación en dos pasos, comprobá que podés entrar desde otro dispositivo.
+en> If you use two-step verification, check that you can sign in from another device.
+
+es> Si el disco está cifrado con BitLocker, guardá la clave de recuperación: está en tu cuenta de Microsoft.
+en> If the drive is encrypted with BitLocker, save the recovery key: it's in your Microsoft account.
+
+es> Desconectá este disco antes de instalar Windows, así no lo borrás por error.
+en> Disconnect this drive before installing Windows so you don't erase it by mistake.
+
+es> Después de instalar Windows
+en> After installing Windows
+
+es> Conectate a internet y dejá que Windows Update termine.
+en> Connect to the internet and let Windows Update finish.
+
+es> Conectá este disco e instalá NitroSweep desde su página.
+en> Connect this drive and install NitroSweep from its website.
+
+es> Entrá a Herramientas, «Preparar para formatear», y elegí «Ya formateé: reponer».
+en> Go to Tools, “Prepare for a reinstall”, and choose “Already reinstalled: restore”.
+
+es> Reponé primero los controladores, después los programas y al final las partidas.
+en> Restore the drivers first, then the programs and finally the saves.
+
+es> Instalá a mano lo que no esté en winget: los nombres están en programas.txt.
+en> Install by hand whatever isn't in winget: the names are in programas.txt.
+
+es> ComfyUI: instalalo, copiá la carpeta «user» de acá y bajá los nodos de nodos.txt.
+en> ComfyUI: install it, copy the “user” folder from here and download the nodes in nodos.txt.
+
+es> Guía de regreso
+en> Return guide
+
+es> Sources
+en> Sources
+
+es> Reponiendo las partidas de {0}…
+en> Restoring the saves of {0}…
+
+es> Partidas repuestas
+en> Saves restored
+
+es> reinstalar windows formateo mudanza lista programas guia winget reponer equipaje
+en> reinstall windows format move program list guide winget restore
+
+es> Guarda en otro disco la lista de programas, las partidas, los controladores, tus ajustes y los workflows, con una guía de regreso. Después de reinstalar, los repone. No formatea nada.
+en> Saves the program list, saved games, drivers, your settings and workflows to another drive, with a return guide. After reinstalling, it restores them. It doesn't format anything.
+
+es> Tiene que guardarse en otro disco, porque el de Windows se borra. Conectá uno externo o un pendrive y volvé a entrar.
+en> It has to be saved to another drive, because the Windows one gets erased. Connect an external drive or a USB stick and come back.
+
+es> Guardar todo antes de formatear
+en> Save everything before formatting
+
+es> Ya formateé: reponer
+en> Already reinstalled: restore
+
+es> Guardar en
+en> Save to
+
+es> Copiarlos también (pide permiso)
+en> Copy them too (asks for permission)
+
+es> No copiarlos
+en> Don't copy them
+
+es> Reponer de
+en> Restore from
+
+es> No borro ni formateo nada. Tus documentos, fotos y descargas no entran: la guía te dice cuáles siguen sin copia.
+en> I don't delete or format anything. Your documents, photos and downloads aren't included: the guide tells you which still have no copy.
+
+es> Ese lugar se puede borrar
+en> That place could be erased
+
+es> Está en el mismo disco que Windows. Si al formatear borrás el disco entero, se pierde también esto.
+en> It's on the same drive as Windows. If you erase the whole drive when formatting, this is lost too.
+
+es> Guardar igual
+en> Save anyway
+
+es> Guardando…
+en> Saving…
+
+es> Listo: quedó todo guardado en {0}.
+en> Done: everything was saved to {0}.
+
+es> Guardé lo que se pudo: mirá qué falta antes de formatear.
+en> I saved what I could: check what's missing before formatting.
+
+es> Quedó todo guardado y verificado. La guía tiene lo que falta hacer a mano.
+en> Everything was saved and verified. The guide has what's left to do by hand.
+
+es> Algo no se guardó. No formatees hasta resolver lo que dice «Falta».
+en> Something wasn't saved. Don't format until you sort out what says “Missing”.
+
+es> Abrir la guía
+en> Open the guide
+
+es> Los controladores
+en> The drivers
+
+es> Los programas
+en> The programs
+
+es> Reponer los programas
+en> Restore the programs
+
+es> Los instalo de a uno con winget, en su última versión. Algunos piden permiso.
+en> I install them one by one with winget, in their latest version. Some ask for permission.
+
+es> Instalar los marcados
+en> Install the ticked ones
+
+es> Las partidas
+en> The saves
+
+es> Reponiendo las partidas…
+en> Restoring the saves…
+
+es> Reponer las partidas
+en> Restore the saves
+
+es> Repuestas: {0}. Ya había otras y no las toqué: {1}. Con problemas: {2}.
+en> Restored: {0}. Others were already there and I left them alone: {1}. With problems: {2}.
+
+es> Los ajustes de NitroSweep
+en> NitroSweep settings
+
+es> Qué reponer
+en> What to restore
+
+es> Reponer después de formatear
+en> Restore after reinstalling
+
+es> De a una cosa por vez, en este orden. Podés volver a entrar cuando quieras.
+en> One thing at a time, in this order. You can come back whenever you like.
+
+es> Sin tirones
+en> No stutters
+
+es> Pocos
+en> Few
+
+es> Se notan
+en> Noticeable
+
+es> Muchos
+en> Many
+
+es> Las imágenes salieron parejas.
+en> Frames came out evenly.
+
+es> Ninguna causa de la PC los acompaña. Suele ser el propio juego: carga zonas o prepara efectos mientras jugás.
+en> Nothing on the PC goes along with them. It's usually the game itself: it loads areas or prepares effects while you play.
+
+es> La memoria de la placa estaba llena. Bajá la calidad de las texturas.
+en> The graphics card's memory was full. Lower the texture quality.
+
+es> Quedaba poca memoria. Cerrá el navegador y lo que no uses antes de jugar.
+en> There was little memory left. Close the browser and anything you don't need before playing.
+
+es> {0} estaba usando el disco. Cerralo antes de jugar.
+en> {0} was using the drive. Close it before playing.
+
+es> Otro programa estaba usando el disco.
+en> Another program was using the drive.
+
+es> {0} estaba usando el procesador. Cerralo antes de jugar.
+en> {0} was using the processor. Close it before playing.
+
+es> Otros programas estaban usando el procesador.
+en> Other programs were using the processor.
+
+es> El procesador estaba al tope. Bajá la distancia de dibujado, las sombras o poné un tope de FPS.
+en> The processor was maxed out. Lower the draw distance or shadows, or set an FPS cap.
+
+es> La placa de video estaba caliente y se frena sola. Limpiá los ventiladores y dejale aire.
+en> The graphics card was hot and slows itself down. Clean the fans and give it air.
+
+es> Tirones en los juegos
+en> Stutters in games
+
+es> Ver los tirones
+en> See the stutters
+
+es> stutter microcortes trabas saltos fps cuadros lag congela
+en> stutter hitches jumps fps frames lag freeze
+
+es> Cuántas veces se trabó cada partida, cuánto duró lo peor y qué pasaba en la PC en ese momento. Se anota solo mientras contás los FPS.
+en> How many times each session stuttered, how long the worst one lasted and what was happening on the PC at that moment. It's recorded automatically while FPS are being counted.
+
+es> Todavía no hay partidas medidas. Activá «Métricas en pantalla» en la página Juegos y jugá unos minutos.
+en> No sessions have been measured yet. Turn on “On-screen metrics” on the Games page and play for a few minutes.
+
+es> El peor
+en> The worst
+
+es> Un tirón es una imagen que tardó más del doble que las de alrededor. Digo una causa solo si aparece en los tirones y no en los momentos parejos.
+en> A stutter is a frame that took more than twice as long as those around it. I name a cause only if it shows up in the stutters and not in the smooth moments.
+
+es> Cantidad
+en> Count
+
+es> Hace falta Windows de 64 bits.
+en> 64-bit Windows is required.
+
+es> Microcortes de audio
+en> Audio dropouts
+
+es> Medir 20 segundos
+en> Measure for 20 seconds
+
+es> sonido chasquidos ruido cortes latencia dpc isr latencymon crujidos
+en> sound crackling noise dropouts latency dpc isr latencymon popping
+
+es> Si el sonido hace chasquidos o se corta, mide qué controlador le saca tiempo al procesador. Poné música o lo que haga ruido mientras mide. Solo mira.
+en> If the sound crackles or cuts out, it measures which driver is taking time from the processor. Play music or whatever makes noise while it measures. It only looks.
+
+es> Midiendo durante 20 segundos: usá la PC como cuando se corta el sonido…
+en> Measuring for 20 seconds: use the PC as you do when the sound cuts out…
+
+es> No pude medir. Windows tiene que dar permiso, y otro programa de medición abierto lo puede impedir.
+en> I couldn't measure. Windows has to give permission, and another measuring program being open can prevent it.
+
+es> El más largo
+en> The longest
+
+es> Veces de más de 1 ms
+en> Times over 1 ms
+
+es> Del tiempo
+en> Of the time
+
+es> Ningún controlador frenó al procesador el tiempo suficiente para cortar el sonido. Si igual se corta, mirá el cable, el programa o el Bluetooth.
+en> No driver held up the processor long enough to cut the sound. If it still cuts out, check the cable, the program or the Bluetooth.
+
+es> {0} llegó a ocupar {1} ms seguidos, y eso puede cortar el sonido. Actualizá ese controlador desde la página del fabricante, o volvé al anterior si empezó después de actualizarlo.
+en> {0} took up to {1} ms in a row, and that can cut the sound. Update that driver from the manufacturer's page, or go back to the previous one if it started after updating it.
+
+es> Quedan {0} libres en el disco del sistema.
+en> {0} free on the system disk.
+
+es> Los discos están sanos y queda lugar.
+en> The disks are healthy and there is room left.
+
+es> Queda lugar. La salud de los discos se mira en Disco.
+en> There is room left. Disk health is checked in Disk.
+
+es> Todavía no hay datos de esto.
+en> There is no data about this yet.
+
+es> Toda la PC
+en> The whole PC
+
+es> Medido por la batería
+en> Measured by the battery
+
+es> Medido por la placa
+en> Measured by the card
+
+es> Estimado: esta placa no lo informa
+en> Estimated: this card does not report it
+
+es> Estimado por su uso
+en> Estimated from its use
+
+es> Placa madre, memoria, discos y fuente
+en> Motherboard, memory, disks and power supply
+
+es> Estimado
+en> Estimated
+
+es> {0} no está abierto. Abrilo y probá de nuevo, o elegí otro en «Quién contesta».
+en> {0} is not open. Open it and try again, or pick another one in "Who answers".
+
+es> Se cortó la respuesta de {0}. Probá de nuevo.
+en> The answer from {0} was cut off. Try again.
+
+es> {0} tardó demasiado. Probá con un modelo más chico.
+en> {0} took too long. Try a smaller model.
+
+es> Se cortó la conexión con {0}. Fijate que siga abierto.
+en> The connection to {0} was lost. Check that it is still open.
+
+es> {0} no pudo usar {1}. Puede faltarle memoria o que ya no esté: elegí otro en «Quién contesta».
+en> {0} could not use {1}. It may be short of memory or the model may be gone: pick another one in "Who answers".
+
+es> Cargando el modelo en tu PC y pensando…
+en> Loading the model on your PC and thinking…
+
+es> El modelo no contestó nada. Probá de nuevo o elegí otro en «Quién contesta».
+en> The model gave no answer. Try again or pick another one in "Who answers".
+
+es> Cuánta luz gasta
+en> How much power it uses
+
+es> electricidad watts vatios energia consumo factura tarifa kwh costo
+en> electricity watts power energy consumption bill rate kwh cost
+
+es> Cuántos watts usa la PC ahora y cuánto suma por mes con tu tarifa. La placa de video se mide; lo demás es una estimación, con un mínimo y un máximo.
+en> How many watts the PC uses now and what that adds up to per month at your rate. The graphics card is measured; the rest is an estimate, with a minimum and a maximum.
+
+es> Midiendo durante 10 segundos…
+en> Measuring for 10 seconds…
+
+es> De dónde sale
+en> Where it comes from
+
+es> Precio del kWh
+en> Price per kWh
+
+es> Por mes, usándola así {0} horas por día: entre {1} y {2} kWh.
+en> Per month, used like this {0} hours a day: between {1} and {2} kWh.
+
+es> Con tu tarifa, entre {0} y {1}.
+en> At your rate, between {0} and {1}.
+
+es> Horas por día
+en> Hours per day
+
+es> Precio del kWh, de tu factura
+en> Price per kWh, from your bill
+
+es> Horas de uso por día
+en> Hours of use per day
+
+es> Ahora gasta {0}
+en> It now uses {0}
+
+es> Lo informa la batería: es lo de toda la PC, con la pantalla.
+en> The battery reports it: it covers the whole PC, screen included.
+
+es> Con el procesador al {0} %. No cuenta el monitor ni los parlantes. Para un número exacto hace falta un medidor de enchufe.
+en> With the processor at {0}%. It leaves out the monitor and speakers. An exact number needs a plug-in meter.
+
+es> Guardar mi tarifa
+en> Save my rate
+
+es> Guardé tu tarifa.
+en> I saved your rate.
+
+es> Quién contesta
+en> Who answers
+
+es> Preguntame por tu PC o pedime que la limpie y la optimice. Contesta {0}, en esta PC y sin internet.
+en> Ask me about your PC, or ask me to clean and tune it. Answered by {0}, on this PC and without internet.
+
+es> Buscando modelos en esta PC…
+en> Looking for models on this PC…
+
+es> Ocupa
+en> Size
+
+es> Por internet
+en> Online
+
+es> Contesta mejor y no usa la memoria de tu PC. Manda la pregunta y el resumen de tu PC a Google.
+en> It answers better and does not use your PC's memory. It sends the question and your PC's summary to Google.
+
+es> Nada sale de tu PC. El modelo se carga recién al preguntar y usa memoria de la placa mientras contesta.
+en> Nothing leaves your PC. The model loads only when you ask and uses graphics memory while it answers.
+
+es> Elegí quién contesta tus preguntas. Con un modelo de tu PC no pido consejo solo: contesta nada más que cuando preguntás.
+en> Choose who answers your questions. With a model on your PC I don't ask for advice on my own: it answers only when you ask.
+
+es> No encontré modelos en esta PC. Para usar uno, instalá Ollama desde ollama.com, bajá un modelo y volvé acá.
+en> I found no models on this PC. To use one, install Ollama from ollama.com, download a model and come back here.
+
+es> Usar este
+en> Use this one
+
+es> Listo: contesta Gemini.
+en> Done: Gemini answers.
+
+es> Listo: contesta {0}, sin salir de tu PC.
+en> Done: {0} answers, without leaving your PC.
+
+es> Preguntale al asistente
+en> Ask the assistant
+
+es> Con cada pregunta le paso este resumen, lo que escribiste y lo último de la charla al modelo de tu PC. No sale de acá.
+en> With each question I pass this summary, what you wrote and the latest part of the chat to the model on your PC. It doesn't leave this PC.
+
+es> Estabilidad
+en> Stability
+
+es> Plan de Gemini
+en> Gemini's plan
+
+es> Lo eligió Gemini con los datos de tu PC. Destildá lo que no quieras: solo hago lo marcado.
+en> Gemini chose it using your PC's data. Uncheck what you don't want: I only do what's checked.
+
+es> {0}: Windows dice que puede fallar. Copiá lo importante a otro disco.
+en> {0}: Windows says it may fail. Copy what matters to another disk.
+
+es> Lo maneja el modo juego, en la página Juegos.
+en> Game mode handles it, on the Games page.
+
+es> Lo empezás vos desde «Modo trabajo», en Herramientas.
+en> You start it from "Work mode", in Tools.
+
+es> Calla los avisos de Windows, para que no salgan en el video.
+en> Silences Windows notifications, so they don't show up in the video.
+
+es> Calla los avisos de Windows mientras dura la llamada.
+en> Silences Windows notifications during the call.
+
+es> Pone el plan de energía de alto rendimiento. Con batería, no.
+en> Switches to the high performance power plan. Not on battery.
+
+es> Pone el plan de energía de alto rendimiento. A ese programa no lo freno ni lo cierro.
+en> Switches to the high performance power plan. I never slow down or close that program.
+
+es> Pone el plan de ahorro de energía hasta que la enchufes.
+en> Switches to the power saver plan until you plug it in.
+
+es> Con la PC sin uso, hago de a una las tareas pesadas. Ya funciona solo.
+en> When the PC is idle, I do heavy tasks one at a time. It already works on its own.
+
+es> Grabación
+en> Recording
+
+es> Videollamada
+en> Video call
+
+es> IA generando
+en> AI generating
+
+es> Mantenimiento
+en> Maintenance
+
+es> Perfiles por actividad
+en> Profiles by activity
+
+es> perfil actividad grabar obs llamada zoom teams render ia bateria silenciar avisos energia
+en> profile activity record obs call zoom teams render ai battery mute notifications power
+
+es> Cambia Windows según lo que estés haciendo: grabar, una llamada, un render, la IA o con batería. Manda uno solo, y al terminar vuelve todo a como estaba.
+en> Adjusts Windows to what you're doing: recording, a call, a render, AI or running on battery. Only one is in charge, and when it ends everything goes back to how it was.
+
+es> Actividad
+en> Activity
+
+es> Puesto
+en> On
+
+es> Marcá los que quieras. Si coinciden varios, manda el de más arriba; el modo juego y el modo trabajo van antes que todos. Tardo un par de minutos en reconocer la actividad, y al terminar dejo Windows como estaba.
+en> Check the ones you want. If several apply, the topmost one is in charge; game mode and work mode come before all of them. I take a couple of minutes to recognize the activity, and when it ends I leave Windows as it was.
+
+es> Los perfiles quedaron apagados.
+en> Profiles are now off.
+
+es> Listo: 1 perfil encendido.
+en> Done: 1 profile on.
+
+es> Listo: {0} perfiles encendidos.
+en> Done: {0} profiles on.
+
+es> Perfiles
+en> Profiles
+
+es> Render
+en> Rendering
+
+es> Perfil
+en> Profile
+
+es> Elegir
+en> Choose
+
+es> En reposo
+en> Idle
+
+es> Subiendo
+en> Uploading
+
+es> No pude medir con la conexión ocupada. Probá de nuevo en un rato.
+en> I couldn't measure with the connection busy. Try again in a while.
+
+es> Cuando algo sube archivos, internet tarda más en contestar: se traban los juegos y las llamadas. Un límite de subida a la nube y a las copias lo evita.
+en> When something uploads files, the internet takes longer to answer: games and calls stutter. An upload limit on the cloud and backups prevents it.
+
+es> Cuando algo sube archivos, internet tarda más en contestar: se traban los juegos y las llamadas. Un límite de subida a la nube y a las copias lo evita. También pasa al bajar: eso se arregla en el módem, con la opción QoS o SQM.
+en> When something uploads files, the internet takes longer to answer: games and calls stutter. An upload limit on the cloud and backups prevents it. It also happens when downloading: that is fixed in the router, with the QoS or SQM option.
+
+es> Cuando algo baja archivos, internet tarda más en contestar. Poné las descargas de juegos en otro horario, o activá QoS o SQM en el módem si lo tiene.
+en> When something downloads files, the internet takes longer to answer. Move game downloads to another time, or turn on QoS or SQM in the router if it has it.
+
+es> Aunque la conexión esté ocupada, internet contesta rápido. No hace falta cambiar nada.
+en> Even with the connection busy, the internet answers quickly. Nothing needs changing.
+
+es> Midiendo la respuesta en reposo…
+en> Measuring the idle response…
+
+es> No pude llegar a internet, o tu red no deja hacer esta prueba.
+en> I couldn't reach the internet, or your network doesn't allow this test.
+
+es> Bajando datos de prueba…
+en> Downloading test data…
+
+es> Subiendo datos de prueba…
+en> Uploading test data…
+
+es> Internet con la conexión ocupada
+en> Internet while the connection is busy
+
+es> ping lag bufferbloat latencia velocidad bajada subida juegos llamadas internet
+en> ping lag bufferbloat latency speed download upload games calls internet
+
+es> Mide cuánto tarda en contestar internet en reposo, bajando y subiendo. Si sube mucho, se traban los juegos y las llamadas, y te propongo el límite de subida.
+en> Measures how long the internet takes to answer when idle, downloading and uploading. If it rises a lot, games and calls stutter, and I suggest an upload limit.
+
+es> Tarda unos 25 segundos y usa hasta 300 MB: si pagás por los datos, mejor no. Los datos de prueba van y vienen del servidor de pruebas de velocidad de Cloudflare, que ve tu dirección de internet, como cualquier página. Cerrá antes las descargas.
+en> It takes about 25 seconds and uses up to 300 MB: if you pay for data, better not. The test data goes to and from Cloudflare's speed test server, which sees your internet address, like any web page. Close any downloads first.
+
+es> Medir
+en> Measure
+
+es> Momento
+en> Moment
+
+es> En los peores
+en> At worst
+
+es> Cómo está
+en> How it is
+
+es> Con tu conexión, el tope que conviene es de {0} Mbit/s.
+en> With your connection, the best cap is {0} Mbit/s.
+
+es> La prueba usó {0}.
+en> The test used {0}.
+
+es> Elegir qué limitar
+en> Choose what to limit
+
+es>  También pasa al bajar: eso se arregla en el módem, con la opción QoS o SQM.
+en>  It also happens when downloading: that is fixed in the router, with the QoS or SQM option.
+
+es> Cuando algo sube archivos, internet tarda más en contestar: se traban los juegos y las llamadas. Un límite de subida a la nube y a las copias lo evita.{0}
+en> When something uploads files, the internet takes longer to answer: games and calls stutter. An upload limit on the cloud and backups prevents it.{0}

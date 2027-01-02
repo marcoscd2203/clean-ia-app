@@ -11,7 +11,7 @@ using System.Windows.Forms;
 public sealed partial class MainWindow
 {
     private sealed class Tool { public string Id, Group, Name, Button, Words, What; public Action Do; }
-    private Tool[] tools; private ModernList toolList; private TextLabel toolTitle, toolDetail; private ModernButton toolGo; private WorkState work; private DateTime workSwept; private bool toolBusy; private string powerTask = "";
+    private Tool[] tools; private ModernList toolList; private TextLabel toolTitle, toolDetail; private ModernButton toolGo; private WorkState work; private DateTime workSwept; private bool toolBusy; private string powerTask = ""; private AiWait aiWait;
     private readonly System.Windows.Forms.Timer toolTimer = new System.Windows.Forms.Timer { Interval = 20000 }; private Action<bool> power = PowerDown;
 
     private Tool[] Tools()
@@ -19,11 +19,18 @@ public sealed partial class MainWindow
         if (tools != null) return tools; Func<string, string, string, string, string, string, Action, Tool> t = (id, group, name, button, words, what, act) => new Tool { Id = id, Group = group, Name = name, Button = button, Words = words, What = what, Do = act };
         return tools = new[] {
             t("historial", "Juegos", "Historial por juego", "Ver el historial", "horas jugadas fps temperatura rendimiento partida", "Cuánto jugaste, a cuántos FPS y con qué temperatura. Te avisa si un juego empieza a andar peor que antes. Los FPS se anotan si activás «Métricas en pantalla».", ShowPlayed),
+            t("tirones", "Juegos", "Tirones en los juegos", "Ver los tirones", "stutter microcortes trabas saltos fps cuadros lag congela", "Cuántas veces se trabó cada partida, cuánto duró lo peor y qué pasaba en la PC en ese momento. Se anota solo mientras contás los FPS.", ShowStutters),
             t("partidas", "Juegos", "Copia de partidas", "Elegir y copiar", "guardados saves backup respaldo savegame", "Encuentra las partidas guardadas de tus juegos y las copia a otro disco, solas al terminar de jugar. Guarda las últimas cinco versiones de cada juego.", ShowSaves),
             t("volver", "Juegos", "Recuperar una partida", "Elegir la partida", "restaurar guardado perdido saves", "Vuelve a una copia anterior de un juego. Antes guarda la partida de ahora, así también podés arrepentirte.", ShowSaveBack),
             t("mover", "Juegos", "Mover juegos entre discos", "Ver mis juegos", "ssd pasar carga lento steam", "Muestra cuánto pesa cada juego y en qué disco está, y lo lleva a otro. La tienda lo sigue encontrando donde estaba y se puede traer de vuelta.", ShowGameDrives),
             t("velocidad", "Rendimiento", "Prueba de velocidad", "Abrir la prueba", "benchmark medir rapidez procesador memoria disco", "Mide el procesador, la memoria y el disco en menos de un minuto, y compara con antes de los cambios que hiciste.", ShowSpeed),
+            t("red-carga", "Rendimiento", "Internet con la conexión ocupada", "Medir", "ping lag bufferbloat latencia velocidad bajada subida juegos llamadas internet", "Mide cuánto tarda en contestar internet en reposo, bajando y subiendo. Si sube mucho, se traban los juegos y las llamadas, y te propongo el límite de subida.", ShowLoadedNet),
+            t("perfiles", "Rendimiento", "Perfiles por actividad", "Elegir", "perfil actividad grabar obs llamada zoom teams render ia bateria silenciar avisos energia", "Cambia Windows según lo que estés haciendo: grabar, una llamada, un render, la IA o con batería. Manda uno solo, y al terminar vuelve todo a como estaba.", ShowProfiles),
+            t("consumo", "Rendimiento", "Cuánta luz gasta", "Medir 10 segundos", "electricidad watts vatios energia consumo factura tarifa kwh costo", "Cuántos watts usa la PC ahora y cuánto suma por mes con tu tarifa. La placa de video se mide; lo demás es una estimación, con un mínimo y un máximo.", ShowPower),
+            t("latencia", "Rendimiento", "Microcortes de audio", "Medir 20 segundos", "sonido chasquidos ruido cortes latencia dpc isr latencymon crujidos", "Si el sonido hace chasquidos o se corta, mide qué controlador le saca tiempo al procesador. Poné música o lo que haga ruido mientras mide. Solo mira.", ShowLatency),
             t("trabajo", "Rendimiento", "Modo trabajo", "Elegir programas", "concentracion estudiar editar video render silencio avisos", "Como el modo juego, para editar, estudiar o generar imágenes: tus programas van primero, los demás esperan y los avisos se callan. No cierra nada.", ShowWork),
+            t("workflows", "IA", "Revisar workflows de ComfyUI", "Revisar", "comfyui modelos nodos faltan lora checkpoint ia imagen workflow", "Busca qué modelos y qué nodos le faltan a cada workflow, y te dice dónde está el modelo si lo moviste. También lee el que queda guardado dentro de una imagen generada. Solo mira: no baja ni mueve nada.", ShowFlows),
+            t("cola", "IA", "Cuando termine la IA", "Elegir qué hacer", "comfyui cola generar imagenes terminar apagar liberar memoria video ollama", "Mira cuánto falta en la cola de ComfyUI y, al terminar, te avisa, libera la memoria de video o apaga la PC. Nunca frena ni cierra a la IA.", ShowQueue),
             t("limites", "Rendimiento", "Límite por programa", "Elegir programas", "prioridad baja consume cpu frenar", "El programa que elijas trabaja siempre con prioridad baja y no le saca lugar a los demás. Vale mientras NitroSweep esté abierto o en la bandeja.", ShowProgramLimits),
             t("subida", "Rendimiento", "Límite de subida", "Elegir programas", "internet red ancho de banda ping lag subir nube onedrive", "Un tope a lo que cada programa sube a internet, para que una copia a la nube no te suba el ping mientras jugás. Lo aplica Windows, también con NitroSweep cerrado.", ShowUploadLimits),
             t("semana", "Rendimiento", "Informe de la semana", "Ver el informe", "resumen semanal carga pesado procesador memoria alivio", "Qué programas cargaron más la PC, cuánto alivió el optimizador y cómo viene contra la semana anterior. Todo medido, cada dos minutos.", ShowWeek),
@@ -31,6 +38,9 @@ public sealed partial class MainWindow
             t("controladores", "Seguridad", "Controladores con problemas", "Revisar ahora", "drivers viejos dispositivos actualizar", "Qué piezas fallan y cuáles tienen un controlador de hace años, con el enlace a la página oficial. No instalo nada.", CheckDrivers),
             t("copia-controladores", "Seguridad", "Copia de controladores", "Copiar o reponer", "drivers respaldo backup reinstalar formatear windows", "Guarda en otro disco los controladores que no vienen con Windows, para reinstalar sin tener que buscarlos. Después los repone desde la misma copia.", ShowDriverCopy),
             t("borrado", "Seguridad", "Borrado seguro", "Elegir qué borrar", "triturar destruir archivos definitivo wipe shred", "Escribe encima de los archivos antes de borrarlos, para que sea mucho más difícil recuperarlos. En un SSD no se puede asegurar.", PickErase),
+            t("verificar", "Seguridad", "Verificar las copias", "Elegir copias", "backup respaldo comprobar suma dañado restaurar prueba partidas controladores carpetas", "Lee enteras tus copias de partidas, carpetas y controladores, busca archivos dañados y repone una muestra en una carpeta aparte para ver que sirven. No toca los archivos de la copia.", ShowVerify),
+            t("formatear", "Seguridad", "Preparar para formatear", "Empezar", "reinstalar windows formateo mudanza lista programas guia winget reponer equipaje", "Guarda en otro disco la lista de programas, las partidas, los controladores, tus ajustes y los workflows, con una guía de regreso. Después de reinstalar, los repone. No formatea nada.", ShowLuggage),
+            t("reparar", "Seguridad", "Reparar Windows", "Elegir qué reparar", "sfc dism chkdsk winsock errores arreglar internet iconos dañado", "Usa las herramientas de Windows para arreglar sus archivos, el disco, la conexión o los íconos. De a una, cuando vos querés, y te digo cómo quedó.", ShowRepair),
             t("ordenar", "Uso diario", "Ordenar Descargas y Escritorio", "Elegir la carpeta", "organizar archivos carpetas tipo fecha", "Agrupa los archivos sueltos por tipo o por mes. Ves todo antes de mover nada, y después se puede deshacer.", ShowTidy),
             t("tareas", "Uso diario", "Programar tareas", "Ver y agregar", "horario apagar suspender automatico hora", "Limpiar, revisar, copiar las partidas, suspender o apagar la PC a la hora que elijas.", () => { while (ShowChores()) { } }),
             t("sola", "Uso diario", "Lo que hice sola", "Ver el resumen", "resumen automatico piloto proxima limpieza que hizo", "Qué limpié, cerré, copié o ajusté sin que lo pidieras en los últimos 30 días, y cuándo toca la próxima limpieza.", ShowDeeds),
@@ -58,6 +68,139 @@ public sealed partial class MainWindow
         foreach (Tool one in Tools()) { ListViewItem row = Row_(one.Name, one, Idioma.T(one.What)); string state; Cell(row, one.Group, null, "Muted"); Cell(row, now.TryGetValue(one.Id, out state) ? state : "—", null, "Muted"); toolList.Items.Add(row); if (one == chosen) row.Selected = true; }
         toolList.EndUpdate(); toolList.FitColumns(); if (chosen == null) toolList.Items[0].Selected = true; ToolDetail();
     }
+    // Qué hacer cuando termine de generar. Vale una vez, mientras la app esté abierta o en la bandeja.
+    private void ShowQueue()
+    {
+        if (Wait_()) return; Do("Mirando la cola…", AiQueue.Read, queues =>
+        {
+            string[] ids = { "", "avisar", "liberar", "apagar" }, names = { "Nada", "Avisarme", "Avisarme y liberar la memoria de video", "Apagar la PC" }; int pick = Math.Max(0, Array.IndexOf(ids, aiWait == null ? "avisar" : aiWait.Then)), running = queues.Sum(one => one.Running), pending = queues.Sum(one => one.Pending); Panel sheet = Sheet(430, 40); sheet.Controls.Add(Pick_("Al terminar", names, pick, 0, 4, 400, at => pick = at));
+            string now = queues.Count == 0 ? "ComfyUI no está abierto o no contesta. Si usás otro programa de IA, me fijo si está trabajando." : running + pending == 0 ? "ComfyUI está abierto y sin nada en la cola. Espero a que empiece y a que termine." : "Generando: " + running + ". En espera: " + pending + ".";
+            if (!Ask("Cuando termine la IA", Idioma.T(now) + "\n\n" + Idioma.T("Antes de apagar te doy un minuto para cancelarlo."), "Guardar", "Cancelar", sheet, 480)) return;
+            aiWait = pick == 0 ? null : new AiWait { Then = ids[pick] }; if (aiWait != null) aiWait.Feed(queues.Count == 0 ? -1 : running + pending); SyncTools(); ToolsAgain(); statusText.Text = aiWait == null ? "No hago nada al terminar." : "Listo: me fijo cada 20 segundos.";
+        });
+    }
+    private void AiTick()
+    {
+        Quiet("cola", AiQueue.Read, queues =>
+        {
+            AiWait wait = aiWait; if (wait == null) return; bool known = queues.Count > 0 || Activity.Looked; if (!wait.Feed(queues.Count > 0 ? queues.Sum(one => one.Total) : !known ? -1 : Activity.Now.Kind == "ia" ? 1 : 0)) { ToolsAgain(); return; }
+            aiWait = null; SyncTools(); ToolsAgain(); if (wait.Then == "apagar") { PowerCount("Apagar", "Terminó la IA."); return; } if (wait.Then == "avisar") { SendNote("Terminó la IA", "No queda nada en la cola.", "ia"); return; }
+            Quiet("cola-liberar", () => queues.Count(one => VideoRoom.Release(one.Id, one.Name)), freed => SendNote("Terminó la IA", freed > 0 ? "Liberé la memoria de video. El programa sigue abierto." : "No queda nada en la cola. No pude liberar la memoria de video.", "ia"));
+        });
+    }
+    private void ShowVerify()
+    {
+        if (Wait_()) return; Do("Buscando las copias…", () => CopyCheck.Find(folder), found =>
+        {
+            if (found.Count == 0) { Tell("Verificar las copias", "No encontré ninguna copia. Si está en un disco externo, conectalo y probá de nuevo."); return; }
+            ModernList list = List_(new[] { "Copia", "Tipo", "Fecha", "Tamaño" }, new[] { 300, 130, 150, 100 }, 3, 0, Math.Min(10, found.Count), 720); list.CheckBoxes = true; var newest = new HashSet<string>();
+            foreach (CopyCase one in found.OrderByDescending(x => x.Date ?? DateTime.MinValue)) { var row = new ListViewItem(one.Kind == "Controladores" ? Path.GetPathRoot(one.Path).TrimEnd('\\') : one.Name) { Tag = one, ToolTipText = one.Path, Checked = newest.Add(one.Kind + "|" + (one.Kind == "Controladores" ? "" : one.Name)) }; Cell(row, one.Kind, null, "Muted"); Cell(row, one.Date.HasValue ? Day_(one.Date.Value, "d/M/yyyy HH:mm") : "—", one.Date ?? DateTime.MinValue, null); Cell(row, Data.Size(one.Bytes), one.Bytes, null); list.Items.Add(row); }
+            if (!Ask("Verificar las copias", "Marqué la última de cada una. Leo cada archivo entero, así que las copias grandes tardan: en un disco externo, unos minutos cada 20 GB.", "Verificar", "Cancelar", list, 770)) return; List<CopyCase> chosen = list.CheckedItems.Cast<ListViewItem>().Select(row => (CopyCase)row.Tag).ToList(); if (chosen.Count == 0) return;
+            Do("Verificando las copias…", () => chosen.ConvertAll(one => CopyCheck.Check(one, Say)), Verified);
+        });
+    }
+    private void Verified(List<CopyVerdict> made)
+    {
+        int bad = made.Count(one => !one.Ok); Records.Log(folder, "Copias verificadas", made.Count.ToString(), 0, bad == 0 ? "Sin problemas" : "Con problemas: " + bad); statusText.Text = bad == 0 ? "Las copias están bien." : "Hay copias con problemas.";
+        ModernList list = Told_(new[] { "Copia", "Estado", "Detalle" }, new[] { 220, 110, 520 }, -1, 9, 870, 50); foreach (CopyVerdict one in made.OrderBy(x => x.Ok)) { ListViewItem row = Row_(one.Of.Kind == "Controladores" ? Idioma.T("Controladores") : one.Of.Name, one, one.Of.Path); Cell(row, one.Ok ? "Bien" : "Mirar", null, one.Ok ? "Accent" : "Warn"); Cell(row, CopyCheck.Say(one), null, null); list.Items.Add(row); }
+        Ask("Verificar las copias", bad == 0 ? "Se pueden leer y la muestra se repuso bien." : "Las que dicen «Mirar» no son de fiar: hacé una copia nueva, y si se repite, cambiá de disco.", "Entendido", "", list, 920);
+    }
+    private void ShowLuggage()
+    {
+        if (Wait_()) return; string system = Path.GetPathRoot(Environment.SystemDirectory); List<CopyDrive> discs = null; Do("Mirando tus discos…", () => { discs = CopyDrive.All().FindAll(one => !Programs.Same(one.Unit, system)); return Luggage.All(discs); }, bags =>
+        {
+            if (discs.Count == 0) { Tell("Preparar para formatear", "Tiene que guardarse en otro disco, porque el de Windows se borra. Conectá uno externo o un pendrive y volvé a entrar."); return; }
+            int what = 0, disk = Math.Max(0, discs.FindIndex(one => !one.SameDisk)), bag = 0; bool drivers = true; Panel panel = Sheet(620, bags.Count > 0 ? 170 : 128); var doing = new List<string> { "Guardar todo antes de formatear" }; if (bags.Count > 0) doing.Add("Ya formateé: reponer");
+            panel.Controls.AddRange(new Control[] { Word_("Qué hacer", 0, 6, 110), Pick_("Qué hacer", doing, 0, 120, 0, 400, at => what = at), Word_("Guardar en", 0, 50, 110), Pick_("Guardar en", discs.ConvertAll(one => one.Unit.TrimEnd('\\') + " " + one.Name + " · " + Data.Size(one.Free) + " " + Idioma.T("libres") + (one.SameDisk ? " · " + Idioma.T("mismo disco que Windows") : "")), disk, 120, 44, 400, at => disk = at), Word_("Controladores", 0, 94, 110), Pick_("Controladores", new List<string> { "Copiarlos también (pide permiso)", "No copiarlos" }, 0, 120, 88, 400, at => drivers = at == 0) });
+            if (bags.Count > 0) panel.Controls.AddRange(new Control[] { Word_("Reponer de", 0, 138, 110), Pick_("Reponer de", bags.ConvertAll(one => Day_(one.Date, "d/M/yyyy HH:mm") + " · " + Path.GetPathRoot(one.Path_).TrimEnd('\\')), 0, 120, 132, 400, at => bag = at) });
+            if (!Ask("Preparar para formatear", "No borro ni formateo nada. Tus documentos, fotos y descargas no entran: la guía te dice cuáles siguen sin copia.", "Seguir", "Cerrar", panel, 670)) return; if (what == 1) { Unpack_(bags[Math.Max(0, bag)]); return; }
+            CopyDrive to = discs[Math.Max(0, disk)]; if (to.SameDisk && !Ask("Ese lugar se puede borrar", "Está en el mismo disco que Windows. Si al formatear borrás el disco entero, se pierde también esto.", "Guardar igual", "Cancelar", null, 500)) return; List<AppInfo> some = apps ?? new List<AppInfo>();
+            Do("Guardando…", () => Luggage.Pack(folder, to, some.Count > 0 ? some : new AppShelf(folder).Find(null), drivers, Say, DateTime.Now), made =>
+            {
+                ModernList list = Told_(new[] { "Qué", "Estado", "Detalle" }, new[] { 190, 90, 540 }, -1, 6, 840, 50); foreach (LuggageStep one in made.Steps) { ListViewItem row = Row_(Idioma.T(one.Name), one, null); Cell(row, one.State, null, one.State == "Listo" ? "Accent" : "Warn"); Cell(row, one.Detail, null, null); list.Items.Add(row); }
+                bool all = made.Steps.TrueForAll(one => one.State == "Listo"); statusText.Text = all ? "Listo: quedó todo guardado en " + made.Path_ + "." : "Guardé lo que se pudo: mirá qué falta antes de formatear."; if (Ask("Preparar para formatear", all ? "Quedó todo guardado y verificado. La guía tiene lo que falta hacer a mano." : "Algo no se guardó. No formatees hasta resolver lo que dice «Falta».", "Abrir la guía", "Cerrar", list, 890)) Launch(made.Guide);
+            });
+        });
+    }
+    private void Unpack_(Luggage bag)
+    {
+        DriverCopy copy = bag.Drivers.Length == 0 ? null : DriverVault.All(Path.GetPathRoot(bag.Drivers)).Find(one => Programs.Same(one.Path, bag.Drivers)); List<WingetApp> programs = Luggage.Packages(bag); string file = Path.Combine(bag.Path_, "NitroSweep - ajustes.json"); int what = 0; var does = new List<Action>(); var names = new List<string>();
+        if (bag.Drivers.Length > 0 && (copy != null || Directory.Exists(bag.Drivers))) { if (copy == null) copy = new DriverCopy { Path = bag.Drivers, Date = bag.Date, Count = Directory.GetDirectories(bag.Drivers).Length }; names.Add("Los controladores"); does.Add(() => PutDrivers(copy)); }
+        if (programs.Count > 0) { names.Add("Los programas"); does.Add(() => { List<WingetApp> chosen = Tick("Reponer los programas", "Los instalo de a uno con winget, en su última versión. Algunos piden permiso.", "Instalar los marcados", programs, false, one => true); if (chosen != null && chosen.Count > 0) Do("Instalando…", () => { Winget.Put(folder, chosen, false, Say); return chosen; }, done => { afterScan = Winget.Summary("Instalé", done); ScanApps(); }); }); }
+        if (bag.Saves.Count > 0) { names.Add("Las partidas"); does.Add(() => Do("Reponiendo las partidas…", () => bag.PutSaves(folder, Say), made => Tell("Reponer las partidas", "Repuestas: " + made[0] + ". Ya había otras y no las toqué: " + made[1] + ". Con problemas: " + made[2] + "."))); }
+        if (File.Exists(file)) { names.Add("Los ajustes de NitroSweep"); does.Add(() => ImportFrom(file)); } names.Add("Abrir la guía"); does.Add(() => Launch(bag.Guide));
+        Panel panel = Sheet(430, 40); panel.Controls.Add(Pick_("Qué reponer", names, 0, 0, 4, 400, at => what = at)); if (Ask("Reponer después de formatear", "De a una cosa por vez, en este orden. Podés volver a entrar cuando quieras.", "Reponer", "Cancelar", panel, 480)) does[Math.Max(0, what)]();
+    }
+    private void ShowLoadedNet()
+    {
+        if (Wait_()) return; if (!Ask("Internet con la conexión ocupada", "Tarda unos 25 segundos y usa hasta 300 MB: si pagás por los datos, mejor no. Los datos de prueba van y vienen del servidor de pruebas de velocidad de Cloudflare, que ve tu dirección de internet, como cualquier página. Cerrá antes las descargas.", "Medir", "Cancelar", null, 600)) return;
+        Do("Midiendo la respuesta en reposo…", () => LoadedNet.Measure(Say), made =>
+        {
+            ModernList list = Told_(new[] { "Momento", "Respuesta", "En los peores", "Velocidad", "Cómo está" }, new[] { 170, 120, 130, 140, 170 }, 1, 3, 760, 36); Right_(list, 2, 3); Action<NetStage, string> add = (one, grade) => { ListViewItem row = Row_(Idioma.T(one.Name), one, Idioma.T(one.Name)); Cell(row, one.Ms < 0 ? "—" : one.Ms.ToString("0") + " ms", one.Ms, null); Cell(row, one.Worst < 0 ? "—" : one.Worst.ToString("0") + " ms", one.Worst, "Muted"); Cell(row, one.Mbps < 0 ? "—" : one.Mbps.ToString("0") + " Mbit/s", one.Mbps, null); Cell(row, grade == "Mal" ? "Atención" : grade == "Mirar" ? "Para mirar" : grade == "Bien" ? "Bien" : "—", null, grade == "Mal" ? "Danger" : grade == "Mirar" ? "Warn" : grade == "Bien" ? "Accent" : "Muted"); list.Items.Add(row); };
+            add(made.Rest, ""); add(made.Down, made.DownGrade); add(made.Up, made.UpGrade); int cap = LoadedNet.Cap(made.Up.Mbps, UploadLimits.Caps); bool limit = cap > 0 && (made.UpGrade == "Mal" || made.UpGrade == "Mirar"); string text = Idioma.T(made.Advice()) + (limit ? " " + Idioma.T("Con tu conexión, el tope que conviene es de " + cap + " Mbit/s.") : "") + "\n" + Idioma.T("La prueba usó " + Data.Size(made.Bytes) + ".");
+            if (Ask("Internet con la conexión ocupada", text, limit ? "Elegir qué limitar" : "Entendido", limit ? "Cerrar" : "", list, 810) && limit) { Put("TopeSubida", cap); ShowUploadLimits(); }
+        });
+    }
+    private void ShowProfiles()
+    {
+        List<string> wanted = Memory_.Texts(settings, "Perfiles"); string now = new Profiles(folder).Current; ModernList list = Told_(new[] { "Actividad", "Ahora", "Qué hace" }, new[] { 200, 110, 470 }, -1, 8, 800, 44); list.CheckBoxes = true; var picked = new List<ProfileKind>();
+        foreach (ProfileKind one in Profiles.All) if (Array.IndexOf(Profiles.Own, one.Id) >= 0) { ListViewItem row = Row_(Idioma.T(one.Name), one, Idioma.T(one.What)); row.Checked = wanted.Contains(one.Id); Cell(row, now == one.Id ? "Puesto" : "—", null, now == one.Id ? "Accent" : "Muted"); Cell(row, one.What, null, null); list.Items.Add(row); }
+        if (!Ask("Perfiles por actividad", "Marcá los que quieras. Si coinciden varios, manda el de más arriba; el modo juego y el modo trabajo van antes que todos. Tardo un par de minutos en reconocer la actividad, y al terminar dejo Windows como estaba.", "Guardar", "Cancelar", Picks(list, picked), 850)) return;
+        string[] ids = picked.ConvertAll(one => one.Id).ToArray(); Put("Perfiles", ids.ToArray<object>()); statusText.Text = ids.Length == 0 ? "Los perfiles quedaron apagados." : ids.Length == 1 ? "Listo: 1 perfil encendido." : "Listo: " + ids.Length + " perfiles encendidos."; bool playing = game != null; Quiet("perfil", () => Profiles.Step(folder, ids, playing), made => { profileNow = made; ToolsAgain(); });
+    }
+    private void ShowPower()
+    {
+        if (Wait_()) return; Do("Midiendo durante 10 segundos…", () => PowerUse.Measure(10), use =>
+        {
+            Panel panel = Sheet(760, 330); ModernList list = Told_(new[] { "Qué", "Ahora", "De dónde sale" }, new[] { 300, 150, 290 }, 1, 3, 760, 36); list.SetBounds(0, 0, S(760), S(160)); foreach (PowerPart one in use.Parts) { ListViewItem row = Row_(Idioma.T(one.Name), one, Idioma.T(one.How)); Cell(row, Watts_(one.Low, one.High), one.High, one.Measured ? "Accent" : null); Cell(row, one.How, null, "Muted"); list.Items.Add(row); }
+            TextLabel sum = Word_("", 0, 262, 760); sum.Height = S(66); double price = 0; int hours = (int)Math.Max(1, Math.Min(24, Data.Long(settings["HorasLuz"]))); var box = new TextBox { Font = Font_("Body"), MaxLength = 12, AccessibleName = Idioma.T("Precio del kWh"), Text = settings["TarifaLuz"] as string ?? "" }; CardPanel field = Field_(box, 10, 7); field.SetBounds(S(240), S(174), S(130), S(34));
+            Action say = () =>
+            {
+                double value; price = double.TryParse(box.Text.Trim().Replace(',', '.'), System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out value) ? value : 0;
+                string text = Idioma.T("Por mes, usándola así " + hours + " horas por día: entre " + PowerUse.Cost(use.Low, hours, 30, 1).ToString("0") + " y " + PowerUse.Cost(use.High, hours, 30, 1).ToString("0") + " kWh."); if (price > 0) text += " " + Idioma.T("Con tu tarifa, entre " + PowerUse.Cost(use.Low, hours, 30, price).ToString("N0") + " y " + PowerUse.Cost(use.High, hours, 30, price).ToString("N0") + "."); sum.Text = text;
+            };
+            box.TextChanged += delegate { say(); }; var many = new ModernNumber { Minimum = 1, Maximum = 24, Value = hours, Font = Font_("Body"), AccessibleName = Idioma.T("Horas por día") }; many.SetBounds(S(240), S(218), S(130), S(29)); many.ValueChanged += delegate { hours = (int)many.Value; say(); };
+            panel.Controls.AddRange(new Control[] { list, Word_("Precio del kWh, de tu factura", 0, 180, 236), field, Word_("Horas de uso por día", 0, 222, 236), many, sum }); say();
+            string title = "Ahora gasta " + Watts_(use.Low, use.High), told = use.Whole ? "Lo informa la batería: es lo de toda la PC, con la pantalla." : "Con el procesador al " + use.Cpu + " %. No cuenta el monitor ni los parlantes. Para un número exacto hace falta un medidor de enchufe.";
+            if (!Ask(title, told, "Guardar mi tarifa", "Cerrar", panel, 810)) return; Put("TarifaLuz", price > 0 ? box.Text.Trim() : ""); Put("HorasLuz", hours); statusText.Text = "Guardé tu tarifa.";
+        });
+    }
+    private static string Watts_(double low, double high) { return high - low < 1 ? low.ToString("0") + " W" : low.ToString("0") + " a " + high.ToString("0") + " W"; }
+    private void ShowLatency()
+    {
+        if (Wait_()) return; Do("Midiendo durante 20 segundos: usá la PC como cuando se corta el sonido…", () => { try { LatencyReport made = LatencyReport.Parse(Raised.Ask(folder, "latencia", new object[] { new Hashtable { { "Segundos", 20 } } })[0]); if (made != null) made.Names(); return made; } catch (System.ComponentModel.Win32Exception) { return null; } }, made =>
+        {
+            if (made == null || made.Drivers.Count == 0) { Tell("Microcortes de audio", "No pude medir. Windows tiene que dar permiso, y otro programa de medición abierto lo puede impedir."); return; }
+            ModernList list = Told_(new[] { "Controlador", "El más largo", "Veces de más de 1 ms", "Del tiempo", "Qué es" }, new[] { 170, 110, 160, 90, 320 }, -1, 9, 870, 40); foreach (DriverTime one in made.Drivers) { ListViewItem row = Row_(one.File, one, one.Name); Cell(row, (one.Most / 1000).ToString("0.00") + " ms", one.Most, one.Most >= 1000 ? "Warn" : "Accent"); Cell(row, one.Long.ToString(), (long)one.Long, null); Cell(row, (one.Total / 10000 / made.Seconds).ToString("0.00") + " %", one.Total, "Muted"); Cell(row, one.Name, null, null); list.Items.Add(row); }
+            DriverTime first = made.Drivers[0]; string who = first.Name.Length > 0 ? first.Name : first.File, text = made.State == "Bien" ? "Ningún controlador frenó al procesador el tiempo suficiente para cortar el sonido. Si igual se corta, mirá el cable, el programa o el Bluetooth." : who + " llegó a ocupar " + (first.Most / 1000).ToString("0.0") + " ms seguidos, y eso puede cortar el sonido. Actualizá ese controlador desde la página del fabricante, o volvé al anterior si empezó después de actualizarlo.";
+            Ask("Microcortes de audio", text, "Entendido", "", list, 920);
+        });
+    }
+    private void ShowRepair()
+    {
+        if (Wait_()) return; ModernList list = Told_(new[] { "Qué", "Tarda", "Cuándo sirve" }, new[] { 220, 110, 520 }, -1, 8, 870, 58); list.MultiSelect = false; RepairJob job = Repair.All[0]; foreach (RepairJob one in Repair.All) { ListViewItem row = Row_(Idioma.T(one.Name), one, Idioma.T(one.When)); Cell(row, one.Time, null, "Muted"); Cell(row, one.When, null, null); list.Items.Add(row); } list.Items[0].Selected = true;
+        list.SelectedIndexChanged += delegate { if (list.SelectedItems.Count > 0) job = (RepairJob)list.SelectedItems[0].Tag; };
+        if (!Ask("Reparar Windows", "Elegí una. Windows te pide permiso, y mientras tanto podés seguir usando la PC. No toca tus archivos.", "Reparar", "Cancelar", list, 920)) return;
+        Do("Reparando: " + Idioma.T(job.Name).ToLower() + "…", () => { if (job.Id == "iconos") return Repair.Icons(); try { return Raised.Ask(folder, "reparar", new object[] { new Hashtable { { "Indice", 0 }, { "Que", job.Id } } }).FirstOrDefault(); } catch (System.ComponentModel.Win32Exception) { return "no diste permiso"; } },
+            answer => { string said = Repair.Say(job, answer); Records.Log(folder, "Reparar Windows", job.Name, 0, said); statusText.Text = said; Tell(job.Name, said); });
+    }
+    private void ShowFlows()
+    {
+        if (Wait_()) return; Do("Revisando los workflows…", () => { List<string> houses = FlowHouse.Houses(folder); return houses.SelectMany(root => { var by = new FlowHouse(root); return FlowHouse.Saved(root).Select(by.Check); }).ToList(); }, made => FlowsShown(made));
+    }
+    private void FlowsShown(List<FlowCheck> all)
+    {
+        ModernList list = Told_(new[] { "Workflow", "Qué", "Cuál", "Detalle" }, new[] { 200, 130, 280, 290 }, -1, 9, 920, 50); list.EmptyText = "No hay workflows guardados en ComfyUI. Elegí un archivo o una imagen generada.";
+        foreach (FlowCheck one in all.OrderByDescending(x => x.Gaps.Count + x.Error.Length))
+        {
+            Action<string, string, string, string> add = (what, name, text, color) => { ListViewItem row = Row_(one.Name, one, one.Path); Cell(row, what, null, color); Cell(row, name, null, null); Cell(row, text, null, null); list.Items.Add(row); };
+            if (one.Error.Length > 0) { add("No lo pude leer", "", one.Error, "Warn"); continue; } if (one.Gaps.Count == 0) { add("Listo", Idioma.T(one.Models == 1 ? "1 modelo" : one.Models + " modelos"), "Está todo para usarlo.", "Accent"); continue; }
+            foreach (FlowGap gap in one.Gaps) if (gap.State == "Nodo") add("Falta el nodo", gap.Name, "Se instala desde ComfyUI Manager.", "Warn"); else if (gap.State == "Movido") add("Modelo movido", gap.Name, "Está en " + gap.Where, "Warn"); else add("Falta el modelo", gap.Name, gap.From.Length > 0 ? gap.From : "Lo usa " + gap.Node, "Warn");
+        }
+        if (!Ask("Revisar workflows de ComfyUI", "Comparo lo que pide cada workflow con lo que hay instalado. Lo silenciado no cuenta.", "Elegir un archivo…", "Cerrar", list, 970)) return;
+        string path; using (var pick = new OpenFileDialog { Filter = Idioma.T("Workflow o imagen") + " (*.json;*.png)|*.json;*.png" }) { if (pick.ShowDialog(this) != DialogResult.OK) return; path = pick.FileName; }
+        Do("Revisando los workflows…", () => { List<string> houses = FlowHouse.Houses(folder); return houses.Select(root => new FlowHouse(root).Check(path)).OrderBy(one => one.Gaps.Count).Take(1).ToList(); }, made => { if (made.Count == 0) { statusText.Text = "No encontré ComfyUI en esta PC."; return; } FlowsShown(made); });
+    }
     private void RunTool(Tool one) { if (one == null) return; one.Do(); ToolsAgain(); }
     private void OpenTool(string id) { Open("Herramientas"); SelectRow(toolList, tag => ((Tool)tag).Id == id); RunTool(Array.Find(Tools(), one => one.Id == id)); }
 
@@ -68,7 +211,7 @@ public sealed partial class MainWindow
         say("historial", () => { List<Hashtable> log = GameHistory.Log(folder, settings).Values.OfType<Hashtable>().ToList(); return log.Count == 0 ? "Se arma solo cuando jugás con el modo juego" : log.Count + (log.Count == 1 ? " juego" : " juegos") + ", " + (log.Sum(one => Data.Long(one["Minutos"])) / 60.0).ToString("0.#") + " h"; });
         say("partidas", () => { SavePlan plan = SavePlan.Read(folder); return !plan.Ready ? "Sin configurar" : plan.Error.Length > 0 ? "No pude copiar " + plan.Error : plan.Last.HasValue ? plan.Places.Count + (plan.Places.Count == 1 ? " juego" : " juegos") + ", la última copia es de " + age(plan.Last.Value) : "Todavía no hiciste ninguna"; });
         say("velocidad", () => { List<Hashtable> tests = SpeedBook.Tests(folder); return tests.Count > 0 ? "La última es de " + age(Read_.When(tests[tests.Count - 1]["Fecha"])) : "Todavía sin medir"; });
-        say("trabajo", () => work != null ? "Activo: " + work.Quieted + " programas frenados" : "Apagado"); say("limites", () => { int count = Read_.Tables(settings["Limitados"]).Count; return count == 1 ? "1 programa limitado" : count > 0 ? count + " programas limitados" : "Ninguno"; });
+        say("trabajo", () => work != null ? "Activo: " + work.Quieted + " programas frenados" : "Apagado"); say("cola", () => aiWait == null ? "Apagado" : aiWait.Left > 0 ? "Faltan " + aiWait.Left : "Esperando"); say("limites", () => { int count = Read_.Tables(settings["Limitados"]).Count; return count == 1 ? "1 programa limitado" : count > 0 ? count + " programas limitados" : "Ninguno"; });
         say("subida", () => { int count = UploadLimits.Saved(settings).Count; return count == 0 ? "Ninguno" : (count == 1 ? "1 programa" : count + " programas") + ", hasta " + UploadLimits.Cap(settings) + " Mbit/s"; }); say("copia-controladores", DriverState); say("sola", NextClean);
         say("semana", () => { string since = DateTime.Now.AddDays(-7).ToString("yyyy-MM-dd"); int days = LoadDiary.Read(folder).Week().Keys.Cast<string>().Count(one => string.CompareOrdinal(one, since) > 0); return days == 1 ? "1 día medido" : days > 0 ? days + " días medidos" : "Se arma con «Optimizar solo» activado"; });
         say("tareas", () => { DateTime now = DateTime.Now; var next = Chores.All(settings).Select(one => new { What = Read_.Text(one["Que"]), When = Chores.Next(one, now) }).Where(one => one.When.HasValue).OrderBy(one => one.When.Value).FirstOrDefault(); return next == null ? "Ninguna" : Idioma.T(Chores.NameOf(next.What)) + ", el " + next.When.Value.ToString(Idioma.T("d/M")) + " a las " + next.When.Value.ToString("HH:mm"); });
@@ -104,6 +247,13 @@ public sealed partial class MainWindow
         string text = "FPS y temperatura son el promedio de las últimas diez partidas. Comparo las tres últimas con las de antes. Si un juego anda peor puede ser una actualización suya, el controlador de video, calor o que subiste la calidad.";
         // Del último que jugaste y no tiene comparación, por qué.
         GameHistory missing = games.Find(one => !one.Mode.Measured); if (missing != null) text = Idioma.T(text) + "\n\n" + Idioma.T("Sin comparar todavía: " + missing.Name + ".") + " " + Idioma.T(missing.Mode.Text); Ask("Historial por juego", text, "Entendido", "", list, 1050);
+    }
+
+    private void ShowStutters()
+    {
+        List<StutterNote> all = StutterBook.Read(folder); if (all.Count == 0) { Tell("Tirones en los juegos", "Todavía no hay partidas medidas. Activá «Métricas en pantalla» en la página Juegos y jugá unos minutos."); return; }
+        ModernList list = Told_(new[] { "Juego", "Cuándo", "Tirones", "El peor", "Por qué" }, new[] { 200, 105, 150, 80, 440 }, -1, Math.Min(8, all.Count), 995, 50); foreach (StutterNote one in all) { ListViewItem row = Row_(one.Game, one, one.Path); Cell(row, Day_(one.Date, "d/M HH:mm"), one.Date, "Muted"); Cell(row, Idioma.T(one.Level) + (one.Count > 0 ? " · " + one.PerHour.ToString("0") + "/h" : ""), one.PerHour, one.PerHour >= 90 ? "Warn" : one.PerHour < 20 ? "Accent" : "Ink"); Cell(row, one.Worst > 0 ? one.Worst + " ms" : "—", one.Worst, null); Cell(row, one.Why(), null, null); list.Items.Add(row); }
+        Ask("Tirones en los juegos", "Un tirón es una imagen que tardó más del doble que las de alrededor. Digo una causa solo si aparece en los tirones y no en los momentos parejos.", "Entendido", "", list, 1045);
     }
 
     // ---- Copia de partidas
@@ -283,7 +433,7 @@ public sealed partial class MainWindow
         }
     }
     // Un minuto para arrepentirse. No obliga a cerrar: si un programa tiene algo sin guardar, Windows lo pregunta.
-    private void PowerCount(string what)
+    private void PowerCount(string what, string why = "Es la tarea que programaste.")
     {
         bool off = what == "Apagar"; int left = 60; TextLabel label = Maker.Label("60", Font_("Title"), "accent", true); bool go;
         // Puede aparecer mientras escribís: Enter y la barra espaciadora tienen que cancelar, no apagar.
@@ -291,7 +441,7 @@ public sealed partial class MainWindow
         using (var clock = new System.Windows.Forms.Timer { Interval = 1000 })
         {
             clock.Tick += delegate { left--; Form window = label.FindForm(); if (window == null) return; if (!window.TopMost) window.TopMost = true; label.Text = left.ToString(); if (left <= 0) { clock.Stop(); window.DialogResult = DialogResult.OK; } }; clock.Start();
-            go = Ask(off ? "Voy a apagar la PC" : "Voy a suspender la PC", off ? "Es la tarea que programaste. Guardá lo que tengas abierto. Segundos que faltan:" : "Es la tarea que programaste. Segundos que faltan:", off ? "Apagar ahora" : "Suspender ahora", "Cancelar", label, 468);
+            go = Ask(off ? "Voy a apagar la PC" : "Voy a suspender la PC", Idioma.T(why) + " " + Idioma.T(off ? "Guardá lo que tengas abierto. Segundos que faltan:" : "Segundos que faltan:"), off ? "Apagar ahora" : "Suspender ahora", "Cancelar", label, 468);
         }
         if (!go) { statusText.Text = off ? "No apago la PC." : "No suspendo la PC."; return; } power(off);
     }
@@ -314,7 +464,7 @@ public sealed partial class MainWindow
         Quiet("trabajo-viejo", () => work == null && new WorkMode(folder).Stop(), done => SyncTools()); SyncTools();
     }
     private void EndTools() { toolTimer.Stop(); if (work != null) { work = null; try { new WorkMode(folder).Stop(); } catch (Exception) { } } }
-    private void SyncTools() { if (work != null || Chores.All(settings).Count > 0) toolTimer.Start(); else toolTimer.Stop(); }
+    private void SyncTools() { if (work != null || aiWait != null || Chores.All(settings).Count > 0) toolTimer.Start(); else toolTimer.Stop(); }
     private void ToolTick()
     {
         if (IsDisposed) return;
@@ -323,6 +473,7 @@ public sealed partial class MainWindow
             if (work.Until.HasValue && work.Until.Value <= DateTime.Now) { EndWork(); Balloon("Terminó el modo trabajo", "Dejé todo como estaba.", "Herramientas"); }
             else if ((DateTime.Now - workSwept).TotalMinutes >= 2) { workSwept = DateTime.Now; Quiet("trabajo", () => new WorkMode(folder).Sweep(), now => { if (work != null && now != null) work = now; }); }
         }
+        if (aiWait != null) AiTick();
         // Jugando o en medio de otro trabajo, las tareas esperan.
         if (game != null || working) return; foreach (string one in Chores.Take(folder, DateTime.Now)) RunChore(one); if (powerTask.Length > 0 && !working) { string what = powerTask; powerTask = ""; PowerCount(what); } Fresh(); SyncTools();
     }

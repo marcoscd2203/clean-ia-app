@@ -219,7 +219,9 @@ Describe 'La revisión entera' {
         Clear-Data; $n = 0; Write-Json $bootFile @{ Arranques = @(foreach ($s in 80, 82, 81, 40, 41, 42) { @{ Fecha = (Get-Date).AddDays(-10 + $n++).ToString('o'); Segundos = $s; Programas = @(@{ Nombre = 'Charla'; Proceso = 'charla'; Cpu = 3.5; Leido = 5MB; A = 2 }) } }) }
         Write-Json $settingsFile @{ ArranqueApagado = @(@{ Tipo = 'Registro'; Ruta = 'HKCU\x'; Valor = 'E'; Nombre = 'Ejemplo'; Admin = $false; Fecha = (Get-Date).AddDays(-7.5).ToString('o') }) }; Write-Json $spikeFile @{ Picos = @(@{ Desde = (Get-Date).AddHours(-3).ToString('o'); Hasta = (Get-Date).AddHours(-2.9).ToString('o'); Que = 'Disco'; Proceso = 'uno'; Nombre = 'Uno'; Valor = 99 }) }
         Write-Json $copyFile @{ Carpetas = @('C:\no'); Unidad = 'Q:\'; Serie = 'ZZZ'; Cada = 7; Ultima = (Get-Date).AddDays(-20).ToString('o') }; Write-Json $savesFile @{ Unidad = 'Q:\'; Lugares = @(@{ Nombre = 'J'; Ruta = 'C:\j' }); Ultima = (Get-Date).AddDays(-3).ToString('o') }
-        $faults = New-Object 'Collections.Generic.List[string]'; $script:rows = [Checkup]::Run($dataFolder, $null, [Action[Exception]] { param($e) $faults.Add("$e") })
+        $faults = New-Object 'Collections.Generic.List[string]'; $script:every = [Checkup]::Run($dataFolder, $null, [Action[Exception]] { param($e) $faults.Add("$e") })
+        # Lo que se sumó después de la mudanza a C# no está en el motor viejo.
+        $script:rows = @($every | Where-Object { $_.Id -notin 'suspension', 'cambios', 'conflictos' })
         $script:old = @(Get-Diagnosis $null) + @(Get-ToolDiagnosis) + @(Get-CareDiagnosis) + @(Get-ExtraDiagnosis)
     }
     It 'da los mismos renglones en esta PC, sin fallas' { $faults -join "`n" | Should -Be ''; @($rows | ForEach-Object Id) | Should -Be @($old | ForEach-Object { $_.Id }) }

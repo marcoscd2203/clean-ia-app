@@ -25,9 +25,10 @@ Describe 'Buscador' {
     AfterAll { $window.Dispose(); $icon.Dispose() }
     It 'tiene todas las herramientas y las acciones de la versión completa, en el mismo orden' {
         $old.Count | Should -BeGreaterThan 30
-        @($index | Select-Object -Skip 15 | Where-Object { $_.Name -notin 'Límite de subida', 'Copia de controladores', 'Lo que hice sola', 'Aplicar los ajustes recomendados', 'Escalonar solo el arranque', 'Qué me conviene activar' } | ForEach-Object { "$($_.Name)|$($_.Where)|$($_.Words)" }) -join "`n" | Should -Be (@(@($tools) + @($old | ForEach-Object { $_ -join '|' }) + $checks + 'Contar esta PC entre las que usan cada versión|Ajustes|') -join "`n")
         # Las que se sumaron después de la mudanza.
-        @($index | Where-Object { $_.Name -in 'Límite de subida', 'Copia de controladores', 'Lo que hice sola', 'Aplicar los ajustes recomendados', 'Escalonar solo el arranque', 'Qué me conviene activar' }).Count | Should -Be 6
+        $added = 'Límite de subida', 'Copia de controladores', 'Lo que hice sola', 'Aplicar los ajustes recomendados', 'Escalonar solo el arranque', 'Qué me conviene activar', 'Revisar workflows de ComfyUI', 'Cuando termine la IA', 'Reparar Windows', 'Verificar las copias', 'Preparar para formatear', 'Tirones en los juegos', 'Microcortes de audio', 'Cuánta luz gasta', 'Perfiles por actividad', 'Internet con la conexión ocupada'
+        @($index | Select-Object -Skip 15 | Where-Object { $_.Name -notin $added } | ForEach-Object { "$($_.Name)|$($_.Where)|$($_.Words)" }) -join "`n" | Should -Be (@(@($tools) + @($old | ForEach-Object { $_ -join '|' }) + $checks + 'Contar esta PC entre las que usan cada versión|Ajustes|') -join "`n")
+        @($index | Where-Object { $_.Name -in $added }).Count | Should -Be $added.Count
         @($index | Where-Object { -not $_.Do }).Count | Should -Be 0
     }
     It 'encuentra lo mismo que el motor: <_>' -ForEach '', '  ', 'mem', 'MEMÓRIA', 'que usa', 'disco', 'fan', 'a', 'limpi', 'video', 'windows update', 'papelera basura', 'zzz', 'fps juego', '¿por qué?' {

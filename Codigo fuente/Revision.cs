@@ -494,6 +494,8 @@ public sealed class GameHistory
 // ---------------------------------------------------------------- Volver todo como estaba
 
 public sealed class RestoreItem { public string Kind, Id, Name, Date = ""; }
+// Los cambios hechos en el mismo rato.
+public sealed class RestoreSession { public DateTime Date; public List<RestoreItem> Items = new List<RestoreItem>(); }
 public sealed class RestoreResult { public string Name = "", Why = ""; }
 public static class Restorer
 {
@@ -507,6 +509,28 @@ public static class Restorer
         foreach (Hashtable one in Read_.Tables(settings["ArranqueApagado"])) found.Add(new RestoreItem { Kind = "Arranque apagado", Id = one["Tipo"] + "|" + one["Ruta"] + "|" + one["Valor"], Name = Read_.Text(one["Nombre"]), Date = Read_.Text(one["Fecha"]) });
         foreach (Hashtable one in UploadLimits.Saved(settings)) found.Add(new RestoreItem { Kind = "Límite de subida", Id = "subida|" + one["Ruta"], Name = Read_.Text(one["Nombre"]) });
         foreach (string[] one in alone) if (Read_.Yes(settings[one[0]])) found.Add(new RestoreItem { Kind = "Trabajo automático", Id = one[0], Name = one[1] }); return found;
+    }
+    // Los cambios con fecha, agrupados: con más de diez minutos sin cambiar nada empieza otra sesión. De la última a la primera.
+    public static List<RestoreSession> Sessions(List<RestoreItem> items)
+    {
+        var made = new List<RestoreSession>(); DateTime last = DateTime.MinValue; foreach (RestoreItem one in items.Where(x => Read_.When(x.Date) > DateTime.MinValue).OrderBy(x => Read_.When(x.Date))) { DateTime at = Read_.When(one.Date); if (made.Count == 0 || (at - last).TotalMinutes > 10) made.Add(new RestoreSession { Date = at }); made[made.Count - 1].Items.Add(one); last = at; }
+        made.Reverse(); return made;
+    }
+    // Los que se pueden deshacer de una lista de cambios.
+    public static List<RestoreItem> Of(List<RestoreItem> all, List<DatedChange> changes) { return all.FindAll(one => changes.Exists(x => x.Name == one.Name && Math.Abs((Read_.When(one.Date) - x.Date).TotalSeconds) < 2)); }
+    // Ajustes míos que después cambió otro: vos, otro programa o Windows. No se tocan.
+    public static List<string> Later(string folder) { var tweaker = new Tweaker(folder); return tweaker.Changes().FindAll(one => one.Values.Count > 0 && !one.Values.Exists(tweaker.Kept)).ConvertAll(one => one.Name); }
+    // Solo lo elegido. Lo demás queda como está.
+    public static List<RestoreResult> Some(string folder, List<RestoreItem> picks, Action stop, Action<string> says)
+    {
+        var done = new List<RestoreResult>(); Func<string, List<string>> ids = kind => picks.FindAll(one => one.Kind == kind).ConvertAll(one => one.Id);
+        foreach (string one in ids("Trabajo automático")) { Options.Put(folder, one, false); if (one == "ModoJuego" && stop != null) stop(); done.Add(new RestoreResult { Name = one }); }
+        List<string> tweaks = ids("Ajuste de Windows"), off = ids("Proceso quitado"), starts = ids("Arranque apagado"), limits = ids("Límite de subida");
+        if (tweaks.Count > 0) { foreach (TweakResult one in new Tweaker(folder).Undo(tweaks, says)) done.Add(new RestoreResult { Name = one.Name, Why = one.Why }); new Memory_(folder).Reject(tweaks); }
+        if (off.Count > 0) foreach (OffResult one in new Launchers(folder).TurnOn(off, says)) done.Add(new RestoreResult { Name = one.Name, Why = one.Why });
+        if (limits.Count > 0) done.Add(new RestoreResult { Name = "Límite de subida", Why = UploadLimits.Drop(folder, limits.ConvertAll(one => one.Substring(one.IndexOf('|') + 1))) });
+        List<StartupEntry> items = Startups(Options.Read(folder)).FindAll(one => starts.Contains(one.Kind + "|" + one.Path + "|" + one.Value)); if (items.Count == 0) return done; if (says != null) says("Volviendo a encender el arranque…");
+        string[] errors = Startup.Switch(folder, items, true); for (int i = 0; i < items.Count; i++) done.Add(new RestoreResult { Name = items[i].Name, Why = errors[i] ?? "" }); return done;
     }
     // stop: termina el modo juego, si estaba puesto.
     public static List<RestoreResult> Run(string folder, Action stop, Action<string> says)
@@ -938,7 +962,7 @@ public static class Checkup
     public static List<Finding> Run(string folder, NetReport net, Action<Exception> failed = null)
     {
         var rows = new List<Finding>(); List<SlowMoment> slow = SlowBook.Read(folder); Hashtable settings = Options.Read(folder); Action<string, string, string, string, string, string, object> add = (id, name, state, result, detail, button, data) => rows.Add(new Finding { Id = id, Name = name, State = state, Result = result, Detail = detail, Button = button, Data = data });
-        foreach (Action part in new Action[] { () => Slow(slow, add), () => Boot(folder, add), () => Effect(folder, add), () => Fps(folder, settings, add), () => Net(net, add), () => Heat(folder, slow, add), () => Video(add), () => Crashes(add), () => Battery(folder, add), () => Drift(folder, add), () => Leaks(add), () => Limits(add), () => Advice(folder, add), () => Guard(add), () => Devices(add), () => Copies(folder, add), () => Extensions(add), () => Installs(folder, settings, add), () => Games(folder, add), () => Saves(folder, add) }) try { part(); } catch (Exception fault) { if (failed != null) failed(fault); }
+        foreach (Action part in new Action[] { () => Slow(slow, add), () => Boot(folder, add), () => Effect(folder, add), () => Fps(folder, settings, add), () => Net(net, add), () => Heat(folder, slow, add), () => Video(add), () => Crashes(add), () => Battery(folder, add), () => Rest(add), () => Changed(folder, add), () => Drift(folder, add), () => Leaks(add), () => Limits(add), () => Clash_(add), () => Advice(folder, add), () => Guard(add), () => Devices(add), () => Copies(folder, add), () => Extensions(add), () => Installs(folder, settings, add), () => Games(folder, add), () => Saves(folder, add) }) try { part(); } catch (Exception fault) { if (failed != null) failed(fault); }
         return rows;
     }
     private static void Slow(List<SlowMoment> slow, Action<string, string, string, string, string, string, object> add)
@@ -998,6 +1022,16 @@ public static class Checkup
     {
         BatteryReport one = BatteryReport.Read(folder); if (one == null) return; add("bateria", "Batería", one.Health < 70 ? "Mirar" : "Bien", "Guarda el " + one.Health + " % de cuando era nueva", (one.Cycles > 0 ? "Tuvo " + one.Cycles + " cargas completas. " : "") + (one.Health < 70 ? "Ya dura bastante menos: pensá en cambiarla. " : "") + "Lo que más la gasta es el brillo y los programas que trabajan de fondo.", "Ver qué la gasta", one);
     }
+    private static void Changed(string folder, Action<string, string, string, string, string, string, object> add)
+    {
+        bool first = !File.Exists(Path.Combine(folder, "cambios.json")); if (first || ChangeLog.Due(folder, DateTime.Now.AddHours(19))) ChangeLog.Update(folder, ChangeLog.Look(), DateTime.Now); List<PcChange> all = ChangeLog.All(folder); int week = all.Count(one => (DateTime.Now - one.When).TotalDays <= 7);
+        add("cambios", "¿Qué cambió en mi PC?", "Info", all.Count == 0 ? "Anoto desde hoy" : week == 0 ? "Nada en los últimos 7 días" : week == 1 ? "1 cambio en 7 días" : week + " cambios en 7 días", "Una vez por día anoto qué programas, controladores, servicios, tareas y partes de Windows aparecieron, cambiaron o se fueron. Sirve para saber qué pasó antes de que algo empezara a andar mal.", all.Count > 0 ? "Ver los cambios" : "", all);
+    }
+    private static void Rest(Action<string, string, string, string, string, string, object> add)
+    {
+        bool battery = false; try { battery = System.Windows.Forms.SystemInformation.PowerStatus.PowerLineStatus == System.Windows.Forms.PowerLineStatus.Offline; } catch (Exception) { }
+        SleepFacts one = SleepBook.Read(battery); string[] said = one.Say(); add("suspension", "¿Por qué no se suspende?", said[0], said[1], said[2], "Ver qué la despierta", one);
+    }
     private static void Drift(string folder, Action<string, string, string, string, string, string, object> add)
     {
         WindowsDrift.Watch(folder); WindowsDrift drift = WindowsDrift.Read(folder); int count = drift.Tweaks.Count; const string name = "Después de actualizar Windows";
@@ -1008,6 +1042,11 @@ public static class Checkup
     {
         List<Leaking> all = Leaking.Read(); const string name = "Memoria que no para de crecer"; if (all.Count > 0) add("fuga", name, "Mirar", all[0].Name + " ya usa " + Data.Size(all[0].Now), "Hace " + all[0].Hours + " horas usaba " + Data.Size(all[0].Before) + " y no paró de crecer. Reiniciarlo la libera; actualizarlo suele arreglarlo.", "Ver y reiniciar", all);
         else add("fuga", name, "Bien", "Ningún programa sospechoso", "Miro si algún programa pide cada vez más memoria durante horas y no la devuelve. Solo cuento mientras estoy abierto.", "", null);
+    }
+    private static void Clash_(Action<string, string, string, string, string, string, object> add)
+    {
+        List<Clash> all = Clashes.Look(); Clash first = all.Find(one => one.Bad) ?? all.FirstOrDefault(); if (first == null) { add("conflictos", "Programas que se pisan", "Bien", "No encontré ninguno", "Miro si hay dos programas abiertos manejando lo mismo: ventiladores, placa de video, luces u optimización.", "", all); return; }
+        add("conflictos", "Programas que se pisan", first.Bad ? "Mirar" : "Info", first.Job + ": " + string.Join(", ", first.Names.ToArray()), first.Why, "Ver cuáles", all);
     }
     private static void Limits(Action<string, string, string, string, string, string, object> add)
     {

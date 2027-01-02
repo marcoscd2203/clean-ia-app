@@ -150,7 +150,7 @@ public static class VideoRoom
         foreach (KeyValuePair<int, long> one in use.OrderByDescending(x => x.Value)) { if (one.Value < Least(total) || one.Key == me) continue; string path = GameBooster.FileOf(one.Key); if (string.IsNullOrEmpty(path)) continue; string name = Path.GetFileNameWithoutExtension(path); if (Programs.CanQuiet(name, path, game)) found.Add(new VideoHog { Id = one.Key, Process = name, Name = Programs.HogName(name, path), Bytes = one.Value }); }
         return found;
     }
-    private static string Ask(int port, string path, string body)
+    internal static string Ask(int port, string path, string body)
     {
         var request = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:" + port + path); request.Proxy = null; request.Timeout = request.ReadWriteTimeout = 2500;
         if (body.Length > 0) { byte[] bytes = Encoding.UTF8.GetBytes(body); request.Method = "POST"; request.ContentType = "application/json"; request.ContentLength = bytes.Length; using (Stream stream = request.GetRequestStream()) stream.Write(bytes, 0, bytes.Length); }
@@ -268,6 +268,8 @@ public sealed class GameMode
     // bare: lo básico, mientras se espera para medir. test: todo menos cerrar programas, que después no se podrían volver a abrir. hard: el juego va lento, así que lo demás trabaja solo con lo que sobra.
     public GameState Start(int id, string path, bool bare = false, bool hard = false, bool test = false)
     {
+        // Un perfil de otra actividad se saca antes: si no, lo que puso quedaría anotado como lo tuyo.
+        new Profiles(folder).Stop();
         Hashtable settings = Options.Read(folder); GameProfile own = GameProfile.Read(settings, path); Hashtable state = Saved(); if (state != null && Read_.Int(state["Id"]) != id) { Stop(); state = null; }
         // Donde la medición dio peor no se toca nada. La partida se sigue igual, para el historial y las métricas.
         bool rest = !bare && !test && FpsBook.Worse(folder, Games.NameOf(path)); if (state != null && Read_.Yes(state["Descansa"]) != rest) { Stop(); state = null; }

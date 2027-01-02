@@ -54,6 +54,8 @@ Context 'Exportar e importar en C#' {
             if ($maker -eq 'motor') { Save-Settings @{ UmbralGB = 44; TemaOscuro = $true; Niveles = @{ apps = 'Nunca' }; Exclusiones = @('C:\No'); Letra = 'Grande'; UltimaVersionVista = '2.0.0' }; Export-AppSettings $out }
             $text = [IO.File]::ReadAllText($out).Replace('"UmbralGB":', '"Inventado": 1, "UmbralGB":'); [IO.File]::WriteAllText($out, $text)
             Save-Settings @{ Administrador = $true; UmbralGB = 1 }; [void](Import-AppSettings $out); $old = Get-Flat (Get-Settings); Save-Settings @{ Administrador = $true; UmbralGB = 1 }; [IO.File]::Delete($learningFile); [Preferences]::Import($dataFolder, $out); $new = Get-Flat (Get-Settings)
+            # Los de la 3.3.0: el motor viejo no los conoce.
+            foreach ($one in 'AsistenteLocal=;', 'HorasLuz=8;', 'Perfiles=[];', 'TarifaLuz=;') { $new = $new.Replace($one, '') }
             $new | Should -Be $old -Because $maker; (Get-Settings).UmbralGB | Should -Be 44; (Get-Settings).Administrador | Should -BeTrue; (Read-Json $settingsFile $null).ContainsKey('Inventado') | Should -BeFalse; (Get-Learning).Rechazos.x | Should -Be 2
         }
     }

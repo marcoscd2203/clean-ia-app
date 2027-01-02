@@ -578,12 +578,12 @@ public sealed partial class MainWindow : Form
         heroBar = new UsageBar { Location = new Point(0, S(78)), Height = S(10) }; heroForecast = Maker.Label("", Font_("Body"), "muted", false); heroForecast.Location = new Point(0, S(92)); heroForecast.Height = S(24); heroForecast.AutoEllipsis = true;
         text.Controls.AddRange(new Control[] { heroCaption, heroValue, heroBar, heroForecast }); text.Resize += delegate { heroBar.Width = heroForecast.Width = text.Width; }; Maker.Stack(hero, new Control[] { act, text });
 
-        TableLayoutPanel quick = Four(42), numbers = Four(106); string[,] go4 = { { "Acelerar la PC", "\uE945", "Optimizar" }, { "Preparar para jugar", "\uE7FC", "Juegos" }, { "Quitar programas", "\uE71D", "Aplicaciones" }, { "Preguntar a Gemini", "\uE8BD", "Asistente" } };
+        TableLayoutPanel quick = Four(42), numbers = Four(106), areas = Four(40); string[,] go4 = { { "Acelerar la PC", "\uE945", "Optimizar" }, { "Preparar para jugar", "\uE7FC", "Juegos" }, { "Quitar programas", "\uE71D", "Aplicaciones" }, { "Preguntar a Gemini", "\uE8BD", "Asistente" } };
         string[,] four = { { "Limpieza", "Listo para limpiar", "\uE74D" }, { "Sugerencias", "Sugerencias", "\uE82F" }, { "Cuarentena", "En cuarentena", "\uEA18" }, { "Historial", "Liberado este mes", "\uE73E" } };
         for (int i = 0; i < 4; i++)
         {
             string to = go4[i, 2], page = four[i, 0]; Padding gap = i == 3 ? Padding.Empty : Pad(0, 0, 12, 0);
-            ModernButton go = Maker.Button(go4[i, 0], go4[i, 1], false, Font_("Body"), Font_("Icon")); go.AutoSize = false; go.Dock = DockStyle.Fill; go.Margin = gap; go.Click += delegate { Open(to); }; go.TabIndex = i; quick.Controls.Add(go, i, 0);
+            ModernButton go = Maker.Button(go4[i, 0], go4[i, 1], false, Font_("Body"), Font_("Icon")); go.AutoSize = false; go.Dock = DockStyle.Fill; go.Margin = gap; go.Click += delegate { Open(to); }; go.TabIndex = i; if (i == 3) { askHome = go; AskHome(); } quick.Controls.Add(go, i, 0);
             CardPanel card = Maker.Card(16, "tocable"); card.Dock = DockStyle.Fill; card.Margin = gap; TextLabel caption = Maker.Label(four[i, 1], Font_("Small"), "muted", true), icon = Maker.Label(four[i, 2], Font_("Icon"), "accent", true), value = Maker.Label("—", Font_("Value"), "", true), detail = Maker.Label("", Font_("Small"), "muted", false);
             caption.Location = new Point(S(16), S(14)); value.Location = new Point(S(14), S(34)); detail.Location = new Point(S(16), S(74)); detail.AutoEllipsis = true; detail.Height = S(20); card.Controls.AddRange(new Control[] { caption, icon, value, detail });
             // En una ventana angosta el título ocupa el lugar del ícono: el ícono se va.
@@ -591,17 +591,24 @@ public sealed partial class MainWindow : Form
             foreach (Control one in new Control[] { card, caption, icon, value, detail }) { one.Cursor = Cursors.Hand; one.Click += delegate { Open(page); }; } stats[four[i, 1]] = new[] { value, detail }; card.TabIndex = i; numbers.Controls.Add(card, i, 0);
         }
 
+        // El estado por tema. Sale de lo que ya encontró Diagnóstico: tocar uno lleva ahí.
+        for (int i = 0; i < HealthBoard.Names.Length; i++)
+        {
+            string name = HealthBoard.Names[i]; CardPanel card = Maker.Card(10, "tocable"); card.Dock = DockStyle.Fill; card.TabIndex = i; TextLabel word = Maker.Label(name, Font_("Small"), "", false), dot = Maker.Label("●", Font_("Small"), "muted", false); dot.SetBounds(S(10), 0, S(16), S(40)); word.SetBounds(S(26), 0, S(80), S(40)); dot.TextAlign = word.TextAlign = ContentAlignment.MiddleLeft; word.AutoEllipsis = true;
+            card.Controls.AddRange(new Control[] { dot, word }); card.Resize += delegate { dot.Height = word.Height = card.Height; word.Width = card.Width - S(30); }; foreach (Control one in new Control[] { card, dot, word }) { one.Cursor = Cursors.Hand; one.Click += delegate { OpenArea(name); }; } areaCards[name] = new Control[] { dot, word, card }; areas.Controls.Add(card);
+        }
+
         var low = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 }; low.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 42)); low.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 58)); low.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         CardPanel units = Maker.Card(18, ""), recent = Maker.Card(18, ""); units.Dock = recent.Dock = DockStyle.Fill; units.Margin = Pad(0, 0, 12, 0); recent.Margin = Padding.Empty; drives = Maker.Box(DockStyle.Fill, 0, ""); drives.AutoScroll = true; drives.ClientSizeChanged += delegate { DriveTexts(); };
         TextLabel unitsTitle = Maker.Label("Unidades", Font_("Section"), "", false), recentTitle = Maker.Label("Actividad reciente", Font_("Section"), "", false); unitsTitle.Dock = recentTitle.Dock = DockStyle.Top; unitsTitle.Height = S(32); recentTitle.Height = S(34);
         activity = List_(new[] { "Qué", "Cuánto", "Cuándo" }, new[] { 200, 90, 110 }, 1, 0, 8, 400); activity.Columns[2].TextAlign = HorizontalAlignment.Right; activity.Dock = DockStyle.Fill; activity.HeaderStyle = ColumnHeaderStyle.None; activity.EmptyText = "Todavía no limpié nada.";
         Maker.Stack(units, new Control[] { unitsTitle, drives }); Maker.Stack(recent, new Control[] { recentTitle, activity }); units.TabIndex = 0; recent.TabIndex = 1; low.Controls.Add(units, 0, 0); low.Controls.Add(recent, 1, 0);
-        parts.AddRange(new Control[] { hero, Maker.Box(DockStyle.Top, 12, ""), quick, Maker.Box(DockStyle.Top, 12, ""), numbers, Maker.Box(DockStyle.Top, 14, ""), Maker.Box(DockStyle.Bottom, 12, ""), low }); Maker.Stack(info.Body, parts.ToArray());
+        parts.AddRange(new Control[] { hero, Maker.Box(DockStyle.Top, 12, ""), quick, Maker.Box(DockStyle.Top, 12, ""), numbers, Maker.Box(DockStyle.Top, 12, ""), areas, Maker.Box(DockStyle.Top, 14, ""), Maker.Box(DockStyle.Bottom, 12, ""), low }); Maker.Stack(info.Body, parts.ToArray());
         // En una ventana angosta, de a dos por renglón, y el botón de limpiar pasa abajo.
         homeShape = again =>
         {
             int room = host.ClientSize.Width - host.Padding.Horizontal; bool thin = room < S(650); if (room < 50 || (!again && homeShaped && thin == homeNarrow)) return; homeShaped = true; homeNarrow = thin;
-            Grid(quick, thin ? 2 : 4, 42, 25, 25, 25, 25); Grid(numbers, thin ? 2 : 4, 106, 25, 25, 25, 25); Grid(low, thin ? 1 : 2, 0, 42, 58); note.Visible = !thin; peek.Margin = thin ? Pad(14, 12, 0, 0) : Pad(0, 6, 0, 0);
+            Grid(quick, thin ? 2 : 4, 42, 25, 25, 25, 25); Grid(numbers, thin ? 2 : 4, 106, 25, 25, 25, 25); Grid(areas, thin ? 3 : 6, 40, 17, 17, 17, 17, 16, 16); Grid(low, thin ? 1 : 2, 0, 42, 58); note.Visible = !thin; peek.Margin = thin ? Pad(14, 12, 0, 0) : Pad(0, 6, 0, 0);
             act.FlowDirection = thin ? FlowDirection.LeftToRight : FlowDirection.TopDown; act.Padding = thin ? Pad(0, 10, 0, 0) : Pad(16, 7, 0, 0); act.Dock = thin ? DockStyle.Bottom : DockStyle.Right; hero.Height = S(thin ? 218 : 166); info.Body.PerformLayout();
         };
         // Unidades y Actividad tienen al menos 170 de alto: si no entran, aparece la barra de desplazamiento.
@@ -777,7 +784,14 @@ public sealed partial class MainWindow : Form
         }
         // Lo abierto se muestra para que se sepa, pero no se puede elegir.
         list.ItemChecked += delegate(object sender, ItemCheckedEventArgs e) { var one = (DeepItem)e.Item.Tag; if (one.Id == "abiertas") { if (e.Item.Checked) e.Item.Checked = false; return; } one.On = e.Item.Checked; note.Text = DeepTotal(plan); };
-        Panel panel = Maker.Box(DockStyle.None, 0, ""); panel.Size = new Size(list.Width, list.Height + S(34)); list.Location = Point.Empty; note.Location = new Point(0, list.Height + S(12)); panel.Controls.AddRange(new Control[] { list, note });
+        // Cuánto querés liberar: marca la combinación que llega sin pasarse de más.
+        var safe = new HashSet<string>(plan.FindAll(one => one.On).ConvertAll(one => one.Id)); int[] goals = { 0, 5, 10, 25, 50, 100 }; ModernCombo goal = Maker.Combo(230, Font_("Body")); goal.AccessibleName = Idioma.T("Cuánto liberar"); foreach (int one in goals) goal.Items.Add(one == 0 ? Idioma.T("Todo lo que conviene") : Idioma.T("Liberar " + one + " GB")); goal.SelectedIndex = 0;
+        goal.SelectedIndexChanged += delegate
+        {
+            int many = goals[Math.Max(0, goal.SelectedIndex)]; long missing = 0; if (many == 0) foreach (DeepItem one in plan) one.On = safe.Contains(one.Id); else missing = DeepClean.Choose(plan, safe, (long)many << 30); foreach (ListViewItem item in list.Items) { var one = (DeepItem)item.Tag; bool on = one.On; if (item.Checked != on) item.Checked = on; }
+            note.Text = DeepTotal(plan) + (missing > 0 ? " " + Idioma.T("Faltan " + Data.Size(missing) + ": mirá lo que dice «Elegís vos».") : "");
+        };
+        Panel panel = Maker.Box(DockStyle.None, 0, ""); panel.Size = new Size(list.Width, list.Height + S(42)); list.Location = Point.Empty; note.Location = new Point(0, list.Height + S(15)); goal.Location = new Point(list.Width - goal.Width, list.Height + S(8)); panel.Controls.AddRange(new Control[] { list, note, goal });
         string text = "Acá está solo lo que se puede borrar sin afectar a tus programas ni a Windows. Viene marcado lo que se vuelve a crear solo; lo demás lo elegís vos. Esto no pasa por la cuarentena." + (plan.Exists(one => one.Id.StartsWith("windows|") || one.Id.StartsWith("espacio|")) ? " Para lo de Windows hace falta permiso de administrador." : "");
         if (!Ask("Limpieza a fondo de " + drive, text + more, "Limpiar lo marcado", "Cancelar", panel, 950)) return; List<DeepItem> chosen = plan.FindAll(one => one.On && one.Id != "abiertas"); if (chosen.Count == 0) { statusText.Text = "No marcaste nada."; return; }
         if (chosen.Exists(one => one.Id == "espacio|anterior") && !Ask("Borrar la versión anterior de Windows", "Después de esto no vas a poder volver a la versión anterior de Windows desde Configuración. ¿Seguro?", "Borrar", "Cancelar", null, 468, true)) return;

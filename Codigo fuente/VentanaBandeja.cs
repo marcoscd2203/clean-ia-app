@@ -86,12 +86,15 @@ public sealed partial class MainWindow
         autoTimer.Interval = 1800000; guardNext = DateTime.Now.AddMinutes(30); guardWork = false; if (working) return; Fresh(); Try_("espacio", () => Records.Free(folder, null));
         // Qué programas están abiertos: así sé cuáles usás. Queda solo en esta PC.
         Try_("uso", () => Watchman.Used(folder, null));
+        // Recién abierta no sé qué está haciendo la PC: lo miro antes de ponerme a trabajar.
+        if (Live && !Activity.Looked) { bool playing = game != null; Quiet("actividad", () => Activity.Look(playing), now_ => { autoTimer.Interval = 1000; }); if (!Activity.Looked) { autoTimer.Interval = 15000; return; } }
+        if (!Hushed() && Activity.Hold(DateTime.Now)) { autoTimer.Interval = 300000; guardIdle = guardNext = DateTime.Now.AddMinutes(30); return; }
         // Mientras jugás o presentás no limpio: el disco y la CPU son tuyos. Vuelvo a mirar en 30 minutos.
         if (Hushed()) { if (On("AutoLimpieza") && AutoClean.WasCut(new AutoClean(folder).Memory())) autoTimer.Interval = 300000; return; } DateTime now = DateTime.Now;
         // Hecha la vuelta, el guardián no necesita llamarme hasta dentro de un rato, o hasta que la PC quede libre y haya algo pendiente.
         guardNext = now.AddHours(4); guardIdle = Watchman.IdleFrom(folder, settings, now); Try_("avisos", () => Reminders(now)); Try_("escalonar", PaceAlone); var clean = new AutoClean(folder);
         if (On("AutoLimpieza") && AutoClean.JunkDue(clean.Memory(), now)) Quiet("basura", () => { new AutoClean(folder).SaveJunk(); return true; }, done => { }); BarCheck(); if ((now - savesTried).TotalHours >= 20) AutoSaves();
-        if (Watchman.GrowthDue(folder, now)) Quiet("crecimiento", () => { Watchman.Growth(folder, null); return true; }, done => { }); if ((now - healthTime).TotalHours >= 24) HealthCard(true);
+        if (Watchman.GrowthDue(folder, now)) Quiet("crecimiento", () => { Watchman.Growth(folder, null); return true; }, done => { }); if (ChangeLog.Due(folder, now)) Quiet("cambios", () => ChangeLog.Update(folder, ChangeLog.Look(), DateTime.Now), count => { }); if ((now - healthTime).TotalHours >= 24) HealthCard(true);
         int idle = -1; try { idle = Presence.IdleSeconds(); } catch (Exception) { }
         if (clean.Due(idle)) { Work("Limpieza automática…", "No pude limpiar", () => new AutoClean(folder).Run("Automática", Say), done => { Resume_(done); Cleaned(done, done.Caches + done.Bin + done.Expired >= 52428800); }); return; }
         // Lo que la última vez estaba abierto, ahora que quizá lo cerraste.
@@ -250,7 +253,7 @@ public sealed partial class MainWindow
     {
         if (ended) return; ended = exiting = true; foreach (System.Windows.Forms.Timer one in new[] { autoTimer, noteTimer, sleepTimer, loadTimer, openTimer, relayTimer, trimTimer, updateTimer, spikeTimer, installTimer }) one.Stop(); if (asking != null) asking.Stop(); if (fpsFolder.Length > 0) StopFps(); Try_("cerrar", EndTools); Try_("cerrar", EndPerf);
         // Los que duermen siguen así si queda el guardián. Si me cierro del todo, se despiertan y se deja listo el próximo arranque.
-        if (!handing) Try_("cerrar", () => { WakeAll(); if (!Live) return; List<string> again; new Memory_(folder).Closed(Sleeper.TakeClosed(), DateTime.Now, out again); UseWatch.Save(Path.Combine(folder, "uso-real.txt")); if (Launcher.Length > 0 && On("Bandeja")) SendGuard(); });
+        if (!handing) Try_("cerrar", () => new Profiles(folder).Stop()); if (!handing) Try_("cerrar", () => { WakeAll(); if (!Live) return; List<string> again; new Memory_(folder).Closed(Sleeper.TakeClosed(), DateTime.Now, out again); UseWatch.Save(Path.Combine(folder, "uso-real.txt")); if (Launcher.Length > 0 && On("Bandeja")) SendGuard(); });
         if (Live) Try_("cerrar", SaveDiary); Try_("cerrar", EndGames); ShowSignal.Stop(); HotKey_(false); if (tray != null) { tray.Visible = false; tray.Dispose(); } SlowWatch.Stop(); LeakWatch.Stop(); if (Live && context != null) context.ExitThread();
     }
 
@@ -263,6 +266,14 @@ public sealed partial class MainWindow
         if (working || quiet.Count > 0) { trimTimer.Stop(); return; } try { if (Visible && Presence.IdleSeconds() < 2) return; } catch (Exception) { } trimTimer.Stop(); try { if (Visible) Frugal.Collect(); else Frugal.Trim(); } catch (Exception) { }
     }
     // En la bandeja cualquier reloj puede volver a traer la memoria: se mira cada minuto y se devuelve cada 5, como mucho.
+    // Cada minuto: qué está haciendo la PC y cuánto gasto yo. Las dos cosas salen de lo que ya se mide.
+    private readonly SelfWatch selfWatch = new SelfWatch();
+    private void OwnPace()
+    {
+        int factor = selfWatch.Add(!Visible && !working && quiet.Count == 0 && game == null), every = 120000 * factor; if (sleepTimer.Interval != every) sleepTimer.Interval = every; if (!Live || exiting) return;
+        bool playing = game != null || fpsFolder.Length > 0 && FpsMeter.Playing != 0; ICollection<string> wanted = Memory_.Texts(settings, "Perfiles"); Quiet("actividad", () => { Activity.Look(playing); return Profiles.Step(folder, wanted, playing); }, now => { if (now == profileNow) return; profileNow = now; ToolsAgain(); });
+    }
+    private string profileNow = "";
     private void OwnMemory()
     {
         if (Visible || trimTimer.Enabled || DateTime.Now < trimNext) return; bool large; using (Process me = Process.GetCurrentProcess()) large = me.WorkingSet64 >= 83886080 || me.PrivateMemorySize64 >= 157286400; if (!large) return; trimNext = DateTime.Now.AddMinutes(5); Trim();
@@ -271,7 +282,7 @@ public sealed partial class MainWindow
     // ---- Relevo: en la bandeja se queda el guardián (Guardia.cs), que ocupa una fracción de la memoria. Esta copia se va entera.
 
     // Un aviso que espera a que vuelvas no frena: lo da el guardián.
-    private bool RelayBusy() { return working || quiet.Count > 0 || opening || exiting || relay != null || toolBusy || game != null || fpsFolder.Length > 0 || gamePanel != null || frameLink != null || finding != null || (update != null && On("ActualizarSolo")) || probe != null || pendingScan.Length > 0 || (note != null && !Away()) || asking != null || Application.OpenForms.Count > 1; }
+    private bool RelayBusy() { return working || aiWait != null || quiet.Count > 0 || opening || exiting || relay != null || toolBusy || game != null || fpsFolder.Length > 0 || gamePanel != null || frameLink != null || finding != null || (update != null && On("ActualizarSolo")) || probe != null || pendingScan.Length > 0 || (note != null && !Away()) || asking != null || Application.OpenForms.Count > 1; }
     private void StartRelay()
     {
         // Contar los FPS es para la partida. Si Windows no pide permiso para volver a hacerlo, no hay por qué quedarse por eso.

@@ -552,6 +552,7 @@ public static class Raised
                 else if (args[1] == "limpiar") { WindowsParts.Done done = WindowsParts.Clear(WindowsParts.Windows, one["Parte"] as string, true); failed = done.Why; bytes_ = done.Bytes; files_ = done.Files; stuck_ = done.Failed; }
                 else if (args[1] == "juego-servicios") GameMode.Service(one["Servicio"] as string, one["Parar"] is bool && (bool)one["Parar"]); else if (args[1] == "fps-permiso") FpsMeter.Trace(one["Ruta"] as string);
                 else if (args[1] == "controladores-copiar") failed = DriverVault.Export(one["Carpeta"] as string); else if (args[1] == "controladores-reponer") failed = DriverVault.Install(one["Carpeta"] as string); else if (args[1] == "subida") UploadLimits.Set(one["Ruta"] as string, (int)Data.Long(one["Tope"]));
+                else if (args[1] == "suspension") failed = SleepBook.Ask(); else if (args[1] == "latencia") failed = LatencyTrace.Run((int)Data.Long(one["Segundos"])); else if (args[1] == "reparar") failed = Repair.Run(one["Que"] as string);
                 else if (args[1] == "compactar") VirtualDisks.Shrink(Array.ConvertAll(Data.Many(one["Rutas"]), x => (string)x)); else throw new InvalidOperationException("Pedido desconocido.");
             }
             catch (Exception fault) { failed = fault.Message; if (one["Indice"] != null) broken.Add(Data.Long(one["Indice"])); }

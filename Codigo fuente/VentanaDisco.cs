@@ -17,7 +17,7 @@ public sealed partial class MainWindow
     // Trabajos callados: no bloquean la ventana ni muestran progreso, y si fallan no dicen nada.
     private void Quiet<T>(string name, Func<T> work, Action<T> done)
     {
-        if (!quiet.Add(name)) return; var by = new Thread(() => { try { Frugal.BeginBackground(); } catch (Exception) { } T made = default(T); bool ok = false; try { made = work(); ok = true; } catch (Exception why) { Fault("tarea " + name, why); } Back(() => { quiet.Remove(name); if (ok) Try_("tarea " + name + ", al terminar", () => done(made)); }); }) { IsBackground = true, Priority = ThreadPriority.BelowNormal }; by.SetApartmentState(ApartmentState.MTA); by.Start();
+        if (!quiet.Add(name)) return; var by = new Thread(() => { try { Frugal.BeginBackground(); } catch (Exception) { } T made = default(T); bool ok = false; try { made = Turns.Run(name, work); ok = true; } catch (Exception why) { Fault("tarea " + name, why); } Back(() => { quiet.Remove(name); if (ok) Try_("tarea " + name + ", al terminar", () => done(made)); }); }) { IsBackground = true, Priority = ThreadPriority.BelowNormal }; by.SetApartmentState(ApartmentState.MTA); by.Start();
     }
 
     private Banner_ Strip(string id, string title, int glyph, string text, ModernButton button, bool shown, Control before = null)
@@ -158,9 +158,9 @@ public sealed partial class MainWindow
     }
     private void ShowDiskHealth()
     {
-        if (health == null || health.Count == 0) { HealthCard(true); statusText.Text = "Le estoy preguntando a Windows por los discos…"; return; } ModernList list = List_(new[] { "Disco", "Unidades", "Tipo", "Tamaño", "Estado", "Detalle" }, new[] { 240, 80, 110, 90, 90, 240 }, 3, 5, health.Count, 880);
-        foreach (DiskState one in health) { var notes = new List<string>(one.Notes); if (one.Wear != null) notes.Add("desgaste " + one.Wear + " %"); if (one.Heat != null) notes.Add(one.Heat + " °C"); string says = string.Join("; ", notes.ToArray()); var row = new ListViewItem(one.Name) { ToolTipText = one.Name + ": " + Idioma.T(one.State) + ". " + says }; Cell(row, string.Join(" ", one.Letters.ToArray()), null, null); Cell(row, Idioma.T(one.Kind), null, null); Cell(row, Data.Size(one.Bytes), one.Bytes, null); Cell(row, Idioma.T(one.State), null, null); Cell(row, says, null, null); list.Items.Add(row); }
-        Ask("Salud de los discos", "Lo que Windows sabe de cada disco. Si uno dice «Atención» o «Mal», copiá lo importante a otro lado cuanto antes. El desgaste y la temperatura solo aparecen si me abrís como administrador.", "Cerrar", "", list, 930);
+        if (health == null || health.Count == 0) { HealthCard(true); statusText.Text = "Le estoy preguntando a Windows por los discos…"; return; } ModernList list = List_(new[] { "Disco", "Unidades", "Tipo", "Tamaño", "Estado", "Detalle" }, new[] { 210, 80, 100, 85, 85, 380 }, 3, 5, health.Count * 2, 950); list.DetailColumn = 5; list.SmallImageList.ImageSize = new Size(1, S(58));
+        foreach (DiskState one in health) { var notes = new List<string>(one.Notes); if (one.Wear != null) notes.Add("desgaste " + one.Wear + " %"); if (one.Heat != null) notes.Add(one.Heat + " °C"); if (one.Life != null) notes.Add(DiskLives.Say(one.Life, one.Past)); string says = string.Join("; ", notes.ToArray()); var row = new ListViewItem(one.Name) { ToolTipText = one.Name + ": " + Idioma.T(one.State) + ". " + says }; Cell(row, string.Join(" ", one.Letters.ToArray()), null, null); Cell(row, Idioma.T(one.Kind), null, null); Cell(row, Data.Size(one.Bytes), one.Bytes, null); Cell(row, Idioma.T(one.State), null, null); Cell(row, says, null, null); list.Items.Add(row); }
+        Ask("Salud de los discos", "Lo que Windows sabe de cada disco. Si uno dice «Atención» o «Mal», copiá lo importante a otro lado cuanto antes. En los discos que no son NVMe, el desgaste y la temperatura solo aparecen si me abrís como administrador.", "Cerrar", "", list, 1000);
     }
 
     private void ShowDriveOptimize() { Do("Mirando cómo está cada disco…", Disks.Fixed, some => { if (some.Count == 0) { statusText.Text = "No encontré discos internos para optimizar."; return; } PickDrives(some); }); }

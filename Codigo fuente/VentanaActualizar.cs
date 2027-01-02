@@ -26,7 +26,7 @@ public sealed partial class MainWindow
 
     private void StartUpdates()
     {
-        updateTimer.Tick += delegate { Try_("cada minuto", () => { OwnMemory(); StartRelay(); UpdateTick(); }); }; UpdateEnd end = new Updates(folder).Outcome(); System.Version mine;
+        updateTimer.Tick += delegate { Try_("cada minuto", () => { OwnPace(); OwnMemory(); StartRelay(); UpdateTick(); }); }; UpdateEnd end = new Updates(folder).Outcome(); System.Version mine;
         // Si dice que salió bien pero sigo siendo la de antes, cuenta como falla: si no, me actualizaría una y otra vez.
         if (end != null && end.Ok && System.Version.TryParse(version, out mine) && mine < new System.Version(end.Version)) { end.Ok = false; end.Message = "Los archivos no cambiaron."; }
         if (end != null && end.Ok) { Put("ActualizacionFallida", null); afterText = "Me actualicé a la versión " + version + "."; string[] one = Updates.Done(News, version, !string.IsNullOrEmpty(settings["VersionOmitida"] as string)); SendNote(one[0], one[1]); }
@@ -113,7 +113,7 @@ public sealed partial class MainWindow
         if (working) { StopCount(); if (asked && !updateAsked) { updateAsked = true; statusText.Text = "Termino lo que estoy haciendo y me actualizo."; } return; }
         if (!asked)
         {
-            if (Hushed()) { StopCount(); return; } Fresh();
+            if (Hushed() || Activity.Hold(DateTime.Now)) { StopCount(); return; } Fresh();
             // Apagado, no la instalo sola: con la ventana abierta está el cartel; desde la bandeja, un aviso por día.
             if (!On("ActualizarSolo")) { StopCount(); updateTimer.Interval = 60000; if (!Visible) Offer_(one); return; }
             if (Visible) { if (updateLater || InUse()) { StopCount(); return; } if (updateAt == DateTime.MinValue) { updateAt = DateTime.Now.AddSeconds(10); updateTimer.Interval = 1000; } int left = (int)Math.Ceiling((updateAt - DateTime.Now).TotalSeconds); if (left > 0) { UpdateSays(left); return; } }

@@ -245,7 +245,7 @@ public sealed class WorkMode
     {
         lock (gate)
         {
-            if (Saved() != null) Stop(); string active = Get(); DateTime now = DateTime.Now; var ci = StringComparer.OrdinalIgnoreCase;
+            if (Saved() != null) Stop(); new Profiles(folder).Stop(); string active = Get(); DateTime now = DateTime.Now; var ci = StringComparer.OrdinalIgnoreCase;
             var state = new Hashtable(StringComparer.CurrentCultureIgnoreCase) { { "Desde", now.ToString("o") }, { "Hasta", hours > 0 ? now.AddHours(hours).ToString("o") : "" }, { "Dejar", paths.Select(one => Path.GetDirectoryName(one).TrimEnd('\\') + "\\").Distinct(ci).ToArray<object>() }, { "Nombres", paths.Select(one => Programs.Title(one, Path.GetFileNameWithoutExtension(one))).Distinct(ci).ToArray<object>() }, { "Plan", active }, { "PlanPuesto", "" }, { "Avisos", "" }, { "Procesos", new object[0] } };
             if ((Programs.Same(active, Balanced) || Programs.Same(active, Saver)) && HasHigh() && !Battery()) state["PlanPuesto"] = High; if (silence) { object old = Toast(); if (!(old is int && (int)old == 0)) state["Avisos"] = old == null ? none : Convert.ToString(old, CultureInfo.InvariantCulture); }
             // Se anota antes de cambiar: si la app se corta, al abrirla de nuevo lo deja como estaba.

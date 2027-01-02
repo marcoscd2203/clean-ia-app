@@ -48,6 +48,11 @@ public static class UploadLimits
         }
         Options.Put(folder, "TopeSubida", cap); Options.Put(folder, "LimitesSubida", saved.ToArray()); Records.Log(folder, "Límite de subida", saved.Count == 1 ? "1 programa" : saved.Count + " programas", 0, saved.Count > 0 ? cap + " Mbit/s" : ""); return bad;
     }
+    // Saca esos y deja los demás.
+    public static string Drop(string folder, List<string> paths, Func<object[], string[]> ask = null)
+    {
+        Hashtable settings = Options.Read(folder); List<Hashtable> stay = Saved(settings).FindAll(one => !paths.Exists(x => Programs.Same(x, Read_.Text(one["Ruta"])))); return Apply(folder, stay.ConvertAll(one => new UploadChoice { Name = Read_.Text(one["Nombre"]), Path = Read_.Text(one["Ruta"]), Limited = true }), Cap(settings), ask);
+    }
     public static string Clear(string folder) { return Saved(Options.Read(folder)).Count == 0 ? "" : Apply(folder, new List<UploadChoice>(), Cap(Options.Read(folder))); }
 
     // ---- Con permiso de administrador

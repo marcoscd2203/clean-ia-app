@@ -159,6 +159,338 @@ Describe 'Las métricas, con motor propio' {
     It 'si el juego deja de dibujar no queda el número viejo, y uno muy lento también se cuenta' { $now = [DateTime]::UtcNow.ToFileTimeUtc(); [LiveFrames]::Rate((New-Frames (@(1000 / 60) * 120) ($now - 25000000)), $now) | Should -Be 0; [Math]::Abs([LiveFrames]::Rate((New-Frames (@(200) * 20) $now), $now) - 5) | Should -BeLessThan 0.2 }
 }
 
+Describe 'Qué está haciendo la PC' {
+    BeforeAll { function New-Live($name, $cpu) { $x = New-Object LiveProgram; $x.Name = $name; $x.Title = $name; $x.Cpu = $cpu; $x }; function Get-Kind([object[]]$all, $cores = 12, $playing = $false, [string[]]$mic = @()) { [Activity]::Judge([LiveProgram[]]$all, $cores, $playing, $mic).Kind } }
+    BeforeEach { [Activity]::Forget() }
+    AfterAll { [Activity]::Forget() }
+    It 'reconoce <kind> con <name>' -ForEach @(@{ kind = 'ia'; name = 'python'; cpu = 7 }, @{ kind = 'ia'; name = 'ollama_llama_server'; cpu = 30 }, @{ kind = 'grabar'; name = 'obs64'; cpu = 4 }, @{ kind = 'render'; name = 'blender'; cpu = 60 }) { Get-Kind @((New-Live $name $cpu), (New-Live 'chrome' 3)) | Should -Be $kind }
+    It 'abierto sin trabajar no cuenta: <name>' -ForEach @(@{ name = 'python' }, @{ name = 'obs64' }, @{ name = 'blender' }) { Get-Kind @(New-Live $name 0.4) | Should -Be '' }
+    It 'un juego manda, y una llamada va antes que grabar' { Get-Kind @(New-Live 'python' 50) 12 $true | Should -Be 'juego'; Get-Kind @(New-Live 'obs64' 5) 12 $false 'Discord' | Should -Be 'llamada'; Get-Kind @(New-Live 'chrome' 1) 12 $false 'grabadora' | Should -Be '' }
+    It 'un pico suelto no la cambia, y para terminar espera tres miradas' {
+        $ia = New-Object Doing; $ia.Kind = 'grabar'; $none = New-Object Doing; $at = Get-Date; [void][Activity]::Feed($none, $at); [Activity]::Feed($ia, $at).Kind | Should -Be ''; [Activity]::Feed($none, $at).Kind | Should -Be ''
+        [void][Activity]::Feed($ia, $at); [Activity]::Feed($ia, $at).Kind | Should -Be 'grabar'; [Activity]::Hold($at.AddMinutes(5)) | Should -BeTrue; [Activity]::Hold($at.AddHours(13)) | Should -BeFalse; [void][Activity]::Feed($none, $at); [Activity]::Feed($none, $at).Kind | Should -Be 'grabar'; [Activity]::Feed($none, $at).Kind | Should -Be ''; [Activity]::Hold($at) | Should -BeFalse
+    }
+    It 'con la IA generando la limpieza sola sigue' { $ia = New-Object Doing; $ia.Kind = 'ia'; [void][Activity]::Feed($ia, (Get-Date)); [Activity]::Hold((Get-Date)) | Should -BeFalse; $script:clock = Get-Date; $w = New-Object CleanWatch $false; $w.Now = [Func[datetime]] { $script:clock }; $w.Busy = [Func[bool]] { $false }; $w.Idle = [Func[int]] { 9999 }; $w.Others = [Func[int]] { 95 }; foreach ($i in 1..9) { $script:clock = $clock.AddSeconds(2); $w.Go() | Should -BeTrue } }
+    It 'la limpieza sola espera a que termine un render, salvo con el disco casi lleno' {
+        $ia = New-Object Doing; $ia.Kind = 'render'; [void][Activity]::Feed($ia, (Get-Date)); foreach ($low in $false, $true) { $w = New-Object CleanWatch $low; $w.Busy = [Func[bool]] { $false }; $w.Idle = [Func[int]] { 9999 }; $w.Others = [Func[int]] { 0 }; $w.Go() | Should -Be $low; $w.Why | Should -Be $(if ($low) { '' } else { 'pesado' }) }
+    }
+    It 'lee quién usa el micrófono' {
+        $place = 'Software\NitroSweepPrueba-' + [Guid]::NewGuid().ToString('N'); try { foreach ($one in @('NonPackaged\C:#a#Discord.exe', 5, 0), @('NonPackaged\C:#a#viejo.exe', 5, 9), @('MSTeams_8wekyb3d8bbwe', 5, 0)) { $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey("$place\microphone\$($one[0])"); $key.SetValue('LastUsedTimeStart', [long]$one[1], 'QWord'); $key.SetValue('LastUsedTimeStop', [long]$one[2], 'QWord'); $key.Close() }; (@([Activity]::Mic($place)) | Sort-Object) -join ',' | Should -Be 'Discord,ms-teams' } finally { [Microsoft.Win32.Registry]::CurrentUser.DeleteSubKeyTree($place, $false) }
+    }
+}
+
+Describe '¿Por qué no se suspende?' {
+    It 'explica según lo que encuentra' {
+        $f = New-Object SleepFacts; $f.Minutes = 0; $f.Say()[1] | Should -Be 'Windows no la suspende solo'; $f.Minutes = 30; $f.Say()[0] | Should -Be 'Bien'; $f.Blocked = $true; $f.Say()[0] | Should -Be 'Info'
+        $row = New-Object SleepRow; $row.Name = 'chrome'; $f.Blocks.Add($row); $f.Say()[1] | Should -Be 'chrome no la deja suspenderse'; $f.Can = $false; $f.Say()[0] | Should -Be 'Info'
+    }
+    It 'entiende lo que contesta Windows en <idioma>' -ForEach @(
+        @{ idioma = 'inglés'; text = "DISPLAY:`r`n[PROCESS] \Device\HarddiskVolume3\Program Files\vlc\vlc.exe`r`nPlaying`r`n`r`nSYSTEM:`r`n[DRIVER] Realtek Audio (HDAUDIO\FUNC_01&VEN_10EC\5&1)`r`nAn audio stream is currently in use.`r`n[PROCESS] \Device\HarddiskVolume3\Apps\copia.exe`r`n`r`nAWAYMODE:`r`nNone.`r`n`r`nEXECUTION:`r`nNone.`r`n`r`nPERFBOOST:`r`n[PROCESS] \Device\x\otro.exe`r`n" }
+        @{ idioma = 'español'; text = "PANTALLA:`r`nNinguno.`r`n`r`nSISTEMA:`r`n[CONTROLADOR] Realtek Audio (HDAUDIO\FUNC_01&VEN_10EC\5&1)`r`nHay una secuencia de audio en uso.`r`n[PROCESO] \Device\HarddiskVolume3\Apps\copia.exe`r`n`r`nMODO AUSENTE:`r`nNinguno.`r`n" }
+    ) { $rows = [SleepBook]::Requests($text); ($rows | ForEach-Object Name) -join ',' | Should -Be 'Realtek Audio,copia'; $rows[0].Text | Should -Match 'audio' }
+    It 'junta la respuesta con permiso, con las tareas que la despiertan' {
+        $f = New-Object SleepFacts; [SleepBook]::Add($f, 'Windows dijo que no'); $f.Asked | Should -BeFalse
+        [SleepBook]::Add($f, "ok`nSYSTEM:`nNone.`n`n----`nTimer set by [PROCESS] \Device\HarddiskVolume3\Windows\System32\svchost.exe expires at 3:00:00 on 5/1/2027.`n  Reason: Windows will execute 'NT TASK\Copia nocturna' scheduled task that requested waking the computer.`n"); $f.Asked | Should -BeTrue; $f.Blocks.Count | Should -Be 0; $f.Timers[0].Name | Should -Be 'NT TASK\Copia nocturna'
+    }
+    It 'saca del registro quién la despertó, y no cuenta «ninguno» como aparato' { [SleepBook]::Waker("<Data Name='WakeSourceText'>Mouse &amp; teclado</Data>") | Should -Be 'Mouse & teclado'; [SleepBook]::Lines("Mouse`r`nNINGUNO`r`n`r`nTeclado").Count | Should -Be 2 }
+    It 'lo que se ve sin permisos sale rápido y sin fallar' { $f = [SleepBook]::Read($false); $f.Minutes | Should -BeGreaterOrEqual -1; $f.Say().Count | Should -Be 3 }
+}
+
+Describe 'Los navegadores vuelven como estaban' {
+    BeforeAll {
+        $script:nav = Join-Path ([IO.Path]::GetTempPath()) "nav-$([guid]::NewGuid().ToString('N').Substring(0, 8))"; [void][IO.Directory]::CreateDirectory($nav)
+        function New-Run([int]$id, [int]$parent, [string]$line) { $x = New-Object 'AppDoor+Running'; $x.Id = $id; $x.Parent = $parent; $x.Name = 'chrome'; $x.Path = 'C:\x\chrome.exe'; $x.Line = $line; $x }
+    }
+    AfterAll { if ($nav -like '*\nav-*') { Remove-Item -LiteralPath $nav -Recurse -Force } }
+    It 'con varios perfiles abiertos no nombra uno solo' {
+        [IO.File]::WriteAllText("$nav\Local State", '{"profile":{"last_active_profiles":["Default","Profile 2"],"x":1}}'); [AppDoor]::Profiles($nav) | Should -Be 2; [AppDoor]::Profiles("$nav\no") | Should -Be 0
+        [AppDoor]::Everyone('--profile-directory="Profile 2" --lang=es --restore-last-session') | Should -Be '--lang=es --restore-last-session'; [AppDoor]::Everyone('"--profile-directory=Profile 2" --restore-last-session') | Should -Be '--restore-last-session'
+    }
+    It 'no cierra el navegador que maneja un asistente con su propia carpeta' {
+        $all = New-Object 'Collections.Generic.List[AppDoor+Running]'; $all.Add((New-Run 3 2 'chrome --type=renderer')); $all.Add((New-Run 1 9 '"C:\x\chrome.exe"')); $all.Add((New-Run 2 9 '"C:\x\chrome.exe" "--user-data-dir=C:\a b\otro"')); $all.Add((New-Run 4 1 'chrome --type=gpu')); $all.Add((New-Run 5 3 'chrome'))
+        (@([AppDoor]::Mine($all, 'C:\u\User Data')) | ForEach-Object Id) -join ',' | Should -Be '1,4'; [AppDoor]::Mine($all, 'C:\a b\otro').Count | Should -Be 5; [AppDoor]::Mine($all, '').Count | Should -Be 5
+    }
+    It 'Firefox recupera las pestañas solo en el perfil que se acaba de cerrar' {
+        foreach ($p in 'viejo', 'usado') { [void][IO.Directory]::CreateDirectory("$nav\fx\$p"); [IO.File]::WriteAllText("$nav\fx\$p\prefs.js", "// prefs`n"); [IO.File]::WriteAllText("$nav\fx\$p\sessionstore.jsonlz4", 'x') }; [IO.File]::SetLastWriteTime("$nav\fx\viejo\sessionstore.jsonlz4", (Get-Date).AddDays(-3))
+        [AppDoor]::Resume("$nav\fx", (Get-Date).AddMinutes(-1)) | Should -Be 1; [IO.File]::ReadAllText("$nav\fx\usado\prefs.js") | Should -Match 'resume_session_once", true'; [IO.File]::ReadAllText("$nav\fx\viejo\prefs.js") | Should -Not -Match 'resume'
+    }
+    It 'no borra lo que guarda una extensión' {
+        $d = "$nav\CacheStorage"; [Cleaner]::Depots($d) | Should -Be $d; foreach ($p in @{ n = 'sitio'; o = 'https://ejemplo.com/' }, @{ n = 'ext'; o = 'chrome-extension://abcdef/' }) { [void][IO.Directory]::CreateDirectory("$d\$($p.n)"); [IO.File]::WriteAllText("$d\$($p.n)\index.txt", "x$($p.o)y") }
+        [Cleaner]::Depots($d) | Should -Be "$d\sitio"; [IO.Directory]::Delete("$d\ext", $true); [Cleaner]::Depots($d) | Should -Be $d
+    }
+}
+
+Describe '¿Qué cambió en mi PC?' {
+    BeforeAll {
+        $script:logs = Join-Path ([IO.Path]::GetTempPath()) "cambios-$([guid]::NewGuid().ToString('N').Substring(0, 8))"; [void][IO.Directory]::CreateDirectory($logs)
+        function New-Shot([hashtable]$rows) { $d = New-Object 'Collections.Generic.Dictionary[string,string]'; foreach ($k in $rows.Keys) { $d[$k] = $rows[$k] }; , $d }
+    }
+    AfterAll { if ($logs -like '*\cambios-*') { Remove-Item -LiteralPath $logs -Recurse -Force } }
+    It 'anota lo nuevo, lo actualizado y lo quitado, y la primera vez solo mira' {
+        $t = Get-Date; [ChangeLog]::Update($logs, (New-Shot @{ 'programa|a' = "Charla`t1.0"; 'programa|{1}' = "Editor 2.1`t2.1"; 'controlador|v|Placa' = "Placa`t10"; 'servicio|s' = "Serv`tmanual" }), $t.AddDays(-1)) | Should -Be 0
+        [ChangeLog]::Update($logs, (New-Shot @{ 'programa|{2}' = "Editor 2.2`t2.2"; 'programa|n' = "Nuevo`t1"; 'controlador|v|Placa' = "Placa`t11"; 'servicio|s' = "Serv`tmanual" }), $t) | Should -Be 4
+        $all = [ChangeLog]::All($logs); (@($all | Where-Object Kind -ne 'ajuste' | ForEach-Object { "$($_.Kind) $($_.What) $($_.Name) $($_.Before)>$($_.Now)" } | Sort-Object) -join ';') | Should -Be 'controlador Cambió Placa 10>11;programa Cambió Editor 2.2 2.1>2.2;programa Nuevo Nuevo >1;programa Quitado Charla 1.0>'
+        [ChangeLog]::Due($logs, (Get-Date)) | Should -BeFalse; [ChangeLog]::Due($logs, (Get-Date).AddDays(1)) | Should -BeTrue
+    }
+    It 'si una parte no se pudo leer, no inventa que se quitó todo' {
+        $t = Get-Date; [ChangeLog]::Update($logs, (New-Shot @{ 'programa|n' = "Nuevo`t1"; 'programa|{2}' = "Editor 2.2`t2.2" }), $t) | Should -Be 0; [ChangeLog]::Update($logs, (New-Shot @{ 'programa|n' = "Nuevo`t1"; 'programa|{2}' = "Editor 2.2`t2.2"; 'controlador|v|Placa' = "Placa`t12"; 'servicio|s' = "Serv`tmanual" }), $t) | Should -Be 1
+    }
+    It 'para una falla trae lo de los días antes, primero los controladores' {
+        $list = New-Object 'Collections.Generic.List[PcChange]'; $t = Get-Date; foreach ($r in @('programa', 'P', -1), @('controlador', 'C', -2), @('programa', 'viejo', -9), @('servicio', 'S', -1), @('programa', 'después', 2)) { $x = New-Object PcChange; $x.Kind = $r[0]; $x.Name = $r[1]; $x.What = 'Nuevo'; $x.When = $t.AddDays($r[2]); $x.Since = $x.When.AddDays(-1); $list.Add($x) }
+        (@([ChangeLog]::Near($list, $t)) | ForEach-Object Name) -join ',' | Should -Be 'C,P'
+    }
+    It 'no confunde los servicios de cada sesión ni la versión en el nombre' { [ChangeLog]::Plain_('CDPUserSvc_1a2b3c') | Should -Be 'CDPUserSvc'; [ChangeLog]::Plain_('GoogleUpdater147.0.7') | Should -Be 'GoogleUpdater#' }
+    It 'dos fotos seguidas de esta PC son iguales' { $a = [ChangeLog]::Look(); $a.Count | Should -BeGreaterThan 10; [ChangeLog]::Compare($a, [ChangeLog]::Look(), (Get-Date), (Get-Date)).Count | Should -Be 0 }
+}
+
+Describe 'Deshacer por sesión' {
+    It 'junta lo que se cambió en el mismo rato, de lo último a lo primero' {
+        $list = New-Object 'Collections.Generic.List[RestoreItem]'; $t = [datetime]'2027-01-02T10:00:00'; foreach ($m in 0, 5, 14, 60, 62) { $x = New-Object RestoreItem; $x.Kind = 'Ajuste de Windows'; $x.Id = "a$m"; $x.Name = "a$m"; $x.Date = $t.AddMinutes($m).ToString('o'); $list.Add($x) }; $x = New-Object RestoreItem; $x.Id = 'auto'; $x.Name = 'auto'; $list.Add($x)
+        $s = [Restorer]::Sessions($list); $s.Count | Should -Be 2; ($s[0].Items | ForEach-Object Id) -join ',' | Should -Be 'a60,a62'; ($s[1].Items | ForEach-Object Id) -join ',' | Should -Be 'a0,a5,a14'
+    }
+    It 'sacar un límite de subida deja los otros' {
+        $d = Join-Path ([IO.Path]::GetTempPath()) "sesion-$([guid]::NewGuid().ToString('N').Substring(0, 8))"; [void][IO.Directory]::CreateDirectory($d)
+        try {
+            [Options]::Put($d, 'LimitesSubida', [object[]]@(@{ Nombre = 'Uno'; Ruta = 'C:\a\uno.exe' }, @{ Nombre = 'Dos'; Ruta = 'C:\a\dos.exe' })); $gone = New-Object 'Collections.Generic.List[string]'; $gone.Add('C:\a\uno.exe'); $script:sent = $null
+            [UploadLimits]::Drop($d, $gone, { param($x) $script:sent = $x; , [string[]]@($x | ForEach-Object { '' }) }) | Should -Be ''; (@($sent | ForEach-Object { "$($_.Ruta) $($_.Tope -gt 0)" }) -join ';') | Should -Be 'C:\a\uno.exe False;C:\a\dos.exe True'
+            (@([UploadLimits]::Saved([Options]::Read($d))) | ForEach-Object { $_.Nombre }) -join ',' | Should -Be 'Dos'
+        } finally { if ($d -like '*\sesion-*') { Remove-Item -LiteralPath $d -Recurse -Force } }
+    }
+    It 'deshace solo lo elegido' {
+        $d = Join-Path ([IO.Path]::GetTempPath()) "sesion-$([guid]::NewGuid().ToString('N').Substring(0, 8))"; [void][IO.Directory]::CreateDirectory($d)
+        try {
+            [Options]::Put($d, 'OptimizarSolo', $true); [Options]::Put($d, 'DormirFondo', $true); $all = [Restorer]::Find($d); $pick = New-Object 'Collections.Generic.List[RestoreItem]'; $pick.Add(($all | Where-Object Id -eq 'DormirFondo'))
+            $r = [Restorer]::Some($d, $pick, $null, $null); $r.Count | Should -Be 1; $left = [Restorer]::Find($d); @($left | Where-Object Id -eq 'DormirFondo').Count | Should -Be 0; @($left | Where-Object Id -eq 'OptimizarSolo').Count | Should -Be 1
+        } finally { if ($d -like '*\sesion-*') { Remove-Item -LiteralPath $d -Recurse -Force } }
+    }
+}
+
+Describe 'La vida del SSD' {
+    It 'lee lo que contesta el disco' {
+        $log = New-Object byte[] 512; [BitConverter]::GetBytes([uint16]310).CopyTo($log, 1); $log[3] = 100; $log[5] = 8; [BitConverter]::GetBytes([uint64]66000000).CopyTo($log, 48); [BitConverter]::GetBytes([uint64]22704).CopyTo($log, 128); $l = [DiskLives]::Parse($log)
+        "$($l.Heat) $($l.Wear) $($l.Hours) $([math]::Round($l.Written / 1e12, 1)) $($l.Warns)" | Should -Be "37 8 22704 $(33.8) False"; [DiskLives]::Parse((New-Object byte[] 512)) | Should -BeNullOrEmpty
+    }
+    It 'calcula cuánto le queda, y no inventa con poco uso' { $l = New-Object DiskLife; $l.Wear = 50; $l.Hours = 8766; [DiskLives]::Years($l) | Should -Be 1; $l.Wear = 1; [DiskLives]::Years($l) | Should -Be -1 }
+    It 'guarda un punto por día y saca lo escrito por día' {
+        $l = New-Object DiskLife; $l.Written = 1e12; $t = Get-Date; $a = [DiskLives]::Add($null, $l, $t.AddDays(-10)); [DiskLives]::Daily([DiskLives]::Points($a.ToArray())) | Should -Be -1
+        $l.Written = 1.1e12; $a = [DiskLives]::Add($a.ToArray(), $l, $t); $l.Written = 1.2e12; $a = [DiskLives]::Add($a.ToArray(), $l, $t); $a.Count | Should -Be 2; [math]::Round([DiskLives]::Daily([DiskLives]::Points($a.ToArray())) / 1e9) | Should -Be 20
+    }
+}
+
+Describe 'Programas que se pisan' {
+    It 'avisa con dos que manejan lo mismo, no con uno' { [Clashes]::Judge([string[]]('FanControl', 'chrome')).Count | Should -Be 0; $c = [Clashes]::Judge([string[]]('FanControl', 'iCUE', 'chrome')); $c.Count | Should -Be 1; $c[0].Bad | Should -BeTrue; $c[0].Names -join ',' | Should -Be 'FanControl,iCUE' }
+    It 'Afterburner con RivaTuner es lo normal' { [Clashes]::Judge([string[]]('MSIAfterburner', 'RTSS', 'RTSSHooksLoader64', 'nvcontainer')).Count | Should -Be 0 }
+    It 'otro optimizador es un dato, no un problema' { $c = [Clashes]::Judge([string[]]('ProcessLasso')); $c.Count | Should -Be 1; $c[0].Bad | Should -BeFalse }
+}
+
+Describe 'Si un cambio empeoró' {
+    It 'vuelve atrás solo ese' {
+        $items = New-Object 'Collections.Generic.List[RestoreItem]'; $t = Get-Date; foreach ($n in 'A', 'B') { $x = New-Object RestoreItem; $x.Name = $n; $x.Id = $n; $x.Date = $t.ToString('o'); $items.Add($x) }; $c = New-Object DatedChange; $c.Name = 'B'; $c.Date = $t; $list = New-Object 'Collections.Generic.List[DatedChange]'; $list.Add($c)
+        (@([Restorer]::Of($items, $list)) | ForEach-Object Id) -join ',' | Should -Be 'B'; $c.Date = $t.AddHours(1); [Restorer]::Of($items, $list).Count | Should -Be 0
+    }
+}
+
+Describe 'Borrar rápido' {
+    It 'borra todo lo que puede, cuenta bien y respeta lo que está en uso y los enlaces' {
+        $d = Join-Path ([IO.Path]::GetTempPath()) "rapido-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+        try {
+            foreach ($s in 1..5) { [void][IO.Directory]::CreateDirectory("$d\c\$s"); foreach ($i in 1..120) { [IO.File]::WriteAllText("$d\c\$s\$i.tmp", '1234') } }; [IO.File]::SetAttributes("$d\c\2\7.tmp", 'ReadOnly'); [void][IO.Directory]::CreateDirectory("$d\afuera"); [IO.File]::WriteAllText("$d\afuera\mio.txt", 'x'); & "$env:SystemRoot\System32\cmd.exe" /d /c mklink /J "$d\c\enlace" "$d\afuera" | Out-Null
+            $open = [IO.File]::Open("$d\c\3\50.tmp", 'Open', 'Read', 'ReadWrite, Delete'); try { $r = [FileTools]::DeleteFiles("$d\c", 0) } finally { $open.Dispose() }
+            "$($r.Files) $($r.Bytes) $($r.Failed)" | Should -Be '599 2396 1'; $r.FirstError | Should -Match '50\.tmp'; [IO.File]::Exists("$d\c\3\50.tmp") | Should -BeTrue; [IO.File]::Exists("$d\afuera\mio.txt") | Should -BeTrue; [IO.Directory]::Exists("$d\c\1") | Should -BeFalse
+        } finally { if ([IO.Directory]::Exists("$d\c\enlace")) { [IO.Directory]::Delete("$d\c\enlace") }; if ($d -like '*\rapido-*') { Remove-Item -LiteralPath $d -Recurse -Force } }
+    }
+}
+
+Describe 'Workflows de ComfyUI' {
+    BeforeAll {
+        $script:comfy = Join-Path ([IO.Path]::GetTempPath()) "flujo-$([guid]::NewGuid().ToString('N').Substring(0, 8))"; foreach ($p in 'models\loras\anime', 'models\checkpoints\sub', 'models\vae', 'custom_nodes\extra', 'user\default\workflows', 'otros\loras') { [void][IO.Directory]::CreateDirectory("$comfy\$p") }
+        foreach ($p in 'models\loras\anime\a.safetensors', 'models\checkpoints\sub\base.safetensors', 'otros\loras\lejos.safetensors') { [IO.File]::WriteAllText("$comfy\$p", 'x') }; [IO.File]::WriteAllText("$comfy\nodes.py", 'NODE_CLASS_MAPPINGS = { "KSampler": K, "CheckpointLoaderSimple": C, "LoraLoader": L }'); [IO.File]::WriteAllText("$comfy\custom_nodes\extra\x.py", "M = {'Mio': 1}")
+        [IO.File]::WriteAllText("$comfy\extra_model_paths.yaml", "# nota`notra:`n    base_path: $($comfy.Replace('\', '/'))/otros/`n    loras: loras`n")
+        $script:ui = '{"nodes":[{"type":"KSampler","mode":0},{"type":"Mio","mode":0},{"type":"NoEsta","mode":0},{"type":"Silenciado","mode":4},{"type":"g-1","mode":0},{"type":"LoraLoader","mode":0,"widgets_values":["anime\\a.safetensors",1]},{"type":"LoraLoader","mode":0,"widgets_values":["lejos.safetensors",1]},{"type":"CheckpointLoaderSimple","mode":0,"widgets_values":["base.safetensors"],"properties":{}}],"definitions":{"subgraphs":[{"id":"g-1","nodes":[{"type":"LoraLoader","mode":0,"widgets_values":["falta.safetensors"],"properties":{"models":[{"name":"falta.safetensors","url":"https://ejemplo.com/falta.safetensors"}]}}]}]}}'
+        [IO.File]::WriteAllText("$comfy\user\default\workflows\uno.json", $ui)
+    }
+    AfterAll { if ($comfy -like '*\flujo-*') { Remove-Item -LiteralPath $comfy -Recurse -Force } }
+    It 'encuentra lo que falta, lo movido y el nodo sin instalar, y no cuenta lo silenciado' {
+        $saved = [FlowHouse]::Saved($comfy); $saved.Count | Should -Be 1; $r = (New-Object FlowHouse $comfy).Check($saved[0]); $r.Error | Should -Be ''; $r.Models | Should -Be 4
+        (@($r.Gaps | ForEach-Object { "$($_.State) $($_.Name)" } | Sort-Object) -join ';') | Should -Be 'Falta falta.safetensors;Movido base.safetensors;Nodo NoEsta'; ($r.Gaps | Where-Object State -eq 'Movido').Where | Should -Match 'sub\\base'; ($r.Gaps | Where-Object State -eq 'Falta').From | Should -Be 'https://ejemplo.com/falta.safetensors'
+    }
+    It 'lee el que está adentro de una imagen, y el formato para la API' {
+        function Get-Chunk($kind, [byte[]]$data) { $n = [BitConverter]::GetBytes([int]$data.Length); [Array]::Reverse($n); $n + [Text.Encoding]::ASCII.GetBytes($kind) + $data + [byte[]](0, 0, 0, 0) }
+        $api = '{"1":{"class_type":"KSampler","inputs":{"seed":1}},"2":{"class_type":"LoraLoader","inputs":{"lora_name":"nada.safetensors"}}}'; [byte[]]$png = [byte[]](137, 80, 78, 71, 13, 10, 26, 10) + (Get-Chunk 'IHDR' (New-Object byte[] 13)) + (Get-Chunk 'tEXt' ([Text.Encoding]::UTF8.GetBytes("prompt`0$api"))) + (Get-Chunk 'IEND' ([byte[]]@()))
+        [IO.File]::WriteAllBytes("$comfy\foto.png", $png); $r = (New-Object FlowHouse $comfy).Check("$comfy\foto.png"); "$($r.Nodes) $($r.Gaps.Count) $($r.Gaps[0].Name)" | Should -Be '2 1 nada.safetensors'
+        [IO.File]::WriteAllText("$comfy\otro.json", '{"a":1}'); (New-Object FlowHouse $comfy).Check("$comfy\otro.json").Error | Should -Match 'no es un workflow'
+    }
+}
+
+Describe 'Cuando termine la IA' {
+    It 'lee la cola de ComfyUI' { $q = [AiQueue]::Of('{"queue_running":[[1,"a"]],"queue_pending":[[2,"b"],[3,"c"]]}'); "$($q.Running) $($q.Pending)" | Should -Be '1 2'; [AiQueue]::Of('{"x":1}') | Should -BeNullOrEmpty; [AiQueue]::Of('<html>') | Should -BeNullOrEmpty }
+    It 'no confunde un hueco corto con terminar, ni avisa si nunca empezó' {
+        $w = New-Object AiWait; 1..5 | ForEach-Object { $w.Feed(0) | Should -BeFalse }; (@(3, 1, 0, 0, 2, 0, -1, 0) | ForEach-Object { $w.Feed($_) }) -contains $true | Should -BeFalse; $w.Feed(0) | Should -BeTrue; $w.Most | Should -Be 3
+    }
+}
+
+Describe 'Reparar Windows' {
+    It 'lee del registro de Windows cómo quedó: <want>' -ForEach @(
+        @{ want = 'sano'; log = "x [SR] Verifying 100 components`nx [SR] Verify complete`nx [SR] Repairing 0 components`nx [SR] Repair complete" }
+        @{ want = 'arreglado'; log = "x [SR] Verifying 1`nx [SR] Repairing corrupted file [ml:520]`nx [SR] Repair complete" }
+        @{ want = 'falta'; log = "x [SR] Verifying 1`nx [SR] Cannot repair member file [l:20]" }
+        @{ want = 'nada'; log = 'otra cosa' }
+    ) { [Repair]::Judge($log) | Should -Be $want }
+    It 'dice el resultado, también cuando no salió' { $j = [Repair]::All[0]; [Repair]::Say($j, 'ok|sano') | Should -Match 'sano'; [Repair]::Say($j, $null) | Should -Match 'No se pudo'; [Repair]::Say($j, 'no diste permiso') | Should -Match 'permiso'; { [Repair]::Run('formatear') } | Should -Throw }
+}
+
+Describe 'Verificar copias' {
+    BeforeEach {
+        $script:vault = Join-Path ([IO.Path]::GetTempPath()) "verif-$([guid]::NewGuid().ToString('N').Substring(0, 8))"; foreach ($p in 'de\sub', 'copia\sub') { [void][IO.Directory]::CreateDirectory("$vault\$p") }
+        $script:when = [DateTime]'2026-12-01'; foreach ($p in 'a.txt', 'sub\b.txt') { foreach ($d in 'de', 'copia') { [IO.File]::WriteAllText("$vault\$d\$p", "datos $p"); [IO.File]::SetLastWriteTime("$vault\$d\$p", $when) } }
+        $script:case = New-Object CopyCase; $case.Path = "$vault\copia"; $case.Source = "$vault\de"
+        function Set-Rot($file) { [IO.File]::WriteAllText($file, 'DATOS a.txt'); [IO.File]::SetLastWriteTime($file, $when) }
+    }
+    AfterEach { if ($vault -like '*\verif-*') { Remove-Item -LiteralPath $vault -Recurse -Force } }
+    It 'compara con el original y repone la muestra, sin tocar la copia' { $r = [CopyCheck]::Check($case, $null); "$($r.Ok) $($r.Files) $($r.Proved) $($r.Sampled)" | Should -Be 'True 2 2 2'; @([IO.Directory]::GetFiles("$vault\copia")).Count | Should -Be 1 }
+    It 've un archivo dañado la primera vez, por el original' { Set-Rot "$vault\copia\a.txt"; $r = [CopyCheck]::Check($case, $null); "$($r.Ok) $($r.Bad) $($r.First)" | Should -Be 'False 1 a.txt' }
+    It 'sin original usa la suma guardada, y lo sigue diciendo después' {
+        $case.Source = ''; $r = [CopyCheck]::Check($case, $null); "$($r.Ok) $($r.Fresh)" | Should -Be 'True 2'; Set-Rot "$vault\copia\a.txt"; 1..2 | ForEach-Object { [CopyCheck]::Check($case, $null).Bad | Should -Be 1 }
+        [IO.File]::Delete("$vault\copia\sub\b.txt"); 1..2 | ForEach-Object { [CopyCheck]::Check($case, $null).Missing | Should -Be 1 }
+    }
+    It 'un archivo que cambiaste de verdad no es un daño' { [void][CopyCheck]::Check($case, $null); foreach ($d in 'de', 'copia') { [IO.File]::WriteAllText("$vault\$d\a.txt", 'otra version'); [IO.File]::SetLastWriteTime("$vault\$d\a.txt", $when.AddDays(1)) }; [CopyCheck]::Check($case, $null).Ok | Should -BeTrue }
+}
+
+Describe 'Preparar para formatear e informe técnico' {
+    BeforeAll { $script:trip = Join-Path ([IO.Path]::GetTempPath()) "viaje-$([guid]::NewGuid().ToString('N').Substring(0, 8))"; foreach ($p in 'datos', 'disco', 'guardadas\Juego uno') { [void][IO.Directory]::CreateDirectory("$trip\$p") }; [IO.File]::WriteAllText("$trip\guardadas\Juego uno\a.sav", 'partida') }
+    AfterAll { if ($trip -like '*\viaje-*') { Remove-Item -LiteralPath $trip -Recurse -Force } }
+    It 'guarda, verifica y después repone solo donde no hay nada' {
+        [IO.File]::WriteAllText("$trip\datos\ajustes.json", "{""InstalacionesIA"":{""Fecha"":""$([DateTime]::Now.ToString('o'))"",""Lista"":[]}}"); $roots = New-Object SaveRoots; foreach ($f in 'Saved', 'Local', 'Low', 'Roaming', 'Documents', 'Steam', 'Ubisoft') { $roots.$f = "$trip\nada" }; $roots.Saved = "$trip\guardadas"; $disk = New-Object CopyDrive; $disk.Unit = "$trip\disco\"; $disk.Free = 100GB
+        $export = [Action[string]] { param($file) [IO.File]::WriteAllText($file, '{"Sources":[{"SourceDetails":{"Name":"winget"},"Packages":[{"PackageIdentifier":"Mozilla.Firefox"},{"PackageIdentifier":"malo & calc"}]}]}') }
+        $bag = [Luggage]::Pack("$trip\datos", $disk, (New-Object 'Collections.Generic.List[AppInfo]'), $false, $null, [DateTime]::Now, $export, $roots)
+        @($bag.Steps | Where-Object State -ne 'Listo' | ForEach-Object { "$($_.Id): $($_.Detail)" }) -join ';' | Should -Be ''; $discs = New-Object 'Collections.Generic.List[CopyDrive]'; $discs.Add($disk); $back = [Luggage]::All($discs); $back.Count | Should -Be 1; $back[0].Saves.Count | Should -Be 1; @([Luggage]::Packages($back[0]) | ForEach-Object Id) | Should -Be 'Mozilla.Firefox'
+        [IO.File]::ReadAllText($bag.Guide) | Should -Match 'Partidas guardadas|Saved games'; ($back[0].PutSaves("$trip\datos", $null) -join ',') | Should -Be '0,1,0'; Remove-Item -LiteralPath "$trip\guardadas\Juego uno" -Recurse -Force; ($back[0].PutSaves("$trip\datos", $null) -join ',') | Should -Be '1,0,0'; [IO.File]::ReadAllText("$trip\guardadas\Juego uno\a.sav") | Should -Be 'partida'
+    }
+    It 'las rutas sirven aunque el usuario nuevo se llame distinto' { $at = [Environment]::GetFolderPath('LocalApplicationData') + '\Juego'; [Luggage]::Loose($at) | Should -Be '%LOCALAPPDATA%\Juego'; [Luggage]::Fixed('%LOCALAPPDATA%\Juego') | Should -Be $at }
+    It 'el informe no lleva tu usuario ni el nombre de la PC, y se puede leer como datos' {
+        $row = New-Object Finding; $row.Id = 'calor'; $row.Name = 'Temperatura'; $row.State = 'Bien'; $row.Result = "en $([Environment]::GetFolderPath('UserProfile'))\x <b> de $([Environment]::MachineName)"; $mine = New-Object Finding; $mine.Id = 'juegos'; $mine.Name = 'privado-xyz'; $rows = New-Object 'Collections.Generic.List[Finding]'; $rows.Add($row); $rows.Add($mine)
+        $data = [TechReport]::Gather("$trip\datos", '9.9', $rows); $json = [Data]::Write($data); $page = [TechReport]::Page($data); foreach ($text in $json, $page) { $text | Should -Not -Match "(?i)(?<!\w)($([regex]::Escape([Environment]::UserName))|$([regex]::Escape([Environment]::MachineName)))(?!\w)"; $text | Should -Not -Match 'privado-xyz' }
+        $page | Should -Match '&lt;b&gt;'; ($json | ConvertFrom-Json).Programa | Should -Be 'NitroSweep 9.9'
+    }
+}
+
+Describe 'Tirones' {
+    BeforeAll {
+        function Get-Times([int[]]$gaps) { $at = 133000000000000000L; $all = New-Object 'Collections.Generic.List[long]'; $all.Add($at); foreach ($g in $gaps) { $at += $g * 10000L; $all.Add($at) }; $all.ToArray() }
+        function Get-Moment($count, $video, $others, $program) { $m = New-Object StutterMoment; $m.Count = $count; $m.Worst = 60 * [Math]::Min(1, $count); $m.Video = $video; $m.Others = $others; $m.Disk = 0; $m.Program = $program; $m }
+        function Get-Note($moments) { $l = New-Object 'Collections.Generic.List[StutterMoment]'; $moments | ForEach-Object { $l.Add($_) }; [StutterNote]::Of('Juego', 'c:\j.exe', 60, [DateTime]'2026-12-01', $l) }
+    }
+    It 'cuenta las imágenes que tardaron de más, una sola vez, y no las pausas' {
+        $t = Get-Times (@(16) * 60 + 80 + @(16) * 60 + 5000 + @(17, 15) * 30 + 55 + @(16) * 200); $f = New-Object StutterFinder; $f.Feed($t, $t[-1] + 20000000); "$($f.Count) $($f.Worst)" | Should -Be '2 80'; $f.Feed($t, $t[-1] + 20000000); $f.Count | Should -Be 2
+    }
+    It 'un juego lento pero parejo no tiene tirones, ni uno rápido con saltos chicos' { foreach ($g in @(, (@(40) * 300)), @(, (@(5, 9) * 200))) { $t = Get-Times $g[0]; $f = New-Object StutterFinder; $f.Feed($t, $t[-1] + 20000000); $f.Count | Should -Be 0 } }
+    It 'lo último queda para la próxima vuelta' { $t = Get-Times (@(16) * 60 + 80 + @(16) * 10); $f = New-Object StutterFinder; $f.Feed($t, $t[-1]); $f.Count | Should -Be 0; $f.Feed($t, $t[-1] + 20000000); $f.Count | Should -Be 1 }
+    It 'nombra al programa que acompaña a los tirones' { $n = Get-Note (@(1..6 | ForEach-Object { Get-Moment 2 50 20 'Copiador' }) + @(1..40 | ForEach-Object { Get-Moment 0 50 1 'Otro' })); $n.Count | Should -Be 12; $n.Causes[0].Id | Should -Be 'fondo'; $n.Why() | Should -Match 'Copiador' }
+    It 'no acusa a lo que estuvo igual toda la partida' { $n = Get-Note (@(1..6 | ForEach-Object { Get-Moment 1 99 0 '' }) + @(1..40 | ForEach-Object { Get-Moment 0 99 0 '' })); $n.Causes.Count | Should -Be 0; $n.Why() | Should -Match 'propio juego' }
+    It 'guarda y vuelve a leer' { $d = Join-Path ([IO.Path]::GetTempPath()) "tiron-$([guid]::NewGuid().ToString('N').Substring(0, 8))"; [void][IO.Directory]::CreateDirectory($d); try { [StutterBook]::Add($d, (Get-Note @(1..5 | ForEach-Object { Get-Moment 1 99 0 '' }))); [StutterBook]::Add($d, (Get-Note @())); $r = [StutterBook]::Read($d); $r.Count | Should -Be 2; @($r | Where-Object Count -eq 5)[0].Causes[0].Id | Should -Be 'video' } finally { Remove-Item -LiteralPath $d -Recurse -Force } }
+}
+
+Describe 'Microcortes de audio' {
+    It 'le pone el tiempo al controlador que corresponde' {
+        $t = New-Object LatencyTrace; $t.Map([uint64[]](5000, 1000, 9000), [string[]]('b.sys', 'a.sys', 'c.sys')); $t.Owner(999) | Should -Be ''; $t.Owner(1000) | Should -Be 'a.sys'; $t.Owner(8999) | Should -Be 'b.sys'
+        $ms = [Diagnostics.Stopwatch]::Frequency / 1000; $t.Add(5001, 0, [long](1.5 * $ms)); $t.Add(5002, 0, [long](0.1 * $ms)); $t.Add(1001, 0, [long](0.2 * $ms)); $t.Add(1, 0, 5); $t.Add(1001, 10, 5)
+        $r = $t.Report(20, 0); $r.State | Should -Be 'Mirar'; $r.Drivers.Count | Should -Be 2; "$($r.Drivers[0].File) $($r.Drivers[0].Count) $($r.Drivers[0].Long) $([Math]::Round($r.Drivers[0].Most))" | Should -Be 'b.sys 2 1 1500'
+        $back = [LatencyReport]::Parse($r.Write()); "$($back.Drivers[0].File) $($back.Drivers[0].Most)" | Should -Be 'b.sys 1500'; [LatencyReport]::Parse('otra cosa') | Should -BeNullOrEmpty
+    }
+}
+
+Describe 'Panel de salud' {
+    BeforeAll { function Get-Find($id, $state) { $f = New-Object Finding; $f.Id = $id; $f.State = $state; $f.Result = "de $id"; $f }; function Get-Areas($rows, $disks, $free = 500GB) { $l = New-Object 'Collections.Generic.List[Finding]'; $rows | ForEach-Object { $l.Add($_) }; $r = @{}; foreach ($a in [HealthBoard]::Of($l, $disks, $free, 1000GB, 20GB)) { $r[$a.Name] = $a }; $r } }
+    It 'de cada tema muestra lo peor y lleva a ese renglón' { $r = Get-Areas @((Get-Find 'lenta' 'Bien'), (Get-Find 'arranque' 'Mirar'), (Get-Find 'fuga' 'Mal'), (Get-Find 'calor' 'Bien')) $null; "$($r.Velocidad.State) $($r.Velocidad.Id)" | Should -Be 'Mal fuga'; $r.Temperatura.Text | Should -Be 'Bien'; $r.Copias.Text | Should -Be 'Sin datos'; $r.Count | Should -Be 6 }
+    It 'un disco que falla manda sobre el espacio' { $r = Get-Areas @((Get-Find 'calor' 'Bien')) @{ 'Disco A' = 'Atención'; 'Disco B' = 'Mal'; 'Disco C' = 'Bien' } 5GB; "$($r.Discos.State) $($r.Discos.Page)" | Should -Be 'Mal Disco'; $r.Discos.Detail | Should -Match 'Disco B'; (Get-Areas @((Get-Find 'calor' 'Bien')) $null 5GB).Discos.Page | Should -Be 'Limpieza' }
+}
+
+Describe 'Consumo' {
+    It 'lo medido va exacto y lo demás con un mínimo y un máximo' { $p = [PowerUse]::Of(120, -1, 50, 90, 16, $false); $p.Parts[0].Low | Should -Be 120; $p.Parts[0].Measured | Should -BeTrue; $p.Parts[1].Measured | Should -BeFalse; $p.Low | Should -BeGreaterThan 120; $p.High | Should -BeGreaterThan $p.Low; $p.High | Should -BeLessThan 320 }
+    It 'más uso, más gasto; y la batería manda' { [PowerUse]::Of(20, -1, 90, 5, 8, $false).Middle | Should -BeGreaterThan ([PowerUse]::Of(20, -1, 5, 5, 8, $false).Middle); $b = [PowerUse]::Of(-1, 23.5, 50, 5, 8, $true); $b.Parts.Count | Should -Be 1; $b.Middle | Should -Be 23.5 }
+    It 'la cuenta del mes' { [PowerUse]::Cost(200, 8, 30, 100) | Should -Be 4800 }
+}
+
+Describe 'Asistente en esta PC' {
+    BeforeAll {
+        if (-not ('ServidorFalso' -as [type])) { Add-Type -Path (Join-Path $PSScriptRoot 'ServidorFalso.cs') }; $was = [LocalChat]::OllamaPort
+        function Invoke-Local($app, $name) { $m = New-Object LocalModel; $m.App = $app; $m.Name = $name; $job = New-Object AskJob; $job.Local = $m; $data = New-Object AskData; $look = [Func[AskData, string]] { param($d) 'Disco C: 77 GB libres de 500 GB.' }; [Assistant]::Ask($TestDrive, '¿Cómo está el disco?', (New-Object 'Collections.Generic.List[AskTurn]'), $data, $job, $look) }
+    }
+    BeforeEach { $fake = New-Object ServidorFalso; [LocalChat]::OllamaPort = $fake.Port }
+    AfterEach { $fake.Dispose() }
+    AfterAll { [LocalChat]::OllamaPort = $was }
+    It 'encuentra los modelos y deja afuera los que no contestan' { $fake.Answers['/api/tags'] = '{"models":[{"name":"qwen3:8b","size":5000},{"name":"nomic-embed-text","size":9}]}'; @([LocalChat]::Find() | ForEach-Object Key) -join ' ' | Should -Be 'Ollama|qwen3:8b' }
+    It 'contesta Ollama' {
+        $fake.Answers['/api/chat'] = (@('{"message":{"content":"{\"respuesta\":\"Te quedan "}}', '{"message":{"content":"77 GB libres.\",\"accion\":\"disco\",\"elementos\":[]}"}}', '{"message":{"content":""},"done":true,"done_reason":"stop"}') -join "`n"); $r = Invoke-Local 'Ollama' 'qwen3:8b'; $r.Text | Should -Be 'Te quedan 77 GB libres.'; $r.Action | Should -Be 'disco'
+        $sent = ConvertFrom-Json $fake.Taken()[0].Substring(10); $sent.model | Should -Be 'qwen3:8b'; $sent.messages[0].content | Should -Match '77 GB libres de 500'; $sent.keep_alive | Should -Be '2m'
+    }
+    It 'si se corta por larga lo dice' { $fake.Answers['/api/chat'] = (@('{"message":{"content":"{\"respuesta\":\"Quedan 77 GB"}}', '{"message":{"content":""},"done":true,"done_reason":"length"}') -join "`n"); $r = Invoke-Local 'Ollama' 'gemma3'; $r.Text | Should -Be 'Quedan 77 GB'; $r.Cut | Should -BeTrue }
+    It 'explica los errores' { $fake.Codes['/api/chat'] = 500; $fake.Answers['/api/chat'] = '{}'; { Invoke-Local 'Ollama' 'x' } | Should -Throw '*elegí otro*'; $fake.Codes['/api/chat'] = 200; $fake.Answers['/api/chat'] = '{"message":{"content":"a"}}'; { Invoke-Local 'Ollama' 'x' } | Should -Throw '*Se cortó*'; $fake.Dispose(); { Invoke-Local 'Ollama' 'x' } | Should -Throw '*no está abierto*' }
+    It 'con un modelo propio, Gemini no revisa nada solo' { [Assistant]::Alone(@{ AsistentePermiso = 3 }) | Should -BeTrue; [Assistant]::Alone(@{ AsistentePermiso = 3; AsistenteLocal = 'Ollama|x' }) | Should -BeFalse; [LocalModel]::Of('roto') | Should -BeNullOrEmpty; [LocalModel]::Of('LM Studio|x') | Should -BeNullOrEmpty }
+}
+
+Describe 'Perfiles por actividad' {
+    BeforeAll {
+        $toast = 'HKCU:\Software\NitroSweepPruebaPerfil'; function Get-Doing($kind) { $d = New-Object Doing; $d.Kind = $kind; $d }
+        function New-Profile { $script:plan = 'el-mio'; $p = New-Object Profiles $profileFolder; $p.ToastKey = 'Software\NitroSweepPruebaPerfil'; $p.Get = [Func[string]] { $script:plan }; $p.Set = [Action[string]] { param($x) $script:plan = $x }; $p.Has = [Func[string, bool]] { param($x) $true }; $p }
+    }
+    BeforeEach { $script:profileFolder = Join-Path $TestDrive ([guid]::NewGuid().ToString('N')); [void][IO.Directory]::CreateDirectory($profileFolder); if (Test-Path $toast) { Remove-Item $toast -Recurse } }
+    AfterAll { if (Test-Path $toast) { Remove-Item $toast -Recurse } }
+    It 'si coinciden varias, manda una sola' {
+        [Profiles]::Choose($true, $true, (Get-Doing 'grabar'), $true, $true) | Should -Be 'juego'; [Profiles]::Choose($false, $true, (Get-Doing 'grabar'), $true, $true) | Should -Be 'trabajo'; [Profiles]::Choose($false, $false, (Get-Doing 'llamada'), $true, $true) | Should -Be 'llamada'
+        [Profiles]::Choose($false, $false, (Get-Doing 'render'), $true, $true) | Should -Be 'bateria'; [Profiles]::Choose($false, $false, (Get-Doing 'ia'), $false, $true) | Should -Be 'ia'; [Profiles]::Choose($false, $false, (Get-Doing ''), $false, $true) | Should -Be 'mantenimiento'; [Profiles]::Choose($false, $false, (Get-Doing ''), $false, $false) | Should -Be ''
+    }
+    It 'pasa de uno a otro sin perder lo tuyo' {
+        $p = New-Profile; $want = [string[]]('render', 'grabar', 'bateria'); $p.Turn('render', $want) | Should -Be 'render'; $plan | Should -BeLike '8c5e7fda*'; $p.Turn('render', $want) | Should -Be 'render'; $p.Turn('bateria', $want) | Should -Be 'bateria'; $plan | Should -BeLike 'a1841308*'; $p.Turn('', $want) | Should -Be ''; $plan | Should -Be 'el-mio'; $p.Current | Should -Be ''
+    }
+    It 'calla los avisos y los devuelve' { $p = New-Profile; [void]$p.Turn('grabar', [string[]]('grabar')); (Get-ItemProperty $toast).ToastEnabled | Should -Be 0; $plan | Should -Be 'el-mio'; $p.Stop() | Should -BeTrue; (Get-ItemProperty $toast).ToastEnabled | Should -BeNullOrEmpty; $p.Stop() | Should -BeFalse }
+    It 'lo que cambiaste vos en el medio queda' { $p = New-Profile; [void]$p.Turn('ia', [string[]]('ia')); $script:plan = 'otro'; [void]$p.Stop(); $plan | Should -Be 'otro' }
+    It 'sin marcarlo no toca nada' { $p = New-Profile; $p.Turn('ia', [string[]]('render')) | Should -Be ''; $p.Turn('juego', [string[]]('juego')) | Should -Be ''; $plan | Should -Be 'el-mio'; Test-Path (Join-Path $profileFolder 'perfil.json') | Should -BeFalse }
+}
+
+Describe 'Internet con la conexión ocupada' {
+    BeforeAll { function Get-Stage($ms, $mb = 1, $lost = 0) { $s = New-Object NetStage; $s.Ms = $ms; $s.Bytes = $mb; $s.Sent = 50; $s.Lost = $lost; $s }; function Get-Net($down, $up) { $n = New-Object LoadedNet; $n.Rest = Get-Stage 10; $n.Down = Get-Stage $down; $n.Up = Get-Stage $up; $n } }
+    It 'juzga por cuánto sube la respuesta, y por lo que se pierde' { [LoadedNet]::Grade((Get-Stage 10), (Get-Stage 25)) | Should -Be 'Bien'; [LoadedNet]::Grade((Get-Stage 10), (Get-Stage 60)) | Should -Be 'Mirar'; [LoadedNet]::Grade((Get-Stage 10), (Get-Stage 300)) | Should -Be 'Mal'; [LoadedNet]::Grade((Get-Stage 10), (Get-Stage 12 1 8)) | Should -Be 'Mal'; [LoadedNet]::Grade((Get-Stage 10), (Get-Stage 300 0)) | Should -Be '' }
+    It 'aconseja según lo que falla' { (Get-Net 12 300).Advice() | Should -Match 'límite de subida'; (Get-Net 300 12).Advice() | Should -Match 'QoS'; (Get-Net 12 12).Advice() | Should -Match 'No hace falta' }
+    It 'propone un tope que deje lugar' { [LoadedNet]::Cap(30, [UploadLimits]::Caps) | Should -Be 20; [LoadedNet]::Cap(5, [UploadLimits]::Caps) | Should -Be 2; [LoadedNet]::Cap(1, [UploadLimits]::Caps) | Should -Be 0 }
+}
+
+Describe 'Lo que corre y las consultas a Windows' {
+    It 'la lectura rápida da lo mismo que la consulta' {
+        $fast = [Programs]::Tree(); $slow = @{}; foreach ($r in [WinQuery]::Ask('root\cimv2', 'SELECT ProcessId, ParentProcessId, Name FROM Win32_Process', [string[]]('ProcessId', 'ParentProcessId', 'Name'))) { $slow[[int]$r['ProcessId']] = $r }
+        $both = @($fast | Where-Object { $slow.ContainsKey($_.Id) }); $both.Count | Should -BeGreaterThan 20; @($both | Where-Object { $_.Parent -ne [int]$slow[$_.Id]['ParentProcessId'] }).Count | Should -Be 0; @($both | Where-Object { "$($_.Name).exe" -ne $slow[$_.Id]['Name'] -and $_.Name -ne $slow[$_.Id]['Name'] }).Count | Should -Be 0; ($fast | Where-Object Id -eq $PID).Bytes | Should -BeGreaterThan 1MB
+    }
+    It 'un dato que no existe queda vacío y los demás llegan' { $r = [WinQuery]::Ask('root\cimv2', 'SELECT * FROM Win32_OperatingSystem', [string[]]('Caption', 'NoExiste', 'MUILanguages'))[0]; $r['Caption'] | Should -Match 'Windows'; $r['NoExiste'] | Should -BeNullOrEmpty; @($r['MUILanguages']).Count | Should -BeGreaterThan 0 }
+}
+
+Describe 'Permisos de una carpeta con enlaces' {
+    BeforeEach { $b = Join-Path ([IO.Path]::GetTempPath()) "nitro-own-$(Get-Random)"; [void][IO.Directory]::CreateDirectory("$b\viejo\sub\mas"); [void][IO.Directory]::CreateDirectory("$b\viejo\lisa"); [void][IO.Directory]::CreateDirectory("$b\real\dentro"); foreach ($f in 'real\dentro\a.txt', 'viejo\suelto.txt', 'viejo\sub\b.txt', 'viejo\sub\mas\c.txt', 'viejo\lisa\d.txt') { [IO.File]::WriteAllText("$b\$f", 'x') }
+        $own = [AppRules].GetMethod('Own', [Reflection.BindingFlags]'Static,NonPublic'); function Test-Mark($f) { (Get-Acl -LiteralPath "$b\$f").Sddl -match ';;;BG\)' }; function Set-Own { [void]$own.Invoke($null, [object[]]@("$b\viejo", [string[]]@('/grant *S-1-5-32-546:R'))) } }
+    AfterEach { & cmd.exe /d /c "rd /s /q `"$b`"" }
+    It 'cambia lo de adentro y nada del otro lado del enlace' {
+        & cmd.exe /d /c "mklink /J `"$b\viejo\sub\enlace`" `"$b\real`" >nul"; $before = (Get-Acl -LiteralPath "$b\real").Sddl, (Get-Acl -LiteralPath "$b\real\dentro\a.txt").Sddl; Set-Own
+        foreach ($f in 'viejo', 'viejo\suelto.txt', 'viejo\sub', 'viejo\sub\b.txt', 'viejo\sub\mas\c.txt', 'viejo\lisa\d.txt') { Test-Mark $f | Should -BeTrue -Because $f }
+        (Get-Acl -LiteralPath "$b\real").Sddl, (Get-Acl -LiteralPath "$b\real\dentro\a.txt").Sddl | Should -Be $before
+        & cmd.exe /d /c "rd /s /q `"$b\viejo`""; [IO.Directory]::Exists("$b\viejo") | Should -BeFalse; [IO.File]::Exists("$b\real\dentro\a.txt") | Should -BeTrue
+    }
+    It 'sin enlaces va entera' { Set-Own; foreach ($f in 'viejo', 'viejo\sub\mas\c.txt', 'viejo\lisa\d.txt') { Test-Mark $f | Should -BeTrue -Because $f } }
+}
+
+Describe 'Liberar una cantidad' {
+    BeforeAll { function New-Plan([hashtable]$sizes) { $list = New-Object 'Collections.Generic.List[DeepItem]'; foreach ($key in $sizes.Keys) { $x = New-Object DeepItem; $x.Id = $key; $x.Name = $key; $x.Bytes = [long]($sizes[$key] * 1GB); $list.Add($x) }; , $list }; function Get-On($plan) { (@($plan | Where-Object On | ForEach-Object Id) | Sort-Object) -join ',' } }
+    It 'elige lo que llega con lo que menos sobra' { $p = New-Plan @{ a = 20; b = 6; c = 4.5; d = 3 }; [DeepClean]::Choose($p, [string[]]('a', 'b', 'c', 'd'), 10GB) | Should -Be 0; Get-On $p | Should -Be 'b,c' }
+    It 'si no alcanza marca todo lo seguro, dice cuánto falta y no toca lo que no tiene vuelta' { $p = New-Plan @{ a = 2; papelera = 30; abiertas = 9 }; [DeepClean]::Choose($p, [string[]]@('a'), 5GB) | Should -Be 3GB; Get-On $p | Should -Be 'a' }
+    It 'con muchas también llega, y rápido' { $sizes = @{}; foreach ($i in 1..40) { $sizes["x$i"] = $i / 4 }; $p = New-Plan $sizes; $w = [Diagnostics.Stopwatch]::StartNew(); [DeepClean]::Choose($p, [string[]]@($sizes.Keys), 25GB) | Should -Be 0; $w.ElapsedMilliseconds | Should -BeLessThan 2000; $sum = ($p | Where-Object On | Measure-Object Bytes -Sum).Sum; $sum | Should -BeGreaterOrEqual 25GB; $sum | Should -BeLessThan 26GB }
+}
+
+Describe 'La app se controla a sí misma' {
+    It 'si gasta de más mira menos seguido, y vuelve cuando se calma' {
+        $w = New-Object SelfWatch; $script:used = 0.0; $script:time = 0.0; function Step-Minutes($count, $share, $resting = $true) { foreach ($i in 1..$count) { $script:time += 60; $script:used += 60 * 12 * $share / 100; [void]$w.Add($used, $time, 12, $resting) } }
+        Step-Minutes 6 0.1; $w.Factor | Should -Be 1; Step-Minutes 5 3; $w.Factor | Should -Be 2; Step-Minutes 15 3; $w.Factor | Should -Be 4; Step-Minutes 10 0.1; $w.Factor | Should -Be 1; Step-Minutes 12 9 $false; $w.Factor | Should -Be 1
+    }
+    It 'lo pesado va de a uno y lo demás no espera' { [Turns]::IsHeavy('crecimiento') | Should -BeTrue; [Turns]::IsHeavy('analisis') | Should -BeFalse }
+}
+
 Describe 'Copia de controladores' {
     BeforeEach { if ([IO.Directory]::Exists($dataFolder)) { [IO.Directory]::Delete($dataFolder, $true) }; [void][IO.Directory]::CreateDirectory($dataFolder); $disk = Join-Path $TestDrive ([guid]::NewGuid().ToString('N')); $good = [Func[string, string]] { param($to) foreach ($n in 'video', 'red') { [void][IO.Directory]::CreateDirectory("$to\$n.inf_1"); [IO.File]::WriteAllText("$to\$n.inf_1\$n.inf", 'abc') }; '' } }
     It 'guarda, cuenta y deja las dos últimas' {

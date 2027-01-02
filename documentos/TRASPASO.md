@@ -68,6 +68,8 @@ Pedidas por el usuario:
 - **Siempre conectado a local, GitHub y Remote Control** (29/12), igual que Kizuna Image Forge. Un hook de Claude en la PC del usuario
   (`%USERPROFILE%\.claude\hooks\nitrosweep_conexion.py`) lo comprueba al abrir la sesión, cada 30 minutos de uso y después de un reinicio.
   El usuario eligió solo el hook, sin tarea programada.
+- **Todo en segundo plano, sin mostrar ventanas** (20/12, repetido y ampliado el 2/1/2027): pruebas, compilación, mediciones,
+  capturas, consolas y navegador. No hay que molestar a quien esté usando la PC. Lo que tiene ventana va en un escritorio oculto.
 - Hablarle en español rioplatense. Los textos de la app van en voseo («tocá», «podés»).
 
 Del proyecto:
@@ -372,7 +374,17 @@ usuarios. No hay forma de frenarlo después.
 - La espera la hace la versión instalada, no la nueva: el arreglo se nota recién en la actualización que sigue a la 2.10.1.
 - GitHub da 60 consultas por hora sin cuenta a cada conexión. Si se agotan, la app espera 15 minutos y vuelve a probar: pasó con la 2.10.1. Al probar, usar `gh` (con cuenta) y no `Invoke-RestMethod` a su API.
 
-### 3.2.1: «Entendido» y métricas con motor propio (2/1/2027)
+### 3.3.0: la actualización grande (en marcha, rama `claude/3.3.0`)
+La lista para tildar es `PLAN-3.3.0.md`. Archivos nuevos del 2/1/2027, además de los que nombra el plan:
+- `Salud.cs`: el renglón de seis temas de Inicio. Junta lo de Diagnóstico y el último `salud.json`; no mide nada.
+- `Consumo.cs`: «Cuánta luz gasta». Mide la placa NVIDIA o la batería de un portátil; lo demás es una estimación con mínimo y máximo.
+- `AsistenteLocal.cs`: «Quién contesta», con Ollama (11434), solo en 127.0.0.1. LM Studio se sacó a pedido del usuario el 2/1/2027: necesita su ventana y el servidor encendido a mano. Con un modelo propio, Gemini no revisa nada solo. Probado con un servidor de mentira: falta con un modelo de verdad.
+- `Perfiles.cs`: un solo perfil por vez, apagados de fábrica. Anota lo anterior en `perfil.json`; los siguen la ventana y el guardián, y el modo juego y el modo trabajo lo sacan antes de empezar.
+- `RedCarga.cs`: respuesta de internet en reposo, bajando y subiendo, con el servidor de pruebas de Cloudflare. Hasta 300 MB, se avisa antes.
+- **Consultas a Windows:** `WinQuery.Row` pide cada dato derecho al objeto (antes eran tres llamadas por dato) y `Programs.Tree` sale de `ProgramUse.All`. Recorrer las 15 páginas: de 12,5 a 4,5 s de procesador. La memoria quedó igual que en la 3.2.1.
+- **Permisos y enlaces:** `icacls /T` entra en los enlaces, también con `/L`. Siempre usar `AppRules.Own`, que los saltea. Pasaba al quitar «Windows anterior» (trae enlaces a las carpetas en uso) y al desinstalar. No se borraba nada del otro lado, pero cambiaban permisos y atributos.
+
+### 3.2.1: «Entendido» y métricas con motor propio (publicada el 2/1/2027, 6:35)
 
 - **«Entendido» en el cartel de Juegos:** `HideFixes` guarda en `ArreglosVistos` lo que faltaba. Vuelve solo si falta algo nuevo (`FixRow.News`); mientras tanto sigue en «Más».
 - **Por qué no se veían las métricas:** durante la primera medición de FPS (unos 6 minutos) `game` es null y el panel no se abría. Ahora `FpsMeter.Playing` y `PlayingPath` dicen qué juego se mide, y `PanelId`/`PanelPath` los usan.

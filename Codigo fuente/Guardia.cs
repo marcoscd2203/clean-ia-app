@@ -162,6 +162,7 @@ public static class Guard
 
     private static string One(string key) { List<string> list; return state.TryGetValue(key, out list) && list.Count > 0 ? list[list.Count - 1] : ""; }
     private static List<string> Many(string key) { List<string> list; return state.TryGetValue(key, out list) ? list : new List<string>(); }
+    private static List<string> profiles = new List<string>();
     private static bool Flag(string key) { return One(key) == "1"; }
     private static DateTime When(string key) { long ticks; return long.TryParse(One(key), out ticks) && ticks > 0 && ticks < DateTime.MaxValue.Ticks ? new DateTime(ticks) : DateTime.MaxValue; }
 
@@ -191,7 +192,7 @@ public static class Guard
         ready = new EventWaitHandle(false, EventResetMode.AutoReset, "Local\\LimpiadorIA.Relevo"); ready.Reset();
         Application.EnableVisualStyles();
         version = One("version"); site = One("sitio"); auto = Flag("solo"); sleep = Flag("dormir"); close = Flag("cerrar"); games = Flag("juegos"); polite = Flag("nomolestar"); spikes = Flag("picos"); installs = Flag("instalaciones");
-        next = When("control"); idleFrom = When("ociosa"); if (fresh && next < DateTime.Now.AddMinutes(10)) next = DateTime.Now.AddMinutes(10);
+        profiles = Many("perfil"); next = When("control"); idleFrom = When("ociosa"); if (fresh && next < DateTime.Now.AddMinutes(10)) next = DateTime.Now.AddMinutes(10);
         foreach (string one in Many("visto")) seen.Add(one);
         if (!fresh) note = One("aviso");
         // Lo que había visto antes de apagarse la PC todavía no lo leyó nadie: se suma a lo de hoy.
@@ -267,6 +268,8 @@ public static class Guard
         // Cada dos minutos se mide aparte, y a la vuelta siguiente se decide con eso.
         if ((sleep || auto) && beats % 24 == 6) ProcessBoard.RefreshAsync();
         if ((sleep || auto) && beats % 24 == 7) Load(now);
+        // El perfil de la actividad: aparte, porque medir tarda un segundo.
+        if (profiles.Count > 0 && beats % 12 == 8) ThreadPool.QueueUserWorkItem(delegate { try { Activity.Look(false); if (!leaving) Profiles.Step(Folder, profiles, false); } catch (Exception) { } });
         if (beats % 60 == 30) Update(now);
         if (beats % 360 == 20) Sample(now);
         if (beats % 120 == 90) ThreadPool.QueueUserWorkItem(delegate { UseWatch.Save(UseFile); Frugal.Trim(); });
@@ -517,7 +520,7 @@ public static class Guard
                 GuardFile.Write(BackFile, back);
             }
             UseWatch.Save(UseFile);
-            if (quit) Sleeper.WakeAll();
+            if (quit) { Sleeper.WakeAll(); new Profiles(Folder).Stop(); }
         }
         finally
         {

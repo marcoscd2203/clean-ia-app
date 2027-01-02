@@ -69,6 +69,8 @@ public static class Programs
     public sealed class Running { public int Id, Parent; public string Name = ""; public long Bytes; }
     public static List<Running> Tree()
     {
+        // La misma lectura que el Administrador de tareas: 2 milisegundos contra casi un segundo de la consulta, que queda por si falla.
+        var made = new List<Running>(); bool known = false; try { foreach (ProgramUse one in ProgramUse.All().Values) { known |= one.Parent != 0; made.Add(new Running { Id = one.Id, Parent = one.Parent, Name = one.Name, Bytes = one.Memory }); } } catch (Exception) { } if (known) return made;
         try { return WinQuery.Ask(@"root\cimv2", "SELECT ProcessId, ParentProcessId, Name, PrivatePageCount FROM Win32_Process", "ProcessId", "ParentProcessId", "Name", "PrivatePageCount").ConvertAll(one => new Running { Id = (int)WinQuery.Long(one["ProcessId"]), Parent = (int)WinQuery.Long(one["ParentProcessId"]), Name = Path.GetFileNameWithoutExtension(one["Name"] as string ?? ""), Bytes = WinQuery.Long(one["PrivatePageCount"]) }); }
         catch (Exception) { return new List<Running>(); }
     }
