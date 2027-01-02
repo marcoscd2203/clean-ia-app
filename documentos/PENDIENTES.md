@@ -1,6 +1,6 @@
 ﻿# Pendientes de NitroSweep PC Optimizer (antes Clean IA App)
 
-Actualizado el **1/1/2027**. Versión publicada: **3.0.2** (1/1, 18:48); la **3.0.3** está en la rama `claude/mejoras-3.1`. El contexto general está
+Actualizado el **1/1/2027**. Versión publicada: **3.0.2** (1/1, 18:48); la **3.0.3** está en `main`, firmada y sin publicar; la **3.1.0**, que la incluye, en la rama `claude/funciones-3.1`. El contexto general está
 en [`TRASPASO.md`](TRASPASO.md).
 
 **Pruebas (29/12):** el usuario confirmó que ya probó todas las funciones de las versiones anteriores a la 2.33.0. Esas casillas están marcadas
@@ -18,6 +18,12 @@ en [`TRASPASO.md`](TRASPASO.md).
 **Pedido del usuario del 31/12, en este orden:** terminar la mudanza; hacer todas las pruebas necesarias; aligerar el programa lo más posible **sin tocar interfaz, animaciones ni funciones**, midiendo antes y después; publicar la versión nueva, y comprobar que las PC tomaron la actualización (la suya, por la versión instalada; las demás, por las descargas del Release).
 
 **Sumado por el usuario el 31/12: registro de versiones.** Que se pueda saber cuántas PC tienen el programa y cuántas están en la última versión. Plan: la app manda una vez por día, al Worker propio, un código al azar y su versión, nada más: ni nombre, ni usuario, ni dirección guardada. Hay que cambiar lo que promete el README («no manda datos», y la insignia), contarlo en «Qué trae» y dejar cómo apagarlo. El Worker lo pega el usuario en Cloudflare. Hasta que todas tengan esa versión, las viejas no se ven.
+
+**3.1.0 (1/1/2027, pedido del usuario): cuatro funciones nuevas.** Qué hace cada una y qué se midió: `TRASPASO.md`. Falta verlas en uso real:
+- [ ] Un arranque de Windows con programas en «Se abren después».
+- [ ] Un límite de subida puesto desde la app, mientras algo sube.
+- [ ] Hacer una copia de controladores con permiso, y reponerla.
+- [ ] Idea sin elegir: «¿Por qué no se duerme la PC?».
 
 **¿El modo juego da FPS? (1/1/2027, pedido del usuario).** En su PC no hay ningún `fps.json`: nunca se midió con un juego real. Prueba propia con carga simulada, solo procesador, en escritorio oculto (Ryzen 5 5600X): con poco fondo no cambia (173 y 172 FPS); con fondo medio, +17 %; con 12 hilos de fondo a pleno, de 37 a 1405. Con cuadros muy cortos (más de 1500 FPS) y poco fondo, el promedio bajó 7 %. No se probó nada de la placa de video, el vaciado de memoria ni los servicios. Falta:
 - Medir con un juego real, y ver ahí que la medición completa termine bien. En las pruebas automáticas no se corre: necesita un juego adelante.

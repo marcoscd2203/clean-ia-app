@@ -212,7 +212,8 @@ public static class Guard
         LeakWatch.Load(Many("memoria").ToArray());
         if (spikes) LeakWatch.Start();
         if (installs) { InstallWatch.Start(Many("raiz").ToArray(), Many("saltar").ToArray()); if (!fresh) InstallWatch.Continue(); }
-        if (fresh && One("arranque") != "0") ThreadPool.QueueUserWorkItem(delegate { try { Boot(); } catch (Exception) { } finally { if (spikes && !leaving) SlowWatch.Start(); } }); else if (spikes) SlowWatch.Start();
+        if (fresh && One("arranque") != "0") ThreadPool.QueueUserWorkItem(delegate { try { Boot(); } catch (Exception) { } try { Paced.Run(Folder, () => leaving); } catch (Exception) { } finally { if (spikes && !leaving) SlowWatch.Start(); } });
+        else { if (spikes) SlowWatch.Start(); ThreadPool.QueueUserWorkItem(delegate { try { Paced.Run(Folder, () => leaving); } catch (Exception) { } }); }
         ShowSignal.Start(show, delegate { Call("abrir", ""); });
         var clock = new System.Windows.Forms.Timer { Interval = 5000 }; clock.Tick += delegate { try { Beat(); } catch (Exception) { } }; clock.Start();
         Application.ApplicationExit += delegate { if (tray != null) tray.Visible = false; };

@@ -25,6 +25,8 @@ internal static class Launcher
             if (args.Length == 1 && args[0] == "--sensores") { quiet = true; return FanReader.Install(); }
             // Lo que la ventana en C# pide con permiso de administrador: hace solo lo de esa lista y se cierra.
             if (args.Length == 4 && args[0] == "--permiso") { quiet = true; return Raised.Run(args); }
+            // Al desinstalar: lo que solo funciona con la app vuelve a como estaba. Sin esto, los programas del arranque escalonado no se abrirían más.
+            if (args.Length == 1 && args[0] == "--soltar") { quiet = true; string data_ = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LimpiadorIA"); Paced.Release(data_); UploadLimits.Clear(data_); return 0; }
             if (args.Length == 0 && ShowRunning()) return 0;
             bool english = InEnglish(args);
             if (english)

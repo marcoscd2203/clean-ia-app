@@ -17,7 +17,7 @@ public static class Preferences
     // Internos, en el orden en que se muestran, con su nombre.
     public static readonly string[] Levels = { "Automatico", "Sugerido", "Nunca" }, LevelNames = { "Automático", "Sugerido", "Nunca" };
     // De esta PC: no viajan en una exportación ni se pisan al importar.
-    private static readonly string[] machine = { "AsistentePermiso", "UltimaAutoLimpieza", "UltimoAvisoSugerencias", "UltimoAnalisis", "UltimoAvisoDefender", "UltimoAvisoBar", "UltimaBusquedaActualizacion", "ActualizacionFallida", "InstalacionesIA", "UltimoResumenMensual", "Ventana", "Administrador", "VersionOmitida", "UltimoAvisoDisco", "UltimoResumenSemanal", "Limitados", "Tareas" };
+    private static readonly string[] machine = { "LimitesSubida", "AsistentePermiso", "UltimaAutoLimpieza", "UltimoAvisoSugerencias", "UltimoAnalisis", "UltimoAvisoDefender", "UltimoAvisoBar", "UltimaBusquedaActualizacion", "ActualizacionFallida", "InstalacionesIA", "UltimoResumenMensual", "Ventana", "Administrador", "VersionOmitida", "UltimoAvisoDisco", "UltimoResumenSemanal", "Limitados", "Tareas" };
     // Los que empiezan vacíos: también se importan.
     private static readonly string[] empty = { "CarpetasVigiladas", "TemaOscuro", "UltimaVersionVista", "AnalisisVisto", "UltimoAvisoCalor", "UltimoAvisoOptimizar", "UltimoAvisoCierre" };
     // Las pruebas usan claves propias.

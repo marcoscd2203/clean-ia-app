@@ -1,6 +1,6 @@
 ﻿# Traspaso del proyecto NitroSweep PC Optimizer (antes «Clean IA App» y «Limpiador de IA»)
 
-Estado al **1/1/2027**, con la mudanza a C# terminada y publicada (3.0.0), la 3.0.1 con las correcciones de la revisión y la 3.0.2 con el modo juego medido: **para seguir, empezá por la sección 0 de `PENDIENTES.md`**. Documento para seguir el trabajo desde otra cuenta u otra sesión de Claude sin perder
+Estado al **1/1/2027**, con la mudanza a C# terminada y publicada (3.0.0), la 3.0.1 con las correcciones de la revisión la 3.0.2 con el modo juego medido, la 3.0.3 con nombres claros y la 3.1.0 con cuatro funciones nuevas: **para seguir, empezá por la sección 0 de `PENDIENTES.md`**. Documento para seguir el trabajo desde otra cuenta u otra sesión de Claude sin perder
 nada. Leelo entero antes de tocar algo; después, [`PENDIENTES.md`](PENDIENTES.md) (bugs, pruebas sin hacer y plan)
 y [`README.md`](../README.md) (qué hace la app, para el usuario final).
 
@@ -371,6 +371,17 @@ usuarios. No hay forma de frenarlo después.
   esa versión quedaba en pausa 3 días. Ahora pregunta con `Get-Process` hasta que no esté, con un tope de 60 segundos. No volver a `Wait-Process`.
 - La espera la hace la versión instalada, no la nueva: el arreglo se nota recién en la actualización que sigue a la 2.10.1.
 - GitHub da 60 consultas por hora sin cuenta a cada conexión. Si se agotan, la app espera 15 minutos y vuelve a probar: pasó con la 2.10.1. Al probar, usar `gh` (con cuenta) y no `Invoke-RestMethod` a su API.
+
+### 3.1.0: arranque escalonado, subida, controladores y «Lo que hice sola» (1/1/2027)
+
+Pedido del usuario: de cinco ideas eligió cuatro. La que quedó afuera es «¿Por qué no se duerme la PC?».
+
+- **Arranque escalonado (`Escalonado.cs`, `Paced`):** apaga la entrada en Windows y la anota en `demorados.txt`. Abre entre el minuto 1 y el 4 de la sesión, cuando la PC se calma, y de a uno. `demorados-hoy.txt` evita repetir en la misma sesión; el guardián y la app completa se relevan. No abre lo desinstalado, lo ya abierto ni lo que alguien volvió a encender, y espera si hay algo en pantalla completa. Apagar el modo autónomo avisa que nadie los va a abrir.
+- **Límite de subida (`RedLimite.cs`, `UploadLimits`):** directiva de QoS de Windows por programa (`MSFT_NetQosPolicySettingData`), con permiso. Medido en GitHub: con 4 Mbit/s, la subida pasa de 15,7 a 0,65 MB/s y los demás programas no cambian. **No sirve para descargas:** con 8 Mbit/s bajan igual, y con 1 Mbit/s bajan a 15 MB/s. Limitarlas bien exige un controlador de red propio. Con 0,2 Mbit/s el programa no conecta: por eso el mínimo que se ofrece es 1.
+- **Copia de controladores (`Controladores.cs`, `DriverVault`):** `pnputil /export-driver *` a `<disco>\NitroSweep\Controladores\<PC>`; quedan las dos últimas. Solo borra y repone carpetas con su marca.
+- **Lo que hice sola (`Resumen.cs`, `Deeds`):** sale del registro de siempre, sin anotar nada nuevo.
+- **Al desinstalar** corre `--soltar`: devuelve los programas demorados al arranque de Windows y saca los límites. En el `.msi` es la acción `Soltar`, que no corre al actualizar.
+- Estas cuatro no están en el motor viejo: las pruebas que comparan con él las dejan afuera. Las propias están en `Pruebas\Extras.Tests.ps1`; la que escribe la regla de red de verdad corre solo en GitHub.
 
 ### 3.0.3: nombres claros y menos trabajo de fondo (1/1/2027)
 

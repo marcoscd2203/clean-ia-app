@@ -1,4 +1,10 @@
 ﻿# What changed in each version, for the app in English. The Spanish list is in Novedades.txt.
+## 3.1.0
+- Staggered startup: in Startup, "Open later" keeps a program from opening together with Windows. I open it once the PC settles down, and if you pick several, one at a time.
+- Upload limit: in Tools, choose which programs can't use all your internet upload, so the cloud or backups don't raise your ping while you play.
+- Driver backup: in Tools, I save the ones for the graphics card, sound, network and the rest on another drive, and put them back after you reinstall Windows.
+- What I did on my own: in Tools, everything I did by myself in the last 30 days. Home tells you when the next cleanup is due.
+- If you uninstall me, the programs I opened later open with Windows again and the upload limits are removed.
 ## 3.0.3
 - "Why is it slow?" and the weekly report call each program by its name: "Android emulator" or "Windows antivirus" instead of a technical name. If a Windows service is to blame, I say which one.
 - I also tell you what to do about the one that slowed it down the most: whether to close it or whether it finishes on its own.

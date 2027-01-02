@@ -505,6 +505,7 @@ public static class Restorer
         foreach (TweakChange one in tweaker.Changes()) if (one.Values.Exists(tweaker.Kept)) found.Add(new RestoreItem { Kind = "Ajuste de Windows", Id = one.Id, Name = one.Name, Date = one.Date });
         foreach (OffProgram one in new Launchers(folder).Off()) found.Add(new RestoreItem { Kind = "Proceso quitado", Id = one.Id, Name = one.Name, Date = one.Date });
         foreach (Hashtable one in Read_.Tables(settings["ArranqueApagado"])) found.Add(new RestoreItem { Kind = "Arranque apagado", Id = one["Tipo"] + "|" + one["Ruta"] + "|" + one["Valor"], Name = Read_.Text(one["Nombre"]), Date = Read_.Text(one["Fecha"]) });
+        foreach (Hashtable one in UploadLimits.Saved(settings)) found.Add(new RestoreItem { Kind = "Límite de subida", Id = "subida|" + one["Ruta"], Name = Read_.Text(one["Nombre"]) });
         foreach (string[] one in alone) if (Read_.Yes(settings[one[0]])) found.Add(new RestoreItem { Kind = "Trabajo automático", Id = one[0], Name = one[1] }); return found;
     }
     // stop: termina el modo juego, si estaba puesto.
@@ -514,6 +515,7 @@ public static class Restorer
         var done = new List<RestoreResult>(); Hashtable settings = Options.Read(folder); foreach (string[] one in alone) if (Read_.Yes(settings[one[0]])) { Options.Put(folder, one[0], false); done.Add(new RestoreResult { Name = one[0] }); } if (stop != null) stop();
         var tweaker = new Tweaker(folder); List<string> tweaks = tweaker.Changes().ConvertAll(one => one.Id); if (tweaks.Count > 0) { foreach (TweakResult one in tweaker.Undo(tweaks, says)) done.Add(new RestoreResult { Name = one.Name, Why = one.Why }); new Memory_(folder).Reject(tweaks); }
         var launchers = new Launchers(folder); List<string> off = launchers.Off().ConvertAll(one => one.Id); if (off.Count > 0) foreach (OffResult one in launchers.TurnOn(off, says)) done.Add(new RestoreResult { Name = one.Name, Why = one.Why });
+        if (UploadLimits.Saved(Options.Read(folder)).Count > 0) done.Add(new RestoreResult { Name = "Límite de subida", Why = UploadLimits.Clear(folder) });
         List<StartupEntry> items = Startups(Options.Read(folder)); if (items.Count == 0) return done; if (says != null) says("Volviendo a encender el arranque…");
         string[] errors = Startup.Switch(folder, items, true); for (int i = 0; i < items.Count; i++) done.Add(new RestoreResult { Name = items[i].Name, Why = errors[i] ?? "" }); return done;
     }
