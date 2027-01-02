@@ -402,7 +402,7 @@ public sealed partial class MainWindow
     {
         if (game == null) { if (linkMine) { linkMine = false; if (!panelFree) StopLink(); } GameEyes.Close(); return; } if (frameLink != null || linkTried == game.Id || !On("MedirFps") || Raised.Prompts()) return; linkTried = game.Id; linkMine = StartLink(); if (linkMine) ClosePanel();
     }
-    private void ClosePanel() { if (gamePanel != null) { if (gamePanel.Alone) PanelHint(); gamePanel.Close(); gamePanel.Dispose(); gamePanel = null; } gamePanelId = -1; }
+    private void ClosePanel() { if (gamePanel != null) { if (gamePanel.Alone && GameBooster.PathOf(gamePanelId) != panelPath) PanelHint(); gamePanel.Close(); gamePanel.Dispose(); gamePanel = null; } gamePanelId = -1; }
     // Lo elegido para todos, o lo del perfil del juego que está abierto. La tecla manda sobre el perfil hasta que termina la partida.
     // En pantalla completa exclusiva las métricas pueden quedar tapadas: se dice cómo arreglarlo, una vez por juego.
     private string panelPath = "";

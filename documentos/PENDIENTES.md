@@ -1,6 +1,6 @@
 ﻿# Pendientes de NitroSweep PC Optimizer (antes Clean IA App)
 
-Actualizado el **2/1/2027**. Versión publicada: **3.1.1** (2/1, 1:50; trae «Aplicar recomendados»), con la página web y sus seis capturas al día. La 3.0.3 no salió suelta: va adentro. El contexto general está
+Actualizado el **2/1/2027**. Versión publicada: **3.2.0** (2/1, 6:02), con la página web y sus seis capturas al día. La 3.0.3 no salió suelta: va adentro. El contexto general está
 en [`TRASPASO.md`](TRASPASO.md).
 
 **Pruebas (29/12):** el usuario confirmó que ya probó todas las funciones de las versiones anteriores a la 2.33.0. Esas casillas están marcadas
@@ -18,6 +18,12 @@ en [`TRASPASO.md`](TRASPASO.md).
 **Pedido del usuario del 31/12, en este orden:** terminar la mudanza; hacer todas las pruebas necesarias; aligerar el programa lo más posible **sin tocar interfaz, animaciones ni funciones**, midiendo antes y después; publicar la versión nueva, y comprobar que las PC tomaron la actualización (la suya, por la versión instalada; las demás, por las descargas del Release).
 
 **Sumado por el usuario el 31/12: registro de versiones.** Que se pueda saber cuántas PC tienen el programa y cuántas están en la última versión. Plan: la app manda una vez por día, al Worker propio, un código al azar y su versión, nada más: ni nombre, ni usuario, ni dirección guardada. Hay que cambiar lo que promete el README («no manda datos», y la insignia), contarlo en «Qué trae» y dejar cómo apagarlo. El Worker lo pega el usuario en Cloudflare. Hasta que todas tengan esa versión, las viejas no se ven.
+
+**Plan grande pedido por el usuario el 2/1/2027 (35 puntos):** se le propuso repartirlo en 3.3 (base liviana), 3.4 (qué cambió y cómo volver), 3.5 (diagnóstico), 3.6 (IA y perfiles) y 3.7 (reparar y respaldar). Falta que lo apruebe; su lista pedía una sola actualización.
+
+**3.2.1 (2/1/2027, pedido del usuario): «Entendido» y métricas con motor propio.** Falta verlo en uso real:
+- [ ] Las métricas en Resident Evil 4 (pantalla completa exclusiva), desde la primera partida y en ventana sin bordes.
+- [ ] Los FPS de la app contra los de otro contador, en el mismo juego.
 
 **3.2.0 (2/1/2027, pedido del usuario): escalonado que decide solo, limpieza que se retoma y consejos.** Detalle en `TRASPASO.md`. Falta verlo en uso real:
 - [ ] «Escalonar solo» activado durante cuatro encendidos: a quiénes pasa, y si se corrige cuando no sirve.
