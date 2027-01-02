@@ -68,6 +68,31 @@ public static class AppRules
         using (Process one = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, file), arguments) { UseShellExecute = false, CreateNoWindow = true })) { one.WaitForExit(); return one.ExitCode; }
     }
 
+    // Cambia los permisos de una carpeta con todo lo de adentro. icacls /T entra en los enlaces, también con /L, y cambiaría los permisos del otro lado: «Windows anterior» trae varios que apuntan a las carpetas en uso.
+    // Así que las ramas sin enlaces van enteras, y las que tienen alguno, de a una carpeta y salteándolo.
+    internal static void Own(string path, params string[] passes)
+    {
+        Action<string, bool> set = (at, whole) => { foreach (string one in passes) Launch("icacls.exe", "\"" + at + "\" " + one + (whole ? " /T" : "") + " /C /L /Q"); };
+        if (!Directory.Exists(path) || Mover.IsLink(path)) { if (File.Exists(path)) set(path, false); return; }
+        var forks = new HashSet<string>(StringComparer.OrdinalIgnoreCase); var closed = new HashSet<string>(StringComparer.OrdinalIgnoreCase); var pending = new Stack<string>(); pending.Push(path);
+        Action<string> mark = at => { while (at != null && at.Length >= path.Length && forks.Add(at)) at = Path.GetDirectoryName(at); };
+        while (pending.Count > 0)
+        {
+            string at = pending.Pop(); try { foreach (FileSystemInfo one in new DirectoryInfo(at).GetFileSystemInfos()) { if ((one.Attributes & FileAttributes.ReparsePoint) != 0) mark(at); else if (one is DirectoryInfo) pending.Push(one.FullName); } } catch (Exception) { closed.Add(at); mark(at); }
+        }
+        if (!forks.Contains(path)) { set(path, true); return; } pending.Push(path);
+        while (pending.Count > 0)
+        {
+            string at = pending.Pop(); if (!forks.Contains(at)) { set(at, true); continue; } set(at, false); FileSystemInfo[] inside; try { inside = new DirectoryInfo(at).GetFileSystemInfos(); } catch (Exception) { continue; }
+            foreach (FileSystemInfo one in inside)
+            {
+                if ((one.Attributes & FileAttributes.ReparsePoint) != 0) continue; if (!(one is DirectoryInfo)) set(one.FullName, false);
+                // Lo que antes no se dejaba mirar se recorre de nuevo.
+                else if (closed.Contains(at)) Own(one.FullName, passes); else pending.Push(one.FullName);
+            }
+        }
+    }
+
     // Cierra lo que corre desde una carpeta y la mueve. Si alguien tiene abierto un archivo, la mueve archivo por archivo, que Windows sí permite. O se va entera o queda como estaba.
     private static void MoveInUse(string from, string to)
     {
@@ -112,7 +137,7 @@ public static class AppRules
             string to = (string)item["Destino"]; if (!FreePath(path)) throw new InvalidOperationException("Ruta no permitida."); Directory.CreateDirectory(Path.GetDirectoryName(to));
             if (item["Forzar"] is bool && (bool)item["Forzar"]) MoveInUse(path.TrimEnd('\\'), to); else if (File.Exists(path)) File.Move(path, to); else if (Directory.Exists(path)) Directory.Move(path, to);
             // Lo que era de administrador pasa al usuario, para que la cuarentena lo pueda borrar o restaurar.
-            if (owner.Length > 0) { Launch("icacls.exe", "\"" + to + "\" /setowner \"*" + owner + "\" /T /C /L /Q"); Launch("icacls.exe", "\"" + to + "\" /reset /T /C /L /Q"); }
+            if (owner.Length > 0) Own(to, "/setowner \"*" + owner + "\"", "/reset");
             // La carpeta de la empresa, si quedó vacía, también sobra.
             string parent = Path.GetDirectoryName(path), grand = Path.GetDirectoryName(parent); if (!string.IsNullOrEmpty(grand) && grand.Length > 3 && FreePath(parent) && !FreePath(grand) && Directory.Exists(parent) && Directory.GetFileSystemEntries(parent).Length == 0) Directory.Delete(parent);
         }
@@ -142,7 +167,7 @@ public static class AppRules
         if (kind == "Elemento")
         {
             string from = item["Guardado"] as string; if (!FreePath(path)) throw new InvalidOperationException("Ruta no permitida."); if (There(path)) throw new InvalidOperationException("Ya existe algo en ese lugar."); Directory.CreateDirectory(Path.GetDirectoryName(path));
-            if (File.Exists(from)) File.Move(from, path); else Directory.Move(from, path); if (owner.Length > 0) { Launch("icacls.exe", "\"" + path + "\" /setowner \"*S-1-5-32-544\" /T /C /L /Q"); Launch("icacls.exe", "\"" + path + "\" /reset /T /C /L /Q"); }
+            if (File.Exists(from)) File.Move(from, path); else Directory.Move(from, path); if (owner.Length > 0) Own(path, "/setowner *S-1-5-32-544", "/reset");
         }
         else if (kind == "Clave" || kind == "Servicio")
         {

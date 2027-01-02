@@ -463,6 +463,19 @@ Describe 'Lo que corre y las consultas a Windows' {
     It 'un dato que no existe queda vacío y los demás llegan' { $r = [WinQuery]::Ask('root\cimv2', 'SELECT * FROM Win32_OperatingSystem', [string[]]('Caption', 'NoExiste', 'MUILanguages'))[0]; $r['Caption'] | Should -Match 'Windows'; $r['NoExiste'] | Should -BeNullOrEmpty; @($r['MUILanguages']).Count | Should -BeGreaterThan 0 }
 }
 
+Describe 'Permisos de una carpeta con enlaces' {
+    BeforeEach { $b = Join-Path ([IO.Path]::GetTempPath()) "nitro-own-$(Get-Random)"; [void][IO.Directory]::CreateDirectory("$b\viejo\sub\mas"); [void][IO.Directory]::CreateDirectory("$b\viejo\lisa"); [void][IO.Directory]::CreateDirectory("$b\real\dentro"); foreach ($f in 'real\dentro\a.txt', 'viejo\suelto.txt', 'viejo\sub\b.txt', 'viejo\sub\mas\c.txt', 'viejo\lisa\d.txt') { [IO.File]::WriteAllText("$b\$f", 'x') }
+        $own = [AppRules].GetMethod('Own', [Reflection.BindingFlags]'Static,NonPublic'); function Test-Mark($f) { (Get-Acl -LiteralPath "$b\$f").Sddl -match ';;;BG\)' }; function Set-Own { [void]$own.Invoke($null, [object[]]@("$b\viejo", [string[]]@('/grant *S-1-5-32-546:R'))) } }
+    AfterEach { & cmd.exe /d /c "rd /s /q `"$b`"" }
+    It 'cambia lo de adentro y nada del otro lado del enlace' {
+        & cmd.exe /d /c "mklink /J `"$b\viejo\sub\enlace`" `"$b\real`" >nul"; $before = (Get-Acl -LiteralPath "$b\real").Sddl, (Get-Acl -LiteralPath "$b\real\dentro\a.txt").Sddl; Set-Own
+        foreach ($f in 'viejo', 'viejo\suelto.txt', 'viejo\sub', 'viejo\sub\b.txt', 'viejo\sub\mas\c.txt', 'viejo\lisa\d.txt') { Test-Mark $f | Should -BeTrue -Because $f }
+        (Get-Acl -LiteralPath "$b\real").Sddl, (Get-Acl -LiteralPath "$b\real\dentro\a.txt").Sddl | Should -Be $before
+        & cmd.exe /d /c "rd /s /q `"$b\viejo`""; [IO.Directory]::Exists("$b\viejo") | Should -BeFalse; [IO.File]::Exists("$b\real\dentro\a.txt") | Should -BeTrue
+    }
+    It 'sin enlaces va entera' { Set-Own; foreach ($f in 'viejo', 'viejo\sub\mas\c.txt', 'viejo\lisa\d.txt') { Test-Mark $f | Should -BeTrue -Because $f } }
+}
+
 Describe 'Liberar una cantidad' {
     BeforeAll { function New-Plan([hashtable]$sizes) { $list = New-Object 'Collections.Generic.List[DeepItem]'; foreach ($key in $sizes.Keys) { $x = New-Object DeepItem; $x.Id = $key; $x.Name = $key; $x.Bytes = [long]($sizes[$key] * 1GB); $list.Add($x) }; , $list }; function Get-On($plan) { (@($plan | Where-Object On | ForEach-Object Id) | Sort-Object) -join ',' } }
     It 'elige lo que llega con lo que menos sobra' { $p = New-Plan @{ a = 20; b = 6; c = 4.5; d = 3 }; [DeepClean]::Choose($p, [string[]]('a', 'b', 'c', 'd'), 10GB) | Should -Be 0; Get-On $p | Should -Be 'b,c' }

@@ -175,7 +175,8 @@ public static class WindowsSpace
             foreach (string old in folders)
             {
                 // Los archivos son de TrustedInstaller: primero pasan a ser de Administradores, sin preguntas ni idioma.
-                run("icacls \"" + old + "\" /setowner *S-1-5-32-544 /T /C /Q >nul 2>&1"); run("icacls \"" + old + "\" /grant *S-1-5-32-544:F /T /C /Q >nul 2>&1"); run("attrib -r -s -h \"" + old + "\\*\" /s /d >nul 2>&1 & rd /s /q \"" + old + "\" >nul 2>&1"); if (Directory.Exists(old)) why = "quedaron archivos que Windows no dejó borrar";
+                // rd saca los enlaces sin entrar, y también lo oculto y lo de solo lectura.
+                AppRules.Own(old, "/setowner *S-1-5-32-544", "/grant *S-1-5-32-544:F"); run("rd /s /q \"" + old + "\" >nul 2>&1"); if (Directory.Exists(old)) why = "quedaron archivos que Windows no dejó borrar";
             }
         }
         else if (part == "hibernacion") { int code = AppRules.Launch("powercfg.exe", "/hibernate off"); if (code != 0) why = "Windows no la apagó (código " + code + ")"; }

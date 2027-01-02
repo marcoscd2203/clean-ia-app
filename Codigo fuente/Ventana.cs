@@ -583,7 +583,7 @@ public sealed partial class MainWindow : Form
         for (int i = 0; i < 4; i++)
         {
             string to = go4[i, 2], page = four[i, 0]; Padding gap = i == 3 ? Padding.Empty : Pad(0, 0, 12, 0);
-            ModernButton go = Maker.Button(go4[i, 0], go4[i, 1], false, Font_("Body"), Font_("Icon")); go.AutoSize = false; go.Dock = DockStyle.Fill; go.Margin = gap; go.Click += delegate { Open(to); }; go.TabIndex = i; quick.Controls.Add(go, i, 0);
+            ModernButton go = Maker.Button(go4[i, 0], go4[i, 1], false, Font_("Body"), Font_("Icon")); go.AutoSize = false; go.Dock = DockStyle.Fill; go.Margin = gap; go.Click += delegate { Open(to); }; go.TabIndex = i; if (i == 3) { askHome = go; AskHome(); } quick.Controls.Add(go, i, 0);
             CardPanel card = Maker.Card(16, "tocable"); card.Dock = DockStyle.Fill; card.Margin = gap; TextLabel caption = Maker.Label(four[i, 1], Font_("Small"), "muted", true), icon = Maker.Label(four[i, 2], Font_("Icon"), "accent", true), value = Maker.Label("—", Font_("Value"), "", true), detail = Maker.Label("", Font_("Small"), "muted", false);
             caption.Location = new Point(S(16), S(14)); value.Location = new Point(S(14), S(34)); detail.Location = new Point(S(16), S(74)); detail.AutoEllipsis = true; detail.Height = S(20); card.Controls.AddRange(new Control[] { caption, icon, value, detail });
             // En una ventana angosta el título ocupa el lugar del ícono: el ícono se va.

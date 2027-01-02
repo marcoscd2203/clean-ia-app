@@ -1,4 +1,15 @@
 ﻿# Novedades de cada versión. La app las muestra después de actualizarse y salen en el Release de GitHub.
+## 3.3.0
+- Estado de la PC en Inicio: velocidad, temperatura, discos, estabilidad, seguridad y copias, de un vistazo. Tocás uno y te lleva al detalle.
+- ¿Qué cambió en mi PC?: programas, controladores y actualizaciones con su fecha, también al lado de cada cuelgue. Si un ajuste mío empeoró algo, te ofrezco volver atrás.
+- En Limpieza a fondo elegís cuánto espacio necesitás y marco lo que menos riesgo tiene. Borrar miles de archivos tarda la tercera parte.
+- Si cierro un navegador para limpiarlo, vuelve con tus pestañas y extensiones.
+- En Juegos te digo qué causó los tirones de la última partida.
+- Para tu IA: qué modelos y nodos le faltan a un workflow de ComfyUI, y qué hacer cuando termine la cola. La limpieza sigue mientras genera, sin cerrar nada.
+- El asistente también puede contestar desde tu PC, con un modelo de Ollama. Gemini sigue siendo el de siempre.
+- Herramientas nuevas: reparar Windows, verificar tus copias, preparar todo para formatear, informe técnico, microcortes de audio, internet con la conexión ocupada, cuánta luz gasta y perfiles por actividad.
+- Más liviano: recorrer toda la app gasta menos de la mitad de procesador.
+- Corregido: al quitar «Windows anterior» o un programa, ya no cambio los permisos de otras carpetas enlazadas desde ahí.
 ## 3.2.1
 - En Juegos, «Qué arreglé y qué falta» tiene el botón «Entendido»: lo guarda, y vuelve solo si falta algo nuevo. Mientras tanto lo encontrás en «Más».
 - Las métricas sobre el juego se ven desde la primera partida: antes quedaban escondidas los primeros minutos, mientras comparaba los FPS con y sin modo juego.

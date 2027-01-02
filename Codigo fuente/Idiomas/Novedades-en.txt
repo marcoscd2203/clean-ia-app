@@ -1,4 +1,15 @@
 ﻿# What changed in each version, for the app in English. The Spanish list is in Novedades.txt.
+## 3.3.0
+- PC health in Home: speed, temperature, disks, stability, security and copies at a glance. Tap one to see the details.
+- What changed on my PC?: programs, drivers and updates with their date, also next to each crash. If one of my settings made something worse, I offer to undo it.
+- In Deep cleaning you choose how much space you need and I tick what is least risky. Deleting thousands of files takes a third of the time.
+- If I close a browser to clean it, it comes back with your tabs and extensions.
+- In Games I tell you what caused the stutters in your last session.
+- For your AI: which models and nodes a ComfyUI workflow is missing, and what to do when the queue ends. Cleaning goes on while it generates, without closing anything.
+- The assistant can also answer from your own PC, with an Ollama model. Gemini is still there as always.
+- New tools: repair Windows, verify your copies, get ready to reinstall Windows, technical report, audio dropouts, internet while the connection is busy, how much power it uses, and activity profiles.
+- Lighter: going through the whole app uses less than half the processor time.
+- Fixed: when removing "Previous Windows" or a program, I no longer change the permissions of other folders linked from there.
 ## 3.2.1
 - In Games, "What I fixed and what's missing" has a "Got it" button: it puts the card away, and it comes back only if something new is missing. Meanwhile you find it under "More".
 - On-screen metrics show from the first session: before, they stayed hidden for the first few minutes while I compared FPS with and without game mode.

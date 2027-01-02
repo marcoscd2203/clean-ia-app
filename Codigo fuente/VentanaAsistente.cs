@@ -52,9 +52,10 @@ public sealed partial class MainWindow
         foreach (ListViewItem one in list.Items) if ((string)one.Tag == chosen) one.Selected = true; if (list.SelectedItems.Count == 0) { first.Selected = true; chosen = ""; } list.SelectedIndexChanged += delegate { if (list.SelectedItems.Count > 0) chosen = (string)list.SelectedItems[0].Tag; };
         string text = some.Count > 0 ? "Elegí quién contesta tus preguntas. Con un modelo de tu PC no pido consejo solo: contesta nada más que cuando preguntás." : "No encontré modelos en esta PC. Para usar uno, instalá Ollama desde ollama.com, bajá un modelo y volvé acá.";
         if (!Ask("Quién contesta", text, "Usar este", "Cancelar", list, 850) || chosen == (now == null ? "" : now.Key)) return;
-        Put("AsistenteLocal", chosen); AskTitle(Array.Find(all, p => p.Name == "Asistente").Header); foreach (ModernButton one in askButtons) AskName(one); AskControls(); statusText.Text = chosen.Length == 0 ? "Listo: contesta Gemini." : "Listo: contesta " + AskLocal.Name + ", sin salir de tu PC.";
+        Put("AsistenteLocal", chosen); AskTitle(Array.Find(all, p => p.Name == "Asistente").Header); foreach (ModernButton one in askButtons) AskName(one); AskHome(); AskControls(); statusText.Text = chosen.Length == 0 ? "Listo: contesta Gemini." : "Listo: contesta " + AskLocal.Name + ", sin salir de tu PC.";
     }
     private readonly List<ModernButton> askButtons = new List<ModernButton>();
+    private ModernButton askHome; private void AskHome() { if (askHome != null) askHome.Text = Idioma.T(AskLocal != null ? "Preguntar al asistente" : "Preguntar a Gemini"); }
     private void AskName(ModernButton one) { bool local = AskLocal != null; Resize_(one, local ? "Asistente" : "Gemini"); one.AccessibleName = Idioma.T(local ? "Preguntale al asistente" : "Preguntale a Gemini"); }
 
     // ---- Un pedido por vez, sin frenar la ventana

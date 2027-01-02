@@ -85,6 +85,8 @@ en> Remove programs
 
 es> Preguntar a Gemini
 en> Ask Gemini
+es> Preguntar al asistente
+en> Ask the assistant
 
 es> Qué
 en> What
