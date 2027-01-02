@@ -1,6 +1,6 @@
 ﻿# Traspaso del proyecto NitroSweep PC Optimizer (antes «Clean IA App» y «Limpiador de IA»)
 
-Estado al **1/1/2027**, con la mudanza a C# terminada y publicada (3.0.0), la 3.0.1 con las correcciones de la revisión la 3.0.2 con el modo juego medido, la 3.0.3 con nombres claros y la 3.1.0 con cuatro funciones nuevas: **para seguir, empezá por la sección 0 de `PENDIENTES.md`**. Documento para seguir el trabajo desde otra cuenta u otra sesión de Claude sin perder
+Estado al **1/1/2027**, con la mudanza a C# terminada y publicada (3.0.0), la 3.0.1 con las correcciones de la revisión la 3.0.2 con el modo juego medido, y la 3.1.0 con cuatro funciones nuevas, que incluye la 3.0.3: **para seguir, empezá por la sección 0 de `PENDIENTES.md`**. Documento para seguir el trabajo desde otra cuenta u otra sesión de Claude sin perder
 nada. Leelo entero antes de tocar algo; después, [`PENDIENTES.md`](PENDIENTES.md) (bugs, pruebas sin hacer y plan)
 y [`README.md`](../README.md) (qué hace la app, para el usuario final).
 
