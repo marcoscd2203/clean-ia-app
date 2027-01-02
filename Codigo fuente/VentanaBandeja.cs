@@ -281,7 +281,7 @@ public sealed partial class MainWindow
     // ---- Relevo: en la bandeja se queda el guardián (Guardia.cs), que ocupa una fracción de la memoria. Esta copia se va entera.
 
     // Un aviso que espera a que vuelvas no frena: lo da el guardián.
-    private bool RelayBusy() { return working || quiet.Count > 0 || opening || exiting || relay != null || toolBusy || game != null || fpsFolder.Length > 0 || gamePanel != null || frameLink != null || finding != null || (update != null && On("ActualizarSolo")) || probe != null || pendingScan.Length > 0 || (note != null && !Away()) || asking != null || Application.OpenForms.Count > 1; }
+    private bool RelayBusy() { return working || aiWait != null || quiet.Count > 0 || opening || exiting || relay != null || toolBusy || game != null || fpsFolder.Length > 0 || gamePanel != null || frameLink != null || finding != null || (update != null && On("ActualizarSolo")) || probe != null || pendingScan.Length > 0 || (note != null && !Away()) || asking != null || Application.OpenForms.Count > 1; }
     private void StartRelay()
     {
         // Contar los FPS es para la partida. Si Windows no pide permiso para volver a hacerlo, no hay por qué quedarse por eso.

@@ -46,8 +46,8 @@ Pedido del usuario del 2/1/2027: 22 funciones y 13 mejoras, todas en una única 
 - [ ] 28 Panel de salud, en Inicio: junta lo anterior sin medir de nuevo.
 
 ### IA y actividades
-- [ ] 5 Modo IA: detectar trabajo real, cola, memoria de video, evitar la suspensión y elegir qué hacer al terminar. A ese programa no se lo frena ni se lo cierra.
-- [ ] 10 Workflows de ComfyUI: modelos y nodos que faltan, y dónde están si se movieron. Herramientas.
+- [x] (`IaCola.cs`, herramienta «Cuando termine la IA»; la suspensión queda afuera por pedido del usuario; falta verlo con una cola real) 5 Modo IA: detectar trabajo real, cola, memoria de video, evitar la suspensión y elegir qué hacer al terminar. A ese programa no se lo frena ni se lo cierra.
+- [x] (`Workflows.cs`; también lee el workflow de un PNG; probado con seis imágenes reales) 10 Workflows de ComfyUI: modelos y nodos que faltan, y dónde están si se movieron. Herramientas.
 - [ ] 13 Perfiles: juego, IA, trabajo, grabación, videollamada, render, batería y mantenimiento. Si coinciden varias, manda una sola: el orden se define con pruebas.
 - [ ] 14 Consumo: la placa se mide; el resto se estima y se dice. El costo usa la tarifa que cargue la persona.
 - [ ] 17 Asistente local: Ollama y LM Studio, solo en la propia PC; el modelo se carga al preguntar.

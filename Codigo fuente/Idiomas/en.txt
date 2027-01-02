@@ -15767,3 +15767,162 @@ en> If you go back, I won't recommend them again.
 
 es> Volver atrás
 en> Go back
+
+es> Revisar workflows de ComfyUI
+en> Check ComfyUI workflows
+
+es> Busca qué modelos y qué nodos le faltan a cada workflow, y te dice dónde está el modelo si lo moviste. También lee el que queda guardado dentro de una imagen generada. Solo mira: no baja ni mueve nada.
+en> Finds which models and nodes each workflow is missing, and tells you where a model is if you moved it. It also reads the one stored inside a generated image. It only looks: nothing is downloaded or moved.
+
+es> Revisando los workflows…
+en> Checking workflows…
+
+es> Cuál
+en> Which
+
+es> No hay workflows guardados en ComfyUI. Elegí un archivo o una imagen generada.
+en> There are no saved workflows in ComfyUI. Choose a file or a generated image.
+
+es> No lo pude leer
+en> I couldn't read it
+
+es> 1 modelo
+en> 1 model
+
+es> {0} modelos
+en> {0} models
+
+es> Está todo para usarlo.
+en> Everything it needs is here.
+
+es> Falta el nodo
+en> Missing node
+
+es> Se instala desde ComfyUI Manager.
+en> Install it from ComfyUI Manager.
+
+es> Modelo movido
+en> Moved model
+
+es> Está en {0}
+en> It's in {0}
+
+es> Falta el modelo
+en> Missing model
+
+es> Lo usa {0}
+en> Used by {0}
+
+es> Comparo lo que pide cada workflow con lo que hay instalado. Lo silenciado no cuenta.
+en> I compare what each workflow needs with what is installed. Muted nodes don't count.
+
+es> Elegir un archivo…
+en> Choose a file…
+
+es> Workflow o imagen
+en> Workflow or image
+
+es> No encontré ComfyUI en esta PC.
+en> I didn't find ComfyUI on this PC.
+
+es> es demasiado grande
+en> it's too big
+
+es> la imagen no tiene un workflow adentro
+en> the image has no workflow inside
+
+es> no es un workflow de ComfyUI
+en> it isn't a ComfyUI workflow
+
+es> no se pudo leer
+en> it couldn't be read
+
+es> IA
+en> AI
+
+es> Nodo
+en> Node
+
+es> Workflow
+en> Workflow
+
+es> comfyui modelos nodos faltan lora checkpoint ia imagen workflow
+en> comfyui models nodes missing lora checkpoint ai image workflow
+
+es> Cuando termine la IA
+en> When AI finishes
+
+es> Elegir qué hacer
+en> Choose what to do
+
+es> comfyui cola generar imagenes terminar apagar liberar memoria video ollama
+en> comfyui queue generate images finish shut down free video memory ollama
+
+es> Mira cuánto falta en la cola de ComfyUI y, al terminar, te avisa, libera la memoria de video o apaga la PC. Nunca frena ni cierra a la IA.
+en> Watches how much is left in the ComfyUI queue and, when it finishes, notifies you, frees video memory or shuts down the PC. It never slows down or closes the AI.
+
+es> Faltan {0}
+en> {0} left
+
+es> Esperando
+en> Waiting
+
+es> Es la tarea que programaste.
+en> It's the task you scheduled.
+
+es> Guardá lo que tengas abierto. Segundos que faltan:
+en> Save anything you have open. Seconds left:
+
+es> Segundos que faltan:
+en> Seconds left:
+
+es> Mirando la cola…
+en> Checking the queue…
+
+es> Nada
+en> Nothing
+
+es> Avisarme
+en> Notify me
+
+es> Avisarme y liberar la memoria de video
+en> Notify me and free video memory
+
+es> Al terminar
+en> When it finishes
+
+es> ComfyUI no está abierto o no contesta. Si usás otro programa de IA, me fijo si está trabajando.
+en> ComfyUI isn't open or doesn't answer. If you use another AI program, I check whether it's working.
+
+es> ComfyUI está abierto y sin nada en la cola. Espero a que empiece y a que termine.
+en> ComfyUI is open with nothing in the queue. I'll wait for it to start and finish.
+
+es> Generando: {0}. En espera: {1}.
+en> Generating: {0}. Waiting: {1}.
+
+es> Antes de apagar te doy un minuto para cancelarlo.
+en> Before shutting down I give you a minute to cancel.
+
+es> No hago nada al terminar.
+en> I'll do nothing when it finishes.
+
+es> Listo: me fijo cada 20 segundos.
+en> Done: I check every 20 seconds.
+
+es> Terminó la IA.
+en> AI has finished.
+
+es> Terminó la IA
+en> AI has finished
+
+es> No queda nada en la cola.
+en> Nothing left in the queue.
+
+es> Liberé la memoria de video. El programa sigue abierto.
+en> I freed the video memory. The program is still open.
+
+es> No queda nada en la cola. No pude liberar la memoria de video.
+en> Nothing left in the queue. I couldn't free the video memory.
+
+es>  modelos
+en>  models

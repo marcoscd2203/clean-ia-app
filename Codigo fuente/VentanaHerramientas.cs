@@ -11,7 +11,7 @@ using System.Windows.Forms;
 public sealed partial class MainWindow
 {
     private sealed class Tool { public string Id, Group, Name, Button, Words, What; public Action Do; }
-    private Tool[] tools; private ModernList toolList; private TextLabel toolTitle, toolDetail; private ModernButton toolGo; private WorkState work; private DateTime workSwept; private bool toolBusy; private string powerTask = "";
+    private Tool[] tools; private ModernList toolList; private TextLabel toolTitle, toolDetail; private ModernButton toolGo; private WorkState work; private DateTime workSwept; private bool toolBusy; private string powerTask = ""; private AiWait aiWait;
     private readonly System.Windows.Forms.Timer toolTimer = new System.Windows.Forms.Timer { Interval = 20000 }; private Action<bool> power = PowerDown;
 
     private Tool[] Tools()
@@ -24,6 +24,8 @@ public sealed partial class MainWindow
             t("mover", "Juegos", "Mover juegos entre discos", "Ver mis juegos", "ssd pasar carga lento steam", "Muestra cuánto pesa cada juego y en qué disco está, y lo lleva a otro. La tienda lo sigue encontrando donde estaba y se puede traer de vuelta.", ShowGameDrives),
             t("velocidad", "Rendimiento", "Prueba de velocidad", "Abrir la prueba", "benchmark medir rapidez procesador memoria disco", "Mide el procesador, la memoria y el disco en menos de un minuto, y compara con antes de los cambios que hiciste.", ShowSpeed),
             t("trabajo", "Rendimiento", "Modo trabajo", "Elegir programas", "concentracion estudiar editar video render silencio avisos", "Como el modo juego, para editar, estudiar o generar imágenes: tus programas van primero, los demás esperan y los avisos se callan. No cierra nada.", ShowWork),
+            t("workflows", "IA", "Revisar workflows de ComfyUI", "Revisar", "comfyui modelos nodos faltan lora checkpoint ia imagen workflow", "Busca qué modelos y qué nodos le faltan a cada workflow, y te dice dónde está el modelo si lo moviste. También lee el que queda guardado dentro de una imagen generada. Solo mira: no baja ni mueve nada.", ShowFlows),
+            t("cola", "IA", "Cuando termine la IA", "Elegir qué hacer", "comfyui cola generar imagenes terminar apagar liberar memoria video ollama", "Mira cuánto falta en la cola de ComfyUI y, al terminar, te avisa, libera la memoria de video o apaga la PC. Nunca frena ni cierra a la IA.", ShowQueue),
             t("limites", "Rendimiento", "Límite por programa", "Elegir programas", "prioridad baja consume cpu frenar", "El programa que elijas trabaja siempre con prioridad baja y no le saca lugar a los demás. Vale mientras NitroSweep esté abierto o en la bandeja.", ShowProgramLimits),
             t("subida", "Rendimiento", "Límite de subida", "Elegir programas", "internet red ancho de banda ping lag subir nube onedrive", "Un tope a lo que cada programa sube a internet, para que una copia a la nube no te suba el ping mientras jugás. Lo aplica Windows, también con NitroSweep cerrado.", ShowUploadLimits),
             t("semana", "Rendimiento", "Informe de la semana", "Ver el informe", "resumen semanal carga pesado procesador memoria alivio", "Qué programas cargaron más la PC, cuánto alivió el optimizador y cómo viene contra la semana anterior. Todo medido, cada dos minutos.", ShowWeek),
@@ -58,6 +60,43 @@ public sealed partial class MainWindow
         foreach (Tool one in Tools()) { ListViewItem row = Row_(one.Name, one, Idioma.T(one.What)); string state; Cell(row, one.Group, null, "Muted"); Cell(row, now.TryGetValue(one.Id, out state) ? state : "—", null, "Muted"); toolList.Items.Add(row); if (one == chosen) row.Selected = true; }
         toolList.EndUpdate(); toolList.FitColumns(); if (chosen == null) toolList.Items[0].Selected = true; ToolDetail();
     }
+    // Qué hacer cuando termine de generar. Vale una vez, mientras la app esté abierta o en la bandeja.
+    private void ShowQueue()
+    {
+        if (Wait_()) return; Do("Mirando la cola…", AiQueue.Read, queues =>
+        {
+            string[] ids = { "", "avisar", "liberar", "apagar" }, names = { "Nada", "Avisarme", "Avisarme y liberar la memoria de video", "Apagar la PC" }; int pick = Math.Max(0, Array.IndexOf(ids, aiWait == null ? "avisar" : aiWait.Then)), running = queues.Sum(one => one.Running), pending = queues.Sum(one => one.Pending); Panel sheet = Sheet(430, 40); sheet.Controls.Add(Pick_("Al terminar", names, pick, 0, 4, 400, at => pick = at));
+            string now = queues.Count == 0 ? "ComfyUI no está abierto o no contesta. Si usás otro programa de IA, me fijo si está trabajando." : running + pending == 0 ? "ComfyUI está abierto y sin nada en la cola. Espero a que empiece y a que termine." : "Generando: " + running + ". En espera: " + pending + ".";
+            if (!Ask("Cuando termine la IA", Idioma.T(now) + "\n\n" + Idioma.T("Antes de apagar te doy un minuto para cancelarlo."), "Guardar", "Cancelar", sheet, 480)) return;
+            aiWait = pick == 0 ? null : new AiWait { Then = ids[pick] }; if (aiWait != null) aiWait.Feed(queues.Count == 0 ? -1 : running + pending); SyncTools(); ToolsAgain(); statusText.Text = aiWait == null ? "No hago nada al terminar." : "Listo: me fijo cada 20 segundos.";
+        });
+    }
+    private void AiTick()
+    {
+        Quiet("cola", AiQueue.Read, queues =>
+        {
+            AiWait wait = aiWait; if (wait == null) return; bool known = queues.Count > 0 || Activity.Looked; if (!wait.Feed(queues.Count > 0 ? queues.Sum(one => one.Total) : !known ? -1 : Activity.Now.Kind == "ia" ? 1 : 0)) { ToolsAgain(); return; }
+            aiWait = null; SyncTools(); ToolsAgain(); if (wait.Then == "apagar") { PowerCount("Apagar", "Terminó la IA."); return; } if (wait.Then == "avisar") { SendNote("Terminó la IA", "No queda nada en la cola.", "ia"); return; }
+            Quiet("cola-liberar", () => queues.Count(one => VideoRoom.Release(one.Id, one.Name)), freed => SendNote("Terminó la IA", freed > 0 ? "Liberé la memoria de video. El programa sigue abierto." : "No queda nada en la cola. No pude liberar la memoria de video.", "ia"));
+        });
+    }
+    private void ShowFlows()
+    {
+        if (Wait_()) return; Do("Revisando los workflows…", () => { List<string> houses = FlowHouse.Houses(folder); return houses.SelectMany(root => { var by = new FlowHouse(root); return FlowHouse.Saved(root).Select(by.Check); }).ToList(); }, made => FlowsShown(made));
+    }
+    private void FlowsShown(List<FlowCheck> all)
+    {
+        ModernList list = Told_(new[] { "Workflow", "Qué", "Cuál", "Detalle" }, new[] { 200, 130, 280, 290 }, -1, 9, 920, 50); list.EmptyText = "No hay workflows guardados en ComfyUI. Elegí un archivo o una imagen generada.";
+        foreach (FlowCheck one in all.OrderByDescending(x => x.Gaps.Count + x.Error.Length))
+        {
+            Action<string, string, string, string> add = (what, name, text, color) => { ListViewItem row = Row_(one.Name, one, one.Path); Cell(row, what, null, color); Cell(row, name, null, null); Cell(row, text, null, null); list.Items.Add(row); };
+            if (one.Error.Length > 0) { add("No lo pude leer", "", one.Error, "Warn"); continue; } if (one.Gaps.Count == 0) { add("Listo", Idioma.T(one.Models == 1 ? "1 modelo" : one.Models + " modelos"), "Está todo para usarlo.", "Accent"); continue; }
+            foreach (FlowGap gap in one.Gaps) if (gap.State == "Nodo") add("Falta el nodo", gap.Name, "Se instala desde ComfyUI Manager.", "Warn"); else if (gap.State == "Movido") add("Modelo movido", gap.Name, "Está en " + gap.Where, "Warn"); else add("Falta el modelo", gap.Name, gap.From.Length > 0 ? gap.From : "Lo usa " + gap.Node, "Warn");
+        }
+        if (!Ask("Revisar workflows de ComfyUI", "Comparo lo que pide cada workflow con lo que hay instalado. Lo silenciado no cuenta.", "Elegir un archivo…", "Cerrar", list, 970)) return;
+        string path; using (var pick = new OpenFileDialog { Filter = Idioma.T("Workflow o imagen") + " (*.json;*.png)|*.json;*.png" }) { if (pick.ShowDialog(this) != DialogResult.OK) return; path = pick.FileName; }
+        Do("Revisando los workflows…", () => { List<string> houses = FlowHouse.Houses(folder); return houses.Select(root => new FlowHouse(root).Check(path)).OrderBy(one => one.Gaps.Count).Take(1).ToList(); }, made => { if (made.Count == 0) { statusText.Text = "No encontré ComfyUI en esta PC."; return; } FlowsShown(made); });
+    }
     private void RunTool(Tool one) { if (one == null) return; one.Do(); ToolsAgain(); }
     private void OpenTool(string id) { Open("Herramientas"); SelectRow(toolList, tag => ((Tool)tag).Id == id); RunTool(Array.Find(Tools(), one => one.Id == id)); }
 
@@ -68,7 +107,7 @@ public sealed partial class MainWindow
         say("historial", () => { List<Hashtable> log = GameHistory.Log(folder, settings).Values.OfType<Hashtable>().ToList(); return log.Count == 0 ? "Se arma solo cuando jugás con el modo juego" : log.Count + (log.Count == 1 ? " juego" : " juegos") + ", " + (log.Sum(one => Data.Long(one["Minutos"])) / 60.0).ToString("0.#") + " h"; });
         say("partidas", () => { SavePlan plan = SavePlan.Read(folder); return !plan.Ready ? "Sin configurar" : plan.Error.Length > 0 ? "No pude copiar " + plan.Error : plan.Last.HasValue ? plan.Places.Count + (plan.Places.Count == 1 ? " juego" : " juegos") + ", la última copia es de " + age(plan.Last.Value) : "Todavía no hiciste ninguna"; });
         say("velocidad", () => { List<Hashtable> tests = SpeedBook.Tests(folder); return tests.Count > 0 ? "La última es de " + age(Read_.When(tests[tests.Count - 1]["Fecha"])) : "Todavía sin medir"; });
-        say("trabajo", () => work != null ? "Activo: " + work.Quieted + " programas frenados" : "Apagado"); say("limites", () => { int count = Read_.Tables(settings["Limitados"]).Count; return count == 1 ? "1 programa limitado" : count > 0 ? count + " programas limitados" : "Ninguno"; });
+        say("trabajo", () => work != null ? "Activo: " + work.Quieted + " programas frenados" : "Apagado"); say("cola", () => aiWait == null ? "Apagado" : aiWait.Left > 0 ? "Faltan " + aiWait.Left : "Esperando"); say("limites", () => { int count = Read_.Tables(settings["Limitados"]).Count; return count == 1 ? "1 programa limitado" : count > 0 ? count + " programas limitados" : "Ninguno"; });
         say("subida", () => { int count = UploadLimits.Saved(settings).Count; return count == 0 ? "Ninguno" : (count == 1 ? "1 programa" : count + " programas") + ", hasta " + UploadLimits.Cap(settings) + " Mbit/s"; }); say("copia-controladores", DriverState); say("sola", NextClean);
         say("semana", () => { string since = DateTime.Now.AddDays(-7).ToString("yyyy-MM-dd"); int days = LoadDiary.Read(folder).Week().Keys.Cast<string>().Count(one => string.CompareOrdinal(one, since) > 0); return days == 1 ? "1 día medido" : days > 0 ? days + " días medidos" : "Se arma con «Optimizar solo» activado"; });
         say("tareas", () => { DateTime now = DateTime.Now; var next = Chores.All(settings).Select(one => new { What = Read_.Text(one["Que"]), When = Chores.Next(one, now) }).Where(one => one.When.HasValue).OrderBy(one => one.When.Value).FirstOrDefault(); return next == null ? "Ninguna" : Idioma.T(Chores.NameOf(next.What)) + ", el " + next.When.Value.ToString(Idioma.T("d/M")) + " a las " + next.When.Value.ToString("HH:mm"); });
@@ -283,7 +322,7 @@ public sealed partial class MainWindow
         }
     }
     // Un minuto para arrepentirse. No obliga a cerrar: si un programa tiene algo sin guardar, Windows lo pregunta.
-    private void PowerCount(string what)
+    private void PowerCount(string what, string why = "Es la tarea que programaste.")
     {
         bool off = what == "Apagar"; int left = 60; TextLabel label = Maker.Label("60", Font_("Title"), "accent", true); bool go;
         // Puede aparecer mientras escribís: Enter y la barra espaciadora tienen que cancelar, no apagar.
@@ -291,7 +330,7 @@ public sealed partial class MainWindow
         using (var clock = new System.Windows.Forms.Timer { Interval = 1000 })
         {
             clock.Tick += delegate { left--; Form window = label.FindForm(); if (window == null) return; if (!window.TopMost) window.TopMost = true; label.Text = left.ToString(); if (left <= 0) { clock.Stop(); window.DialogResult = DialogResult.OK; } }; clock.Start();
-            go = Ask(off ? "Voy a apagar la PC" : "Voy a suspender la PC", off ? "Es la tarea que programaste. Guardá lo que tengas abierto. Segundos que faltan:" : "Es la tarea que programaste. Segundos que faltan:", off ? "Apagar ahora" : "Suspender ahora", "Cancelar", label, 468);
+            go = Ask(off ? "Voy a apagar la PC" : "Voy a suspender la PC", Idioma.T(why) + " " + Idioma.T(off ? "Guardá lo que tengas abierto. Segundos que faltan:" : "Segundos que faltan:"), off ? "Apagar ahora" : "Suspender ahora", "Cancelar", label, 468);
         }
         if (!go) { statusText.Text = off ? "No apago la PC." : "No suspendo la PC."; return; } power(off);
     }
@@ -314,7 +353,7 @@ public sealed partial class MainWindow
         Quiet("trabajo-viejo", () => work == null && new WorkMode(folder).Stop(), done => SyncTools()); SyncTools();
     }
     private void EndTools() { toolTimer.Stop(); if (work != null) { work = null; try { new WorkMode(folder).Stop(); } catch (Exception) { } } }
-    private void SyncTools() { if (work != null || Chores.All(settings).Count > 0) toolTimer.Start(); else toolTimer.Stop(); }
+    private void SyncTools() { if (work != null || aiWait != null || Chores.All(settings).Count > 0) toolTimer.Start(); else toolTimer.Stop(); }
     private void ToolTick()
     {
         if (IsDisposed) return;
@@ -323,6 +362,7 @@ public sealed partial class MainWindow
             if (work.Until.HasValue && work.Until.Value <= DateTime.Now) { EndWork(); Balloon("Terminó el modo trabajo", "Dejé todo como estaba.", "Herramientas"); }
             else if ((DateTime.Now - workSwept).TotalMinutes >= 2) { workSwept = DateTime.Now; Quiet("trabajo", () => new WorkMode(folder).Sweep(), now => { if (work != null && now != null) work = now; }); }
         }
+        if (aiWait != null) AiTick();
         // Jugando o en medio de otro trabajo, las tareas esperan.
         if (game != null || working) return; foreach (string one in Chores.Take(folder, DateTime.Now)) RunChore(one); if (powerTask.Length > 0 && !working) { string what = powerTask; powerTask = ""; PowerCount(what); } Fresh(); SyncTools();
     }

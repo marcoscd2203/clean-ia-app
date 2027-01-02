@@ -301,6 +301,34 @@ Describe 'Borrar rápido' {
     }
 }
 
+Describe 'Workflows de ComfyUI' {
+    BeforeAll {
+        $script:comfy = Join-Path ([IO.Path]::GetTempPath()) "flujo-$([guid]::NewGuid().ToString('N').Substring(0, 8))"; foreach ($p in 'models\loras\anime', 'models\checkpoints\sub', 'models\vae', 'custom_nodes\extra', 'user\default\workflows', 'otros\loras') { [void][IO.Directory]::CreateDirectory("$comfy\$p") }
+        foreach ($p in 'models\loras\anime\a.safetensors', 'models\checkpoints\sub\base.safetensors', 'otros\loras\lejos.safetensors') { [IO.File]::WriteAllText("$comfy\$p", 'x') }; [IO.File]::WriteAllText("$comfy\nodes.py", 'NODE_CLASS_MAPPINGS = { "KSampler": K, "CheckpointLoaderSimple": C, "LoraLoader": L }'); [IO.File]::WriteAllText("$comfy\custom_nodes\extra\x.py", "M = {'Mio': 1}")
+        [IO.File]::WriteAllText("$comfy\extra_model_paths.yaml", "# nota`notra:`n    base_path: $($comfy.Replace('\', '/'))/otros/`n    loras: loras`n")
+        $script:ui = '{"nodes":[{"type":"KSampler","mode":0},{"type":"Mio","mode":0},{"type":"NoEsta","mode":0},{"type":"Silenciado","mode":4},{"type":"g-1","mode":0},{"type":"LoraLoader","mode":0,"widgets_values":["anime\\a.safetensors",1]},{"type":"LoraLoader","mode":0,"widgets_values":["lejos.safetensors",1]},{"type":"CheckpointLoaderSimple","mode":0,"widgets_values":["base.safetensors"],"properties":{}}],"definitions":{"subgraphs":[{"id":"g-1","nodes":[{"type":"LoraLoader","mode":0,"widgets_values":["falta.safetensors"],"properties":{"models":[{"name":"falta.safetensors","url":"https://ejemplo.com/falta.safetensors"}]}}]}]}}'
+        [IO.File]::WriteAllText("$comfy\user\default\workflows\uno.json", $ui)
+    }
+    AfterAll { if ($comfy -like '*\flujo-*') { Remove-Item -LiteralPath $comfy -Recurse -Force } }
+    It 'encuentra lo que falta, lo movido y el nodo sin instalar, y no cuenta lo silenciado' {
+        $saved = [FlowHouse]::Saved($comfy); $saved.Count | Should -Be 1; $r = (New-Object FlowHouse $comfy).Check($saved[0]); $r.Error | Should -Be ''; $r.Models | Should -Be 4
+        (@($r.Gaps | ForEach-Object { "$($_.State) $($_.Name)" } | Sort-Object) -join ';') | Should -Be 'Falta falta.safetensors;Movido base.safetensors;Nodo NoEsta'; ($r.Gaps | Where-Object State -eq 'Movido').Where | Should -Match 'sub\\base'; ($r.Gaps | Where-Object State -eq 'Falta').From | Should -Be 'https://ejemplo.com/falta.safetensors'
+    }
+    It 'lee el que está adentro de una imagen, y el formato para la API' {
+        function Get-Chunk($kind, [byte[]]$data) { $n = [BitConverter]::GetBytes([int]$data.Length); [Array]::Reverse($n); $n + [Text.Encoding]::ASCII.GetBytes($kind) + $data + [byte[]](0, 0, 0, 0) }
+        $api = '{"1":{"class_type":"KSampler","inputs":{"seed":1}},"2":{"class_type":"LoraLoader","inputs":{"lora_name":"nada.safetensors"}}}'; [byte[]]$png = [byte[]](137, 80, 78, 71, 13, 10, 26, 10) + (Get-Chunk 'IHDR' (New-Object byte[] 13)) + (Get-Chunk 'tEXt' ([Text.Encoding]::UTF8.GetBytes("prompt`0$api"))) + (Get-Chunk 'IEND' ([byte[]]@()))
+        [IO.File]::WriteAllBytes("$comfy\foto.png", $png); $r = (New-Object FlowHouse $comfy).Check("$comfy\foto.png"); "$($r.Nodes) $($r.Gaps.Count) $($r.Gaps[0].Name)" | Should -Be '2 1 nada.safetensors'
+        [IO.File]::WriteAllText("$comfy\otro.json", '{"a":1}'); (New-Object FlowHouse $comfy).Check("$comfy\otro.json").Error | Should -Match 'no es un workflow'
+    }
+}
+
+Describe 'Cuando termine la IA' {
+    It 'lee la cola de ComfyUI' { $q = [AiQueue]::Of('{"queue_running":[[1,"a"]],"queue_pending":[[2,"b"],[3,"c"]]}'); "$($q.Running) $($q.Pending)" | Should -Be '1 2'; [AiQueue]::Of('{"x":1}') | Should -BeNullOrEmpty; [AiQueue]::Of('<html>') | Should -BeNullOrEmpty }
+    It 'no confunde un hueco corto con terminar, ni avisa si nunca empezó' {
+        $w = New-Object AiWait; 1..5 | ForEach-Object { $w.Feed(0) | Should -BeFalse }; (@(3, 1, 0, 0, 2, 0, -1, 0) | ForEach-Object { $w.Feed($_) }) -contains $true | Should -BeFalse; $w.Feed(0) | Should -BeTrue; $w.Most | Should -Be 3
+    }
+}
+
 Describe 'Liberar una cantidad' {
     BeforeAll { function New-Plan([hashtable]$sizes) { $list = New-Object 'Collections.Generic.List[DeepItem]'; foreach ($key in $sizes.Keys) { $x = New-Object DeepItem; $x.Id = $key; $x.Name = $key; $x.Bytes = [long]($sizes[$key] * 1GB); $list.Add($x) }; , $list }; function Get-On($plan) { (@($plan | Where-Object On | ForEach-Object Id) | Sort-Object) -join ',' } }
     It 'elige lo que llega con lo que menos sobra' { $p = New-Plan @{ a = 20; b = 6; c = 4.5; d = 3 }; [DeepClean]::Choose($p, [string[]]('a', 'b', 'c', 'd'), 10GB) | Should -Be 0; Get-On $p | Should -Be 'b,c' }

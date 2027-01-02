@@ -150,7 +150,7 @@ public static class VideoRoom
         foreach (KeyValuePair<int, long> one in use.OrderByDescending(x => x.Value)) { if (one.Value < Least(total) || one.Key == me) continue; string path = GameBooster.FileOf(one.Key); if (string.IsNullOrEmpty(path)) continue; string name = Path.GetFileNameWithoutExtension(path); if (Programs.CanQuiet(name, path, game)) found.Add(new VideoHog { Id = one.Key, Process = name, Name = Programs.HogName(name, path), Bytes = one.Value }); }
         return found;
     }
-    private static string Ask(int port, string path, string body)
+    internal static string Ask(int port, string path, string body)
     {
         var request = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:" + port + path); request.Proxy = null; request.Timeout = request.ReadWriteTimeout = 2500;
         if (body.Length > 0) { byte[] bytes = Encoding.UTF8.GetBytes(body); request.Method = "POST"; request.ContentType = "application/json"; request.ContentLength = bytes.Length; using (Stream stream = request.GetRequestStream()) stream.Write(bytes, 0, bytes.Length); }
