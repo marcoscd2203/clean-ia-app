@@ -417,9 +417,7 @@ public sealed class AutoClean
         if (drive.AvailableFreeSpace < (settings["UmbralGB"] == null ? 20 : Data.Long(settings["UmbralGB"])) * GB) return since >= 1 || (since >= 0.25 && away);
         // Se juntó basura de verdad: el 2 % del disco, entre 2 y 10 GB. Se limpia cuando no estás usando la compu.
         if (since >= 1 && away && Plenty(drive, last)) return true;
-        // Sin la IA: una vez por semana, sin más vueltas.
-        if (!File.Exists(Path.Combine(folder, "ia", "modelo.json"))) return since >= 7;
-        // Con la IA: si al ritmo actual el disco se llena en menos de dos semanas, me adelanto.
+        // Una vez por semana; si al ritmo actual el disco se llena en menos de dos semanas, me adelanto.
         if (!(since >= 7 || (since >= 1 && Filling(drive)))) return false;
         // Y prefiero limpiar cuando no estás usando la compu. Si pasaron 9 días, limpio igual.
         return !(idle >= 0 && idle < 180 && since < 9);
@@ -431,7 +429,7 @@ public sealed class AutoClean
     public DateTime Next(DateTime now)
     {
         DateTime last = When(settings["UltimaAutoLimpieza"]); if (last == DateTime.MinValue) return now; var drive = new DriveInfo(by.root);
-        bool soon = drive.AvailableFreeSpace < (settings["UmbralGB"] == null ? 20 : Data.Long(settings["UmbralGB"])) * GB || Plenty(drive, last) || (File.Exists(Path.Combine(folder, "ia", "modelo.json")) && Filling(drive)); return last.AddDays(soon ? 1 : 7);
+        bool soon = drive.AvailableFreeSpace < (settings["UmbralGB"] == null ? 20 : Data.Long(settings["UmbralGB"])) * GB || Plenty(drive, last) || Filling(drive); return last.AddDays(soon ? 1 : 7);
     }
 
     private List<string> AutoIdeas() { var levels = settings["Niveles"] as Hashtable; var some = new List<string>(); foreach (string[] one in Suggester.Categories) if (levels != null && levels[one[0]] as string == "Automatico" && !Suggester.AlwaysAsk(one[0])) some.Add(one[0]); return some; }

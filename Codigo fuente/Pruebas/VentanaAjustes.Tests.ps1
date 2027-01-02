@@ -35,11 +35,16 @@ Context 'Las carpetas en C#' {
     }
 }
 
-Context 'La IA local en C#' {
-    It 'se instala, cuenta y se desinstala como en el motor' {
-        $state = { $a = Get-ModelStatus; $b = [Preferences]::Model($dataFolder); "$($b.Installed)|$($b.Examples)|$($b.Bytes)|$($b.Active)|$($b.Missing)" | Should -Be "$($a.Instalada)|$($a.Ejemplos)|$($a.Bytes)|$($a.Activa)|$($a.Faltan)" }
-        & $state; Write-Json $learningFile @{ Rechazos = @{ x = 1 }; Modelo = @{ Pesos = @{ sesgo = 0.5 }; Ejemplos = 9 } }; [Preferences]::Install($dataFolder); & $state; $model = Read-Json $aiModelFile $null; $model.Ejemplos | Should -Be 9; $model.Pesos.sesgo | Should -Be 0.5; (Read-Json $learningFile $null).ContainsKey('Modelo') | Should -BeFalse; (Get-Learning).Rechazos.x | Should -Be 1
-        [Preferences]::Install($dataFolder); (Get-ModelStatus).Ejemplos | Should -Be 9; [Preferences]::Forget($dataFolder); & $state; (Get-ModelStatus).Ejemplos | Should -Be 0; [IO.File]::Exists($learningFile) | Should -BeFalse; [Preferences]::Uninstall($dataFolder); & $state; [IO.Directory]::Exists($aiFolder) | Should -BeFalse; [IO.File]::ReadAllText($logFile) | Should -BeLike '*Desinstalada*'
+Context 'La IA propia de antes' {
+    It 'se borra al abrir y solo queda la cuenta de los programas que despertás' {
+        [void][IO.Directory]::CreateDirectory($aiFolder); Write-Json $aiModelFile @{ Pesos = @{ sesgo = 0.5 }; Ejemplos = 9; Dormir = @{ Pesos = @{ do = 1 }; Ejemplos = 3; Veces = @{ 'zorzal|si' = 2.5 } } }; Write-Json $learningFile @{ Rechazos = @{ x = 1 }; Modelo = @{ Ejemplos = 4 } }
+        [SleepHabit]::DropOldModel($dataFolder); [IO.Directory]::Exists($aiFolder) | Should -BeFalse; [SleepHabit]::Read($dataFolder)['zorzal|si'] | Should -Be 2.5; $left = Read-Json $learningFile $null; $left.ContainsKey('Modelo') | Should -BeFalse; $left.Rechazos.x | Should -Be 1
+        $log = [IO.File]::ReadAllText($logFile); $log | Should -BeLike '*Desinstalada*'; [SleepHabit]::DropOldModel($dataFolder); [IO.File]::ReadAllText($logFile) | Should -Be $log
+        [Preferences]::Forget($dataFolder); [SleepHabit]::Read($dataFolder) | Should -BeNullOrEmpty; [IO.File]::Exists($learningFile) | Should -BeFalse
+    }
+    It 'si su carpeta es un enlace, saca el enlace y no lo de adentro' {
+        $far = Join-Path $TestDrive 'lejos'; [void][IO.Directory]::CreateDirectory($far); [IO.File]::WriteAllText("$far\mio.txt", 'x'); [void](New-Item -ItemType Junction -Path $aiFolder -Target $far)
+        [SleepHabit]::DropOldModel($dataFolder); [IO.Directory]::Exists($aiFolder) | Should -BeFalse; [IO.File]::Exists("$far\mio.txt") | Should -BeTrue
     }
 }
 

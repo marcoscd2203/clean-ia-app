@@ -7,6 +7,7 @@
 - En Juegos te digo qué causó los tirones de la última partida.
 - Para tu IA: qué modelos y nodos le faltan a un workflow de ComfyUI, y qué hacer cuando termine la cola. La limpieza sigue mientras genera, sin cerrar nada.
 - El asistente también puede contestar desde tu PC, con un modelo de Ollama. Gemini sigue siendo el de siempre.
+- Saqué la IA local que aprendía de tus decisiones. Dormir lo que no usás y adelantar la limpieza si el disco se llena siguen andando, sin instalar nada.
 - Herramientas nuevas: reparar Windows, verificar tus copias, preparar todo para formatear, informe técnico, microcortes de audio, internet con la conexión ocupada, cuánta luz gasta y perfiles por actividad.
 - Más liviano: recorrer toda la app gasta menos de la mitad de procesador.
 - Corregido: al quitar «Windows anterior» o un programa, ya no cambio los permisos de otras carpetas enlazadas desde ahí.

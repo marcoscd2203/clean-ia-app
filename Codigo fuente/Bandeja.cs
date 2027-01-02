@@ -147,7 +147,7 @@ public static class Watchman
         part("abierto", "uso", some => Used(folder, some.GroupBy(line => line.Split('\t')[0]).OrderBy(one => long.Parse(one.Key, us)).Select(one => new KeyValuePair<DateTime, List<string>>(Tick(one.Key), one.Select(line => line.Split('\t')[1]).ToList())).ToList()));
         part("libre", "espacio", some => Records.Free(folder, some.ConvertAll(line => { string[] p = line.Split('\t'); var free = new Hashtable(); foreach (string one in p[1].Split(';')) { string[] pair = one.Split('='); if (pair.Length == 2 && pair[1].Length > 0) free[pair[0]] = long.Parse(pair[1], us); } return new KeyValuePair<DateTime, Hashtable>(Tick(p[0]), free); }).OrderBy(one => one.Key).ToList()));
         part("arranque", "arranque", some => BootBook.Add(folder, some[some.Count - 1], Many(back, "arranquep")));
-        part("nota", "dormidos", some => SleepAI.Learn(folder, some.ToArray(), SleepAI.Band(DateTime.Now)));
+        part("nota", "dormidos", some => SleepHabit.Learn(folder, some.ToArray(), SleepHabit.Band(DateTime.Now)));
         foreach (string file in Directory.GetFiles(folder, "guardia-mirada-*.txt").OrderBy(one => one, StringComparer.OrdinalIgnoreCase))
             try { Dictionary<string, List<string>> scan = GuardFile.Read(file); File.Delete(file); InstallBook.Update(folder, new InstallWatch.Scan { Places = Many(scan, "lugar").ToArray(), Programs = Many(scan, "programa").ToArray(), Gap = Last(scan, "hueco") == "1" }, Tick(Last(scan, "cuando"))); } catch (Exception fault) { ErrorBook.Write(folder, "guardián: instalaciones", fault, version); }
     }

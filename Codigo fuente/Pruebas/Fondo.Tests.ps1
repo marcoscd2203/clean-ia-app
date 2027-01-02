@@ -134,7 +134,8 @@ Describe 'Limpieza automática en C#' {
     }
     It 'sigue o corta igual que el motor' { foreach ($away in $true, $false) { foreach ($low in $true, $false) { foreach ($busy in $true, $false) { foreach ($idle in 0, 19, 20, 500) { "$away $low $busy $idle $([AutoClean]::Keep($away, $low, $busy, $idle))" | Should -Be "$away $low $busy $idle $(Test-KeepCleaning $away $low $busy $idle)" } } } } }
     It 'le toca cuando le toca al motor' {
-        $a = @(); $b = @()
+        # Lo que el motor hacía solo con su IA instalada ahora vale siempre.
+        $a = @(); $b = @(); [void][IO.Directory]::CreateDirectory($aiFolder); [IO.File]::WriteAllText($aiModelFile, '{}')
         foreach ($junk in 0, 1GB, 50GB) { foreach ($limit in 0, 100000) { foreach ($days in $null, 0.3, 1.5, 8, 10) {
             Write-Json "$box\limpiador.json" @{ Caches = @{}; Basura = $(if ($junk) { @{ Fecha = (Get-Date).ToString('o'); Bytes = $junk } } else { $null }) }; $set = @{ AutoLimpieza = $true; UmbralGB = $limit; UltimaAutoLimpieza = $(if ($null -ne $days) { (Get-Date).AddDays(-$days).ToString('o') } else { $null }) }; Write-Json $settingsFile $set; $by = New-Object AutoClean $box
             foreach ($idle in -1, 10, 200) { $a += "$junk $limit $days $idle $([bool](Test-CleanupDue (Get-Settings) $idle))"; $b += "$junk $limit $days $idle $($by.Due($idle))" }

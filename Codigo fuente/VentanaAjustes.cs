@@ -11,9 +11,9 @@ public sealed partial class MainWindow
 {
     // El programa compilado y sus novedades: los pone quien abre la ventana. En una prueba quedan vacíos.
     public string Launcher = "", News = "";
-    private SmoothScrollPanel setScroll; private CardPanel setAuto, setAi, setLevels, setFolders, setUpdate, setData; private bool setFilling, setFlowing;
+    private SmoothScrollPanel setScroll; private CardPanel setAuto, setLevels, setFolders, setUpdate, setData; private bool setFilling, setFlowing;
     private readonly Dictionary<string, ModernCheck> setChecks = new Dictionary<string, ModernCheck>(); private readonly Dictionary<string, ModernNumber> setNumbers = new Dictionary<string, ModernNumber>(); private readonly Dictionary<string, ModernCombo> setLevelOf = new Dictionary<string, ModernCombo>(); private readonly Dictionary<string, ListBox> setBoxes = new Dictionary<string, ListBox>();
-    private readonly List<Panel> setHalves = new List<Panel>(); private readonly List<Control[]> setRows = new List<Control[]>(), setKinds = new List<Control[]>(); private ModernCombo setLanguage, setLetter; private TextLabel aiState, aiDetail; private ModernButton aiOn, aiOff;
+    private readonly List<Panel> setHalves = new List<Panel>(); private readonly List<Control[]> setRows = new List<Control[]>(), setKinds = new List<Control[]>(); private ModernCombo setLanguage, setLetter;
 
     // Cada casilla con su texto: también las encuentra el buscador, sin armar la página.
     private static readonly Dictionary<string, string> setWords = new Dictionary<string, string> {
@@ -50,7 +50,7 @@ public sealed partial class MainWindow
         try
         {
             foreach (Control[] one in setRows) { int after = Math.Min(S(130), one[2].GetPreferredSize(Size.Empty).Width), space = Math.Max(S(120), setAuto.Width - S(60) - one[1].Width - after); setLabelRoom[one[0]] = space; one[0].MaximumSize = new Size(space, 0); one[1].Left = one[0].Left + one[0].GetPreferredSize(new Size(space, 0)).Width + S(8); one[2].Left = one[1].Right + S(8); }
-            foreach (CardPanel one in new[] { setAuto, setAi, setLevels, setUpdate, setData }) Maker.CardFlow(one, setLabelRoom); foreach (Control[] one in setKinds) { one[0].Left = Math.Min(S(370), setLevels.Width - one[0].Width - S(22)); one[1].Left = one[0].Left - S(100); one[1].Visible = one[0].Left >= S(365); }
+            foreach (CardPanel one in new[] { setAuto, setLevels, setUpdate, setData }) Maker.CardFlow(one, setLabelRoom); foreach (Control[] one in setKinds) { one[0].Left = Math.Min(S(370), setLevels.Width - one[0].Width - S(22)); one[1].Left = one[0].Left - S(100); one[1].Visible = one[0].Left >= S(365); }
             setFolders.Height = host.DisplayRectangle.Width < S(650) ? S(506) : S(280); SetHalves();
         }
         finally { setScroll.ResumeLayout(); }
@@ -95,9 +95,6 @@ public sealed partial class MainWindow
         SetFlow(setData, 80, Button_("Abrir registro", 0xE8A5, () => { string log = Path.Combine(folder, "registro-limpieza.log"); if (File.Exists(log)) Launch2("notepad.exe", "\"" + log + "\""); else statusText.Text = "Todavía no hay registro."; }, 8), Button_("Abrir carpeta de datos", 0xE8B7, () => Launch2("explorer.exe", "\"" + folder + "\""), 8), Button_("Olvidar lo aprendido", 0xE7A7, ForgetLearned, 8));
         SetFlow(setData, 128, Button_("Ver el historial", 0xE9D2, () => Open("Historial"), 8), Button_("Exportar ajustes", 0xE74E, ExportSettings, 8), Button_("Importar ajustes", 0xE8B7, ImportSettings, 8));
 
-        // IA local: opcional, se instala y desinstala desde acá.
-        setAi = SetCard("IA local", "Opcional. Aprende qué sugerencias aceptás y elige el mejor momento para limpiar. Funciona sin internet.", 196); aiState = SetText("", "Body", "", 22, 84); aiDetail = SetText("", "Small", "muted", 22, 108); setAi.Controls.Add(aiState); setAi.Controls.Add(aiDetail);
-        aiOn = Main_("Instalar la IA", 0xE99A, () => Learn(true)); aiOn.Margin = Pad(8, 0, 0, 0); aiOff = Button_("Desinstalar la IA", 0xE738, () => { if (Ask("Desinstalar la IA", "Borro el modelo y todo lo que aprendió. Las sugerencias vuelven a ordenarse solo con reglas y la limpieza automática pasa a ser una vez por semana.", "Desinstalar", "Cancelar", null, 468)) Learn(false); }, 8); SetFlow(setAi, 147, aiOn, aiOff);
 
         setUpdate = SetCard("Actualizaciones", "Tenés la versión " + version + ". Las versiones nuevas se publican en GitHub.", 306); SetCheck(setUpdate, "ActualizarSolo", 80, on => Put("ActualizarSolo", on));
         setUpdate.Controls.Add(SetText("Me fijo al abrirme y cada 5 minutos. Espero a quedar libre y la instalo sola. Si lo apagás, te aviso igual y la instalás vos.", "Small", "muted", 42, 106));
@@ -106,7 +103,7 @@ public sealed partial class MainWindow
         SetFlow(setUpdate, 208, Button_("Buscar ahora", 0xE72C, () => { if (Launcher.Length == 0) statusText.Text = "Las actualizaciones funcionan solo desde el programa compilado."; else LookForUpdate(true, false, false); }, 8), Button_("Novedades", 0xE946, () => ShowNews(""), 8), link);
         FlowLayoutPanel move = SetFlow(setUpdate, 252, Button_("Volver a la anterior", 0xE7A7, GoBack, 8)); if (ForAll()) move.Controls.Add(Button_("Actualizarme sin pedir permiso", 0xE945, MoveInstall, 8));
 
-        Maker.Stack(setScroll, new Control[] { setAuto, Maker.Box(DockStyle.Top, 14, ""), setAi, Maker.Box(DockStyle.Top, 14, ""), setLevels, Maker.Box(DockStyle.Top, 14, ""), setFolders, Maker.Box(DockStyle.Top, 14, ""), setUpdate, Maker.Box(DockStyle.Top, 14, ""), setData }); Maker.Stack(info.Body, new Control[] { top.Panel, setScroll }); setAuto.SizeChanged += delegate { if (!setFlowing) { setFlowing = true; try { SetRoom(false); } finally { setFlowing = false; } } };
+        Maker.Stack(setScroll, new Control[] { setAuto, Maker.Box(DockStyle.Top, 14, ""), setLevels, Maker.Box(DockStyle.Top, 14, ""), setFolders, Maker.Box(DockStyle.Top, 14, ""), setUpdate, Maker.Box(DockStyle.Top, 14, ""), setData }); Maker.Stack(info.Body, new Control[] { top.Panel, setScroll }); setAuto.SizeChanged += delegate { if (!setFlowing) { setFlowing = true; try { SetRoom(false); } finally { setFlowing = false; } } };
     }
     private static readonly string[] languages = { "auto", "es", "en" }, letters = { "Pequena", "Mediana", "Grande" };
     private Action<string, string> starter = null; private void Launch2(string what, string with) { try { if (starter != null) { starter(what, with); return; } using (System.Diagnostics.Process.Start(what, with)) { } } catch (Exception) { statusText.Text = "No pude abrirlo."; } }
@@ -135,9 +132,7 @@ public sealed partial class MainWindow
         try
         {
             foreach (var one in setChecks) one.Value.Checked = one.Key == "Explorador" ? Preferences.InMenu() : one.Key == "GeminiAyuda" ? On("GeminiAyuda") && Data.Long(settings["AsistentePermiso"]) >= 3 : On(one.Key);
-            int at = Array.IndexOf(letters, settings["Letra"] as string); setLetter.SelectedIndex = at < 0 ? 1 : at; setLanguage.SelectedIndex = Math.Max(0, Array.IndexOf(languages, settings["Idioma"] as string)); ModelState model = Preferences.Model(folder); aiOn.Visible = !model.Installed; aiOff.Visible = model.Installed;
-            aiState.Text = !model.Installed ? "No está instalada." : model.Active ? "Activa: aprendió de " + model.Examples + " decisiones tuyas." : "Instalada, aprendiendo: le faltan " + model.Missing + " decisiones tuyas para empezar a opinar.";
-            aiDetail.Text = !model.Installed ? "Pesa menos de 50 KB y no corre en segundo plano: solo hace cuentas cuando hay sugerencias para ordenar." : model.Active ? "Ordena las sugerencias, se adelanta si el disco se va a llenar y limpia cuando no usás la compu. Ocupa " + Data.Size(model.Bytes) + "." : "Mientras tanto ya elige el mejor momento para la limpieza automática.";
+            int at = Array.IndexOf(letters, settings["Letra"] as string); setLetter.SelectedIndex = at < 0 ? 1 : at; setLanguage.SelectedIndex = Math.Max(0, Array.IndexOf(languages, settings["Idioma"] as string));
             foreach (var one in setNumbers) one.Value.Value = Math.Max(one.Value.Minimum, Math.Min(one.Value.Maximum, (decimal)Data.Long(settings[one.Key])));
             foreach (var one in setLevelOf) one.Value.SelectedIndex = Math.Max(0, Array.IndexOf(Preferences.Levels, Preferences.Level(settings, one.Key)) - (Preferences.OnlyAsk(one.Key) ? 1 : 0));
             foreach (var one in setBoxes) { one.Value.Items.Clear(); foreach (string path in Preferences.Folders(folder, settings, one.Key)) one.Value.Items.Add(path); }
@@ -167,7 +162,6 @@ public sealed partial class MainWindow
         if (Launcher.Length == 0) { statusText.Text = "Esto funciona solo desde el programa compilado."; return; }
         try { Preferences.Menu(on, Launcher); statusText.Text = on ? "Listo: hacé clic derecho en una carpeta y elegí «Analizar con NitroSweep». En Windows 11 está en «Mostrar más opciones»." : "Listo: lo quité del clic derecho."; } catch (Exception fault) { Tell("No salió", fault.Message); }
     }
-    private void Learn(bool on) { try { if (on) Preferences.Install(folder); else Preferences.Uninstall(folder); } catch (Exception fault) { Tell("No salió", fault.Message); return; } SyncSettings(); statusText.Text = on ? "IA local instalada. Aprende de cada sugerencia que aceptes o descartes." : "Listo, desinstalé la IA local."; }
     private void ForgetLearned()
     {
         if (!Ask("Olvidar lo aprendido", "Vuelvo a sugerirte lo que descartaste y olvido qué categorías aceptás siempre. Tus ajustes no cambian.", "Olvidar", "Cancelar", null, 468)) return; try { Preferences.Forget(folder); } catch (Exception fault) { Tell("No salió", fault.Message); return; } SyncSettings(); statusText.Text = "Listo. Empiezo a aprender de cero.";

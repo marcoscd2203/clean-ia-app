@@ -1,4 +1,4 @@
-﻿// Lo que hay detrás de la página Ajustes: niveles, la IA local, exportar e importar, el clic derecho, arrancar con Windows y las novedades. Lo mismo que el motor.
+﻿// Lo que hay detrás de la página Ajustes: niveles, olvidar lo aprendido, exportar e importar, el clic derecho, arrancar con Windows y las novedades. Lo mismo que el motor.
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -8,12 +8,11 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.Win32;
 
-public sealed class ModelState { public bool Installed, Active; public int Examples, Missing; public long Bytes; }
 public sealed class ReleaseNote { public Version Version; public List<string> Changes = new List<string>(); }
 
 public static class Preferences
 {
-    public const string Site = "https://github.com/marcoscd2203/clean-ia-app"; private const int MinExamples = 8;
+    public const string Site = "https://github.com/marcoscd2203/clean-ia-app";
     // Internos, en el orden en que se muestran, con su nombre.
     public static readonly string[] Levels = { "Automatico", "Sugerido", "Nunca" }, LevelNames = { "Automático", "Sugerido", "Nunca" };
     // De esta PC: no viajan en una exportación ni se pisan al importar.
@@ -25,7 +24,6 @@ public static class Preferences
 
     private static Hashtable Empty() { return new Hashtable(StringComparer.CurrentCultureIgnoreCase); }
     private static string LearnFile(string folder) { return Path.Combine(folder, "aprendizaje.json"); }
-    private static string ModelFile(string folder) { return Path.Combine(folder, "ia", "modelo.json"); }
 
     // ---- Niveles
 
@@ -56,36 +54,11 @@ public static class Preferences
         Data.Update(Options.Place(folder), old => { Hashtable all = old as Hashtable ?? Empty(); List<string> some = Folders(folder, all, name); bool there = some.Exists(one => Programs.Same(one, path)); if (add && !there) some.Add(path); if (!add) some.RemoveAll(one => Programs.Same(one, path)); all[name] = some.Cast<object>().ToArray(); return all; });
     }
 
-    // ---- La IA local
-
-    public static ModelState Model(string folder)
-    {
-        string file = ModelFile(folder); var made = new ModelState { Installed = File.Exists(file) }; if (!made.Installed) { made.Missing = MinExamples; return made; }
-        made.Examples = (int)Data.Long(Data.Read(file)["Ejemplos"]); made.Bytes = new FileInfo(file).Length; made.Active = made.Examples >= MinExamples; made.Missing = Math.Max(0, MinExamples - made.Examples); return made;
-    }
-    private static Hashtable Blank() { Hashtable made = Empty(); made["Pesos"] = Empty(); made["Ejemplos"] = 0; made["Instalada"] = DateTime.Now.ToString("o"); return made; }
-    // Instalar es crear el modelo vacío. Lo que aprendió una versión vieja, guardado en otro lado, pasa al archivo nuevo.
-    public static void Install(string folder)
-    {
-        if (!File.Exists(ModelFile(folder)))
-        {
-            Hashtable model = Blank(), learned = Data.Read(LearnFile(folder)); var legacy = learned["Modelo"] as Hashtable;
-            if (legacy != null && legacy["Pesos"] is Hashtable) { model["Pesos"] = legacy["Pesos"]; model["Ejemplos"] = (int)Data.Long(legacy["Ejemplos"]); }
-            Data.Update(ModelFile(folder), old => model); Unload(folder);
-        }
-        Records.Log(folder, "IA", "Instalada", 0, "Modelo local creado");
-    }
-    public static void Uninstall(string folder)
-    {
-        string file = ModelFile(folder), place = Path.GetDirectoryName(file); if (Directory.Exists(place)) { if (Mover.IsLink(place)) Directory.Delete(place); else Directory.Delete(place, true); }
-        Unload(folder); Records.Log(folder, "IA", "Desinstalada", 0, "Modelo local borrado");
-    }
-    private static void Unload(string folder) { string file = LearnFile(folder); if (File.Exists(file) && Data.Read(file).ContainsKey("Modelo")) Data.Update(file, old => { var all = (Hashtable)old; all.Remove("Modelo"); return all; }); }
-    public static void Forget(string folder) { if (File.Exists(LearnFile(folder))) File.Delete(LearnFile(folder)); if (File.Exists(ModelFile(folder))) { Hashtable model = Blank(); Data.Update(ModelFile(folder), old => model); } }
+    public static void Forget(string folder) { if (File.Exists(LearnFile(folder))) File.Delete(LearnFile(folder)); SleepHabit.Forget(folder); }
 
     // ---- Llevar los ajustes a otra PC
 
-    private static Hashtable Learned(string folder) { Hashtable made = Data.Read(LearnFile(folder)); foreach (string name in new[] { "Rechazos", "Aceptaciones", "Promociones" }) if (!(made[name] is Hashtable)) made[name] = Empty(); if (File.Exists(ModelFile(folder))) made["Modelo"] = Data.Read(ModelFile(folder)); return made; }
+    private static Hashtable Learned(string folder) { Hashtable made = Data.Read(LearnFile(folder)); foreach (string name in new[] { "Rechazos", "Aceptaciones", "Promociones" }) if (!(made[name] is Hashtable)) made[name] = Empty(); made.Remove("Modelo"); return made; }
     public static void Export(string folder, string path)
     {
         Hashtable settings = Options.Read(folder), made = Empty(); foreach (string name in machine) settings.Remove(name);
@@ -102,7 +75,7 @@ public static class Preferences
     {
         Hashtable package = Package(path), brought = (Hashtable)package["Ajustes"], usual = Options.Read(folder); foreach (string name in empty) if (!usual.ContainsKey(name)) usual[name] = null;
         Data.Update(Options.Place(folder), old => { Hashtable all = old as Hashtable ?? Empty(); foreach (DictionaryEntry one in brought) if (usual.ContainsKey(one.Key) && !machine.Contains((string)one.Key, StringComparer.OrdinalIgnoreCase)) all[one.Key] = one.Value; return all; });
-        var learned = package["Aprendizaje"] as Hashtable; if (learned == null) return; var model = learned["Modelo"] as Hashtable; learned.Remove("Modelo"); Data.Update(LearnFile(folder), old => learned); if (model != null && File.Exists(ModelFile(folder))) Data.Update(ModelFile(folder), old => model);
+        var learned = package["Aprendizaje"] as Hashtable; if (learned == null) return; learned.Remove("Modelo"); Data.Update(LearnFile(folder), old => learned);
     }
     // Los de Optimizar que trae el archivo y acá todavía no están.
     public static List<TweakState> Brought(string folder, string path)

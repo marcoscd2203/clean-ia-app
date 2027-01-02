@@ -103,87 +103,75 @@ public static class Programs
     }
 }
 
-// ---------------------------------------------------------------- La IA local, en sus partes: qué ajustes aceptás y a quién conviene dormir
-public static class LocalAI
-{
-    internal const int Least = 8;
-    private static string File_(string folder) { return Path.Combine(folder, "ia", "modelo.json"); }
-    public static bool Installed(string folder) { return File.Exists(File_(folder)); }
-    private static Hashtable Part(Hashtable all, string name) { var one = all[name] as Hashtable; if (one == null || !(one["Pesos"] is Hashtable)) { one = new Hashtable(StringComparer.CurrentCultureIgnoreCase); one["Pesos"] = new Hashtable(StringComparer.CurrentCultureIgnoreCase); one["Ejemplos"] = 0L; } return one; }
-    // Crea el modelo vacío, o con lo que una versión vieja ya había aprendido.
-    public static void Install(string folder)
-    {
-        if (Installed(folder)) return; string file = Path.Combine(folder, "aprendizaje.json"); var old = Data.Read(file)["Modelo"] as Hashtable; var made = new Hashtable { { "Pesos", old != null && old["Pesos"] is Hashtable ? old["Pesos"] : new Hashtable() }, { "Ejemplos", old == null ? 0L : Data.Long(old["Ejemplos"]) }, { "Instalada", DateTime.Now.ToString("o") } };
-        Data.Update(File_(folder), was => made); if (Data.Read(file).ContainsKey("Modelo")) Data.Update(file, was => { ((Hashtable)was).Remove("Modelo"); return was; }); Records.Log(folder, "IA", "Instalada", 0, "Modelo local creado");
-    }
-    // Nada si la IA no está instalada.
-    public static Hashtable Read(string folder, string name) { return Installed(folder) ? Part(Data.Read(File_(folder)), name) : null; }
-    public static void Learn(string folder, string name, Action<Hashtable> with)
-    {
-        if (!Installed(folder)) return; Data.Update(File_(folder), old => { Hashtable all = old as Hashtable ?? new Hashtable(StringComparer.CurrentCultureIgnoreCase); if (!(all["Pesos"] is Hashtable)) { all["Pesos"] = new Hashtable(StringComparer.CurrentCultureIgnoreCase); all["Ejemplos"] = 0L; } Hashtable part = Part(all, name); with(part); all[name] = part; return all; });
-    }
-    internal static double Number(object value) { return value == null ? 0 : Convert.ToDouble(value, CultureInfo.InvariantCulture); }
-}
-
 // ---------------------------------------------------------------- Dormir lo que no se usa: a quién conviene. Nunca elige sobre lo de SleepKeep ni lo de Windows: eso es fijo.
 public sealed class SleepChoice { public bool Sleep; public int Score; public string Why = ""; }
 public sealed class ProgramRow { public string Name = "", Title = "", State = "", Kind = "", Icon = ""; public SleepChoice Choice; public double Cpu, Disk, Gpu; public long Bytes; public int Count; }
-public static class SleepAI
+public static class SleepHabit
 {
-    // Punto de partida, por lo que el programa es. Desde ahí la IA corrige con lo que pasa de verdad en esta PC.
+    private static string File_(string folder) { return Path.Combine(folder, "costumbres.json"); }
+    public static Hashtable Read(string folder) { return Data.Read(File_(folder))["Veces"] as Hashtable; }
+    public static void Forget(string folder) { if (File.Exists(File_(folder))) File.Delete(File_(folder)); }
+    // Hasta la 3.2.1 había una IA propia que ordenaba sugerencias. Se borra lo que dejó; de ahí solo se conserva la cuenta de qué programas hubo que despertar.
+    public static void DropOldModel(string folder)
+    {
+        string place = Path.Combine(folder, "ia"), file = Path.Combine(place, "modelo.json"), learned = Path.Combine(folder, "aprendizaje.json");
+        if (File.Exists(file))
+        {
+            var was = Data.Read(file)["Dormir"] as Hashtable; var times = was == null ? null : was["Veces"] as Hashtable;
+            if (times != null && Read(folder) == null) Data.Update(File_(folder), old => { var all = old as Hashtable ?? new Hashtable(StringComparer.CurrentCultureIgnoreCase); all["Veces"] = times; return all; });
+        }
+        if (Directory.Exists(place)) { if (Mover.IsLink(place)) Directory.Delete(place); else Directory.Delete(place, true); Records.Log(folder, "IA", "Desinstalada", 0, "Modelo local borrado"); }
+        if (File.Exists(learned) && Data.Read(learned).ContainsKey("Modelo")) Data.Update(learned, old => { ((Hashtable)old).Remove("Modelo"); return old; });
+    }
+
+    // Punto de partida, por lo que el programa es. Desde ahí se corrige con lo que pasa de verdad en esta PC.
     private static SleepChoice Start(string name)
     {
         if (Programs.Like(name, "updat|crash|telemetry|report")) return new SleepChoice { Score = 95, Why = "Busca versiones o informa fallas" }; if (Programs.Like(name, Programs.Helpers)) return new SleepChoice { Score = 90, Why = "Ayudante de Windows" };
         if (Programs.Like(name, "^(chrome|msedge.*|brave|firefox|opera.*|vivaldi)$")) return new SleepChoice { Score = 85, Why = "Navegador sin ventana a la vista" }; if (Programs.Like(name, Programs.Tellers)) return new SleepChoice { Score = 35, Why = "Avisa cosas en el momento" };
         if (Programs.Like(name, Programs.Holders)) return new SleepChoice { Score = 45, Why = "Responde a un atajo o maneja un aparato" }; return new SleepChoice { Score = 70, Why = "Sin ventana a la vista" };
     }
-    private static string[] Features(string name, string path)
-    {
-        string place = Programs.Like(path, @"\\WindowsApps\\") ? "tienda" : Programs.Like(path, @"\\AppData\\") ? "usuario" : Programs.Like(path, @"\\Program Files") ? "programas" : "otra";
-        return new[] { "do", "do:" + name.ToLowerInvariant(), "do-empresa:" + Programs.Company(path).ToLowerInvariant(), "do-lugar:" + place };
-    }
     public static int Band(DateTime now) { return now.Hour / 6; }
     private static bool Listed(Hashtable settings, string key, string name) { return Array.Exists(Data.Many(settings[key]), one => Programs.Same(one as string, name)); }
 
     // band es la franja del día: hay programas que se usan seguido a la mañana y nunca a la noche.
-    public static SleepChoice Decide(string name, string path, Hashtable model, Hashtable settings, int band)
+    public static SleepChoice Decide(string name, Hashtable times, Hashtable settings, int band)
     {
         if (Listed(settings, "DormirNo", name)) return new SleepChoice { Why = "Lo elegiste vos" }; if (Listed(settings, "DormirSi", name)) return new SleepChoice { Sleep = true, Score = 100, Why = "Lo elegiste vos" };
         SleepChoice made = Start(name); double chance = made.Score / 100.0;
-        if (model != null)
+        // Manda lo que pasó con ese programa, primero en general y más fino en esta franja.
+        string key = name.ToLowerInvariant(); double yes = times == null ? 0 : Read_.Number(times[key + "|si"]), no = times == null ? 0 : Read_.Number(times[key + "|no"]);
+        if (yes != 0 || no != 0)
         {
-            // De uno nuevo opina también por otros parecidos. Después manda lo que pasó con ese programa, primero en general y más fino en esta franja.
-            if (LocalAI.Number(model["Ejemplos"]) >= LocalAI.Least) chance = 0.75 * chance + 0.25 * Suggester.Chance(model, Features(name, path)); string key = name.ToLowerInvariant(); var times = model["Veces"] as Hashtable; double yes = times == null ? 0 : LocalAI.Number(times[key + "|si"]), no = times == null ? 0 : LocalAI.Number(times[key + "|no"]);
-            if (yes != 0 || no != 0)
-            {
-                double bandYes = LocalAI.Number(times[key + "|" + band + "|si"]), bandNo = LocalAI.Number(times[key + "|" + band + "|no"]); chance = (3 * chance + yes) / (3 + yes + no); chance = (4 * chance + bandYes) / (4 + bandYes + bandNo);
-                int total = Math.Max(1, (int)Math.Round(yes + no)); made.Why = "No lo necesitaste " + Math.Min(total, (int)Math.Round(yes)) + " de " + total + (total == 1 ? " vez" : " veces");
-            }
+            double bandYes = Read_.Number(times[key + "|" + band + "|si"]), bandNo = Read_.Number(times[key + "|" + band + "|no"]); chance = (3 * chance + yes) / (3 + yes + no); chance = (4 * chance + bandYes) / (4 + bandYes + bandNo);
+            int total = Math.Max(1, (int)Math.Round(yes + no)); made.Why = "No lo necesitaste " + Math.Min(total, (int)Math.Round(yes)) + " de " + total + (total == 1 ? " vez" : " veces");
         }
         made.Sleep = chance >= 0.5; made.Score = (int)Math.Round(100 * chance); return made;
     }
 
-    // Aprende de lo que pasó: despertarlo enseguida o encontrarlo trabajando va en contra; horas sin usarse, a favor. Lo viejo pesa cada vez menos.
+    // Cuenta lo que pasó: despertarlo enseguida o encontrarlo trabajando va en contra; horas sin usarse, a favor. Lo viejo pesa cada vez menos.
     public static void Learn(string folder, string[] notes, int band)
     {
-        if (notes.Length == 0) return; LocalAI.Learn(folder, "Dormir", model =>
+        if (notes.Length == 0) return; Data.Update(File_(folder), old =>
         {
+            var all = old as Hashtable ?? new Hashtable(StringComparer.CurrentCultureIgnoreCase); var times = all["Veces"] as Hashtable;
             foreach (string note in notes)
             {
-                string[] part = note.Split(new[] { '|' }, 3); bool good = part[0] == "descanso"; Suggester.Teach(model, Features(part[1], part[2]), good); var times = model["Veces"] as Hashtable; if (times == null || times.Count > 1200) model["Veces"] = times = new Hashtable(StringComparer.CurrentCultureIgnoreCase);
-                foreach (string key in new[] { part[1].ToLowerInvariant(), part[1].ToLowerInvariant() + "|" + band }) { times[key + "|si"] = Math.Round(0.97 * LocalAI.Number(times[key + "|si"]) + (good ? 1 : 0), 2); times[key + "|no"] = Math.Round(0.97 * LocalAI.Number(times[key + "|no"]) + (good ? 0 : 1), 2); }
+                string[] part = note.Split(new[] { '|' }, 3); bool good = part[0] == "descanso"; if (times == null || times.Count > 1200) all["Veces"] = times = new Hashtable(StringComparer.CurrentCultureIgnoreCase);
+                foreach (string key in new[] { part[1].ToLowerInvariant(), part[1].ToLowerInvariant() + "|" + band }) { times[key + "|si"] = Math.Round(0.97 * Read_.Number(times[key + "|si"]) + (good ? 1 : 0), 2); times[key + "|no"] = Math.Round(0.97 * Read_.Number(times[key + "|no"]) + (good ? 0 : 1), 2); }
             }
+            return all;
         });
     }
 
     // Qué es cada programa abierto y qué se hace con él. Solo mira.
     public static List<ProgramRow> Report(string folder, LiveProgram[] programs)
     {
-        HashSet<string> visible = Sleeper.Visible(), sleeping = new HashSet<string>(Sleeper.Names, StringComparer.OrdinalIgnoreCase); Hashtable model = LocalAI.Read(folder, "Dormir"), settings = Data.Read(Path.Combine(folder, "ajustes.json")); int band = Band(DateTime.Now); var rows = new List<ProgramRow>();
+        HashSet<string> visible = Sleeper.Visible(), sleeping = new HashSet<string>(Sleeper.Names, StringComparer.OrdinalIgnoreCase); Hashtable times = Read(folder), settings = Data.Read(Path.Combine(folder, "ajustes.json")); int band = Band(DateTime.Now); var rows = new List<ProgramRow>();
         foreach (LiveProgram one in programs)
         {
             string name = one.Name, path = one.File ?? "", state = sleeping.Contains(name) ? "Dormido" : path.Length == 0 || (Programs.OfWindows(path) && !Programs.Like(name, Programs.Helpers)) ? "Lo necesita Windows" : !one.Mine ? "Es un servicio" : visible.Contains(name) ? "En uso" : Programs.Like(name, Programs.SleepKeep) ? "Lo dejo trabajar" : "Sin usar";
-            SleepChoice choice = (state == "Dormido" || state == "En uso" || state == "Sin usar") && !Programs.Like(name, Programs.SleepKeep) ? Decide(name, path, model, settings, band) : null; if (state == "Sin usar" && !choice.Sleep) state = "Lo dejo despierto";
+            SleepChoice choice = (state == "Dormido" || state == "En uso" || state == "Sin usar") && !Programs.Like(name, Programs.SleepKeep) ? Decide(name, times, settings, band) : null; if (state == "Sin usar" && !choice.Sleep) state = "Lo dejo despierto";
             rows.Add(new ProgramRow { Name = name, Title = one.Title, State = state, Choice = choice, Cpu = one.Cpu, Bytes = one.Memory, Disk = one.Disk, Gpu = one.Gpu, Count = one.Count, Kind = one.Kind, Icon = one.Icon });
         }
         return Order.Stable(rows, (a, b) => { int by = Math.Round(b.Cpu, 1).CompareTo(Math.Round(a.Cpu, 1)); return by != 0 ? by : b.Bytes.CompareTo(a.Bytes); });
@@ -215,7 +203,7 @@ public sealed class LoadDiary
     public void Save(string folder) { Data.Update(Path.Combine(folder, "carga.json"), old => Table); }
     private static Hashtable New() { return new Hashtable(StringComparer.CurrentCultureIgnoreCase); }
     private static Hashtable Of(Hashtable table, string key) { return table[key] as Hashtable; }
-    private static double Num(Hashtable table, string key) { return LocalAI.Number(table[key]); }
+    private static double Num(Hashtable table, string key) { return Read_.Number(table[key]); }
     private static long Int(Hashtable table, string key) { return (long)Math.Round(Num(table, key)); }
     private static bool Yes(Hashtable table, string key) { return table[key] is bool && (bool)table[key]; }
     private static List<string> Keys(Hashtable table) { var keys = new List<string>(); foreach (object one in table.Keys) keys.Add((string)one); return keys; }
@@ -328,7 +316,7 @@ public sealed class Memory_
             // Uno por programa: lo que más se nota primero.
             foreach (string[] kind in new[] { new[] { "procesador", "Cpu" }, new[] { "memoria", "Bytes" }, new[] { "disco", "Disco" } })
             {
-                double sum = 0; int count = 0; string title = ""; foreach (Hashtable one in seen[name]) { double value = LocalAI.Number(one[kind[1]]); if (value > 0) { sum += value; count++; } string said = one["Titulo"] as string; if (!string.IsNullOrEmpty(said)) title = said; } if (count < 3) continue;
+                double sum = 0; int count = 0; string title = ""; foreach (Hashtable one in seen[name]) { double value = Read_.Number(one[kind[1]]); if (value > 0) { sum += value; count++; } string said = one["Titulo"] as string; if (!string.IsNullOrEmpty(said)) title = said; } if (count < 3) continue;
                 found.Add(new Hog { Name = Programs.Clear(title, name), What = kind[0], Times = count, Cpu = kind[0] == "procesador" ? (int)Math.Round(sum / count) : 0, Bytes = kind[0] == "procesador" ? 0 : (long)Math.Round(sum / count) }); break;
             }
         }
@@ -575,7 +563,7 @@ public sealed class Launchers
 // Una pasada: mide, duerme lo que no se usa, les pide memoria a los que más tienen, y vuelve a medir. Repite mientras se note, tres veces como mucho.
 public sealed class LightResult
 {
-    public SleepAI.Weight Before, After; public int Slept, Rounds; public List<ClosedProgram> Closed = new List<ClosedProgram>();
+    public SleepHabit.Weight Before, After; public int Slept, Rounds; public List<ClosedProgram> Closed = new List<ClosedProgram>();
     public long Freed { get { return Math.Max(0, After.Free - Before.Free); } } public double Cpu { get { return Math.Max(0, Before.Cpu - After.Cpu); } }
     // Menos que esto no se nota: puede ser cualquier otra cosa que cambió en esos segundos.
     public bool Noticed { get { return Freed >= 52428800 || Cpu >= 1; } }
@@ -585,12 +573,12 @@ public sealed class Lighter
 {
     private readonly string folder; public const int Most = 3;
     // Para probar sin tocar ningún programa.
-    public Func<SleepAI.Weight> Weigh; public Func<int, int, int> Sweep = Sleeper.Sweep; public Func<int> Close = () => Sleeper.CloseUnused(Sleeper.CloseDays, 0); public Action<int> Pause = System.Threading.Thread.Sleep;
-    public Lighter(string folder) { this.folder = folder; Weigh = () => SleepAI.Total(SleepAI.Report(folder, ProcessBoard.Measure(2000, false))); }
+    public Func<SleepHabit.Weight> Weigh; public Func<int, int, int> Sweep = Sleeper.Sweep; public Func<int> Close = () => Sleeper.CloseUnused(Sleeper.CloseDays, 0); public Action<int> Pause = System.Threading.Thread.Sleep;
+    public Lighter(string folder) { this.folder = folder; Weigh = () => SleepHabit.Total(SleepHabit.Report(folder, ProcessBoard.Measure(2000, false))); }
     // asked: lo pidió la persona, así que se hace todo ya. Si no, con la calma de siempre: espera cinco minutos sin uso y saca memoria solo hasta tener margen.
     public LightResult Run(bool asked, bool close, Action<string> says)
     {
-        Action<string> tell = says ?? (text => { }); tell("Midiendo cómo está la PC…"); var made = new LightResult { Before = Weigh() }; SleepAI.Weight last = made.Before;
+        Action<string> tell = says ?? (text => { }); tell("Midiendo cómo está la PC…"); var made = new LightResult { Before = Weigh() }; SleepHabit.Weight last = made.Before;
         while (made.Rounds < Most)
         {
             made.Rounds++; tell(made.Rounds == 1 ? "Durmiendo lo que no usás…" : "Todavía se puede un poco más…"); made.Slept += Sweep(asked ? 0 : 5, asked ? 100 : 40); if (close && made.Rounds == 1) Close();

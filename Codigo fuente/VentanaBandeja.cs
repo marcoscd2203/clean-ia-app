@@ -39,6 +39,7 @@ public sealed partial class MainWindow
         sleepTimer.Tick += delegate { if (game == null && !quiet.Contains("juego")) { ProcessBoard.RefreshAsync(); loadTimer.Start(); } }; loadTimer.Tick += delegate { loadTimer.Stop(); if (game == null && !exiting) Try_("revisar la carga", LoadGuard); };
         if (Live && (On("Bandeja") || Tray)) autoTimer.Start(); StartWatching(); StartGames(); if (Live) Try_("dormir", StartSleeper); StartPerf(); StartTools(); if (Live && On("AtajoGlobal")) HotKey_(true);
         if (Live) Quiet("arranque", () => { if (Tray && !Relayed) try { Guard.MeasureStart(folder); } catch (Exception why) { Fault("arranque", why); } Paced.Run(folder, () => exiting || ended); return true; }, done => { }); Try_("escalonado", () => PacedCheck(false));
+        if (Live) Try_("ia anterior", () => SleepHabit.DropOldModel(folder));
         if (Live) Try_("cuarentena", () => { int found_ = new Quarantine(folder).Repair(null); if (found_ > 0) afterText = "Encontré " + found_ + One(found_, " elemento", " elementos") + " en la cuarentena que no figuraban en la lista. Ya los podés restaurar."; });
         if (!Live) return; Try_("actualización", StartUpdates);
         if (Relayed) Try_("seguir al guardián", ResumeGuard);
@@ -295,7 +296,7 @@ public sealed partial class MainWindow
     {
         Relay_ now = relay; if (now == null) { relayTimer.Stop(); return; } bool ready_ = now.Ready.WaitOne(0), late = now.By.HasExited || (DateTime.Now - now.Since).TotalSeconds > 45; if (!ready_ && !late && !Visible && !opening) return; relayTimer.Stop(); relay = null; now.Ready.Dispose();
         if (!ready_ || Visible || RelayBusy()) { try { if (!now.By.HasExited) now.By.Kill(); } catch (Exception) { } if (!ready_ && late) { relayFailed = DateTime.Now; GuardSign(); } return; }
-        try { TakeSpikes(); SaveDiary(); UseWatch.Save(Path.Combine(folder, "uso-real.txt")); handing = true; Sleeper.Watch(false); string[] notes = Sleeper.TakeNotes(); if (notes.Length > 0) SleepAI.Learn(folder, notes, SleepAI.Band(DateTime.Now)); List<string> again; new Memory_(folder).Closed(Sleeper.TakeClosed(), DateTime.Now, out again); SendGuard(); } catch (Exception why) { handing = false; Fault("dejar al guardián", why); } Exit();
+        try { TakeSpikes(); SaveDiary(); UseWatch.Save(Path.Combine(folder, "uso-real.txt")); handing = true; Sleeper.Watch(false); string[] notes = Sleeper.TakeNotes(); if (notes.Length > 0) SleepHabit.Learn(folder, notes, SleepHabit.Band(DateTime.Now)); List<string> again; new Memory_(folder).Closed(Sleeper.TakeClosed(), DateTime.Now, out again); SendGuard(); } catch (Exception why) { handing = false; Fault("dejar al guardián", why); } Exit();
     }
 
     // Todo lo que el guardián necesita para seguir solo.

@@ -144,7 +144,7 @@ public sealed class SystemLoad
 public sealed class PlanItem { public string Kind, Id, Group, Name, Cost; public bool Admin, Marked; public int Score; public StartupEntry Start; public ChronicLoad Limit; }
 public sealed class SystemAnalysis
 {
-    public int Score; public SystemFacts Facts; public SystemLoad Load; public List<PlanItem> Plan = new List<PlanItem>(); public List<string> Tips = new List<string>(); public bool WithAI, Installed; public List<TweakState> Tweaks = new List<TweakState>();
+    public int Score; public SystemFacts Facts; public SystemLoad Load; public List<PlanItem> Plan = new List<PlanItem>(); public List<string> Tips = new List<string>(); public List<TweakState> Tweaks = new List<TweakState>();
     private static readonly Dictionary<string, int> basis = new Dictionary<string, int> { { "entrega", 70 }, { "compatibilidad", 68 }, { "telemetria", 65 }, { "widgets", 63 }, { "edge", 63 }, { "reabrir-apps", 62 }, { "chrome", 58 }, { "servicios", 62 }, { "servicios-juntos", 56 }, { "xbox", 62 }, { "destacados", 61 }, { "opinion", 61 }, { "a-medida", 61 }, { "bloqueo", 50 }, { "actividad", 50 }, { "errores", 48 }, { "efectos", 48 }, { "transparencias", 48 }, { "animaciones", 46 }, { "sysmain", 35 }, { "indice", 35 } };
     private static bool In(string one, params string[] some) { return Array.IndexOf(some, one) >= 0; }
 
@@ -160,9 +160,6 @@ public sealed class SystemAnalysis
     }
     // De 0 a 100: baja por lo que pesa en esta PC (hasta 50) y por lo que falta mejorar (hasta 40). No es una medida de velocidad.
     public static int Tune(int points, int missing) { return 100 - Math.Min(50, 5 * points) - Math.Min(40, 4 * missing); }
-    private static string[] Features(string id, string group, int level) { return new[] { "aj", "aj:" + id, "aj-grupo:" + group, "aj-carga:" + group + "/" + level }; }
-    // La IA aprende de cada plan: qué dejaste marcado, qué sacaste y qué deshiciste. Va aparte de lo que aprende de las sugerencias.
-    public static void Learn(string folder, IEnumerable<PlanItem> tweaks, ICollection<string> accepted, int level) { LocalAI.Learn(folder, "Optimizar", model => { foreach (PlanItem one in tweaks) Suggester.Teach(model, Features(one.Id, one.Group, level), accepted.Contains(one.Id)); }); }
 
     // El análisis completo: cómo está la PC, qué conviene cambiar y qué no puede arreglar un ajuste.
     public static SystemAnalysis Read(string folder, List<StartupEntry> startup, Action<string> says)
@@ -171,13 +168,13 @@ public sealed class SystemAnalysis
     }
     public static SystemAnalysis Judge(string folder, List<StartupEntry> startup, List<TweakState> tweaks, SystemFacts facts, string[] family)
     {
-        SystemLoad load = SystemLoad.Of(facts); var memory = new Memory_(folder); List<string> refused = Memory_.Texts(memory.Read(), "Rechazados"); Hashtable settings = Data.Read(Path.Combine(folder, "ajustes.json")), model = LocalAI.Read(folder, "Optimizar"); Func<string, bool> on = name => settings[name] is bool && (bool)settings[name];
-        double seen = model == null ? 0 : LocalAI.Number(model["Ejemplos"]); var made = new SystemAnalysis { Facts = facts, Load = load, Tweaks = tweaks, Installed = LocalAI.Installed(folder), WithAI = seen >= LocalAI.Least }; List<PlanItem> plan = made.Plan;
+        SystemLoad load = SystemLoad.Of(facts); var memory = new Memory_(folder); List<string> refused = Memory_.Texts(memory.Read(), "Rechazados"); Hashtable settings = Data.Read(Path.Combine(folder, "ajustes.json")); Func<string, bool> on = name => settings[name] is bool && (bool)settings[name];
+        var made = new SystemAnalysis { Facts = facts, Load = load, Tweaks = tweaks }; List<PlanItem> plan = made.Plan;
         foreach (TweakState one in tweaks)
         {
             double score = ScoreOf(one.Id, one.Group, one.State, facts, load.Level); if (score == 0) continue;
-            // Lo que deshiciste o dejaste sin marcar baja; lo que aceptás, sube. Cuantas más decisiones tuyas vio, más pesa su opinión, hasta un 40 %.
-            if (made.WithAI) { double weight = Math.Min(0.4, seen / 60); score = (1 - weight) * score + 100 * weight * Suggester.Chance(model, Features(one.Id, one.Group, load.Level)); } if (score >= 45) plan.Add(new PlanItem { Kind = "Ajuste", Id = one.Id, Group = one.Group, Name = one.Name, Cost = one.Cost, Admin = one.Admin, Score = (int)Math.Round(score), Marked = score >= 60 });
+            // Lo que deshiciste se sigue ofreciendo, pero sin marcar.
+            if (score >= 45) plan.Add(new PlanItem { Kind = "Ajuste", Id = one.Id, Group = one.Group, Name = one.Name, Cost = one.Cost, Admin = one.Admin, Score = (int)Math.Round(score), Marked = score >= 60 && !refused.Contains(one.Id) });
         }
         made.Plan = plan = Order.Stable(plan, (a, b) => b.Score.CompareTo(a.Score)); Func<string, string, string, string, int, bool, PlanItem> own = (kind, id, name, cost, score, marked) => new PlanItem { Kind = kind, Id = id, Group = "Segundo plano", Name = name, Cost = cost, Score = score, Marked = marked && !refused.Contains(id) };
         if (!on("DormirFondo")) plan.Insert(0, own("Dormir", "dormir", "Dormir lo que no uso", "Los programas sin ventana a la vista trabajan al mínimo, sin cerrarse. Al abrirlos se despiertan.", 90, true));
@@ -197,12 +194,11 @@ public sealed class SystemAnalysis
         var some = new List<TweakState>(); if (made == null || now == null) return some; List<PlanItem> plan = made.Plan.FindAll(one => one.Kind == "Ajuste" && one.Marked && !refused.Contains(one.Id)); foreach (PlanItem one in plan) { TweakState state = now.Find(x => x.Id == one.Id); if (state != null && state.State != "Bien") some.Add(state); } return some;
     }
 
-    // Aplica lo elegido del plan. plan es todo lo que se ofreció, para que la IA aprenda también de lo que no quisiste.
+    // Aplica lo elegido del plan. plan es todo lo que se ofreció.
     public static List<TweakResult> Apply(string folder, List<PlanItem> plan, ICollection<string> ids, int level, Action<string> says, Tweaker with = null)
     {
         List<PlanItem> tweaks = plan.FindAll(one => one.Kind == "Ajuste"); var done = new List<TweakResult>(); List<string> chosen = tweaks.FindAll(one => ids.Contains(one.Id)).ConvertAll(one => one.Id); if (chosen.Count > 0) done.AddRange((with ?? new Tweaker(folder)).Apply(chosen, says)); done.AddRange(SwitchOff(folder, plan.FindAll(one => one.Kind == "Arranque" && ids.Contains(one.Id)).ConvertAll(one => one.Start)));
-        // Si no diste permiso no es un rechazo: solo cuenta lo que se llegó a hacer.
-        if (done.Exists(one => one.Ok)) Learn(folder, tweaks, ids, level); return done;
+        return done;
     }
     internal static List<TweakResult> SwitchOff(string folder, List<StartupEntry> items) { var done = new List<TweakResult>(); if (items.Count == 0) return done; string[] errors = Startup.Switch(folder, items, false); for (int i = 0; i < items.Count; i++) done.Add(new TweakResult { Name = items[i].Name, Why = errors[i] ?? "" }); return done; }
 }

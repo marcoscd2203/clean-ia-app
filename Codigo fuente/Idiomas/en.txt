@@ -12146,7 +12146,7 @@ es> {0} archivos estaban en uso. Cerrá la aplicación y volvé a restaurar: la 
 en> {0} files were in use. Close the app and restore again: the copy is still in quarantine.
 
 es> Modo autónomo activo · última limpieza automática: {0}
-en> Autopilot on · last automatic cleaning: {0}
+en> Autonomous mode on · last automatic cleanup: {0}
 
 es> Modo autónomo apagado · última limpieza completa: {0}
 en> Autopilot off · last full cleaning: {0}
@@ -12490,9 +12490,6 @@ en>  apps open.
 
 es>  Omití {0}
 en>  I skipped {0}
-
-es>  · la IA estima {0} % de que lo aceptes
-en>  · the AI estimates a {0} % chance you'll accept it
 
 es> Buscando restos…
 en> Looking for leftovers…
@@ -14135,15 +14132,6 @@ en> The recommended settings are already in place. I can still lighten what's ru
 es> Marqué lo que te conviene. No toco la Microsoft Store, tus programas, Defender ni las actualizaciones. Todo se puede deshacer.
 en> I checked what's best for you. I don't touch the Microsoft Store, your programs, Defender or updates. Everything can be undone.
 
-es> La IA ya tuvo en cuenta lo que elegiste antes.
-en> The AI already took into account what you chose before.
-
-es> La IA aprende de lo que dejes marcado.
-en> The AI learns from what you leave checked.
-
-es> Si instalás la IA local en Ajustes, aprende de lo que elijas.
-en> If you install the local AI in Settings, it learns from what you choose.
-
 es> Encontré {0} mejoras para tu PC
 en> I found {0} improvements for your PC
 
@@ -14494,15 +14482,6 @@ en> NitroSweep {0} · data is stored in {1}
 
 es> Tenés la versión {0}. Las versiones nuevas se publican en GitHub.
 en> You have version {0}. New versions are published on GitHub.
-
-es> Activa: aprendió de {0} decisiones tuyas.
-en> On: it learned from {0} of your decisions.
-
-es> Instalada, aprendiendo: le faltan {0} decisiones tuyas para empezar a opinar.
-en> Installed, learning: it needs {0} more of your decisions before it starts giving opinions.
-
-es> Ordena las sugerencias, se adelanta si el disco se va a llenar y limpia cuando no usás la compu. Ocupa {0}.
-en> It sorts the suggestions, gets ahead if the disk is going to fill up and cleans when you're not using the computer. It takes up {0}.
 
 es> Novedades de la versión {0}
 en> What's new in version {0}
@@ -16732,3 +16711,9 @@ en>  It also happens when downloading: that is fixed in the router, with the QoS
 
 es> Cuando algo sube archivos, internet tarda más en contestar: se traban los juegos y las llamadas. Un límite de subida a la nube y a las copias lo evita.{0}
 en> When something uploads files, the internet takes longer to answer: games and calls stutter. An upload limit on the cloud and backups prevents it.{0}
+
+es> Elijo qué programas sin ventana a la vista conviene dormir: trabajan al mínimo y se despiertan al abrirlos. Funciona mientras esté abierta o en la bandeja.
+en> I choose which programs with no visible window should sleep: they run at a minimum and wake up when you open them. It works while I am open or in the tray.
+
+es> Los elijo según cuáles despertás seguido, sin mandar nada afuera.
+en> I choose them by which ones you often wake up, without sending anything out.

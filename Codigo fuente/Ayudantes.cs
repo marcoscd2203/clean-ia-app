@@ -4523,7 +4523,7 @@ public static class Sleeper
         windows = windowsFolder; file = stateFile;
     }
 
-    // Lo que la IA necesita para aprender: a quién hubo que despertar enseguida, quién se puso a trabajar y quién durmió horas sin que lo extrañaran.
+    // Para elegir mejor la próxima vez: a quién hubo que despertar enseguida, quién se puso a trabajar y quién durmió horas sin que lo extrañaran.
     private static HashSet<string> avoid = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     private static readonly Dictionary<string, DateTime> still = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
     private static readonly List<string> notes = new List<string>();

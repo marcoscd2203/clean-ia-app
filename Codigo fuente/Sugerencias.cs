@@ -20,7 +20,7 @@ public sealed class Suggester
         new[] { "modelos", "Modelos de IA sin usar" }, new[] { "duplicados", "Archivos duplicados" }, new[] { "parecidas", "Fotos parecidas" }, new[] { "videos", "Videos repetidos" }, new[] { "modelos-dup", "Modelos repetidos" }, new[] { "modelos-comfy", "Modelos de ComfyUI sin usar" }, new[] { "entornos", "Entornos de Python sin usar" },
         new[] { "proyectos", "Proyectos de programación viejos" }, new[] { "capturas", "Capturas de pantalla viejas" }, new[] { "comprimidos", "Comprimidos ya descomprimidos" }, new[] { "emuladores", "Android y Gradle sin usar" },
         new[] { "instaladores", "Instaladores viejos" }, new[] { "grandes", "Archivos grandes sin usar" }, new[] { "restos", "Restos de programas" } };
-    private const long KB = 1024, MB = 1024 * KB, GB = 1024 * MB; private const int MinExamples = 8;
+    private const long KB = 1024, MB = 1024 * KB, GB = 1024 * MB;
     private static readonly string[] media = { ".jpg", ".jpeg", ".png", ".heic", ".heif", ".webp", ".bmp", ".gif", ".tif", ".tiff", ".raw", ".cr2", ".nef", ".arw", ".dng", ".mp4", ".mov", ".mkv", ".avi", ".webm", ".m4v", ".wmv", ".mpg", ".mpeg", ".3gp", ".mts", ".m2ts" };
     private static readonly string[] models = { ".safetensors", ".ckpt", ".gguf", ".pt", ".pth", ".bin", ".onnx", ".sft" };
     private static readonly string[] projectFolders = { "node_modules", ".git", ".venv", "venv", "env", "site-packages", "AppData", "$RECYCLE.BIN", "System Volume Information", "LimpiadorIA.Cuarentena" };
@@ -31,7 +31,7 @@ public sealed class Suggester
         new[] { "node", "Node.js", "npm install (o pnpm/yarn install)", "node_modules", ".next", ".nuxt", ".parcel-cache", ".turbo", ".svelte-kit", ".angular" }, new[] { "rust", "Rust", "cargo build", "target" }, new[] { "maven", "Java (Maven)", "mvn package", "target" },
         new[] { "gradle", "Java o Android (Gradle)", "gradle build", "build", ".gradle" }, new[] { "dotnet", ".NET", "dotnet build", "bin", "obj" }, new[] { "python", "Python", "se vuelve a crear al usarlo", ".tox", ".mypy_cache", ".pytest_cache", ".ruff_cache", "build" } };
 
-    private readonly Cleaner on; private readonly string folder; private readonly int unused; private Hashtable learned, model; private readonly List<Suggestion> list = new List<Suggestion>();
+    private readonly Cleaner on; private readonly string folder; private readonly int unused; private Hashtable learned; private readonly List<Suggestion> list = new List<Suggestion>();
     public Suggester(string folder) { this.folder = folder; on = new Cleaner(folder); unused = on.settings["DiasSinUso"] == null ? 90 : (int)Data.Long(on.settings["DiasSinUso"]); Learned(); }
 
     // ---- Piezas
@@ -65,35 +65,14 @@ public sealed class Suggester
         int days = Whole(Since(last)), from = category == "comprimidos" ? 14 : category == "instaladores" ? 30 : category == "emuladores" ? 7 : category == "duplicados" || category == "modelos-dup" || category == "restos" || category == "parecidas" || category == "videos" ? 0 : unused; string id = paths[0].ToLowerInvariant();
         // Cuanto más tiempo pasó desde el umbral de la categoría, más seguro es sugerirlo. Se redondea antes de sumar, como el motor.
         double score = points + Math.Min(20, Math.Max(0, Whole((days - from) / 6.0))); if (bytes >= GB) score += 5; score += Math.Min(10, 3 * Count("Aceptaciones", category)); score -= 20 * Count("Rechazos", id);
-        // La IA local: con suficientes decisiones tuyas, mezcla su predicción con las reglas.
-        if (model != null && Data.Long(model["Ejemplos"]) >= MinExamples) { double chance = Chance(model, Features(category, id, paths[0], bytes, days)); score = 0.6 * score + 40 * chance; reason += " · la IA estima " + Whole(100 * chance) + " % de que lo aceptes"; }
         int final = Math.Max(0, Math.Min(100, Whole(score))); var made = new Suggestion { Id = id, Category = category, Name = name, Paths = paths, Bytes = bytes, LastUse = last, Days = days, Reason = reason, Score = final, Confidence = final >= 75 ? "Alta" : final >= 50 ? "Media" : "Baja" }; list.Add(made); return made;
     }
 
     // ---- Lo que aprendió de tus decisiones
 
     private string LearnFile { get { return Path.Combine(folder, "aprendizaje.json"); } }
-    private string ModelFile { get { return Path.Combine(folder, "ia", "modelo.json"); } }
-    private void Learned() { learned = Data.Read(LearnFile); model = File.Exists(ModelFile) ? Data.Read(ModelFile) : null; if (model != null && !(model["Pesos"] is Hashtable)) model = null; }
+    private void Learned() { learned = Data.Read(LearnFile); }
     private int Count(string group, string key) { var table = learned[group] as Hashtable; return table == null ? 0 : (int)Data.Long(table[key]); }
-    private static double Number(object value) { return value == null ? 0 : Convert.ToDouble(value, CultureInfo.InvariantCulture); }
-    private static string[] Features(string category, string id, string path, long bytes, int days)
-    {
-        string ext = Path.GetExtension(path).ToLowerInvariant(), parent = Path.GetDirectoryName(path.TrimEnd('\\')), age = days < 30 ? "mes" : days < 90 ? "trimestre" : days < 365 ? "año" : "viejo"; var all = new List<string> { "sesgo", "cat:" + category, "ext:" + (ext.Length > 0 ? ext : "carpeta") };
-        if (!string.IsNullOrEmpty(parent)) { string[] part = parent.ToLowerInvariant().Split(new[] { '\\' }, StringSplitOptions.RemoveEmptyEntries); all.Add("dir:" + (part.Length > 0 ? part[part.Length - 1] : "")); if (part.Length >= 4) all.Add("raiz:" + string.Join("\\", part, 0, 4)); }
-        all.Add("tam:" + (bytes <= 0 ? 0 : (int)Math.Floor(Math.Log(bytes / (double)MB + 1, 4)))); all.Add("edad:" + age); all.Add("cat-edad:" + category + "/" + age); return all.ToArray();
-    }
-    internal static double Chance(Hashtable model, string[] features) { double sum = 0; var weights = (Hashtable)model["Pesos"]; foreach (string one in features) sum += Number(weights[one]); return 1 / (1 + Math.Exp(-sum)); }
-
-    // Un paso de aprendizaje por decisión: grande en lo nuevo y chico en lo que ya vio muchas veces. Olvida de a poco lo viejo.
-    internal static void Teach(Hashtable model, string[] features, bool accepted)
-    {
-        double gap = (accepted ? 1 : 0) - Chance(model, features); Hashtable weights = (Hashtable)model["Pesos"], steps = model["Pasos"] as Hashtable; if (steps == null) model["Pasos"] = steps = new Hashtable(StringComparer.CurrentCultureIgnoreCase);
-        foreach (string one in features) { double seen = Math.Round(Number(steps[one]) + gap * gap, 3); steps[one] = seen; weights[one] = Math.Round(Number(weights[one]) * 0.995 + 0.6 / Math.Sqrt(0.5 + seen) * gap, 4); }
-        model["Ejemplos"] = Data.Long(model["Ejemplos"]) + 1; if (weights.Count <= 500) return;
-        // Que el archivo no crezca sin límite: quedan los 400 rasgos de más peso.
-        var keys = new List<string>(); foreach (object one in weights.Keys) keys.Add((string)one); keys.Sort((a, b) => Math.Abs(Number(weights[b])).CompareTo(Math.Abs(Number(weights[a])))); foreach (string one in keys.GetRange(400, keys.Count - 400)) { weights.Remove(one); steps.Remove(one); }
-    }
     private static Hashtable Table(Hashtable of, string name) { var table = of[name] as Hashtable; if (table == null) of[name] = table = new Hashtable(StringComparer.CurrentCultureIgnoreCase); return table; }
 
     public static void Decide(string folder, List<Suggestion> some, bool accepted)
@@ -103,8 +82,6 @@ public sealed class Suggester
             Hashtable all = old as Hashtable ?? new Hashtable(StringComparer.CurrentCultureIgnoreCase), table = Table(all, accepted ? "Aceptaciones" : "Rechazos"); Table(all, "Aceptaciones"); Table(all, "Rechazos"); Table(all, "Promociones");
             foreach (Suggestion one in some) { string key = accepted ? one.Category : one.Id; table[key] = Data.Long(table[key]) + 1; } return all;
         });
-        string file = Path.Combine(folder, "ia", "modelo.json"); if (!File.Exists(file)) return;
-        Data.Update(file, old => { Hashtable all = old as Hashtable ?? new Hashtable(StringComparer.CurrentCultureIgnoreCase); Table(all, "Pesos"); foreach (Suggestion one in some) Teach(all, Features(one.Category, one.Id, one.Paths[0], one.Bytes, one.Days), accepted); return all; });
     }
 
     // ---- Buscar
@@ -415,12 +392,12 @@ public sealed class Suggester
         {
             if (says != null) says("Leyendo " + files.Count + " videos… " + ++at); string mark = one.Length + "|" + one.LastWriteTimeUtc.Ticks; var info = old[one.FullName] as Hashtable;
             // El que no se pudo leer se vuelve a probar otro día: quizás instalaste el códec que faltaba.
-            if (info == null || info["Marca"] as string != mark || (Number(info["Segundos"]) == 0 && info["Leido"] as string != today))
+            if (info == null || info["Marca"] as string != mark || (Read_.Number(info["Segundos"]) == 0 && info["Leido"] as string != today))
             {
                 info = new Hashtable(StringComparer.CurrentCultureIgnoreCase); try { VideoReader.Info read = VideoReader.Read(one.FullName); info["Segundos"] = read.Seconds; info["Ancho"] = read.Wide; info["Alto"] = read.High; } catch (Exception) { info["Segundos"] = 0; info["Leido"] = today; } info["Marca"] = mark;
             }
             // Sin códec, dañado o de menos de 3 segundos: no se compara.
-            saved[one.FullName] = info; double seconds = Number(info["Segundos"]); if (seconds >= 3) some.Add(new Film { File = one, Seconds = seconds, Wide = (int)Data.Long(info["Ancho"]), High = (int)Data.Long(info["Alto"]) }); else if (seconds == 0) made.Unread++;
+            saved[one.FullName] = info; double seconds = Read_.Number(info["Segundos"]); if (seconds >= 3) some.Add(new Film { File = one, Seconds = seconds, Wide = (int)Data.Long(info["Ancho"]), High = (int)Data.Long(info["Alto"]) }); else if (seconds == 0) made.Unread++;
         }
         // Es solo para no leerlos de nuevo: si estaba dañado, se empieza otro.
         try { Data.Update(file, was => saved); } catch (FormatException) { File.Delete(file); Data.Update(file, was => saved); } if (says != null) says("Comparando los que duran lo mismo…");

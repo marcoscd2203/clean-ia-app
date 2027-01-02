@@ -34,16 +34,20 @@ Describe 'Dormir lo que no se usa' {
     BeforeEach { Clear-Data }
     It 'decide y aprende igual que el motor' {
         $names = 'chrome', 'Actualizador-update', 'searchhost', 'olk', 'greenshot', 'zorzal'
-        foreach ($ai in $false, $true) {
-            if ($ai) { New-AI; foreach ($i in 1..6) { $notes = @('descanso|zorzal|C:\Program Files\Z\zorzal.exe', 'uso|chrome|C:\x\chrome.exe', 'descanso|olk|C:\Users\x\AppData\Local\olk.exe'); Register-SleepNotes $notes 1 }; $mine = Get-Content $aiModelFile -Raw; New-AI; foreach ($i in 1..6) { [SleepAI]::Learn($dataFolder, $notes, 1) }
-                $a = (Get-Table $mine)['Dormir']; $b = (Get-Table (Get-Content $aiModelFile -Raw))['Dormir']; $b['Ejemplos'] | Should -Be $a['Ejemplos']; foreach ($part in 'Pesos', 'Veces') { foreach ($key in $a[$part].Keys) { $b[$part][$key] | Should -Be $a[$part][$key] -Because $key } } }
-            foreach ($name in $names) { $old = Get-SleepDecision $name "C:\Program Files\Z\$name.exe" (Get-SleepModel) (Get-Settings) 1; $new = [SleepAI]::Decide($name, "C:\Program Files\Z\$name.exe", [LocalAI]::Read($dataFolder, 'Dormir'), @{ }, 1); "$($new.Sleep) $($new.Score) $($new.Why)" | Should -Be "$($old.Dormir) $($old.Puntaje) $($old.Motivo)" -Because $name }
+        foreach ($seen in $false, $true) {
+            if ($seen) {
+                New-AI; $notes = @('descanso|zorzal|C:\Program Files\Z\zorzal.exe', 'uso|chrome|C:\x\chrome.exe', 'descanso|olk|C:\Users\x\AppData\Local\olk.exe'); foreach ($i in 1..6) { Register-SleepNotes $notes 1; [SleepHabit]::Learn($dataFolder, $notes, 1) }
+                $a = (Get-Table (Get-Content $aiModelFile -Raw)); $b = [SleepHabit]::Read($dataFolder); $a['Dormir']['Veces'].Count | Should -Be 12; foreach ($key in $a['Dormir']['Veces'].Keys) { $b[$key] | Should -Be $a['Dormir']['Veces'][$key] -Because $key }
+                # El motor viejo además mezclaba un modelo propio, que ya no está: acá se compara solo la cuenta.
+                $a['Dormir']['Ejemplos'] = 0; Write-Json $aiModelFile $a
+            }
+            foreach ($name in $names) { $old = Get-SleepDecision $name "C:\Program Files\Z\$name.exe" (Get-SleepModel) (Get-Settings) 1; $new = [SleepHabit]::Decide($name, [SleepHabit]::Read($dataFolder), @{ }, 1); "$($new.Sleep) $($new.Score) $($new.Why)" | Should -Be "$($old.Dormir) $($old.Puntaje) $($old.Motivo)" -Because $name }
         }
-        [SleepAI]::Decide('zorzal', 'x', $null, @{ DormirNo = @('Zorzal') }, 1).Why | Should -Be 'Lo elegiste vos'
+        [SleepHabit]::Decide('zorzal', $null, @{ DormirNo = @('Zorzal') }, 1).Why | Should -Be 'Lo elegiste vos'
     }
     It 'dice de cada programa abierto lo mismo que el motor' {
-        $live = [ProcessBoard]::Measure(300, $false); $new = [SleepAI]::Report($dataFolder, $live); $old = @{}; foreach ($row in Get-ProcessReport 1) { $old[$row.Proceso] = $row }; $same = 0
-        foreach ($row in $new) { if ($old[$row.Name]) { $row.State | Should -Be $old[$row.Name].Estado -Because $row.Name; $same++ } }; $same | Should -BeGreaterThan 20; [SleepAI]::Total($new).WindowsBytes | Should -BeGreaterThan 50MB
+        $live = [ProcessBoard]::Measure(300, $false); $new = [SleepHabit]::Report($dataFolder, $live); $old = @{}; foreach ($row in Get-ProcessReport 1) { $old[$row.Proceso] = $row }; $same = 0
+        foreach ($row in $new) { if ($old[$row.Name]) { $row.State | Should -Be $old[$row.Name].Estado -Because $row.Name; $same++ } }; $same | Should -BeGreaterThan 20; [SleepHabit]::Total($new).WindowsBytes | Should -BeGreaterThan 50MB
     }
 }
 
@@ -145,20 +149,18 @@ Describe 'Análisis del sistema' {
         foreach ($change in $many) { $old, $new = New-Both $change; $a = Get-SystemLoad $old; $b = [SystemLoad]::Of($new); "$($b.Level) $($b.Name) $($b.Points) $($b.Reasons -join ';')" | Should -Be "$($a.Nivel) $($a.Nombre) $($a.Puntos) $($a.Motivos -join ';')"
             foreach ($one in $states) { foreach ($level in 0..2) { [SystemAnalysis]::ScoreOf($one.Id, $one.Grupo, $one.Estado, $new, $level) | Should -Be (Get-TweakScore $one $old $level) -Because "$($one.Id) $level" } } }
     }
-    It 'arma el mismo plan y los mismos consejos, también con lo que aprendió la IA' {
+    It 'arma el mismo plan y los mismos consejos' {
         Mock Get-Tweaks { $states }; Mock Get-SystemFacts { $script:old }; Mock Get-ModelFamily { }; Mock Get-PcProfile { @{} }
         $diary = @{ Dias = @{} }; foreach ($day in 1..3) { foreach ($i in 1..20) { Add-LoadSample $diary @(New-Live 'zorzal' 6.5) $true '' (Get-Date).AddDays(-$day) } }; Write-Json $loadFile $diary
         Write-Json $optimizerFile @{ Rechazados = @('dormir'); Muestras = @(1..3 | ForEach-Object { @{ Programas = @(@{ Nombre = 'gordo'; Titulo = 'Programa gordo'; Cpu = 0; Bytes = 900MB; Disco = 0 }, @{ Nombre = 'x'; Titulo = ''; Cpu = 12.5; Bytes = 0; Disco = 0 }) } }) }
         $start = New-Object 'Collections.Generic.List[StartupEntry]'; $begin = @(foreach ($row in @('a', $true, $false), @('b', $true, $true), @('c', $false, $false)) { $s = New-Object StartupEntry; $s.Id = $row[0]; $s.Name = $row[0]; $s.On = $true; $s.Spare = $row[1]; $s.Careful = $row[2]; $s.Reason = 'm'; $start.Add($s); [pscustomobject]@{ Id = $row[0]; Nombre = $row[0]; Encendido = $true; Sobra = $row[1]; Cuidado = $row[2]; Admin = $false; Motivo = 'm' } })
-        foreach ($ai in $false, $true) {
-            if ($ai) { New-AI; $plan = New-Object 'Collections.Generic.List[PlanItem]'; foreach ($one in $states) { $p = New-Object PlanItem; $p.Id = $one.Id; $p.Group = $one.Grupo; $plan.Add($p) }; $yes = [string[]]@('firewall', 'edge'); Register-TweakDecision $states $yes 2; $a = Get-Content $aiModelFile -Raw; New-AI; [SystemAnalysis]::Learn($dataFolder, $plan, $yes, 2); $x = (Get-Table $a)['Optimizar']['Pesos']; $y = (Get-Table (Get-Content $aiModelFile -Raw))['Optimizar']['Pesos']; foreach ($key in $x.Keys) { $y[$key] | Should -Be $x[$key] } }
-            foreach ($change in $many) {
-                $script:old, $new = New-Both $change; $a = Get-SystemAnalysis $begin; $b = [SystemAnalysis]::Judge($dataFolder, $start, $mine, $new, @())
-                "$($b.Score) $($b.WithAI) $($b.Installed)" | Should -Be "$($a.Puntaje) $($a.ConIA) $($a.Instalada)"; $b.Tips -join "`n" | Should -Be ($a.Consejos -join "`n")
-                # Entre dos con el mismo puntaje, el motor no garantiza cuál va primero.
-                @($b.Plan | ForEach-Object { "$($_.Kind)|$($_.Id)|$($_.Group)|$($_.Name)|$($_.Cost)|$($_.Admin)|$($_.Score)|$($_.Marked)" } | Sort-Object) -join "`n" | Should -Be (@($a.Plan | ForEach-Object { "$($_.Tipo)|$($_.Id)|$($_.Grupo)|$($_.Nombre)|$($_.Costo)|$($_.Admin)|$($_.Puntaje)|$($_.Marcado)" } | Sort-Object) -join "`n"); @($b.Plan.Score) -join ' ' | Should -Be (@($a.Plan.Puntaje) -join ' ')
-            }
+        foreach ($change in $many) {
+            $script:old, $new = New-Both $change; $a = Get-SystemAnalysis $begin; $b = [SystemAnalysis]::Judge($dataFolder, $start, $mine, $new, @())
+            $b.Score | Should -Be $a.Puntaje; $b.Tips -join "`n" | Should -Be ($a.Consejos -join "`n")
+            # Entre dos con el mismo puntaje, el motor no garantiza cuál va primero.
+            @($b.Plan | ForEach-Object { "$($_.Kind)|$($_.Id)|$($_.Group)|$($_.Name)|$($_.Cost)|$($_.Admin)|$($_.Score)|$($_.Marked)" } | Sort-Object) -join "`n" | Should -Be (@($a.Plan | ForEach-Object { "$($_.Tipo)|$($_.Id)|$($_.Grupo)|$($_.Nombre)|$($_.Costo)|$($_.Admin)|$($_.Puntaje)|$($_.Marcado)" } | Sort-Object) -join "`n"); @($b.Plan.Score) -join ' ' | Should -Be (@($a.Plan.Puntaje) -join ' ')
         }
+        $mine[0].State = 'Recomendado'; $script:old, $new = New-Both @{}; $is = { @([SystemAnalysis]::Judge($dataFolder, $start, $mine, $new, @()).Plan | Where-Object Id -eq $mine[0].Id)[0].Marked }; if ([SystemAnalysis]::ScoreOf($mine[0].Id, $mine[0].Group, 'Recomendado', $new, 0) -gt 0) { & $is | Should -BeTrue; Write-Json $optimizerFile @{ Rechazados = @($mine[0].Id) }; & $is | Should -BeFalse -Because 'lo que deshiciste no vuelve marcado' }
     }
     It 'los recomendados son los que convienen y faltan, sin lo que deshiciste ni lo que no es de Windows' {
         $made = New-Object SystemAnalysis; $now = New-Object 'Collections.Generic.List[TweakState]'
@@ -199,7 +201,7 @@ Describe 'Aligerar la PC, midiendo' {
     BeforeAll {
         function script:Room($id, $mb, $unused = 0, $rebounds = 0) { $r = New-Object 'Sleeper+Room'; $r.Id = $id; $r.Bytes = $mb * 1MB; $r.Unused = $unused; $r.Rebounds = $rebounds; $r }
         function script:Pick([object[]]$rooms, [long]$need) { $list = New-Object 'Collections.Generic.List[Sleeper+Room]'; foreach ($r in $rooms) { $list.Add($r) }; (@([Sleeper]::Choose($list, $need)) | ForEach-Object { $_.Id }) -join ',' }
-        function script:Weight([long]$free, [double]$cpu) { $w = New-Object 'SleepAI+Weight'; $w.Free = $free; $w.Cpu = $cpu; $w }
+        function script:Weight([long]$free, [double]$cpu) { $w = New-Object 'SleepHabit+Weight'; $w.Free = $free; $w.Cpu = $cpu; $w }
         function script:Light([object[]]$weights) {
             $dir = Join-Path $TestDrive ([guid]::NewGuid().ToString('N')); [void][IO.Directory]::CreateDirectory($dir); $script:swept = New-Object Collections.ArrayList; $script:queue = New-Object Collections.Queue; foreach ($w in $weights) { $queue.Enqueue($w) }
             $by = New-Object Lighter $dir; $by.Weigh = { $script:queue.Dequeue() }; $by.Sweep = { param($m, $t) [void]$script:swept.Add("$m/$t"); 1 }; $by.Close = { 0 }; $by.Pause = { }; $script:where = $dir; $by

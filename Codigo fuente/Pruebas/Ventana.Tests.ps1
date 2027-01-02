@@ -160,11 +160,10 @@ Describe 'Sugerencias en C#' {
     }
     It 'sugiere lo mismo que el motor y respeta «Nunca tocar»' { $copy.Count | Should -Be 1; $copy[0].Paths[0] | Should -Be "$look\foto - copia.jpg"; (& $mine) | Should -Be (& $theirs) }
     It 'aprende igual que el motor' {
-        [void][IO.Directory]::CreateDirectory($aiFolder); Write-Json $aiModelFile @{ Pesos = @{}; Ejemplos = 0 }
         $old = @(Get-Suggestions (Get-Settings) $null); $new = New-Object 'Collections.Generic.List[Suggestion]'; foreach ($one in $old) { $new.Add(@((New-Object Suggester $box).Find($null) | Where-Object { $_.Id -eq $one.Id })[0]) }
-        foreach ($i in 1..5) { Register-Decision $old $true }; Register-Decision @($old[0]) $false; $a = Read-Json $aiModelFile @{}; $said = [string](& $theirs); $learnt = Read-Json $learningFile @{}
-        Remove-Item -LiteralPath $learningFile; Write-Json $aiModelFile @{ Pesos = @{}; Ejemplos = 0 }; foreach ($i in 1..5) { [Suggester]::Decide($box, $new, $true) }; $one = New-Object 'Collections.Generic.List[Suggestion]'; $one.Add($new[0]); [Suggester]::Decide($box, $one, $false); $b = Read-Json $aiModelFile @{}
-        [int]$b.Ejemplos | Should -Be ([int]$a.Ejemplos); foreach ($key in $a.Pesos.Keys) { [Math]::Round([double]$b.Pesos[$key], 4) | Should -Be ([Math]::Round([double]$a.Pesos[$key], 4)) }; (& $mine) | Should -Be $said; ($said -match 'la IA estima') | Should -BeTrue
+        foreach ($i in 1..5) { Register-Decision $old $true }; Register-Decision @($old[0]) $false; $said = [string](& $theirs); $learnt = Read-Json $learningFile @{}
+        Remove-Item -LiteralPath $learningFile; foreach ($i in 1..5) { [Suggester]::Decide($box, $new, $true) }; $one = New-Object 'Collections.Generic.List[Suggestion]'; $one.Add($new[0]); [Suggester]::Decide($box, $one, $false)
+        (& $mine) | Should -Be $said; [IO.Directory]::Exists($aiFolder) | Should -BeFalse
         [int](Read-Json $learningFile @{}).Aceptaciones['duplicados'] | Should -Be ([int]$learnt.Aceptaciones['duplicados'])
     }
     It 'mueve a la cuarentena y se puede restaurar desde el motor' {

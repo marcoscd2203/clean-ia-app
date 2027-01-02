@@ -7,6 +7,7 @@
 - In Games I tell you what caused the stutters in your last session.
 - For your AI: which models and nodes a ComfyUI workflow is missing, and what to do when the queue ends. Cleaning goes on while it generates, without closing anything.
 - The assistant can also answer from your own PC, with an Ollama model. Gemini is still there as always.
+- I removed the local AI that learned from your decisions. Putting unused programs to sleep and cleaning early when the disk is filling up still work, with nothing to install.
 - New tools: repair Windows, verify your copies, get ready to reinstall Windows, technical report, audio dropouts, internet while the connection is busy, how much power it uses, and activity profiles.
 - Lighter: going through the whole app uses less than half the processor time.
 - Fixed: when removing "Previous Windows" or a program, I no longer change the permissions of other folders linked from there.

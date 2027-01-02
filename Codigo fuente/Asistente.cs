@@ -197,7 +197,7 @@ public static class Assistant
     public static string Fresh(string folder, AskData data)
     {
         SystemFacts facts = null; SystemLoad load = null; MemoryUse memory = null; List<ProgramRow> idle = null; try { facts = SystemFacts.Read(folder, data.Starts, null, null); load = SystemLoad.Of(facts); } catch (Exception) { } try { memory = MemoryUse.Read(6); } catch (Exception) { }
-        if (data.Tweaks == null) try { data.Tweaks = new Tweaker(folder).States(); } catch (Exception) { } try { idle = SleepAI.Report(folder, ProcessBoard.Measure(1000, false)).FindAll(one => one.State == "Sin usar" && one.Choice != null && one.Choice.Sleep); } catch (Exception) { } return Context(folder, data, facts, load, memory, idle);
+        if (data.Tweaks == null) try { data.Tweaks = new Tweaker(folder).States(); } catch (Exception) { } try { idle = SleepHabit.Report(folder, ProcessBoard.Measure(1000, false)).FindAll(one => one.State == "Sin usar" && one.Choice != null && one.Choice.Sleep); } catch (Exception) { } return Context(folder, data, facts, load, memory, idle);
     }
 
     // ---- Revisiones: Gemini acompaña a las funciones de la app. No cambia nada: a lo sumo arma un plan que la persona revisa y confirma.
@@ -308,7 +308,7 @@ public static class Assistant
         if (has("Modo", "juego") && !on("ModoJuego")) made.Add(new AskItem { Kind = "Modo", Id = "juego", Group = "Juegos", Name = "Activar el modo juego", Note = "Al abrir un juego, lo demás trabaja al mínimo." + (on("Bandeja") ? "" : " Activa también el piloto automático, que limpia lo seguro.") }); return made;
     }
     public sealed class PlanDone { public List<CacheResult> Clean = new List<CacheResult>(); public List<Suggestion> Moved = new List<Suggestion>(); public long MovedBytes; public int Kept, Joined; public List<TweakResult> Changes = new List<TweakResult>(); public List<string> Failed = new List<string>(); public List<TweakState> Tweaks; public int Modes; }
-    // all: también lo que la persona destildó, para que la IA local aprenda.
+    // all: también lo que la persona destildó.
     public static PlanDone Run(string folder, List<AskItem> all, List<AskItem> chosen, int level, Action<string> says)
     {
         var made = new PlanDone(); List<CacheEntry> rows = chosen.Where(one => one.Kind == "Cache").Select(one => ((CacheRow)one.Source).Entry).ToList(); if (rows.Count > 0) made.Clean = new Cleaner(folder).Clean(rows, "Manual", says); List<Suggestion> ideas = chosen.Where(one => one.Kind == "Sugerencia").Select(one => (Suggestion)one.Source).ToList();

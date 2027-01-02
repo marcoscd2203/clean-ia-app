@@ -76,7 +76,7 @@ public sealed partial class MainWindow
         foreach (string one in uses) { useChecks[one] = Check_(one == "juegos" ? "Juegos" : one == "internet" ? "Internet" : "Oficina", "Small", true, on => { var some = new List<string>(); foreach (string use in uses) if (useChecks[use].Checked) some.Add(use); Put("Usos", some.ToArray()); tuneHead.Text = "Analizando de nuevo…"; RefreshTune(); }); useChecks[one].Name = one; }
         tuneAuto = Check_("Optimizar solo", "Small", false, on => AutoOptimize(on, false)); tuneSleep = Check_("Dormir lo que no uso", "Small", false, SetSleep); tuneClose = Check_("Cerrar lo que no uso", "Small", false, on => CloseUnused(on, false));
         foreach (ModernCheck one in new[] { useChecks["juegos"], useChecks["internet"], useChecks["oficina"], tuneAuto, tuneSleep, tuneClose }) { one.Margin = Pad(0, 3, 12, 0); usesFlow.Controls.Add(one); }
-        tips.SetToolTip(tuneAuto, "Una vez por día, cuando no usás la compu, analizo y aplico lo que no quita funciones."); tips.SetToolTip(tuneSleep, "La IA elige qué programas sin ventana a la vista conviene dormir: trabajan al mínimo y se despiertan al abrirlos. Funciona mientras esté abierta o en la bandeja."); tips.SetToolTip(tuneClose, "Cierro los programas sin ninguna ventana que no usás hace una semana. Nunca impresoras, la nube, descargas, juegos ni nada que tengas abierto."); tips.SetToolTip(tuneRing, "Baja por lo que pesa en esta PC y por lo que falta ajustar. No es una medida de velocidad.");
+        tips.SetToolTip(tuneAuto, "Una vez por día, cuando no usás la compu, analizo y aplico lo que no quita funciones."); tips.SetToolTip(tuneSleep, "Elijo qué programas sin ventana a la vista conviene dormir: trabajan al mínimo y se despiertan al abrirlos. Funciona mientras esté abierta o en la bandeja."); tips.SetToolTip(tuneClose, "Cierro los programas sin ninguna ventana que no usás hace una semana. Nunca impresoras, la nube, descargas, juegos ni nada que tengas abierto."); tips.SetToolTip(tuneRing, "Baja por lo que pesa en esta PC y por lo que falta ajustar. No es una medida de velocidad.");
         Maker.Stack(body, new Control[] { tuneHead, tuneWhy, usesFlow }); Maker.Stack(tuneCard, new Control[] { ringBox, tuneSide, body });
 
         // Lo que se pierde con cada ajuste se ve siempre, antes de marcarlo.
@@ -298,8 +298,8 @@ public sealed partial class MainWindow
         Do("Dejando los ajustes como estaban…", () =>
         {
             var by = new Tweaker(folder); List<TweakResult> done = by.Undo(ids, Say); List<TweakState> now = by.States(); List<string> back = done.FindAll(one => one.Ok).ConvertAll(one => one.Id);
-            // Lo que deshacés no lo vuelve a poner solo, y la IA lo aprende.
-            SystemAnalysis.Learn(folder, now.FindAll(one => back.Contains(one.Id)).ConvertAll(one => new PlanItem { Kind = "Ajuste", Id = one.Id, Group = one.Group }), new List<string>(), level); new Memory_(folder).Reject(back); return new object[] { done, now };
+            // Lo que deshacés no lo vuelve a poner solo, hasta que lo marques vos.
+            new Memory_(folder).Reject(back); return new object[] { done, now };
         }, made => TweaksDone((List<TweakResult>)made[0], (List<TweakState>)made[1], "dejé como estaba", "dejé como estaban"));
     }
 
@@ -314,7 +314,7 @@ public sealed partial class MainWindow
         SystemFacts facts = made.Facts; string load = Idioma.T(made.Load.Name), reasons = string.Join(", ", made.Load.Reasons.ConvertAll(one => Idioma.T(one)).ToArray());
         string text = facts.Windows + " · " + Idioma.T(Data.Size(facts.Ram) + " de memoria") + " · " + Idioma.T(facts.Cores + " hilos") + " · " + Idioma.T("Windows en " + (facts.Disk.Length > 0 ? facts.Disk : "disco") + " con " + facts.DiskFree + " % libre.") + "\n" + Idioma.T("Tu PC está " + load + ".").TrimEnd('.') + (reasons.Length > 0 ? ": " + reasons : "") + "."; foreach (string one in made.Tips) text += "\n•  " + Idioma.T(one);
         List<PlanItem> plan = made.Plan; if (plan.Count == 0) { if (Ask("Análisis de tu PC", text + "\n\n" + Idioma.T("Los ajustes que convienen ya están hechos. Igual puedo aligerar lo que está andando ahora."), "Aligerar ahora", "Cerrar", null, 620)) Lighten(false); return; }
-        text += "\n\n" + Idioma.T("Marqué lo que te conviene. No toco la Microsoft Store, tus programas, Defender ni las actualizaciones. Todo se puede deshacer.") + " " + Idioma.T(made.WithAI ? "La IA ya tuvo en cuenta lo que elegiste antes." : made.Installed ? "La IA aprende de lo que dejes marcado." : "Si instalás la IA local en Ajustes, aprende de lo que elijas.");
+        text += "\n\n" + Idioma.T("Marqué lo que te conviene. No toco la Microsoft Store, tus programas, Defender ni las actualizaciones. Todo se puede deshacer.");
         ModernList list = List_(new[] { "Mejora", "Para qué", "Qué se pierde" }, new[] { 290, 120, 410 }, -1, 0, Math.Min(6, plan.Count) + 2, 850); list.CheckBoxes = true; list.DetailColumn = 2; list.SmallImageList.ImageSize = new Size(1, S(42)); var chosen = new List<PlanItem>();
         foreach (PlanItem one in plan) { var row = new ListViewItem(one.Name) { Tag = one, Checked = one.Marked, ToolTipText = Tip(": ", one.Name, one.Cost) }; row.SubItems.Add(one.Group); row.SubItems.Add(one.Cost); list.Items.Add(row); }
         if (!Ask("Análisis de tu PC", text, "Optimizar ahora", "Cancelar", Picks(list, chosen), 900)) return; if (chosen.Count == 0) { statusText.Text = "No marcaste nada, así que no cambié nada."; return; } List<string> ids = chosen.ConvertAll(one => one.Id);
@@ -363,8 +363,8 @@ public sealed partial class MainWindow
     // Aprende de lo que pasó desde la última vez y le dice a Sleeper a quiénes dejar despiertos.
     private void SleepPlan(bool again)
     {
-        Fresh(); string[] notes = Sleeper.TakeNotes(); int band = SleepAI.Band(DateTime.Now); if (notes.Length > 0) SleepAI.Learn(folder, notes, band); if (again || notes.Length > 0 || sleepPlan == null || sleepBand != band) { sleepPlan = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase); sleepBand = band; } Hashtable model = null; bool read = false;
-        foreach (string one in Sleeper.Candidates()) { string[] part = one.Split(new[] { '|' }, 2); if (sleepPlan.ContainsKey(part[0])) continue; if (!read) { model = LocalAI.Read(folder, "Dormir"); read = true; } sleepPlan[part[0]] = SleepAI.Decide(part[0], part.Length > 1 ? part[1] : "", model, settings, band).Sleep; }
+        Fresh(); string[] notes = Sleeper.TakeNotes(); int band = SleepHabit.Band(DateTime.Now); if (notes.Length > 0) SleepHabit.Learn(folder, notes, band); if (again || notes.Length > 0 || sleepPlan == null || sleepBand != band) { sleepPlan = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase); sleepBand = band; } Hashtable times = null; bool read = false;
+        foreach (string one in Sleeper.Candidates()) { string[] part = one.Split(new[] { '|' }, 2); if (sleepPlan.ContainsKey(part[0])) continue; if (!read) { times = SleepHabit.Read(folder); read = true; } sleepPlan[part[0]] = SleepHabit.Decide(part[0], times, settings, band).Sleep; }
         var awake = new List<string>(); foreach (var one in sleepPlan) if (!one.Value) awake.Add(one.Key); try { awake.AddRange(Programs.ModelFamily()); } catch (Exception) { } Sleeper.Avoid(awake.ToArray());
     }
     // Al cerrar la ventana no queda nadie frenado.
@@ -397,7 +397,7 @@ public sealed partial class MainWindow
         {
             string text = "Una vez por día, con la compu enchufada y sin usar hace diez minutos, analizo memoria, procesos, arranque y ajustes, con prioridad baja.\n\nAplico sola nada más lo que no quita funciones: publicidad y sugerencias de Windows, grabación de juegos de fondo, trabajos y esperas de Windows que frenan la PC, y programas de arranque que ya no existen. Mientras tanto, duermo los programas que no estás usando: no se cierran, y se despiertan al abrirlos.\n\nCada dos minutos miro cómo está la carga. Si abrís algo pesado o queda poca memoria, aprieto más a lo que no usás; y si un programa de fondo carga la PC varios días seguidos, le pongo un límite que queda. Nunca toco Defender, las actualizaciones, la Microsoft Store ni cómo se ve Windows. Lo que necesita tu permiso te lo dejo anotado, salvo que tu Windows lo dé sin preguntar.\n\nTodo se puede deshacer, y lo que deshagas no lo vuelvo a poner.";
             if (!On("Bandeja")) text = Idioma.T(text) + "\n\n" + Idioma.T("También activo el piloto automático: me quedo en la bandeja y limpio lo seguro."); if (!asked && !Ask("Optimizar solo", text, "Activar", "Cancelar", null, 580)) { TuneShown(); return; }
-            LocalAI.Install(folder); Put("OptimizarSolo", true); if (!On("DormirFondo")) SetSleep(true); if (!On("Bandeja")) Pilot(true); statusText.Text = "Listo: optimizo sola cuando no uses la compu.";
+            Put("OptimizarSolo", true); if (!On("DormirFondo")) SetSleep(true); if (!On("Bandeja")) Pilot(true); statusText.Text = "Listo: optimizo sola cuando no uses la compu.";
         }
         else { Put("OptimizarSolo", false); new Memory_(folder).Reject(new List<string> { "solo" }); statusText.Text = "Ya no optimizo sola. Lo que cambié sigue igual: lo podés deshacer."; } SyncSleep(); TuneShown();
     }
@@ -417,14 +417,14 @@ public sealed partial class MainWindow
 
     // ---- Qué trabaja de fondo
 
-    private void ShowProcesses() { Do("Mirando qué trabaja de fondo…", () => { List<ProgramRow> found = SleepAI.Report(folder, ProcessBoard.Measure(3000, true)); return new object[] { found, SleepAI.Total(found) }; }, made => ProcessDialog((List<ProgramRow>)made[0], (SleepAI.Weight)made[1])); }
+    private void ShowProcesses() { Do("Mirando qué trabaja de fondo…", () => { List<ProgramRow> found = SleepHabit.Report(folder, ProcessBoard.Measure(3000, true)); return new object[] { found, SleepHabit.Total(found) }; }, made => ProcessDialog((List<ProgramRow>)made[0], (SleepHabit.Weight)made[1])); }
     private AppList IconRows(string[] names, int[] wide, int[] right, int fill, int rows, double width, int tall = 28)
     {
         var list = new AppList { Font = Font_("Body"), SmallFont = Font_("Small"), GlyphFont = Font_("IconBig"), Zoom = (float)scale, ShowItemToolTips = true, IconSide = tall > 30 ? 28 : 22, KeepGroups = true, DetailColumn = -1, FillColumn = fill }; for (int i = 0; i < names.Length; i++) { ColumnHeader column = list.Columns.Add(Idioma.T(names[i]), S(wide[i])); if (Array.IndexOf(right, i) >= 0) column.TextAlign = HorizontalAlignment.Right; }
         list.SmallImageList = new ImageList { ImageSize = new Size(1, S(tall > 30 ? tall : 30)) }; list.Size = new Size(S(width), S(Math.Min(380, 40 + 31 * Math.Max(1, rows)))); return list;
     }
     private static void SetIcons(AppList list, Dictionary<string, string> icons) { if (icons.Count == 0) return; var keys = new string[icons.Count]; var from = new string[icons.Count]; icons.Keys.CopyTo(keys, 0); for (int i = 0; i < keys.Length; i++) from[i] = icons[keys[i]] ?? ""; list.LoadIcons(keys, from, false); }
-    private void ProcessDialog(List<ProgramRow> programs, SleepAI.Weight load)
+    private void ProcessDialog(List<ProgramRow> programs, SleepHabit.Weight load)
     {
         AppList list = IconRows(new[] { "Programa", "Estado", "Por qué", "Procesador", "Memoria", "Disco", "Placa" }, new[] { 250, 160, 190, 92, 86, 92, 74 }, new[] { 3, 4, 5, 6 }, 0, 11, 960); list.CheckBoxes = true; var icons = new Dictionary<string, string>(); var groups = new Dictionary<string, ListViewGroup>();
         foreach (string[] one in new[] { new[] { "Abierto", "Programas abiertos" }, new[] { "Fondo", "En segundo plano" }, new[] { "Windows", "De Windows" } }) { groups[one[0]] = new ListViewGroup(one[0], Idioma.T(one[1])); list.Groups.Add(groups[one[0]]); }
@@ -437,12 +437,12 @@ public sealed partial class MainWindow
         // Lo que no se puede dormir no se deja marcar.
         list.ItemCheck += delegate(object sender, ItemCheckEventArgs e) { if (((ProgramRow)list.Items[e.Index].Tag).Choice == null) e.NewValue = e.CurrentValue; }; var picked = new Dictionary<string, bool>(); list.ItemChecked += delegate(object sender, ItemCheckedEventArgs e) { var one = (ProgramRow)e.Item.Tag; if (one.Choice != null && e.Item.ListView != null) picked[one.Name] = e.Item.Checked; };
         if (choices.Count == 0) { Ask("Qué trabaja de fondo", "Hay " + programs.Count + " programas en marcha y ninguno se puede dormir: los necesita Windows o trabajan a propósito.", "Entendido", "", list, 1010); return; } bool on = On("DormirFondo"); int asleep = programs.FindAll(one => one.State == "Dormido").Count;
-        string text = Idioma.T("Windows usa " + load.WindowsCpu.ToString("0.0") + " % del procesador y " + Data.Size(load.WindowsBytes) + " de memoria. Tus programas, " + load.YourCpu.ToString("0.0") + " % y " + Data.Size(load.YourBytes) + ". Quedan " + Data.Size(load.Free) + " disponibles.") + "\n" + Idioma.T("Marcados, los que conviene dormir cuando no los usás" + (on ? ": ahora duermen " + asleep : "") + ".") + " " + Idioma.T(LocalAI.Installed(folder) ? "La IA de la app elige y va aprendiendo de cómo los usás, sin mandar nada afuera." : "Si instalás la IA local en Ajustes, aprende de cómo los usás.") + " " + Idioma.T("Si cambiás uno, se respeta tu elección. Los de Windows y los que trabajan a propósito (descargas, copias, llamadas) no se tocan.");
+        string text = Idioma.T("Windows usa " + load.WindowsCpu.ToString("0.0") + " % del procesador y " + Data.Size(load.WindowsBytes) + " de memoria. Tus programas, " + load.YourCpu.ToString("0.0") + " % y " + Data.Size(load.YourBytes) + ". Quedan " + Data.Size(load.Free) + " disponibles.") + "\n" + Idioma.T("Marcados, los que conviene dormir cuando no los usás" + (on ? ": ahora duermen " + asleep : "") + ".") + " " + Idioma.T("Los elijo según cuáles despertás seguido, sin mandar nada afuera.") + " " + Idioma.T("Si cambiás uno, se respeta tu elección. Los de Windows y los que trabajan a propósito (descargas, copias, llamadas) no se tocan.");
         if (!Ask("Qué trabaja de fondo", text, on ? "Aligerar ahora" : "Dormir los marcados", "Cerrar", list, 1010)) return; Fresh(); List<string> yes = Memory_.Texts(settings, "DormirSi"), no = Memory_.Texts(settings, "DormirNo");
         foreach (ProgramRow one in choices) { bool now; if (!picked.TryGetValue(one.Name, out now) || now == one.Choice.Sleep) continue; yes.RemoveAll(x => Programs.Same(x, one.Name)); no.RemoveAll(x => Programs.Same(x, one.Name)); (now ? yes : no).Add(one.Name); } Put("DormirSi", yes.ToArray()); Put("DormirNo", no.ToArray());
         int before = Sleeper.Count; SetSleep(true);
         // Si durmió algo nuevo, se mide de nuevo: que el resultado se vea en números, no en una promesa.
-        if (Sleeper.Count > before) Quiet("carga", () => SleepAI.Total(SleepAI.Report(folder, ProcessBoard.Measure(3000, false))), now => { int count = Sleeper.Names.Length; statusText.Text = "Duermen " + count + One(count, " programa", " programas") + ". Procesador: de " + load.Cpu.ToString("0.0") + " a " + now.Cpu.ToString("0.0") + " %. Memoria disponible: de " + Data.Size(load.Free) + " a " + Data.Size(now.Free) + "."; });
+        if (Sleeper.Count > before) Quiet("carga", () => SleepHabit.Total(SleepHabit.Report(folder, ProcessBoard.Measure(3000, false))), now => { int count = Sleeper.Names.Length; statusText.Text = "Duermen " + count + One(count, " programa", " programas") + ". Procesador: de " + load.Cpu.ToString("0.0") + " a " + now.Cpu.ToString("0.0") + " %. Memoria disponible: de " + Data.Size(load.Free) + " a " + Data.Size(now.Free) + "."; });
     }
 
     // ---- Quitar procesos: los cierra y apaga todo lo que los vuelve a abrir
