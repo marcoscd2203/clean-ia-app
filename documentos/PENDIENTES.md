@@ -19,9 +19,9 @@ en [`TRASPASO.md`](TRASPASO.md).
 
 **Sumado por el usuario el 31/12: registro de versiones.** Que se pueda saber cuántas PC tienen el programa y cuántas están en la última versión. Plan: la app manda una vez por día, al Worker propio, un código al azar y su versión, nada más: ni nombre, ni usuario, ni dirección guardada. Hay que cambiar lo que promete el README («no manda datos», y la insignia), contarlo en «Qué trae» y dejar cómo apagarlo. El Worker lo pega el usuario en Cloudflare. Hasta que todas tengan esa versión, las viejas no se ven.
 
-**Plan grande pedido por el usuario el 2/1/2027 (35 puntos):** se le propuso repartirlo en 3.3 (base liviana), 3.4 (qué cambió y cómo volver), 3.5 (diagnóstico), 3.6 (IA y perfiles) y 3.7 (reparar y respaldar). Falta que lo apruebe; su lista pedía una sola actualización.
+**Plan grande pedido por el usuario el 2/1/2027 (35 puntos):** se le propuso repartirlo en 3.3 (base liviana), 3.4 (qué cambió y cómo volver), 3.5 (diagnóstico), 3.6 (IA y perfiles) y 3.7 (reparar y respaldar). El usuario lo quiso en una sola actualización, la 3.3.0: la lista vigente es `PLAN-3.3.0.md`, en la rama `claude/3.3.0`.
 
-**3.2.1 (2/1/2027, pedido del usuario): «Entendido» y métricas con motor propio.** Falta verlo en uso real:
+**3.2.1 (2/1/2027, pedido del usuario): «Entendido» y métricas con motor propio.** Publicada el 2/1/2027, 6:35. Falta verlo en uso real:
 - [ ] Las métricas en Resident Evil 4 (pantalla completa exclusiva), desde la primera partida y en ventana sin bordes.
 - [ ] Los FPS de la app contra los de otro contador, en el mismo juego.
 

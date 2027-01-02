@@ -372,7 +372,7 @@ usuarios. No hay forma de frenarlo después.
 - La espera la hace la versión instalada, no la nueva: el arreglo se nota recién en la actualización que sigue a la 2.10.1.
 - GitHub da 60 consultas por hora sin cuenta a cada conexión. Si se agotan, la app espera 15 minutos y vuelve a probar: pasó con la 2.10.1. Al probar, usar `gh` (con cuenta) y no `Invoke-RestMethod` a su API.
 
-### 3.2.1: «Entendido» y métricas con motor propio (2/1/2027)
+### 3.2.1: «Entendido» y métricas con motor propio (publicada el 2/1/2027, 6:35)
 
 - **«Entendido» en el cartel de Juegos:** `HideFixes` guarda en `ArreglosVistos` lo que faltaba. Vuelve solo si falta algo nuevo (`FixRow.News`); mientras tanto sigue en «Más».
 - **Por qué no se veían las métricas:** durante la primera medición de FPS (unos 6 minutos) `game` es null y el panel no se abría. Ahora `FpsMeter.Playing` y `PlayingPath` dicen qué juego se mide, y `PanelId`/`PanelPath` los usan.

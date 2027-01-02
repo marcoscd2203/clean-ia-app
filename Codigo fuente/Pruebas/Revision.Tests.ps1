@@ -221,7 +221,7 @@ Describe 'La revisión entera' {
         Write-Json $copyFile @{ Carpetas = @('C:\no'); Unidad = 'Q:\'; Serie = 'ZZZ'; Cada = 7; Ultima = (Get-Date).AddDays(-20).ToString('o') }; Write-Json $savesFile @{ Unidad = 'Q:\'; Lugares = @(@{ Nombre = 'J'; Ruta = 'C:\j' }); Ultima = (Get-Date).AddDays(-3).ToString('o') }
         $faults = New-Object 'Collections.Generic.List[string]'; $script:every = [Checkup]::Run($dataFolder, $null, [Action[Exception]] { param($e) $faults.Add("$e") })
         # Lo que se sumó después de la mudanza a C# no está en el motor viejo.
-        $script:rows = @($every | Where-Object { $_.Id -notin 'suspension', 'cambios' })
+        $script:rows = @($every | Where-Object { $_.Id -notin 'suspension', 'cambios', 'conflictos' })
         $script:old = @(Get-Diagnosis $null) + @(Get-ToolDiagnosis) + @(Get-CareDiagnosis) + @(Get-ExtraDiagnosis)
     }
     It 'da los mismos renglones en esta PC, sin fallas' { $faults -join "`n" | Should -Be ''; @($rows | ForEach-Object Id) | Should -Be @($old | ForEach-Object { $_.Id }) }

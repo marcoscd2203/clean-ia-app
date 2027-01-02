@@ -277,6 +277,19 @@ Describe 'La vida del SSD' {
     }
 }
 
+Describe 'Programas que se pisan' {
+    It 'avisa con dos que manejan lo mismo, no con uno' { [Clashes]::Judge([string[]]('FanControl', 'chrome')).Count | Should -Be 0; $c = [Clashes]::Judge([string[]]('FanControl', 'iCUE', 'chrome')); $c.Count | Should -Be 1; $c[0].Bad | Should -BeTrue; $c[0].Names -join ',' | Should -Be 'FanControl,iCUE' }
+    It 'Afterburner con RivaTuner es lo normal' { [Clashes]::Judge([string[]]('MSIAfterburner', 'RTSS', 'RTSSHooksLoader64', 'nvcontainer')).Count | Should -Be 0 }
+    It 'otro optimizador es un dato, no un problema' { $c = [Clashes]::Judge([string[]]('ProcessLasso')); $c.Count | Should -Be 1; $c[0].Bad | Should -BeFalse }
+}
+
+Describe 'Si un cambio empeoró' {
+    It 'vuelve atrás solo ese' {
+        $items = New-Object 'Collections.Generic.List[RestoreItem]'; $t = Get-Date; foreach ($n in 'A', 'B') { $x = New-Object RestoreItem; $x.Name = $n; $x.Id = $n; $x.Date = $t.ToString('o'); $items.Add($x) }; $c = New-Object DatedChange; $c.Name = 'B'; $c.Date = $t; $list = New-Object 'Collections.Generic.List[DatedChange]'; $list.Add($c)
+        (@([Restorer]::Of($items, $list)) | ForEach-Object Id) -join ',' | Should -Be 'B'; $c.Date = $t.AddHours(1); [Restorer]::Of($items, $list).Count | Should -Be 0
+    }
+}
+
 Describe 'Liberar una cantidad' {
     BeforeAll { function New-Plan([hashtable]$sizes) { $list = New-Object 'Collections.Generic.List[DeepItem]'; foreach ($key in $sizes.Keys) { $x = New-Object DeepItem; $x.Id = $key; $x.Name = $key; $x.Bytes = [long]($sizes[$key] * 1GB); $list.Add($x) }; , $list }; function Get-On($plan) { (@($plan | Where-Object On | ForEach-Object Id) | Sort-Object) -join ',' } }
     It 'elige lo que llega con lo que menos sobra' { $p = New-Plan @{ a = 20; b = 6; c = 4.5; d = 3 }; [DeepClean]::Choose($p, [string[]]('a', 'b', 'c', 'd'), 10GB) | Should -Be 0; Get-On $p | Should -Be 'b,c' }

@@ -15710,3 +15710,60 @@ en> Written
 
 es> Lo que Windows sabe de cada disco. Si uno dice «Atención» o «Mal», copiá lo importante a otro lado cuanto antes. En los discos que no son NVMe, el desgaste y la temperatura solo aparecen si me abrís como administrador.
 en> What Windows knows about each disk. If one says “Warning” or “Bad”, copy what matters somewhere else as soon as possible. On disks that aren't NVMe, wear and temperature only appear if you open me as administrator.
+
+es> Programas que se pisan
+en> Programs that clash
+
+es> No encontré ninguno
+en> I found none
+
+es> Miro si hay dos programas abiertos manejando lo mismo: ventiladores, placa de video, luces u optimización.
+en> I check whether two open programs control the same thing: fans, graphics card, lights or optimization.
+
+es> Ver cuáles
+en> See which
+
+es> Qué manejan
+en> What they control
+
+es> Quiénes
+en> Who
+
+es> Por qué importa
+en> Why it matters
+
+es> Son programas abiertos ahora que hacen el mismo trabajo. No cierro ninguno: elegís vos.
+en> These programs are open now and do the same job. I don't close any: you choose.
+
+es> Ajustes de la placa de video
+en> Graphics card settings
+
+es> Luces
+en> Lights
+
+es> Optimizadores
+en> Optimizers
+
+es> Información sobre el juego
+en> On-screen game info
+
+es> Dos programas mandando sobre los mismos ventiladores los hacen subir y bajar sin sentido. Dejá que los maneje uno solo.
+en> Two programs controlling the same fans make them speed up and slow down for no reason. Let only one manage them.
+
+es> Cada uno pone su propia velocidad y su propio límite, y gana el último que se abre. Quedate con uno.
+en> Each sets its own speed and limit, and the last one opened wins. Keep one.
+
+es> Se pelean por las mismas luces, y suelen gastar procesador todo el tiempo. Con uno alcanza.
+en> They fight over the same lights and usually use the processor all the time. One is enough.
+
+es> Hace un trabajo parecido al mío. Si los dos cambian lo mismo, es difícil saber qué sirvió: dejá que cada ajuste lo maneje uno solo.
+en> It does a job similar to mine. If both change the same thing, it's hard to know what helped: let only one manage each setting.
+
+es> Cada uno dibuja encima del juego. Si un juego se cierra o da tirones, probá con uno solo.
+en> Each draws on top of the game. If a game crashes or stutters, try just one.
+
+es> Si volvés atrás, no te los recomiendo más.
+en> If you go back, I won't recommend them again.
+
+es> Volver atrás
+en> Go back

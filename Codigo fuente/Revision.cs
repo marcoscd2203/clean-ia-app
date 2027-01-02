@@ -516,6 +516,8 @@ public static class Restorer
         var made = new List<RestoreSession>(); DateTime last = DateTime.MinValue; foreach (RestoreItem one in items.Where(x => Read_.When(x.Date) > DateTime.MinValue).OrderBy(x => Read_.When(x.Date))) { DateTime at = Read_.When(one.Date); if (made.Count == 0 || (at - last).TotalMinutes > 10) made.Add(new RestoreSession { Date = at }); made[made.Count - 1].Items.Add(one); last = at; }
         made.Reverse(); return made;
     }
+    // Los que se pueden deshacer de una lista de cambios.
+    public static List<RestoreItem> Of(List<RestoreItem> all, List<DatedChange> changes) { return all.FindAll(one => changes.Exists(x => x.Name == one.Name && Math.Abs((Read_.When(one.Date) - x.Date).TotalSeconds) < 2)); }
     // Ajustes míos que después cambió otro: vos, otro programa o Windows. No se tocan.
     public static List<string> Later(string folder) { var tweaker = new Tweaker(folder); return tweaker.Changes().FindAll(one => one.Values.Count > 0 && !one.Values.Exists(tweaker.Kept)).ConvertAll(one => one.Name); }
     // Solo lo elegido. Lo demás queda como está.
@@ -960,7 +962,7 @@ public static class Checkup
     public static List<Finding> Run(string folder, NetReport net, Action<Exception> failed = null)
     {
         var rows = new List<Finding>(); List<SlowMoment> slow = SlowBook.Read(folder); Hashtable settings = Options.Read(folder); Action<string, string, string, string, string, string, object> add = (id, name, state, result, detail, button, data) => rows.Add(new Finding { Id = id, Name = name, State = state, Result = result, Detail = detail, Button = button, Data = data });
-        foreach (Action part in new Action[] { () => Slow(slow, add), () => Boot(folder, add), () => Effect(folder, add), () => Fps(folder, settings, add), () => Net(net, add), () => Heat(folder, slow, add), () => Video(add), () => Crashes(add), () => Battery(folder, add), () => Rest(add), () => Changed(folder, add), () => Drift(folder, add), () => Leaks(add), () => Limits(add), () => Advice(folder, add), () => Guard(add), () => Devices(add), () => Copies(folder, add), () => Extensions(add), () => Installs(folder, settings, add), () => Games(folder, add), () => Saves(folder, add) }) try { part(); } catch (Exception fault) { if (failed != null) failed(fault); }
+        foreach (Action part in new Action[] { () => Slow(slow, add), () => Boot(folder, add), () => Effect(folder, add), () => Fps(folder, settings, add), () => Net(net, add), () => Heat(folder, slow, add), () => Video(add), () => Crashes(add), () => Battery(folder, add), () => Rest(add), () => Changed(folder, add), () => Drift(folder, add), () => Leaks(add), () => Limits(add), () => Clash_(add), () => Advice(folder, add), () => Guard(add), () => Devices(add), () => Copies(folder, add), () => Extensions(add), () => Installs(folder, settings, add), () => Games(folder, add), () => Saves(folder, add) }) try { part(); } catch (Exception fault) { if (failed != null) failed(fault); }
         return rows;
     }
     private static void Slow(List<SlowMoment> slow, Action<string, string, string, string, string, string, object> add)
@@ -1040,6 +1042,11 @@ public static class Checkup
     {
         List<Leaking> all = Leaking.Read(); const string name = "Memoria que no para de crecer"; if (all.Count > 0) add("fuga", name, "Mirar", all[0].Name + " ya usa " + Data.Size(all[0].Now), "Hace " + all[0].Hours + " horas usaba " + Data.Size(all[0].Before) + " y no paró de crecer. Reiniciarlo la libera; actualizarlo suele arreglarlo.", "Ver y reiniciar", all);
         else add("fuga", name, "Bien", "Ningún programa sospechoso", "Miro si algún programa pide cada vez más memoria durante horas y no la devuelve. Solo cuento mientras estoy abierto.", "", null);
+    }
+    private static void Clash_(Action<string, string, string, string, string, string, object> add)
+    {
+        List<Clash> all = Clashes.Look(); Clash first = all.Find(one => one.Bad) ?? all.FirstOrDefault(); if (first == null) { add("conflictos", "Programas que se pisan", "Bien", "No encontré ninguno", "Miro si hay dos programas abiertos manejando lo mismo: ventiladores, placa de video, luces u optimización.", "", all); return; }
+        add("conflictos", "Programas que se pisan", first.Bad ? "Mirar" : "Info", first.Job + ": " + string.Join(", ", first.Names.ToArray()), first.Why, "Ver cuáles", all);
     }
     private static void Limits(Action<string, string, string, string, string, string, object> add)
     {

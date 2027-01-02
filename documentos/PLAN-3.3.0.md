@@ -30,7 +30,7 @@ Pedido del usuario del 2/1/2027: 22 funciones y 13 mejoras, todas en una única 
 - [x] (`Cambios.cs`) 1 ¿Qué cambió en mi PC? Ampliar `InstallBook`, `DatedChange` y `ChangeEffect`. Página Diagnóstico.
 - [x] (ya estaba: `InstallBook` anota y `Desinstalar.cs` lo usa) 12 Seguimiento de instalaciones: foto antes y después; lo usa `Desinstalar.cs`. Página Aplicaciones.
 - [x] (`Restorer.Sessions` y `Some`, en «Volver todo como estaba») 3 Deshacer por sesión: agrupar `Restorer` por fecha y operación, y avisar si algo cambió después. Página Historial.
-- [ ] 6 Beneficio real y 29 Optimización adaptativa: medir antes y después, ofrecer volver atrás y no recomendar más lo que empeoró. Página Optimizar.
+- [x] (en «¿Sirvieron los cambios?»: si empeoró, «Volver atrás» y no se recomienda más) 6 Beneficio real y 29 Optimización adaptativa: medir antes y después, ofrecer volver atrás y no recomendar más lo que empeoró. Página Optimizar.
 - [x] (en «Cuelgues y pantallas azules», con `ChangeLog.Near`) 27 Registro de fallos: cruzar `CrashBook` y `ErrorBook` con los cambios recientes. Página Diagnóstico.
 
 ### Diagnóstico
@@ -38,7 +38,7 @@ Pedido del usuario del 2/1/2027: 22 funciones y 13 mejoras, todas en una única 
 - [ ] 4 Tirones: tiempos de cuadro de `LiveFrames` cruzados con procesador, placa, memorias, disco y programas. Página Juegos.
 - [x] (`Suspension.cs`; falta probar el pedido con permiso en la PC) 7 ¿Por qué no se suspende? `powercfg` y el registro de Windows, a pedido.
 - [ ] 8 Internet bajo carga: respuesta en reposo, bajando y subiendo, a pedido; propone el límite de `UploadLimits`. Falta elegir el servidor.
-- [ ] 11 Conflictos: otros optimizadores, control de ventiladores, superposiciones y planes de energía.
+- [x] (`Conflictos.cs`, solo avisa) 11 Conflictos: otros optimizadores, control de ventiladores, superposiciones y planes de energía.
 - [x] (`Discovida.cs`, NVMe sin permisos; SATA solo como administrador) 15 SSD: desgaste, escrituras, horas, temperaturas y errores, con su historia. Página Disco.
 - [ ] 19 Microcortes de audio: latencias DPC e ISR, a pedido y con permiso.
 - [ ] 25 Alertas de temperatura, sobre `HeatBook` y `Cooling`.

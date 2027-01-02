@@ -102,7 +102,7 @@ public sealed partial class MainWindow
         switch (one.Id)
         {
             case "lenta": ShowSlow((List<SlowMoment>)one.Data); break; case "arranque": ShowBoot((BootReport)one.Data); break; case "efecto": ShowEffect((ChangeEffect)one.Data); break; case "fps": if (FpsRunning) StopFps(); else StartFps((List<FpsTest>)one.Data); break; case "internet": TestNet(); break;
-            case "video": var card = (VideoCard)one.Data; if (card.Page.StartsWith("https://")) Launch(card.Page); break; case "cuelgues": ShowCrashes((List<Crash>)one.Data); break; case "calor": ShowHeat((HeatReport)one.Data); break; case "antivirus": ShowSecurity(); break; case "bateria": ShowProcesses(); break; case "cambios": ShowChanges((List<PcChange>)one.Data); break; case "suspension": ShowRest((SleepFacts)one.Data); break;
+            case "video": var card = (VideoCard)one.Data; if (card.Page.StartsWith("https://")) Launch(card.Page); break; case "cuelgues": ShowCrashes((List<Crash>)one.Data); break; case "calor": ShowHeat((HeatReport)one.Data); break; case "antivirus": ShowSecurity(); break; case "bateria": ShowProcesses(); break; case "conflictos": ShowClashes((List<Clash>)one.Data); break; case "cambios": ShowChanges((List<PcChange>)one.Data); break; case "suspension": ShowRest((SleepFacts)one.Data); break;
             case "windows": ShowDrift((WindowsDrift)one.Data); break; case "fuga": ShowLeaks((List<Leaking>)one.Data); break; case "mejorar": ShowUpgrades((List<Upgrade>)one.Data); break; case "frenos": ShowLimits((List<HiddenLimit>)one.Data); break; case "dispositivos": ShowDevices((List<BadDevice>)one.Data); break;
             case "copias": ShowCopies(); break; case "extensiones": ShowExtensions((List<Extension>)one.Data); break; case "instalaciones": ShowInstalls((List<InstallNote>)one.Data); break; case "juegos": OpenTool("historial"); break; case "partidas": OpenTool("partidas"); break;
         }
@@ -129,7 +129,17 @@ public sealed partial class MainWindow
         List<DatedChange> changes = effect.Changes.OrderByDescending(one => one.Date).ToList(); if (changes.Count == 0) return; ModernList list = List_(new[] { "Qué cambiaste", "Cuándo" }, new[] { 430, 170 }, -1, 0, Math.Min(10, changes.Count) + 1, 660);
         foreach (DatedChange one in changes) { var row = new ListViewItem(one.Name); Cell(row, Day_(one.Date, "d/M/yyyy HH:mm"), one.Date, null); list.Items.Add(row); }
         var parts = new List<string> { effect.Before.HasValue ? "Antes, la PC quedaba tranquila en " + effect.Before + " segundos; ahora, en " + effect.Now + ". Es el valor del medio de hasta cinco arranques de cada lado." : "Todavía no tengo tres arranques medidos de cada lado para comparar." }; parts.AddRange(BootBook.Extras(effect)); parts.Add("Cualquiera se puede deshacer desde Optimizar o Arranque.");
+        if (effect.Verdict == "Peor")
+        {
+            parts.Add("Si volvés atrás, no te los recomiendo más."); if (!Ask("¿Sirvieron los cambios?", Tip(" ", parts.ToArray()), "Volver atrás", "Cerrar", list, 710)) return;
+            Do("Dejando todo como estaba…", () => new object[] { Restorer.Some(folder, Restorer.Of(Restorer.Find(folder), effect.Changes), WakeAll, Say), new Tweaker(folder).States() }, made => Restored(made, false)); return;
+        }
         if (Ask("¿Sirvieron los cambios?", Tip(" ", parts.ToArray()), "Ir a Optimizar", "Cerrar", list, 710)) Open("Optimizar");
+    }
+    private void ShowClashes(List<Clash> all)
+    {
+        if (all.Count == 0) return; ModernList list = Told_(new[] { "Qué manejan", "Quiénes", "Por qué importa" }, new[] { 190, 220, 440 }, -1, all.Count * 2, 860, 58); foreach (Clash one in all) { ListViewItem row = Row_(Idioma.T(one.Job), one, Idioma.T(one.Why)); Cell(row, string.Join(", ", one.Names.ToArray()), null, null); Cell(row, one.Why, null, null); list.Items.Add(row); }
+        Ask("Programas que se pisan", "Son programas abiertos ahora que hacen el mismo trabajo. No cierro ninguno: elegís vos.", "Entendido", "", list, 910);
     }
     private void ShowHeat(HeatReport report)
     {
@@ -280,12 +290,13 @@ public sealed partial class MainWindow
             Panel panel = Maker.Box(DockStyle.None, 0, ""); which.Location = Point.Empty; list.Location = new Point(0, which.Height + S(8)); panel.Size = new Size(list.Width, list.Bottom); panel.Controls.AddRange(new Control[] { which, list }); string moved = later.Count == 0 ? "" : "\n\n" + Idioma.T("Esto cambió después y no lo toco: " + string.Join(", ", later.Take(5).ToArray()) + (later.Count > 5 ? "…" : "") + ".");
             if (!Ask("Volver todo como estaba", Idioma.T("Deshago lo marcado, también lo que cambiaste en «Seguridad». Windows puede pedirte permiso hasta tres veces.") + "\n\n" + Idioma.T("No vuelven los archivos que limpiaste ni los programas que desinstalaste: lo que esté en la cuarentena lo recuperás desde ahí.") + moved, "Deshacer lo marcado", "Cancelar", panel, 730, true)) return;
             List<RestoreItem> picks = list.Items.Cast<ListViewItem>().Where(row => row.Checked).Select(row => (RestoreItem)row.Tag).ToList(); if (picks.Count == 0) { statusText.Text = "No marcaste nada, así que no cambié nada."; return; } bool whole = picks.Count == items.Count;
-            if (whole || picks.Exists(one => one.Id == "ModoJuego")) StopGames(); Do("Dejando todo como estaba…", () => new object[] { whole ? Restorer.Run(folder, WakeAll, Say) : Restorer.Some(folder, picks, WakeAll, Say), new Tweaker(folder).States() }, made =>
-            {
-                List<RestoreResult> bad = ((List<RestoreResult>)made[0]).FindAll(one => !string.IsNullOrEmpty(one.Why)); Fresh(); tweaks = (List<TweakState>)made[1]; tune = null; if (tweakList != null) { FillTweaks(); RefreshTune(); } auto.Text = PilotText(); findingsTime = DateTime.MinValue; Diagnose();
-                afterScan = bad.Count > 0 ? "Volví casi todo." + Failed(bad, one => one.Name, one => one.Why) : !whole ? "Listo: deshice lo que marcaste. Reiniciá la compu para terminar." : "Listo: quedó todo como estaba. Reiniciá la compu para terminar."; ScanApps();
-            });
+            if (whole || picks.Exists(one => one.Id == "ModoJuego")) StopGames(); Do("Dejando todo como estaba…", () => new object[] { whole ? Restorer.Run(folder, WakeAll, Say) : Restorer.Some(folder, picks, WakeAll, Say), new Tweaker(folder).States() }, made => Restored(made, whole));
         });
+    }
+    private void Restored(object[] made, bool whole)
+    {
+        List<RestoreResult> bad = ((List<RestoreResult>)made[0]).FindAll(one => !string.IsNullOrEmpty(one.Why)); Fresh(); tweaks = (List<TweakState>)made[1]; tune = null; if (tweakList != null) { FillTweaks(); RefreshTune(); } auto.Text = PilotText(); findingsTime = DateTime.MinValue; Diagnose();
+        afterScan = bad.Count > 0 ? "Volví casi todo." + Failed(bad, one => one.Name, one => one.Why) : !whole ? "Listo: deshice lo que marcaste. Reiniciá la compu para terminar." : "Listo: quedó todo como estaba. Reiniciá la compu para terminar."; ScanApps();
     }
 
     // ---- Momentos lentos, calor e instalaciones: se anotan mientras la app está abierta
