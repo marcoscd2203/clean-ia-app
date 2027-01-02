@@ -16535,9 +16535,6 @@ en> Nothing leaves your PC. The model loads only when you ask and uses graphics 
 es> Elegí quién contesta tus preguntas. Con un modelo de tu PC no pido consejo solo: contesta nada más que cuando preguntás.
 en> Choose who answers your questions. With a model on your PC I don't ask for advice on my own: it answers only when you ask.
 
-es> No encontré modelos en esta PC. Para usar uno, instalá Ollama desde ollama.com, bajá un modelo y volvé acá.
-en> I found no models on this PC. To use one, install Ollama from ollama.com, download a model and come back here.
-
 es> Usar este
 en> Use this one
 
@@ -16717,3 +16714,96 @@ en> I choose which programs with no visible window should sleep: they run at a m
 
 es> Los elijo según cuáles despertás seguido, sin mandar nada afuera.
 en> I choose them by which ones you often wake up, without sending anything out.
+
+es> Ollama necesita Windows de 64 bits.
+en> Ollama needs 64-bit Windows.
+
+es> Hacen falta {0} libres en el disco y quedan {1}.
+en> It needs {0} free on the disk and there are {1} left.
+
+es> Bajando Ollama
+en> Downloading Ollama
+
+es> Comprobando Ollama
+en> Checking Ollama
+
+es> Lo que bajó no es el Ollama oficial: lo borré. Probá de nuevo.
+en> What was downloaded isn't the official Ollama: I deleted it. Try again.
+
+es> Preparando Ollama
+en> Preparing Ollama
+
+es> No pude descomprimir Ollama.
+en> I couldn't unpack Ollama.
+
+es> Ollama no abrió. Probá de nuevo.
+en> Ollama didn't open. Try again.
+
+es> Bajando el modelo
+en> Downloading the model
+
+es> Modelo instalado
+en> Model installed
+
+es> Se cortó la descarga. Probá de nuevo: sigo desde donde quedó.
+en> The download was cut off. Try again: I'll continue where it stopped.
+
+es> Para instalar Ollama hace falta Windows 10 versión 1803 o una más nueva.
+en> Installing Ollama needs Windows 10 version 1803 or newer.
+
+es> No pude bajar el modelo. Probá de nuevo: sigo desde donde quedó.
+en> I couldn't download the model. Try again: I'll continue where it stopped.
+
+es> Modelo borrado
+en> Model deleted
+
+es> Instalar un modelo en esta PC
+en> Install a model on this PC
+
+es> Bajo Ollama y el modelo {0} de sus páginas oficiales: {1}. Podés seguir usando la app mientras tanto.\n\nNo queda nada abierto: lo prendo cuando preguntás y lo apago a los tres minutos. Anda mejor con una placa de video de 6 GB o más; sin ella contesta más lento. Lo borrás desde acá cuando quieras.
+en> I download Ollama and the {0} model from their official pages: {1}. You can keep using the app meanwhile.\n\nNothing stays open: I start it when you ask and close it after three minutes. It works best with a graphics card of 6 GB or more; without one it answers more slowly. You can delete it from here whenever you want.
+
+es> Bajar
+en> Download
+
+es> Bajando…
+en> Downloading…
+
+es> Bajando el modelo. Te aviso cuando esté.
+en> Downloading the model. I'll tell you when it's ready.
+
+es> Corté la descarga. Si la retomás, sigue desde donde quedó.
+en> I stopped the download. If you resume it, it continues where it stopped.
+
+es> Borrar el modelo de esta PC
+en> Delete the model from this PC
+
+es> Borro Ollama y el modelo que bajé: {0}. Vuelve a contestar Gemini. Para usarlo otra vez hay que bajarlo de nuevo.
+en> I delete Ollama and the model I downloaded: {0}. Gemini answers again. To use it again it has to be downloaded again.
+
+es> Borrando el modelo…
+en> Deleting the model…
+
+es> Listo: borré el modelo. Contesta Gemini.
+en> Done: I deleted the model. Gemini answers.
+
+es> Todavía se está bajando. Si lo cortás, después sigue desde donde quedó.
+en> It's still downloading. If you stop it, it continues later where it stopped.
+
+es> Cortar la descarga
+en> Stop the download
+
+es> Instalar un modelo liviano
+en> Install a light model
+
+es> Se baja
+en> Downloaded
+
+es> Lo bajo y lo dejo listo. Nada sale de tu PC y anda sin internet.
+en> I download it and leave it ready. Nothing leaves your PC and it works offline.
+
+es> Saca Ollama y el modelo que bajé, y devuelve el espacio.
+en> Removes Ollama and the model I downloaded, and gives the space back.
+
+es> Elegí quién contesta tus preguntas. En esta PC todavía no hay modelos: si querés, bajo uno liviano.
+en> Choose who answers your questions. There are no models on this PC yet: if you want, I'll download a light one.

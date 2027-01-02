@@ -429,6 +429,28 @@ Describe 'Asistente en esta PC' {
     It 'con un modelo propio, Gemini no revisa nada solo' { [Assistant]::Alone(@{ AsistentePermiso = 3 }) | Should -BeTrue; [Assistant]::Alone(@{ AsistentePermiso = 3; AsistenteLocal = 'Ollama|x' }) | Should -BeFalse; [LocalModel]::Of('roto') | Should -BeNullOrEmpty; [LocalModel]::Of('LM Studio|x') | Should -BeNullOrEmpty }
 }
 
+Describe 'Ollama propio' {
+    BeforeAll {
+        if (-not ('ServidorFalso' -as [type])) { Add-Type -Path (Join-Path $PSScriptRoot 'ServidorFalso.cs') }; $was = [LocalChat]::OllamaPort; $wasUrl = [OwnOllama]::Url; $wasHash = [OwnOllama]::Hash; $wasTheirs = [OwnOllama]::Theirs; [OwnOllama]::Theirs = 'C:\no\hay.exe'
+        function Find-FreePort { $l = New-Object Net.Sockets.TcpListener ([Net.IPAddress]::Loopback), 0; $l.Start(); $l.LocalEndpoint.Port; $l.Stop() }
+        # Un Ollama de mentira: atiende en el puerto que le dicen y no hace nada más.
+        $stub = Join-Path $TestDrive 'ollama.exe'; Add-Type -OutputType ConsoleApplication -OutputAssembly $stub -TypeDefinition 'class P { static void Main(string[] a) { var l = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, int.Parse(System.Environment.GetEnvironmentVariable("OLLAMA_HOST").Split((char)58)[1])); l.Start(); System.Threading.Thread.Sleep(60000); } }'
+        function New-Home { $h = Join-Path $TestDrive ([guid]::NewGuid().ToString('N')); [void][IO.Directory]::CreateDirectory($h); $h }
+    }
+    AfterAll { [OwnOllama]::Stop(); [LocalChat]::OllamaPort = $was; [OwnOllama]::Url = $wasUrl; [OwnOllama]::Hash = $wasHash; [OwnOllama]::Theirs = $wasTheirs }
+    It 'lo abre al preguntar y lo cierra a los tres minutos' {
+        $h = New-Home; [LocalChat]::OllamaPort = Find-FreePort; [OwnOllama]::Start($h) | Should -BeFalse; [void][IO.Directory]::CreateDirectory("$h\ollama\programa"); [IO.File]::Copy($stub, "$h\ollama\programa\ollama.exe"); [OwnOllama]::Start($h) | Should -BeTrue; [OwnOllama]::Running | Should -BeTrue
+        $mine = { @(Get-Process ollama -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$h*" }).Count }; (& $mine) | Should -Be 1; [OwnOllama]::StopIdle([DateTime]::UtcNow.AddMinutes(1)) | Should -BeFalse; [OwnOllama]::StopIdle([DateTime]::UtcNow.AddMinutes(4)) | Should -BeTrue; Start-Sleep -Milliseconds 500; (& $mine) | Should -Be 0
+        [OwnOllama]::Remove($h); [IO.Directory]::Exists("$h\ollama") | Should -BeFalse
+    }
+    It 'no abre nada que no sea el oficial' {
+        $fake = New-Object ServidorFalso; try { $h = New-Home; [LocalChat]::OllamaPort = Find-FreePort; $fake.Answers['/o.zip'] = 'otra cosa'; [OwnOllama]::Url = "http://127.0.0.1:$($fake.Port)/o.zip"; { [OwnOllama]::Install($h, (New-Object AskJob), [Action[string, int]] { }) } | Should -Throw '*no es el Ollama oficial*'; @(Get-ChildItem "$h\ollama" -Recurse -File).Count | Should -Be 0 } finally { $fake.Dispose() }
+    }
+    It 'baja el modelo contando el avance, y avisa si falla' {
+        $fake = New-Object ServidorFalso; try { [LocalChat]::OllamaPort = $fake.Port; $half = [long]([OwnOllama]::ModelBytes / 2); $seen = New-Object Collections.ArrayList; $fake.Answers['/api/pull'] = (@('{"status":"pulling manifest"}', "{`"status`":`"x`",`"digest`":`"a`",`"total`":9,`"completed`":$half}", '{"status":"success"}') -join "`n"); [OwnOllama]::Pull((New-Object AskJob), [Action[int]] { param($n) [void]$seen.Add($n) }); $seen | Should -Be @(50); $fake.Taken()[0] | Should -Match ([regex]::Escape([OwnOllama]::Model)) } finally { $fake.Dispose() }
+    }
+}
+
 Describe 'Perfiles por actividad' {
     BeforeAll {
         $toast = 'HKCU:\Software\NitroSweepPruebaPerfil'; function Get-Doing($kind) { $d = New-Object Doing; $d.Kind = $kind; $d }

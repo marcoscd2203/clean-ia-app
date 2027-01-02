@@ -17,18 +17,20 @@ public sealed class LocalModel
 public static class LocalChat
 {
     public const string Ollama = "Ollama"; public static int OllamaPort = 11434;
-    private static HttpWebRequest Make(int port, string path, string body, int timeout)
+    internal static HttpWebRequest Make(int port, string path, string body, int timeout)
     {
         var made = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:" + port + path); made.Proxy = null; made.AllowAutoRedirect = false; made.Timeout = made.ReadWriteTimeout = timeout;
         if (body.Length > 0) { byte[] bytes = Encoding.UTF8.GetBytes(body); made.Method = "POST"; made.ContentType = "application/json"; made.ContentLength = bytes.Length; using (Stream to = made.GetRequestStream()) to.Write(bytes, 0, bytes.Length); } return made;
     }
     // Preguntarle a un puerto cerrado tarda dos segundos: antes se mira si alguien atiende.
-    private static bool Open(int port) { try { return IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Any(one => one.Port == port); } catch (Exception) { return true; } }
+    internal static bool Open(int port) { try { return IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Any(one => one.Port == port); } catch (Exception) { return true; } }
     private static Hashtable Get(int port, string path) { using (WebResponse answer = Make(port, path, "", 4000).GetResponse()) using (var reader = new StreamReader(answer.GetResponseStream(), Encoding.UTF8)) return Data.Parse(reader.ReadToEnd()) as Hashtable ?? new Hashtable(); }
+    // Abre Ollama si está en la PC y nadie atiende. Lo pone la ventana.
+    public static Func<bool> Wake = null;
     public static List<LocalModel> Find()
     {
         var made = new List<LocalModel>();
-        if (Open(OllamaPort)) try { foreach (Hashtable one in Read_.Tables(Get(OllamaPort, "/api/tags")["models"])) made.Add(new LocalModel { App = Ollama, Name = Read_.Text(one["name"]), Bytes = Data.Long(one["size"]) }); } catch (Exception) { }
+        if (Open(OllamaPort) || (Wake != null && Wake())) try { foreach (Hashtable one in Read_.Tables(Get(OllamaPort, "/api/tags")["models"])) made.Add(new LocalModel { App = Ollama, Name = Read_.Text(one["name"]), Bytes = Data.Long(one["size"]) }); } catch (Exception) { }
         // Los que solo comparan textos no saben contestar.
         return made.FindAll(one => one.Name.Length > 0 && !Programs.Like(one.Name, "embed|rerank|bge-"));
     }
@@ -51,13 +53,13 @@ public static class LocalChat
     private static string Body(LocalModel model, string rules, string said)
     {
         var talk = new object[] { new Hashtable { { "role", "system" }, { "content", rules } }, new Hashtable { { "role", "user" }, { "content", said } } };
-        // Ollama corta los datos a la mitad si no se le pide lugar. Y suelta el modelo a los dos minutos, para devolver la memoria.
-        return Data.Write(new Hashtable { { "model", model.Name }, { "messages", talk }, { "stream", true }, { "format", Shape() }, { "keep_alive", "2m" }, { "options", new Hashtable { { "num_ctx", 8192 }, { "num_predict", 900 }, { "temperature", 0.3 } } } });
+        // Sin «think», los que razonan antes de contestar tardan mucho más. Ollama corta los datos a la mitad si no se le pide lugar. Y suelta el modelo a los dos minutos, para devolver la memoria.
+        return Data.Write(new Hashtable { { "model", model.Name }, { "messages", talk }, { "stream", true }, { "think", false }, { "format", Shape() }, { "keep_alive", "2m" }, { "options", new Hashtable { { "num_ctx", 8192 }, { "num_predict", 900 }, { "temperature", 0.3 } } } });
     }
     // Devuelve "incomplete" si la respuesta se cortó por larga. Cargar el modelo puede tardar minutos con un disco lento.
     public static string Talk(LocalModel model, string context, string said, AskJob job, Action<string> each)
     {
-        int port = OllamaPort; if (!Open(port)) throw new InvalidOperationException(model.App + " no está abierto. Abrilo y probá de nuevo, o elegí otro en «Quién contesta».");
+        int port = OllamaPort; if (!Open(port) && (Wake == null || !Wake())) throw new InvalidOperationException(model.App + " no está abierto. Abrilo y probá de nuevo, o elegí otro en «Quién contesta».");
         try
         {
             HttpWebRequest request = Make(port, "/api/chat", Body(model, Rules(context, Idioma.English), said), 300000); job.Request = request; if (job.Cancel) return ""; bool ended = false; string why = "";

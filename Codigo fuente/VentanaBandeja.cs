@@ -39,7 +39,7 @@ public sealed partial class MainWindow
         sleepTimer.Tick += delegate { if (game == null && !quiet.Contains("juego")) { ProcessBoard.RefreshAsync(); loadTimer.Start(); } }; loadTimer.Tick += delegate { loadTimer.Stop(); if (game == null && !exiting) Try_("revisar la carga", LoadGuard); };
         if (Live && (On("Bandeja") || Tray)) autoTimer.Start(); StartWatching(); StartGames(); if (Live) Try_("dormir", StartSleeper); StartPerf(); StartTools(); if (Live && On("AtajoGlobal")) HotKey_(true);
         if (Live) Quiet("arranque", () => { if (Tray && !Relayed) try { Guard.MeasureStart(folder); } catch (Exception why) { Fault("arranque", why); } Paced.Run(folder, () => exiting || ended); return true; }, done => { }); Try_("escalonado", () => PacedCheck(false));
-        if (Live) Try_("ia anterior", () => SleepHabit.DropOldModel(folder));
+        StartOllama(); if (Live) Try_("ia anterior", () => SleepHabit.DropOldModel(folder));
         if (Live) Try_("cuarentena", () => { int found_ = new Quarantine(folder).Repair(null); if (found_ > 0) afterText = "Encontré " + found_ + One(found_, " elemento", " elementos") + " en la cuarentena que no figuraban en la lista. Ya los podés restaurar."; });
         if (!Live) return; Try_("actualización", StartUpdates);
         if (Relayed) Try_("seguir al guardián", ResumeGuard);
@@ -252,7 +252,7 @@ public sealed partial class MainWindow
     private bool ended;
     private void Exit_()
     {
-        if (ended) return; ended = exiting = true; foreach (System.Windows.Forms.Timer one in new[] { autoTimer, noteTimer, sleepTimer, loadTimer, openTimer, relayTimer, trimTimer, updateTimer, spikeTimer, installTimer }) one.Stop(); if (asking != null) asking.Stop(); if (fpsFolder.Length > 0) StopFps(); Try_("cerrar", EndTools); Try_("cerrar", EndPerf);
+        if (ended) return; ended = exiting = true; foreach (System.Windows.Forms.Timer one in new[] { autoTimer, noteTimer, sleepTimer, loadTimer, openTimer, relayTimer, trimTimer, updateTimer, spikeTimer, installTimer }) one.Stop(); if (asking != null) asking.Stop(); EndOllama(); if (fpsFolder.Length > 0) StopFps(); Try_("cerrar", EndTools); Try_("cerrar", EndPerf);
         // Los que duermen siguen así si queda el guardián. Si me cierro del todo, se despiertan y se deja listo el próximo arranque.
         if (!handing) Try_("cerrar", () => new Profiles(folder).Stop()); if (!handing) Try_("cerrar", () => { WakeAll(); if (!Live) return; List<string> again; new Memory_(folder).Closed(Sleeper.TakeClosed(), DateTime.Now, out again); UseWatch.Save(Path.Combine(folder, "uso-real.txt")); if (Launcher.Length > 0 && On("Bandeja")) SendGuard(); });
         if (Live) Try_("cerrar", SaveDiary); Try_("cerrar", EndGames); ShowSignal.Stop(); HotKey_(false); if (tray != null) { tray.Visible = false; tray.Dispose(); } SlowWatch.Stop(); LeakWatch.Stop(); if (Live && context != null) context.ExitThread();

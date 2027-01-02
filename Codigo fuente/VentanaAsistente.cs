@@ -43,16 +43,47 @@ public sealed partial class MainWindow
     // ---- Quién contesta: Gemini, por internet, o un modelo que ya está en esta PC
 
     private void AskTitle(PageHeader top) { LocalModel local = AskLocal; top.Subtitle.Text = local == null ? "Preguntame por tu PC o pedime que la limpie y la optimice. Contesta Gemini, de Google." : "Preguntame por tu PC o pedime que la limpie y la optimice. Contesta " + local.Name + ", en esta PC y sin internet."; }
-    private void ChooseWho() { if (asking == null) Do("Buscando modelos en esta PC…", () => LocalChat.Find(), WhoDialog); }
+    // Bajar el modelo tarda: va aparte, sin frenar la app, y el avance se ve en el mismo botón.
+    private AskJob fetching; private readonly System.Windows.Forms.Timer ollamaTimer = new System.Windows.Forms.Timer { Interval = 30000 };
+    private void StartOllama() { LocalChat.Wake = () => OwnOllama.Start(folder); ollamaTimer.Tick += delegate { if (asking != null || fetching != null) OwnOllama.Touch(); else OwnOllama.StopIdle(DateTime.UtcNow); if (!OwnOllama.Running && fetching == null) ollamaTimer.Stop(); }; }
+    private void EndOllama() { ollamaTimer.Stop(); if (fetching != null) fetching.Stop(); OwnOllama.Stop(); }
+    private void FetchModel()
+    {
+        string size = Data.Size(OwnOllama.ModelBytes + (OwnOllama.Exe(folder) == null ? OwnOllama.ZipBytes : 0)); if (!Ask("Instalar un modelo en esta PC", "Bajo Ollama y el modelo " + OwnOllama.Model + " de sus páginas oficiales: " + size + ". Podés seguir usando la app mientras tanto.\n\nNo queda nada abierto: lo prendo cuando preguntás y lo apago a los tres minutos. Anda mejor con una placa de video de 6 GB o más; sin ella contesta más lento. Lo borrás desde acá cuando quieras.", "Bajar", "Cancelar", null, 560)) return;
+        var job = new AskJob(); fetching = job; ollamaTimer.Start(); Resize_(askWho, "Bajando…"); statusText.Text = "Bajando el modelo. Te aviso cuando esté.";
+        var by = new System.Threading.Thread(() =>
+        {
+            string why = ""; try { OwnOllama.Install(folder, job, (what, at) => Back(() => { if (fetching == job) Resize_(askWho, at < 0 ? what + "…" : what + " " + at + " %"); })); } catch (Exception fault) { why = fault.Message; Fault("modelo", fault); }
+            Back(() => { if (fetching != job) return; fetching = null; Resize_(askWho, "Quién contesta"); if (job.Cancel) { statusText.Text = "Corté la descarga. Si la retomás, sigue desde donde quedó."; return; } if (why.Length > 0) { statusText.Text = why; Tell("No salió", why); return; } Answers(LocalChat.Ollama + "|" + OwnOllama.Model); });
+        }) { IsBackground = true, Priority = System.Threading.ThreadPriority.BelowNormal }; by.Start();
+    }
+    private void DropModel()
+    {
+        if (!Ask("Borrar el modelo de esta PC", "Borro Ollama y el modelo que bajé: " + Data.Size(OwnOllama.Bytes(folder)) + ". Vuelve a contestar Gemini. Para usarlo otra vez hay que bajarlo de nuevo.", "Borrar", "Cancelar", null, 500, true)) return;
+        Do("Borrando el modelo…", () => { OwnOllama.Remove(folder); return true; }, made => { if (AskLocal != null) Answers(""); statusText.Text = "Listo: borré el modelo. Contesta Gemini."; });
+    }
+    private void Answers(string chosen)
+    {
+        Put("AsistenteLocal", chosen); AskTitle(Array.Find(all, p => p.Name == "Asistente").Header); foreach (ModernButton one in askButtons) AskName(one); AskHome(); AskControls(); statusText.Text = chosen.Length == 0 ? "Listo: contesta Gemini." : "Listo: contesta " + AskLocal.Name + ", sin salir de tu PC.";
+    }
+    private void ChooseWho()
+    {
+        if (fetching != null) { if (Ask("Bajando el modelo", "Todavía se está bajando. Si lo cortás, después sigue desde donde quedó.", "Cortar la descarga", "Seguir", null, 468) && fetching != null) fetching.Stop(); return; }
+        if (asking == null) { ollamaTimer.Start(); WhoAsk(); }
+    }
+    private void WhoAsk() { Do("Buscando modelos en esta PC…", () => LocalChat.Find(), WhoDialog); }
     private void WhoDialog(List<LocalModel> some)
     {
-        LocalModel now = AskLocal; ModernList list = Told_(new[] { "Quién", "Dónde", "Ocupa", "Qué cambia" }, new[] { 250, 110, 90, 330 }, 2, Math.Min(8, some.Count + 1), 800, 58); list.MultiSelect = false; string chosen = now == null ? "" : now.Key;
+        LocalModel now = AskLocal; ModernList list = Told_(new[] { "Quién", "Dónde", "Ocupa", "Qué cambia" }, new[] { 250, 110, 90, 330 }, 2, Math.Min(8, some.Count + 2), 800, 58); list.MultiSelect = false; string chosen = now == null ? "" : now.Key;
         ListViewItem first = Row_("Gemini", "", "Gemini"); Cell(first, "Por internet", null, "Muted"); Cell(first, "—", 0L, "Muted"); Cell(first, "Contesta mejor y no usa la memoria de tu PC. Manda la pregunta y el resumen de tu PC a Google.", null, null); list.Items.Add(first);
         foreach (LocalModel one in some) { ListViewItem row = Row_(one.Name, one.Key, one.Name); Cell(row, one.App, null, "Muted"); Cell(row, one.Bytes > 0 ? Data.Size(one.Bytes) : "—", one.Bytes, null); Cell(row, "Nada sale de tu PC. El modelo se carga recién al preguntar y usa memoria de la placa mientras contesta.", null, null); list.Items.Add(row); }
+        bool has = some.Exists(one => one.Name == OwnOllama.Model);
+        if (!has) { ListViewItem row = Row_("Instalar un modelo liviano", "*bajar", OwnOllama.Model); long size = OwnOllama.ModelBytes + (OwnOllama.Exe(folder) == null ? OwnOllama.ZipBytes : 0); Cell(row, "Se baja", null, "Muted"); Cell(row, Data.Size(size), size, null); Cell(row, "Lo bajo y lo dejo listo. Nada sale de tu PC y anda sin internet.", null, null); list.Items.Add(row); }
+        if (OwnOllama.Mine(folder)) { ListViewItem row = Row_("Borrar el modelo de esta PC", "*borrar", "Borrar el modelo de esta PC"); Cell(row, OwnOllama.Model, null, "Muted"); Cell(row, "—", 0L, "Muted"); Cell(row, "Saca Ollama y el modelo que bajé, y devuelve el espacio.", null, null); list.Items.Add(row); }
         foreach (ListViewItem one in list.Items) if ((string)one.Tag == chosen) one.Selected = true; if (list.SelectedItems.Count == 0) { first.Selected = true; chosen = ""; } list.SelectedIndexChanged += delegate { if (list.SelectedItems.Count > 0) chosen = (string)list.SelectedItems[0].Tag; };
-        string text = some.Count > 0 ? "Elegí quién contesta tus preguntas. Con un modelo de tu PC no pido consejo solo: contesta nada más que cuando preguntás." : "No encontré modelos en esta PC. Para usar uno, instalá Ollama desde ollama.com, bajá un modelo y volvé acá.";
-        if (!Ask("Quién contesta", text, "Usar este", "Cancelar", list, 850) || chosen == (now == null ? "" : now.Key)) return;
-        Put("AsistenteLocal", chosen); AskTitle(Array.Find(all, p => p.Name == "Asistente").Header); foreach (ModernButton one in askButtons) AskName(one); AskHome(); AskControls(); statusText.Text = chosen.Length == 0 ? "Listo: contesta Gemini." : "Listo: contesta " + AskLocal.Name + ", sin salir de tu PC.";
+        string text = some.Count > 0 ? "Elegí quién contesta tus preguntas. Con un modelo de tu PC no pido consejo solo: contesta nada más que cuando preguntás." : "Elegí quién contesta tus preguntas. En esta PC todavía no hay modelos: si querés, bajo uno liviano.";
+        if (!Ask("Quién contesta", text, "Elegir", "Cancelar", list, 850) || chosen == (now == null ? "" : now.Key)) return;
+        if (chosen == "*bajar") { FetchModel(); return; } if (chosen == "*borrar") { DropModel(); return; } Answers(chosen);
     }
     private readonly List<ModernButton> askButtons = new List<ModernButton>();
     private ModernButton askHome; private void AskHome() { if (askHome != null) askHome.Text = Idioma.T(AskLocal != null ? "Preguntar al asistente" : "Preguntar a Gemini"); }
@@ -62,7 +93,7 @@ public sealed partial class MainWindow
 
     private bool Assist<T>(string kind, string says, Func<AskJob, T> work, Action<T, string> done)
     {
-        if (asking != null) return false; var job = new AskJob { Local = AskLocal }; asking = job; askKind = kind; AskControls(); if (kind != "pregunta") statusText.Text = says;
+        if (asking != null) return false; var job = new AskJob { Local = AskLocal }; asking = job; askKind = kind; if (job.Local != null) ollamaTimer.Start(); AskControls(); if (kind != "pregunta") statusText.Text = says;
         job.Changed = () => Back(() => { if (asking != job || askKind != "pregunta") return; string now = job.Partial.Length > 0 ? job.Partial : job.Text; if (now != askSeen) { askSeen = now; Pending(now); } });
         System.Threading.Tasks.Task.Factory.StartNew(() =>
         {
