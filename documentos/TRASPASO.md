@@ -381,6 +381,8 @@ La lista para tildar es `PLAN-3.3.0.md`. Archivos nuevos del 2/1/2027, además d
 - `AsistenteLocal.cs`: «Quién contesta», con Ollama (11434), solo en 127.0.0.1. LM Studio se sacó a pedido del usuario el 2/1/2027: necesita su ventana y el servidor encendido a mano. Con un modelo propio, Gemini no revisa nada solo. Probado con un servidor de mentira: falta con un modelo de verdad.
 - `Perfiles.cs`: un solo perfil por vez, apagados de fábrica. Anota lo anterior en `perfil.json`; los siguen la ventana y el guardián, y el modo juego y el modo trabajo lo sacan antes de empezar.
 - `RedCarga.cs`: respuesta de internet en reposo, bajando y subiendo, con el servidor de pruebas de Cloudflare. Hasta 300 MB, se avisa antes.
+- **Consultas a Windows:** `WinQuery.Row` pide cada dato derecho al objeto (antes eran tres llamadas por dato) y `Programs.Tree` sale de `ProgramUse.All`. Recorrer las 15 páginas: de 12,5 a 4,5 s de procesador. La memoria quedó igual que en la 3.2.1.
+- **Permisos y enlaces:** `icacls /T` entra en los enlaces, también con `/L`. Siempre usar `AppRules.Own`, que los saltea. Pasaba al quitar «Windows anterior» (trae enlaces a las carpetas en uso) y al desinstalar. No se borraba nada del otro lado, pero cambiaban permisos y atributos.
 
 ### 3.2.1: «Entendido» y métricas con motor propio (publicada el 2/1/2027, 6:35)
 

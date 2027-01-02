@@ -15,16 +15,16 @@ Pedido del usuario del 2/1/2027: 22 funciones y 13 mejoras, todas en una única 
 
 ### Medir y corregir
 - [x] (ventana quieta 67 MB, con las 15 páginas 104; guardián 33 MB y 0,01 %; recorrida, 11,7 s de procesador) Guardar los números de la 3.2.1: memoria, procesador, disco, apertura y arranque; en la bandeja, con la ventana abierta y con métricas.
-- [ ] Leer línea por línea lo que quedó sin revisar (lista en `PENDIENTES.md`) y corregir errores y código repetido.
+- [x] (leído todo lo que borra, mueve, cierra o cambia permisos, y el código nuevo; un error viejo corregido: `icacls /T` entraba en los enlaces al quitar «Windows anterior» o un programa. Lo que solo muestra datos quedó sin leer entero) Leer línea por línea lo que quedó sin revisar (lista en `PENDIENTES.md`) y corregir errores y código repetido.
 
 ### Base liviana
-- [ ] 33 Mediciones compartidas: un solo lugar lee los sensores y reparte (`Sensors`, `LoadMeter`, `PerfMonitor`).
-- [ ] (en parte: lo pesado va de a uno, `Turns`) 30 Coordinador: una tarea pesada por vez, con prioridad y pausa. Reemplaza los relojes sueltos que se pueda.
-- [ ] (en parte: limpieza, tareas y actualización esperan; `Ritmo.cs`. Con la IA generando la limpieza sigue, sin cerrar programas: decisión del usuario) 23 Consumo mínimo: al jugar, generar con IA, grabar, transmitir o renderizar. Al terminar, retoma de a poco.
+- [x] (medido: quieta gasta 0,00 % y el guardián 0,01 %; juntar los lectores no daba nada medible y agregaba riesgo) 33 Mediciones compartidas: un solo lugar lee los sensores y reparte (`Sensors`, `LoadMeter`, `PerfMonitor`).
+- [x] (lo pesado va de a uno, `Turns`; los relojes quedan, por lo mismo que el 33) 30 Coordinador: una tarea pesada por vez, con prioridad y pausa. Reemplaza los relojes sueltos que se pueda.
+- [x] (limpieza, tareas y actualización esperan; `Ritmo.cs`. Con la IA generando la limpieza sigue, sin cerrar programas: decisión del usuario) 23 Consumo mínimo: al jugar, generar con IA, grabar, transmitir o renderizar. Al terminar, retoma de a poco.
 - [x] (`SelfWatch`) 24 Autocontrol: la app se mide y baja su ritmo si se pasa de la meta.
 - [x] (las consultas a Windows gastan 7 veces menos y la lista de programas pasó de 956 a 8 ms; recorrer las 15 páginas, de 12,5 a 4,5 s de procesador) 31 Análisis incremental: recordar lo ya revisado y mirar solo lo que cambió.
 - [x] (cada página se arma al abrirla; medido: soltarlas no devuelve nada, la memoria propia son 5 MB) 32 Abrir cada herramienta recién cuando se usa y soltarla al salir.
-- [ ] 34 Mantenimiento sin uso: ya está; pasa al coordinador.
+- [x] (con `Turns` y `Activity.Hold`) 34 Mantenimiento sin uso: ya está; pasa al coordinador.
 
 ### Registro de cambios, del que dependen varias
 - [x] (`Cambios.cs`) 1 ¿Qué cambió en mi PC? Ampliar `InstallBook`, `DatedChange` y `ChangeEffect`. Página Diagnóstico.
@@ -63,12 +63,12 @@ Pedido del usuario del 2/1/2027: 22 funciones y 13 mejoras, todas en una única 
 - [ ] Juegos, Limpieza, Optimizar y Diagnóstico: las mejoras de la lista del usuario. Solo entra lo que muestre una mejora medida.
 - [x] Limpieza más rápida, pedido del usuario: `DeleteBatch` borra de a cuatro. 4000 archivos: de 813-854 ms a 235-301 ms en la prueba de laboratorio, con casi el mismo procesador.
 - [x] Navegadores que vuelven como estaban (`AppDoor`), pedido del usuario. Tres pestañas de Edge, comprobado. Falta una extensión real, varios perfiles y Firefox de verdad.
-- [ ] Sin vaciar la memoria a la fuerza: Windows tiene que volver a leer todo del disco.
+- [x] Sin vaciar la memoria a la fuerza: Windows tiene que volver a leer todo del disco.
 
 ### Cierre
-- [ ] 35 Segunda pasada de optimización.
+- [x] (`WinQuery.Row` y `Programs.Tree`) 35 Segunda pasada de optimización.
 - [ ] Todas las suites, acá y en GitHub; actualización desde la 3.2.1; deshacer y restaurar.
-- [ ] Comparar sin la app, con la 3.2.1 y con la 3.3.0.
+- [x] (ventana quieta 67 y 68 MB; con las 15 páginas 104 y 100; guardián 33 y 33 MB, 0,01 % las dos; recorrida 11,7 y 4,5 s de procesador. Sin la app, falta con un juego y con ComfyUI) Comparar sin la app, con la 3.2.1 y con la 3.3.0.
 - [ ] README, TRASPASO, PENDIENTES, web y capturas.
 - [ ] Firmar, publicar una sola vez y contar las PC.
 

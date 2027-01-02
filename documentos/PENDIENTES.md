@@ -1,6 +1,6 @@
 ﻿# Pendientes de NitroSweep PC Optimizer (antes Clean IA App)
 
-Actualizado el **2/1/2027**. Versión publicada: **3.2.0** (2/1, 6:02), con la página web y sus seis capturas al día. La 3.0.3 no salió suelta: va adentro. El contexto general está
+Actualizado el **2/1/2027**. Versión publicada: **3.2.1** (2/1, 6:35), con la página web y sus seis capturas al día. La 3.0.3 no salió suelta: va adentro. El contexto general está
 en [`TRASPASO.md`](TRASPASO.md).
 
 **Pruebas (29/12):** el usuario confirmó que ya probó todas las funciones de las versiones anteriores a la 2.33.0. Esas casillas están marcadas
@@ -20,6 +20,13 @@ en [`TRASPASO.md`](TRASPASO.md).
 **Sumado por el usuario el 31/12: registro de versiones.** Que se pueda saber cuántas PC tienen el programa y cuántas están en la última versión. Plan: la app manda una vez por día, al Worker propio, un código al azar y su versión, nada más: ni nombre, ni usuario, ni dirección guardada. Hay que cambiar lo que promete el README («no manda datos», y la insignia), contarlo en «Qué trae» y dejar cómo apagarlo. El Worker lo pega el usuario en Cloudflare. Hasta que todas tengan esa versión, las viejas no se ven.
 
 **Plan grande pedido por el usuario el 2/1/2027 (35 puntos):** se le propuso repartirlo en 3.3 (base liviana), 3.4 (qué cambió y cómo volver), 3.5 (diagnóstico), 3.6 (IA y perfiles) y 3.7 (reparar y respaldar). El usuario lo quiso en una sola actualización, la 3.3.0: la lista vigente es `PLAN-3.3.0.md`, en la rama `claude/3.3.0`.
+
+**3.3.0 (2/1/2027, pedido del usuario): la actualización grande.** Falta verla en uso real:
+- [ ] Con permiso de administrador: reparar Windows, microcortes de audio, quién impide la suspensión y «Windows anterior» con los permisos nuevos (`AppRules.Own`).
+- [ ] La cola de ComfyUI con imágenes de verdad, y el asistente con un modelo de Ollama (en la PC del usuario no está instalado).
+- [ ] Una partida con tirones, y los perfiles mientras se graba, se llama o se renderiza.
+- [ ] «Preparar para formatear»: el regreso en un Windows recién instalado.
+- [ ] Un navegador con extensiones, varios perfiles y Firefox, cerrados y vueltos a abrir por la limpieza.
 
 **3.2.1 (2/1/2027, pedido del usuario): «Entendido» y métricas con motor propio.** Publicada el 2/1/2027, 6:35. Falta verlo en uso real:
 - [ ] Las métricas en Resident Evil 4 (pantalla completa exclusiva), desde la primera partida y en ventana sin bordes.
