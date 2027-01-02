@@ -790,6 +790,9 @@ public static class FileTools
         }
     }
 
+    // Se pregunta antes de cada archivo, solo en el hilo que lo puso: una caché de miles de archivos también se puede cortar a la mitad.
+    [ThreadStatic] public static Func<bool> Go;
+
     // root: una carpeta o un solo archivo. excluded: carpetas (rutas completas) que no se tocan.
     public static DeleteResult DeleteFiles(string root, int minAgeDays, string[] excluded)
     {
@@ -823,6 +826,7 @@ public static class FileTools
                 var file = (FileInfo)child;
                 if ((file.Attributes & FileAttributes.System) != 0) continue;
                 if (minAgeDays > 0 && file.LastWriteTimeUtc > limit) continue;
+                if (Go != null && !Go()) return result;
                 DeleteOne(file, result);
             }
         }

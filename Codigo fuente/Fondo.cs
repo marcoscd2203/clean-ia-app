@@ -275,7 +275,35 @@ public static class DeepClean
 
 // ---------------------------------------------------------------- Limpieza automática
 
-public sealed class AutoSummary { public long Caches, Bin, Kept; public int Expired, Moved, Pending; public List<string> Skipped = new List<string>(), Left = new List<string>(); }
+// Por qué para la limpieza automática: un juego o algo a pantalla completa, un programa pesado, o que volviste. Se puede preguntar por cada archivo: mira de verdad una vez por segundo.
+public sealed class CleanWatch
+{
+    public const int Heavy = 50, Times = 5; public static Func<bool> Playing = () => false;
+    public string Why = ""; public Func<bool> Busy; public Func<int> Idle, Others; public Func<DateTime> Now = () => DateTime.Now; public Action<int> Wait = seconds => System.Threading.Thread.Sleep(1000 * seconds);
+    private readonly bool low; private bool away, begun; private DateTime next = DateTime.MinValue; private int loaded;
+    public CleanWatch(bool low)
+    {
+        this.low = low; Busy = () => Playing() || Presence.IsBusy(); Idle = Presence.IdleSeconds;
+        // Lo que usan los demás: el total de la PC menos lo que gasta la propia limpieza.
+        var meter = new LoadMeter(); var clock = System.Diagnostics.Stopwatch.StartNew(); var me = System.Diagnostics.Process.GetCurrentProcess(); double spent = me.TotalProcessorTime.TotalSeconds, at = 0;
+        Others = () => { me.Refresh(); double now = clock.Elapsed.TotalSeconds, used = me.TotalProcessorTime.TotalSeconds; int own = (int)(100 * (used - spent) / Math.Max(0.1, now - at) / Environment.ProcessorCount); spent = used; at = now; return Math.Max(0, meter.Cpu() - own); };
+    }
+    public bool Go()
+    {
+        if (Why.Length > 0) return false; DateTime now = Now(); if (now < next) return true; next = now.AddSeconds(1);
+        try
+        {
+            int idle = Idle(); if (!begun) { begun = true; away = idle >= 180; } if (Busy()) { Why = "juego"; return false; } if (!AutoClean.Keep(away, low, false, idle)) { Why = "volviste"; return false; }
+            // Con el disco casi lleno solo la para un juego: hacer lugar apura más.
+            loaded = !low && Others() >= Heavy ? loaded + 1 : 0; if (loaded >= Times) { Why = "pesado"; return false; }
+        }
+        catch (Exception) { } return true;
+    }
+    // Antes de retomar: tres segundos mirando. Si no está tranquila, queda para después.
+    public bool Calm() { for (int i = 0; i < 3; i++) { if (!Go()) return false; Wait(1); } if (loaded < 2) return true; Why = "pesado"; return false; }
+}
+
+public sealed class AutoSummary { public string Cut = ""; public long Caches, Bin, Kept; public int Expired, Moved, Pending; public List<string> Skipped = new List<string>(), Left = new List<string>(); }
 public sealed class AutoLine { public string Group, Name, Note; public long Bytes; }
 
 public sealed class AutoClean
@@ -308,19 +336,26 @@ public sealed class AutoClean
 
     // Seguir limpiando sola, o dejar el resto para después: con un juego o algo a pantalla completa se corta siempre; si volviste a la compu, también, salvo que falte lugar. Si ya la estabas usando cuando empezó, sigue de fondo.
     public static bool Keep(bool away, bool low, bool busy, int idle) { return !busy && (low || !away || idle >= 20); }
-    private static Func<bool> Rule(bool low) { bool away = false; try { away = Presence.IdleSeconds() >= 180; } catch (Exception) { } return () => { try { return Keep(away, low, Presence.IsBusy(), Presence.IdleSeconds()); } catch (Exception) { return true; } }; }
     private List<CacheEntry> Own(bool low) { return by.Catalog(low).FindAll(one => by.Level(one.Category) == "Automatico"); }
     // Lo que quedó sin limpiar porque su programa estaba abierto, o porque volviste: se retoma apenas se puede, sin esperar a la semana que viene.
-    private static List<object> Waiting(List<CacheRow> rows, List<CacheResult> made) { var left = new List<object>(); for (int i = 0; i < rows.Count && i < made.Count; i++) if (made[i].Skipped && rows[i].Bytes >= 100 * MB) left.Add(rows[i].Entry.Id); return left; }
-    public static bool PendingDue(Hashtable memory, int idle, DateTime now) { return Array.Exists(Data.Many(memory["Pendientes"]), one => one != null) && idle >= 180 && (now - When(memory["PendientesFecha"])).TotalHours >= 3; }
+    private static List<object> Waiting(List<CacheRow> rows, List<CacheResult> made) { var left = new List<object>(); for (int i = 0; i < rows.Count && i < made.Count; i++) if (made[i].Cut || (made[i].Skipped && rows[i].Bytes >= 100 * MB)) left.Add(rows[i].Entry.Id); return left; }
+    // La cortó un juego o un programa pesado: no espera tres horas. A los diez minutos, con la PC libre hace cinco, prueba de nuevo; si la vuelven a cortar, espera el doble, hasta una hora.
+    public static bool WasCut(Hashtable memory) { string why = memory["Cortada"] as string; return why == "juego" || why == "pesado"; }
+    public static DateTime Again(Hashtable memory) { return When(memory["PendientesFecha"]).AddMinutes(WasCut(memory) ? Math.Min(60, 10 * Math.Pow(2, Math.Min(5, Math.Max(0, Data.Long(memory["Cortes"]) - 1)))) : 180); }
+    private static void Note(Hashtable memory, CleanWatch watch, bool rest) { memory["Cortada"] = watch == null || watch.Why.Length == 0 ? null : watch.Why; memory["Cortes"] = WasCut(memory) ? Data.Long(memory["Cortes"]) + 1 : 0L; memory["Resto"] = rest; }
+    public static bool PendingDue(Hashtable memory, int idle, DateTime now) { if (WasCut(memory)) return idle >= 300 && now >= Again(memory); return Array.Exists(Data.Many(memory["Pendientes"]), one => one != null) && idle >= 180 && (now - When(memory["PendientesFecha"])).TotalHours >= 3; }
     private void Pending(Hashtable memory, List<object> left) { memory["Pendientes"] = left.ToArray(); memory["PendientesFecha"] = DateTime.Now.ToString("o"); Save(memory); }
     public AutoSummary RunPending(Action<string> says)
     {
-        var done = new AutoSummary(); object[] waiting = Data.Many(Memory()["Pendientes"]); if (waiting.Length == 0) return done; bool low = by.Low(new DriveInfo(by.root)); List<string> running = Cleaner.Running();
+        var done = new AutoSummary(); Hashtable was = Memory(); object[] waiting = Data.Many(was["Pendientes"]); bool rest = was["Resto"] is bool && (bool)was["Resto"]; if (waiting.Length == 0 && !rest && !WasCut(was)) return done; bool low = by.Low(new DriveInfo(by.root)); CleanWatch watch = Watch(low);
+        // Si la PC sigue cargada ni empieza a medir.
+        if (!watch.Calm()) { Note(was, watch, rest); Pending(was, new List<object>(waiting)); done.Cut = watch.Why; done.Pending = waiting.Length; return done; }
+        List<string> running = Cleaner.Running();
         // Las que siguen abiertas ni se miden. Si mientras tanto cambiaste el nivel de su grupo, salen de la lista.
         List<CacheEntry> mine = Own(false).FindAll(one => Array.Exists(waiting, id => string.Equals(id as string, one.Id, StringComparison.OrdinalIgnoreCase))), open = mine.FindAll(one => Cleaner.IsOpen(one.Process, running)), free = mine.FindAll(one => !Cleaner.IsOpen(one.Process, running)); var left = new List<object>(); foreach (CacheEntry one in open) left.Add(one.Id);
-        if (free.Count > 0) { List<CacheRow> rows = by.Measure(free, says).FindAll(one => one.Bytes > 0).OrderByDescending(one => one.Bytes).ToList(); List<CacheResult> made = rows.Count == 0 ? new List<CacheResult>() : by.Clean(rows.ConvertAll(one => one.Entry), "Automática", says, false, Rule(low)); done.Caches = made.Sum(one => one.Bytes); left.AddRange(Waiting(rows, made)); }
-        Pending(Memory(), left); done.Pending = left.Count; return done;
+        if (free.Count > 0) { List<CacheRow> rows = by.Measure(free, says).FindAll(one => one.Bytes > 0).OrderByDescending(one => one.Bytes).ToList(); List<CacheResult> made = rows.Count == 0 ? new List<CacheResult>() : by.Clean(rows.ConvertAll(one => one.Entry), "Automática", says, false, watch.Go); done.Caches = made.Sum(one => one.Bytes); left.AddRange(Waiting(rows, made)); }
+        if (rest && watch.Go()) { Rest(done, "Automática", says, watch.Go); rest = watch.Why.Length > 0; }
+        Hashtable memory = Memory(); Note(memory, watch, rest); Pending(memory, left); done.Cut = watch.Why; done.Pending = left.Count; return done;
     }
 
     // Cuánta basura hay para limpiar sola. Se mide una vez por día, de fondo.
@@ -363,7 +398,7 @@ public sealed class AutoClean
     public AutoSummary Run(string origin, Action<string> says)
     {
         // Sola, la app no acorta los plazos aunque falte lugar: eso queda para cuando limpiás vos y lo ves.
-        var done = new AutoSummary(); bool yours = origin == "Manual", low = by.Low(new DriveInfo(by.root)); List<CacheEntry> own = Own(yours && low);
+        var done = new AutoSummary(); bool yours = origin == "Manual", low = by.Low(new DriveInfo(by.root)); CleanWatch watch = origin == "Automática" ? Watch(low) : null; Func<bool> go = watch == null ? (Func<bool>)null : watch.Go; List<object> left = new List<object>(); List<CacheEntry> own = Own(yours && low);
         if (own.Count > 0)
         {
             List<CacheRow> rows = by.Measure(own, says).FindAll(one => one.Bytes > 0);
@@ -373,19 +408,26 @@ public sealed class AutoClean
                 // Primero lo que más pesa: si se corta, lo grande ya está hecho.
                 rows = rows.OrderByDescending(one => one.Bytes).ToList();
             }
-            List<CacheResult> made = by.Clean(rows.ConvertAll(one => one.Entry), origin, says, false, origin == "Automática" ? Rule(low) : null); done.Caches = made.Sum(one => one.Bytes);
-            if (!yours) try { List<object> left = Waiting(rows, made); Pending(Memory(), left); done.Pending = left.Count; } catch (Exception) { }
+            List<CacheResult> made = by.Clean(rows.ConvertAll(one => one.Entry), origin, says, false, go); done.Caches = made.Sum(one => one.Bytes);
+            if (!yours) { left = Waiting(rows, made); done.Pending = left.Count; }
             foreach (CacheResult one in made) if (one.Skipped && one.Reason != "después") done.Skipped.Add(one.Name);
         }
+        // Cortada por un juego o un programa pesado: la Papelera y las sugerencias también esperan.
+        bool rest = go != null && !go(); if (!rest) { Rest(done, origin, says, go); rest = watch != null && watch.Why.Length > 0; } if (!yours) try { Hashtable memory = Memory(); Note(memory, watch, rest); Pending(memory, left); } catch (Exception) { } if (watch != null) done.Cut = watch.Why;
+        // Se leen de nuevo: esto tarda minutos, y con la copia del principio se perdía lo que hubieras cambiado mientras tanto.
+        Data.Change(Path.Combine(folder, "ajustes.json"), "UltimaAutoLimpieza", DateTime.Now.ToString("o")); try { Records.Free(folder, null); } catch (Exception) { } return done;
+    }
+    private static CleanWatch Watch(bool low) { return new CleanWatch(low); }
+    // La Papelera vieja, la cuarentena vencida y las sugerencias automáticas.
+    private void Rest(AutoSummary done, string origin, Action<string> says, Func<bool> go)
+    {
         if (BinDays > 0)
         {
             if (says != null) says("Vaciando lo viejo de la Papelera…"); foreach (string root in by.drives) try { DriveRecycleBin.PurgeResult made = DriveRecycleBin.PurgeOlderThan(root, BinDays); if (made.Items > 0) { done.Bin += made.Bytes; Records.Log(folder, "Papelera (" + origin + ")", root, made.Bytes, Items(made.Items, BinDays)); } } catch (Exception) { }
             if (done.Bin > 0) Records.Freed(folder, done.Bin, "Papelera (" + origin + ")");
         }
         var shelf = new Quarantine(folder); try { shelf.Repair(null); } catch (Exception) { } done.Expired = shelf.Expire(); List<string> ideas = AutoIdeas();
-        if (ideas.Count > 0) { var finder = new Suggester(folder); foreach (Suggestion one in finder.Find(says)) if (ideas.Contains(one.Category) && one.Confidence == "Alta") try { done.Kept += finder.Apply(one, origin); done.Moved++; } catch (Exception) { } }
-        // Se leen de nuevo: esto tarda minutos, y con la copia del principio se perdía lo que hubieras cambiado mientras tanto.
-        Data.Change(Path.Combine(folder, "ajustes.json"), "UltimaAutoLimpieza", DateTime.Now.ToString("o")); try { Records.Free(folder, null); } catch (Exception) { } return done;
+        if (ideas.Count > 0 && (go == null || go())) { var finder = new Suggester(folder); foreach (Suggestion one in finder.Find(says)) { if (go != null && !go()) break; if (ideas.Contains(one.Category) && one.Confidence == "Alta") try { done.Kept += finder.Apply(one, origin); done.Moved++; } catch (Exception) { } } }
     }
 
     // Lo mismo que haría Run, sin tocar nada: qué limpiaría, qué omitiría y por qué.
@@ -405,7 +447,7 @@ public sealed class AutoClean
     public static string Say(AutoSummary done)
     {
         long total = done.Caches + done.Bin + done.Kept; var parts = new List<string>(); if (done.Caches > 0) parts.Add(Data.Size(done.Caches) + " de cachés"); if (done.Bin > 0) parts.Add(Data.Size(done.Bin) + " de la Papelera"); if (done.Kept > 0) parts.Add(Data.Size(done.Kept) + " a la cuarentena");
-        string text = total > 0 ? "Liberé " + Data.Size(total) + ": " + string.Join(", ", parts.ToArray()) + "." : "No había nada para limpiar."; if (done.Skipped.Count > 0) text += " Omití " + done.Skipped.Count + (done.Skipped.Count == 1 ? " app abierta." : " apps abiertas."); if (done.Pending > 0) text += " Lo que quedó lo limpio solo cuando cierres esos programas o dejes la PC libre.";
+        string text = total > 0 ? "Liberé " + Data.Size(total) + ": " + string.Join(", ", parts.ToArray()) + "." : "No había nada para limpiar."; if (done.Skipped.Count > 0) text += " Omití " + done.Skipped.Count + (done.Skipped.Count == 1 ? " app abierta." : " apps abiertas."); if (done.Cut == "juego") text += " Paré porque empezaste a jugar: sigo cuando la PC quede libre."; else if (done.Cut == "pesado") text += " Paré porque un programa necesitaba la PC: sigo cuando quede libre."; else if (done.Pending > 0) text += " Lo que quedó lo limpio solo cuando cierres esos programas o dejes la PC libre.";
         if (done.Left.Count == 1) text += " Dejé una caché que se llena enseguida: vaciarla solo hace más lento al programa."; else if (done.Left.Count > 1) text += " Dejé " + done.Left.Count + " cachés que se llenan enseguida: vaciarlas solo hace más lentos a los programas."; if (done.Expired > 0) text += " Borré " + (done.Expired == 1 ? "1 elemento vencido" : done.Expired + " elementos vencidos") + " de la cuarentena."; return text;
     }
 }

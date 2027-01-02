@@ -50,7 +50,7 @@ public sealed class CacheEntry
     public string Id, Name, Category, Process, Key, Admin; public List<string> Paths = new List<string>(); public int Age, Idle; public string[] Skip = new string[0], Groups = new string[0]; public CacheEntry Copy() { return (CacheEntry)MemberwiseClone(); }
 }
 public sealed class CacheRow { public CacheEntry Entry; public long Bytes; public int Files; public bool Open, Unmeasured; }
-public sealed class CacheResult { public string Name, Reason, Error; public long Bytes; public int Files, Failed; public bool Skipped, Closed, Stuck; }
+public sealed class CacheResult { public bool Cut; public string Name, Reason, Error; public long Bytes; public int Files, Failed; public bool Skipped, Closed, Stuck; }
 
 public sealed class Cleaner
 {
@@ -304,16 +304,17 @@ public sealed class Cleaner
                         {
                             if (close) door = AppDoor.Close(one, says); if (door == null || !door.Closed) { result.Skipped = true; result.Reason = door == null ? "abierta" : door.Why; continue; } result.Closed = door.Back.Count > 0; if (says != null) says("Limpiando " + one.Name + "…");
                         }
-                    Guarded(one);
+                    Guarded(one); FileTools.Go = go;
                     foreach (string path in one.Paths)
                     {
+                        if (go != null && !go()) break;
                         FileTools.DeleteResult done = one.Idle > 0 ? FileTools.DeleteUnits(path, one.Idle, one.Age, one.Groups, one.Skip) : FileTools.DeleteFiles(path, one.Age, one.Skip);
                         result.Bytes += done.Bytes; result.Files += done.Files; result.Failed += done.Failed; if (result.Error == null) result.Error = done.FirstError;
                     }
                     if (result.Files > 0) Records.Log(folder, "Caché (" + origin + ")", one.Name, result.Bytes, Count(result.Files) + (result.Closed ? ", cerrada y vuelta a abrir" : ""));
                     }
                     // Pase lo que pase con la limpieza, lo que cerré se vuelve a abrir.
-                    finally { if (door != null) result.Stuck = !door.Open(says); }
+                    finally { FileTools.Go = null; if (go != null && !go()) result.Cut = true; if (door != null) result.Stuck = !door.Open(says); }
                 }
                 if (admin.Count > 0)
                 {

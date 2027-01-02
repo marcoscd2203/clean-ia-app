@@ -23,6 +23,13 @@ public static class Paced
     public const int First = 60, Latest = 240;
 
     public static string File_(string folder) { return Path.Combine(folder, "demorados.txt"); }
+    // Cuándo abrir el primero, según lo que tarda esta PC en quedar libre al prender. Va en un archivo de texto: el guardián no carga nada más para leerlo.
+    private static string Pace_(string folder) { return Path.Combine(folder, "demorados-ritmo.txt"); }
+    public static void SetFirst(string folder, int seconds) { if (FirstOf(folder) != seconds) GuardFile.Write(Pace_(folder), new List<string> { "primero\t" + seconds }); }
+    public static int FirstOf(string folder) { List<string> lines; int made; return GuardFile.Read(Pace_(folder)).TryGetValue("primero", out lines) && lines.Count > 0 && int.TryParse(lines[0], out made) ? Math.Max(30, Math.Min(First, made)) : First; }
+    // Los que abriste vos antes de que les tocara el turno, en la última sesión: [sesión, marca, marca…].
+    public static List<string> Hurried(string folder) { var made = new List<string>(); List<string> lines; Dictionary<string, List<string>> read = GuardFile.Read(Today(folder)); if (!read.TryGetValue("sesion", out lines) || lines.Count == 0) return made; made.Add(lines[0]); if (read.TryGetValue("antes", out lines)) made.AddRange(lines); return made; }
+    public static List<string> Opened(string folder) { List<string> lines; return GuardFile.Read(Today(folder)).TryGetValue("hecho", out lines) ? lines : new List<string>(); }
     private static string Today(string folder) { return Path.Combine(folder, "demorados-hoy.txt"); }
 
     // ---- La lista. Va en su propio archivo, no en los ajustes: así el guardián siempre lee lo último que elegiste.
@@ -44,6 +51,8 @@ public static class Paced
         List<PacedEntry> list = Read(folder); if (list.RemoveAll(one => string.Equals(one.Mark, item.Mark, StringComparison.OrdinalIgnoreCase)) > 0) Save(folder, list);
     }
 
+    public static void Sort(string folder, Func<PacedEntry, double> turn) { List<PacedEntry> list = Read(folder); if (list.Count > 1) Save(folder, new List<PacedEntry>(System.Linq.Enumerable.OrderBy(list, turn))); }
+
     // Lo de Windows, la seguridad y el sonido tiene que estar desde el principio.
     public static bool Can(StartupEntry one) { return one.On && !one.Careful && !(one.Spare && one.Reason.StartsWith("Su programa ya no existe", StringComparison.Ordinal)); }
 
@@ -59,7 +68,7 @@ public static class Paced
     public static List<string> Release(string folder)
     {
         List<StartupEntry> items = Read(folder).ConvertAll(one => new StartupEntry { Kind = one.Kind, Path = one.Path, Value = one.Value, Name = one.Name, Command = "", Admin = one.Path.StartsWith("HKLM", StringComparison.OrdinalIgnoreCase) });
-        var bad = new List<string>(); if (items.Count == 0) return bad; string[] errors = Startup.Switch(folder, items, true); for (int i = 0; i < items.Count; i++) if (errors[i] != null) bad.Add(items[i].Name); return bad;
+        var bad = new List<string>(); AutoPace.Forget(folder, null); if (items.Count == 0) return bad; string[] errors = Startup.Switch(folder, items, true); for (int i = 0; i < items.Count; i++) if (errors[i] != null) bad.Add(items[i].Name); return bad;
     }
     // ¿Va a estar NitroSweep la próxima vez que prendas la PC? También se lo puede apagar desde el Administrador de tareas.
     public static bool Served()
@@ -131,8 +140,8 @@ public static class Paced
             {
                 // Si abrís NitroSweep a mano horas después de prender, no es momento de abrir nada.
                 string session = logon.Ticks.ToString(); Dictionary<string, List<string>> read = GuardFile.Read(Today(folder)); List<string> lines; bool same = read.TryGetValue("sesion", out lines) && lines.Contains(session);
-                if (!same && (with.Now() - logon).TotalMinutes > 30) return opened; var done = new List<string>(); if (same && read.TryGetValue("hecho", out lines)) done.AddRange(lines);
-                Action note = () => { var all = new List<string> { "sesion\t" + session }; foreach (string one in done) all.Add("hecho\t" + one); GuardFile.Write(Today(folder), all); }; note();
+                if (!same && (with.Now() - logon).TotalMinutes > 30) return opened; var done = new List<string>(); if (same && read.TryGetValue("hecho", out lines)) done.AddRange(lines); var early = new List<string>(); if (same && read.TryGetValue("antes", out lines)) early.AddRange(lines);
+                Action note = () => { var all = new List<string> { "sesion\t" + session }; foreach (string one in done) all.Add("hecho\t" + one); foreach (string one in early) all.Add("antes\t" + one); GuardFile.Write(Today(folder), all); }; note();
                 if (Read(folder).TrueForAll(one => done.Contains(one.Mark))) return opened;
                 if (with.Load == null) { var meter = new LoadMeter(); SlowWatch.DiskBusy(); with.Load = () => Math.Max(meter.Cpu(), SlowWatch.DiskBusy() / 2); }
                 // El primero espera a que termine de abrirse Windows; cada uno de los otros, a que el anterior deje de cargar.
@@ -140,11 +149,11 @@ public static class Paced
                 {
                     DateTime from = with.Now(); int calm = 0; while (!stop()) { double waited = (with.Now() - from).TotalSeconds; if (waited >= least && (calm >= 2 || waited >= most) && !with.Busy()) return true; with.Wait(2); calm = with.Load() < 30 ? calm + 1 : 0; } return false;
                 };
-                double age = (with.Now() - logon).TotalSeconds; if (!settle(Math.Max(0, First - age), Math.Max(0, Latest - age))) return opened; DateTime began = with.Now();
+                double age = (with.Now() - logon).TotalSeconds; if (!settle(Math.Max(0, FirstOf(folder) - age), Math.Max(0, Latest - age))) return opened; DateTime began = with.Now();
                 foreach (PacedEntry one in Read(folder))
                 {
                     if (done.Contains(one.Mark)) continue; if (opened.Count > 0 && !settle(6, 45)) break; done.Add(one.Mark); note();
-                    try { string[] what = with.Find(one); if (what == null || with.Running(what[0])) continue; with.Launch(what[0], what[1]); opened.Add(one.Name); } catch (Win32Exception) { } catch (Exception why) { try { ErrorBook.Write(folder, "arranque escalonado", why, ""); } catch (Exception) { } }
+                    try { string[] what = with.Find(one); if (what == null) continue; if (with.Running(what[0])) { early.Add(one.Mark); note(); continue; } with.Launch(what[0], what[1]); opened.Add(one.Name); } catch (Win32Exception) { } catch (Exception why) { try { ErrorBook.Write(folder, "arranque escalonado", why, ""); } catch (Exception) { } }
                 }
                 if (opened.Count > 0) Records.Log(folder, "Arranque escalonado", string.Join(", ", opened.ToArray()), 0, "desde los " + (int)(began - logon).TotalSeconds + " segundos de entrar"); return opened;
             }

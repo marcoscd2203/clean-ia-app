@@ -45,7 +45,7 @@ Cada origen tiene tres niveles: **Automático** (lo limpia sola), **Sugerido** (
 
 **Limpieza a fondo:** elegís un disco y ves en una sola lista lo que se puede borrar sin afectar a tus programas ni a Windows, con lo que ocupa y un consejo en cada fila. Tus documentos, fotos, descargas y partidas nunca cuentan como caché.
 
-La limpieza automática mide una vez por día y trabaja cuando se juntó bastante y no estás usando la PC. Si una caché se vuelve a llenar enseguida, la deja un tiempo. Si volvés a la PC o abrís un juego se corta, y lo que quedó, o lo que estaba abierto, lo retoma cuando la PC está libre.
+La limpieza automática mide una vez por día y trabaja cuando se juntó bastante y no estás usando la PC. Si una caché se vuelve a llenar enseguida, la deja un tiempo. Si volvés a la PC, abrís un juego u otro programa necesita la máquina, se corta. Lo que quedó lo retoma cuando la PC está libre: si fue por un juego o un programa pesado, a partir de los diez minutos.
 
 <p align="center"><img src="documentos/imagenes/limpieza.png" width="760" alt="Página Limpieza con las cachés agrupadas por tipo"></p>
 
@@ -69,7 +69,7 @@ Nada se borra enseguida: va a una **cuarentena** por 14 días, y hasta entonces 
 
 Lista tus programas y los de la Microsoft Store con su ícono, cuánto los usás y cuánto ocupan. Te recomienda desinstalar los que casi no abrís (nunca controladores ni componentes), los actualiza con winget y, al desinstalar, busca lo que dejaron: carpetas, accesos directos, registro, tareas y servicios. Todo eso va a la cuarentena, así que se puede deshacer.
 
-En **Arranque** apagás lo que se abre solo con Windows, sin desinstalar nada. Va junto con el Administrador de tareas: lo que cambies en uno se ve en el otro. Si querés, Gemini revisa la lista y te dice qué conviene desactivar y qué dejar activado. Con **Abrir después**, un programa no se abre junto con Windows: lo abre la app cuando la PC queda tranquila, de a uno.
+En **Arranque** apagás lo que se abre solo con Windows, sin desinstalar nada. Va junto con el Administrador de tareas: lo que cambies en uno se ve en el otro. Si querés, Gemini revisa la lista y te dice qué conviene desactivar y qué dejar activado. Con **Abrir después**, un programa no se abre junto con Windows: lo abre la app cuando la PC queda tranquila, de a uno. Con **Escalonar solo** los elige la app: mide cuánto pesa cada uno al prender, según tu PC y lo que más usás, y comprueba después si sirvió. Si no, los devuelve a Windows. En «Ver cuánto pesan» dice por qué eligió o dejó cada uno.
 
 <table>
   <tr>

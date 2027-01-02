@@ -53,6 +53,96 @@ Describe 'Arranque escalonado' {
     It 'sabe cuándo entraste a Windows' { $at = [Paced]::Logon(); if ($at -ne [datetime]::MinValue) { $at | Should -BeLessThan (Get-Date); $at | Should -BeGreaterThan (Get-Date).AddDays(-60) } }
 }
 
+Describe 'Escalonar solo' {
+    BeforeEach {
+        Clear-Mark; if ([IO.Directory]::Exists($dataFolder)) { [IO.Directory]::Delete($dataFolder, $true) }; [void][IO.Directory]::CreateDirectory($dataFolder)
+        # Cada encendido: nombre del proceso -> segundos de procesador, o segundos y MB leídos.
+        function Set-Boots([object[]]$boots) { $n = 0; $all = @(foreach ($boot in $boots) { $n++; @{ Fecha = (Get-Date '2027-01-01').AddDays($n).ToString('o'); Segundos = 40; Programas = @(foreach ($name in $boot.Keys) { $v = @($boot[$name]); @{ Proceso = $name; Nombre = $name; Cpu = $v[0]; Leido = [long](($v[1] + 0) * 1MB); A = 5 } }) } }); [IO.File]::WriteAllText("$dataFolder\arranques.json", (ConvertTo-Json @{ Arranques = $all } -Depth 6)) }
+        function New-List { $made = New-Object 'Collections.Generic.List[StartupEntry]'; foreach ($one in $args) { $made.Add($one) }; , $made }
+        function Get-Picked($items, [string[]]$refused = @(), [int]$room = 6, [bool]$slow = $false) { @([AutoPace]::Judge($items, [BootBook]::All($dataFolder), $slow, $refused, $room) | ForEach-Object { $_.Entry.Name }) -join ',' }
+        function Named([int]$n, [string]$name) { $one = New-Entry $n; $one.Name = $name; $one.Program = "C:\P\$name.exe"; $one.Command = ''; $one }
+    }
+    It 'elige los pesados, del más al menos, con sus ayudantes' { Set-Boots @{ grande = 12; steam = 1.5; steamwebhelper = 4; chico = 1 }, @{ grande = 14; steam = 1.5; steamwebhelper = 4; chico = 1 }; Get-Picked (New-List (Named 1 'steam') (Named 2 'chico') (Named 3 'grande')) | Should -Be 'grande,steam'; Get-Picked (New-List (Named 1 'steam') (Named 3 'grande')) @() 1 | Should -Be 'grande' }
+    It 'con un solo encendido no decide, y un día raro no alcanza' { Set-Boots @(@{ uno = 20 }); Get-Picked (New-List (Named 1 'uno')) | Should -Be ''; Set-Boots @{ uno = 20 }, @{ otro = 1 }, @{ uno = 1 }; Get-Picked (New-List (Named 1 'uno')) | Should -Be '' }
+    It 'uno recién instalado cuenta desde que aparece' { Set-Boots @{ otro = 1 }, @{ otro = 1 }, @{ otro = 1 }, @{ uno = 9 }, @{ uno = 9 }; Get-Picked (New-List (Named 1 'uno')) | Should -Be 'uno' }
+    It 'lo que usás mucho tiene que pesar el doble' { Set-Boots @{ uno = 4 }, @{ uno = 4 }; $one = Named 1 'uno'; Get-Picked (New-List $one) | Should -Be 'uno'; $one.Level = 'Mucho'; Get-Picked (New-List $one) | Should -Be '' }
+    It 'en un disco rígido, leer mucho también frena' { Set-Boots @{ uno = @(1, 200) }, @{ uno = @(1, 200) }; Get-Picked (New-List (Named 1 'uno')) | Should -Be ''; Get-Picked (New-List (Named 1 'uno')) @() 6 $true | Should -Be 'uno' }
+    It 'nunca lo que hace falta desde el principio: <_>' -ForEach 'MSIAfterburner', 'Tailscale', 'AnyDesk', 'KeePass', 'PowerToys', 'ComfyUI', 'KizunaImageForge', 'Logitech G HUB', 'AMD Software', 'Intel Graphics' { [AutoPace]::IsNeeded((Named 1 $_)) | Should -BeTrue }
+    It 'no confunde a los demás: <_>' -ForEach 'Steam', 'Discord', 'Spotify', 'Claude', 'OneDrive', 'Free Download Manager', 'Epic Games Launcher' { [AutoPace]::IsNeeded((Named 1 $_)) | Should -BeFalse }
+    It 'ni los de Windows, los apagados ni los que sacaste' { Set-Boots @{ uno = 9 }, @{ uno = 9 }; $one = Named 1 'uno'; Get-Picked (New-List $one) @($one.Mark) | Should -Be ''; $one.Careful = $true; Get-Picked (New-List $one) | Should -Be ''; $one.Careful = $false; $one.On = $false; Get-Picked (New-List $one) | Should -Be '' }
+    It 'los pasa, los ordena de liviano a pesado después de los tuyos, y no vuelve a mirar hasta el próximo encendido' {
+        Set-Boots @{ programa1 = 9; programa2 = 5 }, @{ programa1 = 9; programa2 = 5 }; [void][Paced]::Delay($dataFolder, (New-Entry 3)); [AutoPace]::Due($dataFolder) | Should -BeTrue
+        $made = [AutoPace]::Run($dataFolder, (New-List (New-Entry 1) (New-Entry 2)), $false, $true); $made.Added.Count | Should -Be 2; @([Paced]::Read($dataFolder) | ForEach-Object Name) -join ',' | Should -Be 'Programa 3,Programa 2,Programa 1'; [AutoPace]::Due($dataFolder) | Should -BeFalse
+        ((Get-ItemProperty $approved)."${mark}1"[0] -band 1) | Should -Be 1; ([Deeds]::Read($dataFolder, 30, (Get-Date).AddMinutes(1)) | Where-Object What -like '*frenaban*').Times | Should -Be 1
+    }
+    It 'sin permiso a la vista no toca los de todos los usuarios' { Set-Boots @{ programa1 = 9 }, @{ programa1 = 9 }; $one = New-Entry 1; $one.Admin = $true; $made = [AutoPace]::Run($dataFolder, (New-List $one), $false, $true); "$($made.Added.Count) $($made.Waiting)" | Should -Be '0 1'; [Paced]::Read($dataFolder).Count | Should -Be 0 }
+    It 'el que sacás vos no vuelve; si lo elegís de nuevo, sí' {
+        Set-Boots @{ programa1 = 9 }, @{ programa1 = 9 }; $one = New-Entry 1; $list = New-List $one; [void][AutoPace]::Run($dataFolder, $list, $false, $false); [void][Startup]::Switch($dataFolder, $list, $true)
+        [AutoPace]::Run($dataFolder, $list, $false, $false).Added.Count | Should -Be 0; [Paced]::Read($dataFolder).Count | Should -Be 0; [AutoPace]::Placed($dataFolder).Count | Should -Be 0; [AutoPace]::Forget($dataFolder, $one.Mark); [AutoPace]::Run($dataFolder, $list, $false, $false).Added.Count | Should -Be 1
+    }
+    It 'si se vuelve a encender por su cuenta, lo pasa otra vez' {
+        Set-Boots @{ programa1 = 9 }, @{ programa1 = 9 }; $one = New-Entry 1; $list = New-List $one; [void][AutoPace]::Run($dataFolder, $list, $false, $false); Remove-ItemProperty $approved "${mark}1"; [void][AutoPace]::Run($dataFolder, $list, $false, $false)
+        ((Get-ItemProperty $approved)."${mark}1"[0] -band 1) | Should -Be 1; [Paced]::Read($dataFolder).Count | Should -Be 1; [AutoPace]::Placed($dataFolder).Count | Should -Be 1
+    }
+    It 'apagar el piloto automático no cuenta como rechazo' { Set-Boots @{ programa1 = 9 }, @{ programa1 = 9 }; $list = New-List (New-Entry 1); [void][AutoPace]::Run($dataFolder, $list, $false, $false); [void][Paced]::Release($dataFolder); [AutoPace]::Placed($dataFolder).Count | Should -Be 0; [AutoPace]::Run($dataFolder, $list, $false, $false).Added.Count | Should -Be 1 }
+    It 'el límite cambia con la PC' { foreach ($case in @(15, 5), @(40, 3), @(90, 2)) { Set-Boots @{ uno = 1 }, @{ uno = 1 }; $boots = [BootBook]::All($dataFolder); foreach ($one in $boots) { $one['Segundos'] = $case[0] }; [AutoPace]::Limit($boots, $false, $false) | Should -Be $case[1]; [AutoPace]::Limit($boots, $false, $true) | Should -Be (2 * $case[1]) }; [AutoPace]::Limit($boots, $true, $false) | Should -Be 2 }
+    It 'si abrís uno vos antes de su turno, aprende; a la tercera vuelve a Windows' {
+        Set-Boots @{ programa1 = 9 }, @{ programa1 = 9 }; $one = New-Entry 1; $list = New-List $one; [void][AutoPace]::Run($dataFolder, $list, $false, $false); $one.On = $false
+        foreach ($n in 1..3) { $script:logon = (Get-Date).AddSeconds(-10 * $n); $hands = New-Hands (Get-Date); $hands.Running = [Func[string, bool]] { param($file) $true }; [Paced]::Run($dataFolder, $never, $script:logon, $hands).Count | Should -Be 0; $made = [AutoPace]::Run($dataFolder, $list, $false, $false); $made.Returned.Count | Should -Be ([int]($n -eq 3)) }
+        ((Get-ItemProperty $approved)."${mark}1"[0] -band 1) | Should -Be 0; [Paced]::Read($dataFolder).Count | Should -Be 0; [AutoPace]::Run($dataFolder, $list, $false, $false).Added.Count | Should -Be 0; [AutoPace]::Explain($dataFolder, $list, $false)[0] | Should -BeLike '*lo abrís enseguida*'
+    }
+    It 'compara con los encendidos de antes' { $make = { param($old, $new) $all = New-Object 'Collections.Generic.List[hashtable]'; $at = Get-Date '2027-01-10'; $d = -9; foreach ($s in $old) { $all.Add(@{ Fecha = $at.AddDays($d++).ToString('o'); Segundos = $s }) }; $d = 1; foreach ($s in $new) { $all.Add(@{ Fecha = $at.AddDays($d++).ToString('o'); Segundos = $s }) }; , $all }; $at = Get-Date '2027-01-10'
+        [AutoPace]::Helped((& $make @(40, 42, 41) @(30, 31, 29, 30)), $at) | Should -BeTrue; [AutoPace]::Helped((& $make @(40, 42, 41) @(41, 44, 41, 43)), $at) | Should -BeFalse; [AutoPace]::Helped((& $make @(40, 42, 41) @(30, 31, 29)), $at) | Should -BeNullOrEmpty; [AutoPace]::Helped((& $make @(40, 42) @(30, 31, 29, 30)), $at) | Should -BeNullOrEmpty }
+    It 'en una PC rápida abre el primero antes, nunca antes de los 30 segundos' {
+        Set-Boots @{ programa1 = 9 }, @{ programa1 = 9 }, @{ programa1 = 9 }; $text = [IO.File]::ReadAllText("$dataFolder\arranques.json") -replace '"Segundos":\s*40', '"Segundos": 22'; [IO.File]::WriteAllText("$dataFolder\arranques.json", $text); [void][AutoPace]::Run($dataFolder, (New-List (New-Entry 1)), $false, $false)
+        [Paced]::FirstOf($dataFolder) | Should -Be 37; [void][Paced]::Run($dataFolder, $never, $script:logon, (New-Hands (Get-Date))); $at = [int]($script:opened[0] -split '@')[1]; $at | Should -BeGreaterOrEqual 37; $at | Should -BeLessThan 50; [Paced]::SetFirst($dataFolder, 5); [Paced]::FirstOf($dataFolder) | Should -Be 30
+    }
+    It 'explica cada uno' { Set-Boots @{ grande = 12; chico = 1 }, @{ grande = 12; chico = 1 }; $rows = [AutoPace]::Explain($dataFolder, (New-List (Named 1 'chico') (Named 2 'grande') (Named 3 'Tailscale')), $false); $rows[0] | Should -BeLike 'grande: 12 s, frena*'; $rows[1] | Should -BeLike 'chico: 1 s, es liviano'; $rows[2] | Should -BeLike 'Tailscale: hace falta*' }
+}
+
+Describe 'La limpieza se corta y se retoma' {
+    BeforeEach {
+        if ([IO.Directory]::Exists($dataFolder)) { [IO.Directory]::Delete($dataFolder, $true) }; [void][IO.Directory]::CreateDirectory($dataFolder); $script:now = Get-Date '2027-01-01 10:00'; $script:playing = $false; $script:away = 600; $script:others = 5
+        function New-Watch([bool]$low = $false) { $w = New-Object CleanWatch $low; $w.Now = [Func[datetime]] { $script:now }; $w.Busy = [Func[bool]] { $script:playing }; $w.Idle = [Func[int]] { $script:away }; $w.Others = [Func[int]] { $script:others }; $w.Wait = [Action[int]] { param($s) $script:now = $script:now.AddSeconds($s) }; $w }
+        function Step($w, [int]$times = 1) { $go = $true; foreach ($i in 1..$times) { $script:now = $script:now.AddSeconds(1); $go = $w.Go() }; $go }
+    }
+    It 'un juego la corta enseguida, y no sigue aunque termine' { $w = New-Watch; Step $w | Should -BeTrue; $script:playing = $true; Step $w | Should -BeFalse; $w.Why | Should -Be 'juego'; $script:playing = $false; Step $w | Should -BeFalse }
+    It 'un programa pesado la corta si dura; un pico suelto no' { $w = New-Watch; $script:others = 80; Step $w 3 | Should -BeTrue; $script:others = 5; Step $w | Should -BeTrue; $script:others = 80; Step $w 5 | Should -BeFalse; $w.Why | Should -Be 'pesado' }
+    It 'con el disco casi lleno solo la corta un juego' { $w = New-Watch $true; $script:others = 90; Step $w 9 | Should -BeTrue; $script:playing = $true; Step $w | Should -BeFalse }
+    It 'si volviste a la compu, también para' { $w = New-Watch; [void](Step $w); $script:away = 2; Step $w | Should -BeFalse; $w.Why | Should -Be 'volviste' }
+    It 'no retoma con la PC cargada' { $script:others = 80; $w = New-Watch; $w.Calm() | Should -BeFalse; $w.Why | Should -Be 'pesado'; $script:others = 5; (New-Watch).Calm() | Should -BeTrue }
+    It 'retoma a los diez minutos con la PC libre, y espera más si la vuelven a cortar' {
+        $now = Get-Date; $due = { param($why, $cuts, $minutes, $idle) [AutoClean]::PendingDue(@{ Cortada = $why; Cortes = $cuts; PendientesFecha = $now.AddMinutes(-$minutes).ToString('o'); Pendientes = @('x') }, $idle, $now) }
+        & $due 'juego' 1 11 400 | Should -BeTrue; & $due 'pesado' 1 11 400 | Should -BeTrue; & $due 'juego' 1 8 400 | Should -BeFalse; & $due 'juego' 1 11 100 | Should -BeFalse; & $due 'juego' 2 11 400 | Should -BeFalse; & $due 'juego' 9 61 400 | Should -BeTrue; & $due 'volviste' 0 11 400 | Should -BeFalse; & $due 'volviste' 0 181 400 | Should -BeTrue
+    }
+    # Con un juego «abierto» no llega a tocar ninguna caché de esta PC.
+    It 'si al retomar estás jugando, guarda todo lo que falta y espera más' {
+        [IO.File]::WriteAllText("$dataFolder\limpiador.json", (ConvertTo-Json @{ Pendientes = @('una', 'otra'); PendientesFecha = (Get-Date).AddHours(-5).ToString('o'); Cortada = 'juego'; Cortes = 1; Resto = $true })); $was = [CleanWatch]::Playing; [CleanWatch]::Playing = [Func[bool]] { $true }
+        try { $done = (New-Object AutoClean $dataFolder).RunPending($null) } finally { [CleanWatch]::Playing = $was }; "$($done.Cut) $($done.Pending) $($done.Caches) $($done.Bin)" | Should -Be 'juego 2 0 0'; $m = (New-Object AutoClean $dataFolder).Memory(); "$($m['Resto']) $($m['Cortes']) $(@($m['Pendientes']).Count)" | Should -Be 'True 2 2'
+    }
+    It 'una caché grande se corta a la mitad' {
+        $place = Join-Path $TestDrive 'grande'; [void][IO.Directory]::CreateDirectory($place); foreach ($n in 1..20) { [IO.File]::WriteAllText("$place\$n.tmp", 'x') }; $script:asked = 0
+        try { [FileTools]::Go = [Func[bool]] { $script:asked++; $script:asked -le 7 }; [FileTools]::DeleteFiles($place, 0).Files | Should -Be 7 } finally { [FileTools]::Go = $null }; [IO.Directory]::GetFiles($place).Count | Should -Be 13; [FileTools]::DeleteFiles($place, 0).Files | Should -Be 13
+    }
+    It 'mirar si hay que parar casi no gasta' { $w = New-Object CleanWatch $false; $clock = [Diagnostics.Stopwatch]::StartNew(); foreach ($i in 1..2000) { [void]$w.Go() }; $clock.ElapsedMilliseconds | Should -BeLessThan 1000 }
+}
+
+Describe 'Qué conviene activar' {
+    BeforeAll { function Get-Advice([hashtable]$with) { $f = New-Object UseFacts; $f.Pilot = $true; $f.Clean = $true; $f.Ram = 16; foreach ($k in $with.Keys) { $f.$k = $with[$k] }; @([Advisor]::Judge($f) | ForEach-Object Id) -join ',' } }
+    BeforeEach { if ([IO.Directory]::Exists($dataFolder)) { [IO.Directory]::Delete($dataFolder, $true) }; [void][IO.Directory]::CreateDirectory($dataFolder) }
+    It 'sin motivo no aconseja nada' { Get-Advice @{} | Should -Be '' }
+    It 'según el uso' {
+        Get-Advice @{ Games = 5; GamesEver = 5 } | Should -Be 'juegos'; Get-Advice @{ Games = 5; GameMode = $true } | Should -Be ''; Get-Advice @{ GameMode = $true } | Should -Be 'sin-juegos'; Get-Advice @{ MemoryMoments = 1 } | Should -Be ''; Get-Advice @{ MemoryMoments = 1; Ram = 8 } | Should -Be 'dormir'
+        Get-Advice @{ MemoryMoments = 7; Sleep = $true } | Should -Be 'cerrar'; Get-Advice @{ LoadMoments = 6 } | Should -Be 'optimizar'; Get-Advice @{ DiskFree = 8; Clean = $false } | Should -Be 'limpiar'; Get-Advice @{ Heavies = [Collections.Generic.List[string]]@('A'); BootSeconds = 35 } | Should -Be 'escalonar'; Get-Advice @{ Heavies = [Collections.Generic.List[string]]@('A'); BootSeconds = 12 } | Should -Be ''
+    }
+    It 'mira cada tres días, enchufada y sin usar' { $now = Get-Date; [Advisor]::Due($dataFolder, 400, $false, $now) | Should -BeTrue; [Advisor]::Due($dataFolder, 100, $false, $now) | Should -BeFalse; [Advisor]::Due($dataFolder, 400, $true, $now) | Should -BeFalse; [Advisor]::Seen($dataFolder, $now); [Advisor]::Due($dataFolder, 400, $false, $now.AddDays(2)) | Should -BeFalse; [Advisor]::Due($dataFolder, 400, $false, $now.AddDays(4)) | Should -BeTrue }
+    It 'no insiste' {
+        $now = Get-Date; $a = New-Object Advice; $a.Id = 'dormir'; $b = New-Object Advice; $b.Id = 'juegos'; [Advisor]::Tell($dataFolder, $a, $now) | Should -BeTrue; [Advisor]::Tell($dataFolder, $b, $now.AddDays(5)) | Should -BeFalse; [Advisor]::Tell($dataFolder, $a, $now.AddDays(40)) | Should -BeFalse; [Advisor]::Tell($dataFolder, $b, $now.AddDays(41)) | Should -BeTrue
+        $list = New-Object 'Collections.Generic.List[Advice]'; $list.Add($a); [Advisor]::Later($dataFolder, 'dormir', $now); [Advisor]::Pending($dataFolder, $list, $now.AddDays(10)).Count | Should -Be 0; [Advisor]::Pending($dataFolder, $list, $now.AddDays(95)).Count | Should -Be 1
+    }
+    It 'lee los datos anotados, en una PC nueva también' { $f = [Advisor]::Look($dataFolder, (Get-Date)); "$($f.Games) $($f.MemoryMoments) $($f.BootSeconds)" | Should -Be '0 0 0'; $f.Ram | Should -BeGreaterThan 0 }
+}
+
 Describe 'Copia de controladores' {
     BeforeEach { if ([IO.Directory]::Exists($dataFolder)) { [IO.Directory]::Delete($dataFolder, $true) }; [void][IO.Directory]::CreateDirectory($dataFolder); $disk = Join-Path $TestDrive ([guid]::NewGuid().ToString('N')); $good = [Func[string, string]] { param($to) foreach ($n in 'video', 'red') { [void][IO.Directory]::CreateDirectory("$to\$n.inf_1"); [IO.File]::WriteAllText("$to\$n.inf_1\$n.inf", 'abc') }; '' } }
     It 'guarda, cuenta y deja las dos últimas' {
