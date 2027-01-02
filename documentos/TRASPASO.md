@@ -1,6 +1,6 @@
 ﻿# Traspaso del proyecto NitroSweep PC Optimizer (antes «Clean IA App» y «Limpiador de IA»)
 
-Estado al **1/1/2027**, con la mudanza a C# terminada y publicada (3.0.0), la 3.0.1 con las correcciones de la revisión la 3.0.2 con el modo juego medido, y la 3.1.0 con cuatro funciones nuevas, que incluye la 3.0.3: **para seguir, empezá por la sección 0 de `PENDIENTES.md`**. Documento para seguir el trabajo desde otra cuenta u otra sesión de Claude sin perder
+Estado al **2/1/2027**, con la mudanza a C# terminada y publicada (3.0.0), la 3.0.1 con las correcciones de la revisión la 3.0.2 con el modo juego medido, y la 3.1.0 con cuatro funciones nuevas, que incluye la 3.0.3, y la 3.1.1 con «Aplicar recomendados»: **para seguir, empezá por la sección 0 de `PENDIENTES.md`**. Documento para seguir el trabajo desde otra cuenta u otra sesión de Claude sin perder
 nada. Leelo entero antes de tocar algo; después, [`PENDIENTES.md`](PENDIENTES.md) (bugs, pruebas sin hacer y plan)
 y [`README.md`](../README.md) (qué hace la app, para el usuario final).
 
@@ -372,7 +372,7 @@ usuarios. No hay forma de frenarlo después.
 - La espera la hace la versión instalada, no la nueva: el arreglo se nota recién en la actualización que sigue a la 2.10.1.
 - GitHub da 60 consultas por hora sin cuenta a cada conexión. Si se agotan, la app espera 15 minutos y vuelve a probar: pasó con la 2.10.1. Al probar, usar `gh` (con cuenta) y no `Invoke-RestMethod` a su API.
 
-### 3.1.1: «Aplicar recomendados» (1/1/2027)
+### 3.1.1: «Aplicar recomendados» (publicada el 2/1/2027)
 
 Pedido del usuario. `SystemAnalysis.Advised` da los ajustes de Windows marcados en el plan y sin hacer, menos los de `Rechazados` (lo que deshizo). No toca programas, arranque ni límites: eso es «Optimizar ahora». El botón va junto a ese y se ve solo si queda alguno (`advisedOn`). `ChangeTweaks` es el aviso que comparte con «Aplicar marcados».
 
