@@ -21,6 +21,7 @@ public sealed partial class MainWindow
     private sealed class GameStats
     {
         public int Id, Memory, Quieted, Turns, Reviews, Hz = 60; public double Usual; public bool Hard; public readonly List<double> Fps = new List<double>(), Lows = new List<double>(), Heat = new List<double>(); public readonly List<int> Cpu = new List<int>();
+        public readonly List<StutterMoment> Moments = new List<StutterMoment>(); public int Stutters = -1; public double VideoNow, DegreesNow;
         public readonly List<GameLook> Looks = new List<GameLook>(); public readonly Dictionary<string, HeavySum> Loads = new Dictionary<string, HeavySum>(StringComparer.OrdinalIgnoreCase);
     }
 
@@ -172,7 +173,13 @@ public sealed partial class MainWindow
         if (frameLink != null && gamePanel == null) frameLink.Target = game.Id;
         // Fuera del juego muchos bajan los FPS a propósito: solo cuenta cuando está adelante.
         if (Counting() && frameLink.Fps > 0 && GameBooster.Foreground().Id == game.Id) { double fps = frameLink.Fps, low = Math.Min(fps, frameLink.Low); s.Fps.Add(fps); if (low > 0) s.Lows.Add(low); if (On("MedirFps")) AddLook(s, fps, low); }
-        s.Cpu.Add(GameBooster.Cpu()); s.Memory = Math.Max(s.Memory, GameBooster.Memory()); s.Quieted = Math.Max(s.Quieted, game.Quieted);
+        int busy = GameBooster.Cpu(); AddMoment(s, busy); s.Cpu.Add(busy); s.Memory = Math.Max(s.Memory, GameBooster.Memory()); s.Quieted = Math.Max(s.Quieted, game.Quieted);
+    }
+    // Cada 5 segundos: los tirones nuevos y cómo está la PC. Lo que pasa con el juego atrás no cuenta.
+    private void AddMoment(GameStats s, int busy)
+    {
+        if (!Counting()) { s.Stutters = -1; return; } int total = frameLink.Stutters, fresh = total - s.Stutters; bool first = s.Stutters < 0 || fresh < 0; s.Stutters = total; if (first || frameLink.Fps <= 0 || GameBooster.Foreground().Id != game.Id) return; if (s.Moments.Count >= 5000) s.Moments.RemoveAt(0);
+        s.Moments.Add(new StutterMoment { Count = fresh, Worst = fresh > 0 ? frameLink.Longest : 0, Video = s.VideoNow, Degrees = s.DegreesNow, Memory = GameBooster.Memory(), Cpu = busy });
     }
     // Además de los FPS, qué estaba pasando en la PC: con eso se encuentra la causa si el juego va mal.
     private void AddLook(GameStats s, double fps, double low)
@@ -185,10 +192,13 @@ public sealed partial class MainWindow
                 if (one.Kind == "Windows" || Programs.Ours(one.Name) || one.File.StartsWith(place, StringComparison.OrdinalIgnoreCase)) continue; others += one.Cpu; disk += one.Disk; if (one.Cpu < 1) continue;
                 HeavySum seen; if (!s.Loads.TryGetValue(one.Name, out seen)) s.Loads[one.Name] = seen = new HeavySum { One = new HeavyOne { Process = one.Name, Name = one.Title, Path = one.File, Mine = one.Mine } }; seen.Sum += one.Cpu;
             }
+            // Lo que usaron los demás vale para el medio minuto que pasó.
+            LiveProgram top = ProcessBoard.Last.Where(one => one.Kind != "Windows" && !Programs.Ours(one.Name) && !one.File.StartsWith(place, StringComparison.OrdinalIgnoreCase)).OrderByDescending(one => one.Cpu + one.Disk / 1048576).FirstOrDefault(); for (int i = s.Moments.Count - 1; i >= 0 && s.Moments[i].Others < 0; i--) { s.Moments[i].Others = others; s.Moments[i].Disk = disk; if (top != null) s.Moments[i].Program = top.Title.Length > 0 ? top.Title : top.Name; }
             s.Reviews++; ProcessBoard.RefreshAsync();
         }
         if (s.Looks.Count >= 2400) s.Looks.RemoveAt(0); if (videoTotal < 0) try { videoTotal = CardFacts.MemoryOf(""); } catch (Exception) { videoTotal = 0; }
         s.Looks.Add(new GameLook { Fps = fps, Low = low, Video = videoTotal > 0 ? Math.Min(100, 100 * 1073741824.0 * GameEyes.Get("gpu-mem") / videoTotal) : 0, Card = GameEyes.Get("gpu-uso"), Degrees = GameEyes.Get("gpu-temp"), Memory = GameBooster.Memory(), Others = others, Disk = disk });
+        s.VideoNow = s.Looks[s.Looks.Count - 1].Video; s.DegreesNow = s.Looks[s.Looks.Count - 1].Degrees;
         // Cada dos minutos de juego se mira cómo viene. Si va mal se aprieta ahí mismo: todo se deshace al salir.
         if (s.Looks.Count % 24 == 0 && GameHealth.Of(GameHealth.Middle(s.Looks.GetRange(s.Looks.Count - 24, 24), s.Hz, s.Usual)).Bad) { s.Hard = true; Boost(game.Id, game.Path, true); }
     }
@@ -200,6 +210,7 @@ public sealed partial class MainWindow
         {
             if (s.Fps.Count > 0) fps = Convert.ToInt32(s.Fps.Average()); if (s.Lows.Count > 0) { List<double> sorted = s.Lows.OrderBy(one => one).ToList(); low = Convert.ToInt32(sorted[sorted.Count / 10]); } if (s.Heat.Count > 0) { heat = Convert.ToInt32(s.Heat.Average()); most = Convert.ToInt32(s.Heat.Max()); } if (s.Cpu.Count > 0) cpu = Convert.ToInt32(s.Cpu.Average());
         }
+        if (s != null && s.Moments.Count >= 60) Try_("tirones", () => StutterBook.Add(folder, StutterNote.Of(done.Name, done.Path, done.Minutes, DateTime.Now, s.Moments)));
         bool tune = s != null && On("MedirFps") && s.Looks.Count >= 24; GameLook look = tune ? GameHealth.Middle(s.Looks, s.Hz, s.Usual) : null; var heavy = new List<HeavyOne>(); if (tune) foreach (HeavySum one in s.Loads.Values) { one.One.Cpu = Math.Round(one.Sum / Math.Max(1, s.Reviews), 1); heavy.Add(one.One); }
         string[] worse = null; Quiet("mejorar-juego", () => { var by = new GameTuning(folder); by.AddSession(done.Path, done.Minutes, fps, low, heat, most, DateTime.Now); if (tune) return by.Complete(done.Path, look, heavy); worse = by.Warning(done.Path, DateTime.Now); return null; }, made =>
         {

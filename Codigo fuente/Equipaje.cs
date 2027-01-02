@@ -46,7 +46,7 @@ public static class TechReport
     public static string Frame(string title, string when, IEnumerable<string> parts)
     {
         const string look = "body{font:14px/1.5 \"Segoe UI\",sans-serif;max-width:980px;margin:32px auto;padding:0 20px;color:#1c2430}h1{font-size:26px;margin:0}h2{font-size:17px;margin:0 0 10px}.when{color:#667;margin:2px 0 22px}section{border:1px solid #dde2ea;border-radius:12px;padding:16px 20px;margin:14px 0}table{width:100%;border-collapse:collapse}tr{break-inside:avoid}th{text-align:left;font-weight:600;color:#667}th,td{padding:5px 10px 5px 0;border-bottom:1px solid #eef1f5;vertical-align:top}li{margin:8px 0}pre{white-space:pre-wrap;font-size:12px}";
-        string name = Safe(title); return string.Join("", new[] { "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>", name, "</title><style>", look, "</style></head><body><h1>", name, "</h1><p class=\"when\">", Safe(when), "</p>", string.Join("\r\n", parts.ToArray()), "</body></html>" });
+        string name = Safe(title); return string.Join("", new[] { string.Join(" ", "<!DOCTYPE", "html><html><head><meta", "charset=\"utf-8\"><title>"), name, "</title><style>", look, "</style></head><body><h1>", name, "</h1><p class=\"when\">", Safe(when), "</p>", string.Join("\r\n", parts.ToArray()), "</body></html>" });
     }
 }
 
@@ -78,7 +78,7 @@ public sealed class Luggage
         step("programas", "Programas", () =>
         {
             File.WriteAllLines(Path.Combine(bag.Path_, "programas.txt"), apps.Where(one => one.Kind != "Juego" && !one.Component).OrderBy(one => one.Name, StringComparer.CurrentCultureIgnoreCase).Select(one => (one.Name + "  " + one.Version + "  " + one.Publisher).Trim()).ToArray(), new UTF8Encoding(true));
-            string file = Path.Combine(bag.Path_, list); if (export != null) export(file); else Winget.Export(file); int count = Packages(bag).Count; return count == 0 ? '!' + "Windows no pudo armar la lista para reinstalar. Quedó la lista de nombres." : count + " se pueden volver a instalar solos. Los demás están en la lista de nombres.";
+            string file = Path.Combine(bag.Path_, list); if (export != null) export(file); else Winget.Export(file); int count = Packages(bag).Count; return count == 0 ? Miss("Windows no pudo armar la lista para reinstalar. Quedó la lista de nombres.") : count + " se pueden volver a instalar solos. Los demás están en la lista de nombres.";
         });
         step("partidas", "Partidas guardadas", () =>
         {
@@ -96,11 +96,12 @@ public sealed class Luggage
             }
             return !Directory.Exists(Path.Combine(bag.Path_, "ComfyUI")) ? "No encontré ComfyUI en esta PC." : "Workflows: " + flows + ". Nodos anotados: " + nodes + ". Los modelos no se copian: quedó la lista con su tamaño.";
         });
-        step("ajustes", "Ajustes de NitroSweep", () => { string file = Path.Combine(bag.Path_, "NitroSweep - ajustes.json"); Preferences.Export(folder, file); return Data.Read(file).Count > 0 ? "Guardados, con lo aprendido." : '!' + "No se pudieron guardar."; });
+        step("ajustes", "Ajustes de NitroSweep", () => { string file = Path.Combine(bag.Path_, "NitroSweep - ajustes.json"); Preferences.Export(folder, file); return Data.Read(file).Count > 0 ? "Guardados, con lo aprendido." : Miss("No se pudieron guardar."); });
         if (drivers) step("controladores", "Controladores", () => { DriverCopy made = DriverVault.Save(folder, to.Unit, now); bag.Drivers = made.Path.Substring(to.Unit.Length); CopyVerdict seen = CopyCheck.Check(new CopyCase { Path = made.Path, Home = Path.GetDirectoryName(made.Path), Expect = made.Count }, null); return seen.Ok ? "Copiados: " + made.Count + "." : "!" + CopyCheck.Say(seen); });
         Data.Update(Path.Combine(bag.Path_, sign), old => new Hashtable { { "Fecha", now.ToString("o") }, { "Controladores", bag.Drivers }, { "Partidas", bag.Saves.ConvertAll(one => (object)new Hashtable { { "Nombre", one.Name }, { "Ruta", one.To }, { "Copia", one.Copy } }).ToArray() } });
         File.WriteAllText(bag.Guide, bag.Page(Left(folder, to.Unit)), new UTF8Encoding(true)); Records.Log(folder, "Preparar para formatear", bag.Steps.Count(one => one.State == "Listo") + "/" + bag.Steps.Count, 0, "-> " + bag.Path_); return bag;
     }
+    private static string Miss(string text) { return "!" + text; }
     public string Guide { get { return Path.Combine(Path_, "Guía de regreso.html"); } }
     // Tu carpeta de usuario puede llamarse distinto en el Windows nuevo.
     private static readonly string[][] roots = { new[] { "%LOCALAPPDATA%", Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData) }, new[] { "%APPDATA%", Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData) }, new[] { "%NITRODOCS%", Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments) }, new[] { "%USERPROFILE%", Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) } };

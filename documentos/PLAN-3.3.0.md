@@ -35,7 +35,7 @@ Pedido del usuario del 2/1/2027: 22 funciones y 13 mejoras, todas en una única 
 
 ### Diagnóstico
 - [x] (`DeepClean.Choose`, en «Limpieza a fondo») 2 Liberar X GB: elegir la combinación de menor riesgo y separar lo liberado de lo que queda en cuarentena. Página Limpieza.
-- [ ] 4 Tirones: tiempos de cuadro de `LiveFrames` cruzados con procesador, placa, memorias, disco y programas. Página Juegos.
+- [x] (`Tirones.cs`; probado con tiempos armados, falta una partida real) 4 Tirones: tiempos de cuadro de `LiveFrames` cruzados con procesador, placa, memorias, disco y programas. Página Juegos.
 - [x] (`Suspension.cs`; falta probar el pedido con permiso en la PC) 7 ¿Por qué no se suspende? `powercfg` y el registro de Windows, a pedido.
 - [ ] 8 Internet bajo carga: respuesta en reposo, bajando y subiendo, a pedido; propone el límite de `UploadLimits`. Falta elegir el servidor.
 - [x] (`Conflictos.cs`, solo avisa) 11 Conflictos: otros optimizadores, control de ventiladores, superposiciones y planes de energía.

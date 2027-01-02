@@ -374,6 +374,22 @@ Describe 'Preparar para formatear e informe técnico' {
     }
 }
 
+Describe 'Tirones' {
+    BeforeAll {
+        function Get-Times([int[]]$gaps) { $at = 133000000000000000L; $all = New-Object 'Collections.Generic.List[long]'; $all.Add($at); foreach ($g in $gaps) { $at += $g * 10000L; $all.Add($at) }; $all.ToArray() }
+        function Get-Moment($count, $video, $others, $program) { $m = New-Object StutterMoment; $m.Count = $count; $m.Worst = 60 * [Math]::Min(1, $count); $m.Video = $video; $m.Others = $others; $m.Disk = 0; $m.Program = $program; $m }
+        function Get-Note($moments) { $l = New-Object 'Collections.Generic.List[StutterMoment]'; $moments | ForEach-Object { $l.Add($_) }; [StutterNote]::Of('Juego', 'c:\j.exe', 60, [DateTime]'2026-12-01', $l) }
+    }
+    It 'cuenta las imágenes que tardaron de más, una sola vez, y no las pausas' {
+        $t = Get-Times (@(16) * 60 + 80 + @(16) * 60 + 5000 + @(17, 15) * 30 + 55 + @(16) * 200); $f = New-Object StutterFinder; $f.Feed($t, $t[-1] + 20000000); "$($f.Count) $($f.Worst)" | Should -Be '2 80'; $f.Feed($t, $t[-1] + 20000000); $f.Count | Should -Be 2
+    }
+    It 'un juego lento pero parejo no tiene tirones, ni uno rápido con saltos chicos' { foreach ($g in @(, (@(40) * 300)), @(, (@(5, 9) * 200))) { $t = Get-Times $g[0]; $f = New-Object StutterFinder; $f.Feed($t, $t[-1] + 20000000); $f.Count | Should -Be 0 } }
+    It 'lo último queda para la próxima vuelta' { $t = Get-Times (@(16) * 60 + 80 + @(16) * 10); $f = New-Object StutterFinder; $f.Feed($t, $t[-1]); $f.Count | Should -Be 0; $f.Feed($t, $t[-1] + 20000000); $f.Count | Should -Be 1 }
+    It 'nombra al programa que acompaña a los tirones' { $n = Get-Note (@(1..6 | ForEach-Object { Get-Moment 2 50 20 'Copiador' }) + @(1..40 | ForEach-Object { Get-Moment 0 50 1 'Otro' })); $n.Count | Should -Be 12; $n.Causes[0].Id | Should -Be 'fondo'; $n.Why() | Should -Match 'Copiador' }
+    It 'no acusa a lo que estuvo igual toda la partida' { $n = Get-Note (@(1..6 | ForEach-Object { Get-Moment 1 99 0 '' }) + @(1..40 | ForEach-Object { Get-Moment 0 99 0 '' })); $n.Causes.Count | Should -Be 0; $n.Why() | Should -Match 'propio juego' }
+    It 'guarda y vuelve a leer' { $d = Join-Path ([IO.Path]::GetTempPath()) "tiron-$([guid]::NewGuid().ToString('N').Substring(0, 8))"; [void][IO.Directory]::CreateDirectory($d); try { [StutterBook]::Add($d, (Get-Note @(1..5 | ForEach-Object { Get-Moment 1 99 0 '' }))); [StutterBook]::Add($d, (Get-Note @())); $r = [StutterBook]::Read($d); $r.Count | Should -Be 2; @($r | Where-Object Count -eq 5)[0].Causes[0].Id | Should -Be 'video' } finally { Remove-Item -LiteralPath $d -Recurse -Force } }
+}
+
 Describe 'Liberar una cantidad' {
     BeforeAll { function New-Plan([hashtable]$sizes) { $list = New-Object 'Collections.Generic.List[DeepItem]'; foreach ($key in $sizes.Keys) { $x = New-Object DeepItem; $x.Id = $key; $x.Name = $key; $x.Bytes = [long]($sizes[$key] * 1GB); $list.Add($x) }; , $list }; function Get-On($plan) { (@($plan | Where-Object On | ForEach-Object Id) | Sort-Object) -join ',' } }
     It 'elige lo que llega con lo que menos sobra' { $p = New-Plan @{ a = 20; b = 6; c = 4.5; d = 3 }; [DeepClean]::Choose($p, [string[]]('a', 'b', 'c', 'd'), 10GB) | Should -Be 0; Get-On $p | Should -Be 'b,c' }

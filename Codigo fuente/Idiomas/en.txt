@@ -16325,3 +16325,69 @@ en> Restore after reinstalling
 
 es> De a una cosa por vez, en este orden. Podés volver a entrar cuando quieras.
 en> One thing at a time, in this order. You can come back whenever you like.
+
+es> Sin tirones
+en> No stutters
+
+es> Pocos
+en> Few
+
+es> Se notan
+en> Noticeable
+
+es> Muchos
+en> Many
+
+es> Las imágenes salieron parejas.
+en> Frames came out evenly.
+
+es> Ninguna causa de la PC los acompaña. Suele ser el propio juego: carga zonas o prepara efectos mientras jugás.
+en> Nothing on the PC goes along with them. It's usually the game itself: it loads areas or prepares effects while you play.
+
+es> La memoria de la placa estaba llena. Bajá la calidad de las texturas.
+en> The graphics card's memory was full. Lower the texture quality.
+
+es> Quedaba poca memoria. Cerrá el navegador y lo que no uses antes de jugar.
+en> There was little memory left. Close the browser and anything you don't need before playing.
+
+es> {0} estaba usando el disco. Cerralo antes de jugar.
+en> {0} was using the drive. Close it before playing.
+
+es> Otro programa estaba usando el disco.
+en> Another program was using the drive.
+
+es> {0} estaba usando el procesador. Cerralo antes de jugar.
+en> {0} was using the processor. Close it before playing.
+
+es> Otros programas estaban usando el procesador.
+en> Other programs were using the processor.
+
+es> El procesador estaba al tope. Bajá la distancia de dibujado, las sombras o poné un tope de FPS.
+en> The processor was maxed out. Lower the draw distance or shadows, or set an FPS cap.
+
+es> La placa de video estaba caliente y se frena sola. Limpiá los ventiladores y dejale aire.
+en> The graphics card was hot and slows itself down. Clean the fans and give it air.
+
+es> Tirones en los juegos
+en> Stutters in games
+
+es> Ver los tirones
+en> See the stutters
+
+es> stutter microcortes trabas saltos fps cuadros lag congela
+en> stutter hitches jumps fps frames lag freeze
+
+es> Cuántas veces se trabó cada partida, cuánto duró lo peor y qué pasaba en la PC en ese momento. Se anota solo mientras contás los FPS.
+en> How many times each session stuttered, how long the worst one lasted and what was happening on the PC at that moment. It's recorded automatically while FPS are being counted.
+
+es> Todavía no hay partidas medidas. Activá «Métricas en pantalla» en la página Juegos y jugá unos minutos.
+en> No sessions have been measured yet. Turn on “On-screen metrics” on the Games page and play for a few minutes.
+
+es> El peor
+en> The worst
+
+es> Un tirón es una imagen que tardó más del doble que las de alrededor. Digo una causa solo si aparece en los tirones y no en los momentos parejos.
+en> A stutter is a frame that took more than twice as long as those around it. I name a cause only if it shows up in the stutters and not in the smooth moments.
+
+es> Cantidad
+en> Count

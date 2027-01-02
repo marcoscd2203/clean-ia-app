@@ -19,6 +19,7 @@ public sealed partial class MainWindow
         if (tools != null) return tools; Func<string, string, string, string, string, string, Action, Tool> t = (id, group, name, button, words, what, act) => new Tool { Id = id, Group = group, Name = name, Button = button, Words = words, What = what, Do = act };
         return tools = new[] {
             t("historial", "Juegos", "Historial por juego", "Ver el historial", "horas jugadas fps temperatura rendimiento partida", "Cuánto jugaste, a cuántos FPS y con qué temperatura. Te avisa si un juego empieza a andar peor que antes. Los FPS se anotan si activás «Métricas en pantalla».", ShowPlayed),
+            t("tirones", "Juegos", "Tirones en los juegos", "Ver los tirones", "stutter microcortes trabas saltos fps cuadros lag congela", "Cuántas veces se trabó cada partida, cuánto duró lo peor y qué pasaba en la PC en ese momento. Se anota solo mientras contás los FPS.", ShowStutters),
             t("partidas", "Juegos", "Copia de partidas", "Elegir y copiar", "guardados saves backup respaldo savegame", "Encuentra las partidas guardadas de tus juegos y las copia a otro disco, solas al terminar de jugar. Guarda las últimas cinco versiones de cada juego.", ShowSaves),
             t("volver", "Juegos", "Recuperar una partida", "Elegir la partida", "restaurar guardado perdido saves", "Vuelve a una copia anterior de un juego. Antes guarda la partida de ahora, así también podés arrepentirte.", ShowSaveBack),
             t("mover", "Juegos", "Mover juegos entre discos", "Ver mis juegos", "ssd pasar carga lento steam", "Muestra cuánto pesa cada juego y en qué disco está, y lo lleva a otro. La tienda lo sigue encontrando donde estaba y se puede traer de vuelta.", ShowGameDrives),
@@ -197,6 +198,13 @@ public sealed partial class MainWindow
         string text = "FPS y temperatura son el promedio de las últimas diez partidas. Comparo las tres últimas con las de antes. Si un juego anda peor puede ser una actualización suya, el controlador de video, calor o que subiste la calidad.";
         // Del último que jugaste y no tiene comparación, por qué.
         GameHistory missing = games.Find(one => !one.Mode.Measured); if (missing != null) text = Idioma.T(text) + "\n\n" + Idioma.T("Sin comparar todavía: " + missing.Name + ".") + " " + Idioma.T(missing.Mode.Text); Ask("Historial por juego", text, "Entendido", "", list, 1050);
+    }
+
+    private void ShowStutters()
+    {
+        List<StutterNote> all = StutterBook.Read(folder); if (all.Count == 0) { Tell("Tirones en los juegos", "Todavía no hay partidas medidas. Activá «Métricas en pantalla» en la página Juegos y jugá unos minutos."); return; }
+        ModernList list = Told_(new[] { "Juego", "Cuándo", "Tirones", "El peor", "Por qué" }, new[] { 200, 105, 150, 80, 440 }, -1, Math.Min(8, all.Count), 995, 50); foreach (StutterNote one in all) { ListViewItem row = Row_(one.Game, one, one.Path); Cell(row, Day_(one.Date, "d/M HH:mm"), one.Date, "Muted"); Cell(row, Idioma.T(one.Level) + (one.Count > 0 ? " · " + one.PerHour.ToString("0") + "/h" : ""), one.PerHour, one.PerHour >= 90 ? "Warn" : one.PerHour < 20 ? "Accent" : "Ink"); Cell(row, one.Worst > 0 ? one.Worst + " ms" : "—", one.Worst, null); Cell(row, one.Why(), null, null); list.Items.Add(row); }
+        Ask("Tirones en los juegos", "Un tirón es una imagen que tardó más del doble que las de alrededor. Digo una causa solo si aparece en los tirones y no en los momentos parejos.", "Entendido", "", list, 1045);
     }
 
     // ---- Copia de partidas

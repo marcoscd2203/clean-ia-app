@@ -200,6 +200,9 @@ public sealed class FrameLink : IDisposable
     public bool Stop { get { return view.ReadInt32(8) != 0; } set { view.Write(8, value ? 1 : 0); } }
     public int Beat { get { return view.ReadInt32(12); } set { view.Write(12, value); } }
     public double Low { get { return view.ReadInt32(16) / 10.0; } set { view.Write(16, (int)Math.Round(value * 10)); } }
+    // Tirones contados desde que se eligió el juego, y el peor en milésimas. Solo crecen: cada parte hace su cuenta.
+    public int Stutters { get { return view.ReadInt32(20); } set { view.Write(20, value); } }
+    public int Longest { get { return view.ReadInt32(24); } set { view.Write(24, value); } }
     // Si hace más de 5 segundos que no escribe, la otra parte se fue.
     public bool Alive { get { int beat = Beat; return beat != 0 && unchecked(Environment.TickCount - beat) < 5000; } }
     public void Dispose() { view.Dispose(); map.Dispose(); }
@@ -268,7 +271,9 @@ public sealed class LiveFrames : IDisposable
 
     public double Fps() { lock (times) { long now = DateTime.UtcNow.ToFileTimeUtc(); for (int i = 0; i < times.Length; i++) { double fps = Rate(times[i], now); if (fps > 0) { if (recentKind != i) { recentKind = i; recent.Clear(); } return fps; } } return 0; } }
     public double Low() { lock (times) return Worst(recent, DateTime.UtcNow.ToFileTimeUtc()); }
-    public void Clear() { lock (times) { foreach (var queue in times) queue.Clear(); recent.Clear(); } }
+    public readonly StutterFinder Finder = new StutterFinder();
+    public void Look() { long[] all; lock (times) all = recent.ToArray(); long now = DateTime.UtcNow.ToFileTimeUtc(); Finder.Feed(Array.FindAll(all, one => now - one < 60000000), now); }
+    public void Clear() { lock (times) { foreach (var queue in times) queue.Clear(); recent.Clear(); } Finder.Clear(); }
 
     // Imágenes por segundo del último segundo, hasta la última imagen que llegó: Windows entrega los sucesos de a tandas, así que se cuenta por su hora.
     // Con menos de diez imágenes se mira hasta tres segundos, para que un juego muy lento no salte de un número a otro.
@@ -316,7 +321,7 @@ public sealed class LiveFrames : IDisposable
             while (!shared.Stop && !owner.WaitForExit(500))
             {
                 int target = shared.Target; if (target != frames.Target) { frames.Target = target; frames.Clear(); }
-                shared.Fps = target == 0 ? 0 : frames.Fps(); shared.Low = target == 0 ? 0 : frames.Low(); shared.Beat = Environment.TickCount == 0 ? 1 : Environment.TickCount;
+                shared.Fps = target == 0 ? 0 : frames.Fps(); shared.Low = target == 0 ? 0 : frames.Low(); if (target != 0) frames.Look(); shared.Longest = frames.Finder.Worst; shared.Stutters = frames.Finder.Count; shared.Beat = Environment.TickCount == 0 ? 1 : Environment.TickCount;
             }
         }
         return 0;
