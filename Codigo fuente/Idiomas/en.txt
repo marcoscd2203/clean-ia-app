@@ -15593,3 +15593,15 @@ en> See who prevents it
 
 es> No diste el permiso de Windows, así que no pude ver quién la mantiene despierta.
 en> You didn't give Windows permission, so I couldn't see who keeps it awake.
+
+es> Cuánto liberar
+en> How much to free
+
+es> Todo lo que conviene
+en> Everything recommended
+
+es> Liberar {0} GB
+en> Free {0} GB
+
+es> Faltan {0}: mirá lo que dice «Elegís vos».
+en> {0} short: check the ones marked “Your choice”.

@@ -167,11 +167,12 @@ Describe 'Qué está haciendo la PC' {
     It 'abierto sin trabajar no cuenta: <name>' -ForEach @(@{ name = 'python' }, @{ name = 'obs64' }, @{ name = 'blender' }) { Get-Kind @(New-Live $name 0.4) | Should -Be '' }
     It 'un juego manda, y una llamada va antes que grabar' { Get-Kind @(New-Live 'python' 50) 12 $true | Should -Be 'juego'; Get-Kind @(New-Live 'obs64' 5) 12 $false 'Discord' | Should -Be 'llamada'; Get-Kind @(New-Live 'chrome' 1) 12 $false 'grabadora' | Should -Be '' }
     It 'un pico suelto no la cambia, y para terminar espera tres miradas' {
-        $ia = New-Object Doing; $ia.Kind = 'ia'; $none = New-Object Doing; $at = Get-Date; [void][Activity]::Feed($none, $at); [Activity]::Feed($ia, $at).Kind | Should -Be ''; [Activity]::Feed($none, $at).Kind | Should -Be ''
-        [void][Activity]::Feed($ia, $at); [Activity]::Feed($ia, $at).Kind | Should -Be 'ia'; [Activity]::Hold($at.AddMinutes(5)) | Should -BeTrue; [Activity]::Hold($at.AddHours(13)) | Should -BeFalse; [void][Activity]::Feed($none, $at); [Activity]::Feed($none, $at).Kind | Should -Be 'ia'; [Activity]::Feed($none, $at).Kind | Should -Be ''; [Activity]::Hold($at) | Should -BeFalse
+        $ia = New-Object Doing; $ia.Kind = 'grabar'; $none = New-Object Doing; $at = Get-Date; [void][Activity]::Feed($none, $at); [Activity]::Feed($ia, $at).Kind | Should -Be ''; [Activity]::Feed($none, $at).Kind | Should -Be ''
+        [void][Activity]::Feed($ia, $at); [Activity]::Feed($ia, $at).Kind | Should -Be 'grabar'; [Activity]::Hold($at.AddMinutes(5)) | Should -BeTrue; [Activity]::Hold($at.AddHours(13)) | Should -BeFalse; [void][Activity]::Feed($none, $at); [Activity]::Feed($none, $at).Kind | Should -Be 'grabar'; [Activity]::Feed($none, $at).Kind | Should -Be ''; [Activity]::Hold($at) | Should -BeFalse
     }
-    It 'la limpieza sola espera, salvo con el disco casi lleno' {
-        $ia = New-Object Doing; $ia.Kind = 'ia'; [void][Activity]::Feed($ia, (Get-Date)); foreach ($low in $false, $true) { $w = New-Object CleanWatch $low; $w.Busy = [Func[bool]] { $false }; $w.Idle = [Func[int]] { 9999 }; $w.Others = [Func[int]] { 0 }; $w.Go() | Should -Be $low; $w.Why | Should -Be $(if ($low) { '' } else { 'pesado' }) }
+    It 'con la IA generando la limpieza sola sigue' { $ia = New-Object Doing; $ia.Kind = 'ia'; [void][Activity]::Feed($ia, (Get-Date)); [Activity]::Hold((Get-Date)) | Should -BeFalse; $script:clock = Get-Date; $w = New-Object CleanWatch $false; $w.Now = [Func[datetime]] { $script:clock }; $w.Busy = [Func[bool]] { $false }; $w.Idle = [Func[int]] { 9999 }; $w.Others = [Func[int]] { 95 }; foreach ($i in 1..9) { $script:clock = $clock.AddSeconds(2); $w.Go() | Should -BeTrue } }
+    It 'la limpieza sola espera a que termine un render, salvo con el disco casi lleno' {
+        $ia = New-Object Doing; $ia.Kind = 'render'; [void][Activity]::Feed($ia, (Get-Date)); foreach ($low in $false, $true) { $w = New-Object CleanWatch $low; $w.Busy = [Func[bool]] { $false }; $w.Idle = [Func[int]] { 9999 }; $w.Others = [Func[int]] { 0 }; $w.Go() | Should -Be $low; $w.Why | Should -Be $(if ($low) { '' } else { 'pesado' }) }
     }
     It 'lee quién usa el micrófono' {
         $place = 'Software\NitroSweepPrueba-' + [Guid]::NewGuid().ToString('N'); try { foreach ($one in @('NonPackaged\C:#a#Discord.exe', 5, 0), @('NonPackaged\C:#a#viejo.exe', 5, 9), @('MSTeams_8wekyb3d8bbwe', 5, 0)) { $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey("$place\microphone\$($one[0])"); $key.SetValue('LastUsedTimeStart', [long]$one[1], 'QWord'); $key.SetValue('LastUsedTimeStop', [long]$one[2], 'QWord'); $key.Close() }; (@([Activity]::Mic($place)) | Sort-Object) -join ',' | Should -Be 'Discord,ms-teams' } finally { [Microsoft.Win32.Registry]::CurrentUser.DeleteSubKeyTree($place, $false) }
@@ -193,6 +194,37 @@ Describe '¿Por qué no se suspende?' {
     }
     It 'saca del registro quién la despertó, y no cuenta «ninguno» como aparato' { [SleepBook]::Waker("<Data Name='WakeSourceText'>Mouse &amp; teclado</Data>") | Should -Be 'Mouse & teclado'; [SleepBook]::Lines("Mouse`r`nNINGUNO`r`n`r`nTeclado").Count | Should -Be 2 }
     It 'lo que se ve sin permisos sale rápido y sin fallar' { $f = [SleepBook]::Read($false); $f.Minutes | Should -BeGreaterOrEqual -1; $f.Say().Count | Should -Be 3 }
+}
+
+Describe 'Los navegadores vuelven como estaban' {
+    BeforeAll {
+        $script:nav = Join-Path ([IO.Path]::GetTempPath()) "nav-$([guid]::NewGuid().ToString('N').Substring(0, 8))"; [void][IO.Directory]::CreateDirectory($nav)
+        function New-Run([int]$id, [int]$parent, [string]$line) { $x = New-Object 'AppDoor+Running'; $x.Id = $id; $x.Parent = $parent; $x.Name = 'chrome'; $x.Path = 'C:\x\chrome.exe'; $x.Line = $line; $x }
+    }
+    AfterAll { if ($nav -like '*\nav-*') { Remove-Item -LiteralPath $nav -Recurse -Force } }
+    It 'con varios perfiles abiertos no nombra uno solo' {
+        [IO.File]::WriteAllText("$nav\Local State", '{"profile":{"last_active_profiles":["Default","Profile 2"],"x":1}}'); [AppDoor]::Profiles($nav) | Should -Be 2; [AppDoor]::Profiles("$nav\no") | Should -Be 0
+        [AppDoor]::Everyone('--profile-directory="Profile 2" --lang=es --restore-last-session') | Should -Be '--lang=es --restore-last-session'; [AppDoor]::Everyone('"--profile-directory=Profile 2" --restore-last-session') | Should -Be '--restore-last-session'
+    }
+    It 'no cierra el navegador que maneja un asistente con su propia carpeta' {
+        $all = New-Object 'Collections.Generic.List[AppDoor+Running]'; $all.Add((New-Run 3 2 'chrome --type=renderer')); $all.Add((New-Run 1 9 '"C:\x\chrome.exe"')); $all.Add((New-Run 2 9 '"C:\x\chrome.exe" "--user-data-dir=C:\a b\otro"')); $all.Add((New-Run 4 1 'chrome --type=gpu')); $all.Add((New-Run 5 3 'chrome'))
+        (@([AppDoor]::Mine($all, 'C:\u\User Data')) | ForEach-Object Id) -join ',' | Should -Be '1,4'; [AppDoor]::Mine($all, 'C:\a b\otro').Count | Should -Be 5; [AppDoor]::Mine($all, '').Count | Should -Be 5
+    }
+    It 'Firefox recupera las pestañas solo en el perfil que se acaba de cerrar' {
+        foreach ($p in 'viejo', 'usado') { [void][IO.Directory]::CreateDirectory("$nav\fx\$p"); [IO.File]::WriteAllText("$nav\fx\$p\prefs.js", "// prefs`n"); [IO.File]::WriteAllText("$nav\fx\$p\sessionstore.jsonlz4", 'x') }; [IO.File]::SetLastWriteTime("$nav\fx\viejo\sessionstore.jsonlz4", (Get-Date).AddDays(-3))
+        [AppDoor]::Resume("$nav\fx", (Get-Date).AddMinutes(-1)) | Should -Be 1; [IO.File]::ReadAllText("$nav\fx\usado\prefs.js") | Should -Match 'resume_session_once", true'; [IO.File]::ReadAllText("$nav\fx\viejo\prefs.js") | Should -Not -Match 'resume'
+    }
+    It 'no borra lo que guarda una extensión' {
+        $d = "$nav\CacheStorage"; [Cleaner]::Depots($d) | Should -Be $d; foreach ($p in @{ n = 'sitio'; o = 'https://ejemplo.com/' }, @{ n = 'ext'; o = 'chrome-extension://abcdef/' }) { [void][IO.Directory]::CreateDirectory("$d\$($p.n)"); [IO.File]::WriteAllText("$d\$($p.n)\index.txt", "x$($p.o)y") }
+        [Cleaner]::Depots($d) | Should -Be "$d\sitio"; [IO.Directory]::Delete("$d\ext", $true); [Cleaner]::Depots($d) | Should -Be $d
+    }
+}
+
+Describe 'Liberar una cantidad' {
+    BeforeAll { function New-Plan([hashtable]$sizes) { $list = New-Object 'Collections.Generic.List[DeepItem]'; foreach ($key in $sizes.Keys) { $x = New-Object DeepItem; $x.Id = $key; $x.Name = $key; $x.Bytes = [long]($sizes[$key] * 1GB); $list.Add($x) }; , $list }; function Get-On($plan) { (@($plan | Where-Object On | ForEach-Object Id) | Sort-Object) -join ',' } }
+    It 'elige lo que llega con lo que menos sobra' { $p = New-Plan @{ a = 20; b = 6; c = 4.5; d = 3 }; [DeepClean]::Choose($p, [string[]]('a', 'b', 'c', 'd'), 10GB) | Should -Be 0; Get-On $p | Should -Be 'b,c' }
+    It 'si no alcanza marca todo lo seguro, dice cuánto falta y no toca lo que no tiene vuelta' { $p = New-Plan @{ a = 2; papelera = 30; abiertas = 9 }; [DeepClean]::Choose($p, [string[]]@('a'), 5GB) | Should -Be 3GB; Get-On $p | Should -Be 'a' }
+    It 'con muchas también llega, y rápido' { $sizes = @{}; foreach ($i in 1..40) { $sizes["x$i"] = $i / 4 }; $p = New-Plan $sizes; $w = [Diagnostics.Stopwatch]::StartNew(); [DeepClean]::Choose($p, [string[]]@($sizes.Keys), 25GB) | Should -Be 0; $w.ElapsedMilliseconds | Should -BeLessThan 2000; $sum = ($p | Where-Object On | Measure-Object Bytes -Sum).Sum; $sum | Should -BeGreaterOrEqual 25GB; $sum | Should -BeLessThan 26GB }
 }
 
 Describe 'La app se controla a sí misma' {

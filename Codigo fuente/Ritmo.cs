@@ -68,8 +68,9 @@ public static class Activity
             if (!now.Any) since = at; now = seen; times = 0; next = ""; return now;
         }
     }
-    // Conviene esperar. Con doce horas seguidas ya no: quien genera todo el día también necesita que la PC se cuide.
-    public static bool Hold(DateTime at) { lock (gate) return now.Any && (at - since).TotalHours < 12; }
+    // Conviene esperar. Con doce horas seguidas ya no: la PC también necesita cuidarse.
+    // Con la IA generando no se espera (decisión del usuario): la limpieza sola no cierra nada y saltea lo que está abierto.
+    public static bool Hold(DateTime at) { lock (gate) return now.Any && now.Kind != "ia" && (at - since).TotalHours < 12; }
     public static void Forget() { lock (gate) { now = new Doing(); next = ""; times = 0; looked = false; since = DateTime.MinValue; } }
 
     // Mide si la última lectura es vieja. Tarda un segundo: va aparte de la ventana.

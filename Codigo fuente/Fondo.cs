@@ -154,7 +154,7 @@ public sealed class AppDoor
 {
     public sealed class Running { public int Id, Parent; public string Name, Path, Line; }
     public sealed class Reopen { public string Path, Store, Arguments; }
-    public string Name, Why; public bool Closed; public readonly List<Reopen> Back = new List<Reopen>(); private AppCloser closer;
+    public string Name, Why; public bool Closed; public readonly List<Reopen> Back = new List<Reopen>(); private AppCloser closer; private bool direct, firefox; private DateTime since;
 
     // Procesos de la app que se pueden cerrar. Nada si hay alguno que no es del usuario, es de administrador o no es seguro que sea de ella.
     public static List<Running> Processes(CacheEntry entry)
@@ -185,15 +185,41 @@ public sealed class AppDoor
         return seen && Regex.IsMatch(rest, "minimi|hidden|tray|background|startup|autostart|autorun|silent", RegexOptions.IgnoreCase) ? "" : rest;
     }
 
+    // La carpeta de datos del navegador que se limpia, y la que usa un proceso si se le indicó otra.
+    private static string Home(CacheEntry entry) { foreach (string path in entry.Paths) { int at = path.IndexOf(@"\User Data\", StringComparison.OrdinalIgnoreCase); if (at > 0) return path.Substring(0, at + 10); } return ""; }
+    public static string Apart(string line) { Match one = Regex.Match(line ?? "", "\"--user-data-dir=([^\"]+)\"|--user-data-dir=(?:\"([^\"]+)\"|(\\S+))"); return (one.Groups[1].Value + one.Groups[2].Value + one.Groups[3].Value).TrimEnd('\\'); }
+    // Un navegador abierto con otra carpeta (el que maneja un asistente o una prueba) no tiene nada que ver con lo que se limpia: queda abierto.
+    public static List<Running> Mine(List<Running> all, string home)
+    {
+        if (home.Length == 0) return all; var ids = new HashSet<int>(all.ConvertAll(one => one.Id)); var other = new HashSet<int>(); foreach (Running one in all) if (!ids.Contains(one.Parent)) { string apart = Apart(one.Line); if (apart.Length > 0 && !apart.Equals(home, StringComparison.OrdinalIgnoreCase)) other.Add(one.Id); }
+        if (other.Count == 0) return all; for (bool more = true; more; ) { more = false; foreach (Running one in all) if (other.Contains(one.Parent) && other.Add(one.Id)) more = true; } return all.FindAll(one => !other.Contains(one.Id));
+    }
+    // Cuántos perfiles estaban abiertos a la vez.
+    public static int Profiles(string home)
+    {
+        try { using (var stream = new FileStream(home.TrimEnd((char)92) + @"\Local State", FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) using (var reader = new StreamReader(stream, System.Text.Encoding.UTF8)) return Regex.Matches(Regex.Match(reader.ReadToEnd(), "\"last_active_profiles\"\\s*:\\s*\\[([^\\]]*)\\]").Groups[1].Value, "\"[^\"]*\"").Count; } catch (Exception) { return 0; }
+    }
+    // Con varios perfiles abiertos, nombrar uno haría volver solo ese.
+    public static string Everyone(string arguments) { return Regex.Replace(Regex.Replace(arguments, "\"--profile-directory=[^\"]*\"|--profile-directory=(?:\"[^\"]*\"|\\S+)", ""), "\\s+", " ").Trim(); }
+    // Firefox recupera las pestañas una vez si se lo piden en sus preferencias, con el programa cerrado; él mismo lo apaga al abrir. Solo en los perfiles que se acaban de cerrar.
+    public static int Resume(string profiles, DateTime since)
+    {
+        int made = 0; if (!Directory.Exists(profiles)) return 0;
+        foreach (string one in Directory.GetDirectories(profiles)) try { string saved = Path.Combine(one, "sessionstore.jsonlz4"), file = Path.Combine(one, "prefs.js"); if (!File.Exists(file) || !File.Exists(saved) || File.GetLastWriteTime(saved) < since) continue; File.AppendAllText(file, "\r\nuser_pref(\"browser.sessionstore.resume_session_once\", true);\r\n", new System.Text.UTF8Encoding(false)); made++; } catch (Exception) { }
+        return made;
+    }
+
     // Cierra la app y guarda lo necesario para volver a abrirla. Si no se deja, no fuerza y avisa en Why.
     public static AppDoor Close(CacheEntry entry, Action<string> says)
     {
-        var door = new AppDoor { Name = entry.Name }; List<Running> all = Processes(entry); if (all == null) { door.Why = "no la puedo cerrar yo"; return door; } if (all.Count == 0) { door.Closed = true; return door; } if (says != null) says("Cerrando " + entry.Name + "…");
+        var door = new AppDoor { Name = entry.Name }; List<Running> all = Processes(entry); if (all == null) { door.Why = "no la puedo cerrar yo"; return door; } if (all.Count == 0) { door.Closed = true; return door; }
+        string home = Home(entry); int total = all.Count; all = Mine(all, home); if (all.Count == 0) { door.Closed = true; return door; } bool several = home.Length > 0 && Profiles(home) > 1; door.direct = several || all.Count < total; door.since = DateTime.Now.AddSeconds(-2); if (says != null) says("Cerrando " + entry.Name + "…");
         int[] ids = all.ConvertAll(one => one.Id).ToArray(); bool seen = AppCloser.WithWindows(ids, true).Length > 0; List<Running> mains = all.FindAll(one => Array.IndexOf(ids, one.Parent) < 0);
         foreach (Running one in mains)
         {
             if (door.Back.Exists(x => string.Equals(x.Path, one.Path, StringComparison.OrdinalIgnoreCase))) continue; string file = Path.GetFileName(one.Path).ToLowerInvariant(); bool browser = Array.IndexOf(new[] { "chrome.exe", "msedge.exe", "brave.exe", "vivaldi.exe", "opera.exe" }, file) >= 0;
-            door.Back.Add(new Reopen { Path = one.Path, Store = AppCloser.StoreId(one.Id), Arguments = Arguments(one.Line, seen, browser) });
+            string with = Arguments(one.Line, seen, browser); if (browser && several) with = Everyone(with); if (file == "firefox.exe") { door.firefox = seen; with = Regex.Replace(with, "(?:^|\\s)(?:-osint|-url\\s+\\S+|\"?https?://\\S+)", "").Trim(); }
+            door.Back.Add(new Reopen { Path = one.Path, Store = AppCloser.StoreId(one.Id), Arguments = with });
         }
         var targets = new List<int>(mains.ConvertAll(one => one.Id)); foreach (int id in AppCloser.WithWindows(ids, false)) if (!targets.Contains(id)) targets.Add(id); door.closer = new AppCloser(); door.closer.Close(targets.ToArray());
         if (!Gone(all))
@@ -213,9 +239,10 @@ public sealed class AppDoor
         try
         {
             if (Back.Count == 0) return true; if (says != null) says("Volviendo a abrir " + Name + "…");
+            if (firefox && Closed) Resume(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"Mozilla\Firefox\Profiles"), since);
             // Primero Windows: los navegadores le dejan dicho cómo recuperar sus ventanas. Con permisos de administrador no: las apps los heredarían.
-            if (closer != null && !Plain.Elevated()) { closer.Restart(); Thread.Sleep(500); }
-            foreach (Reopen one in Back) { if (Up(one.Path)) continue; try { if (one.Store.Length > 0) Plain.Open(Path.Combine(WindowsParts.Windows, "explorer.exe"), "shell:AppsFolder\\" + one.Store, null); else Plain.Open(one.Path, one.Arguments, Path.GetDirectoryName(one.Path)); } catch (Exception) { all = false; } }
+            if (closer != null && !direct && !Plain.Elevated()) { closer.Restart(); Thread.Sleep(500); }
+            foreach (Reopen one in Back) { if (!direct && Up(one.Path)) continue; try { if (one.Store.Length > 0) Plain.Open(Path.Combine(WindowsParts.Windows, "explorer.exe"), "shell:AppsFolder\\" + one.Store, null); else Plain.Open(one.Path, one.Arguments, Path.GetDirectoryName(one.Path)); } catch (Exception) { all = false; } }
         }
         finally { if (closer != null) { closer.Dispose(); closer = null; } }
         return all;
@@ -253,6 +280,20 @@ public static class DeepClean
         foreach (SpacePart one in space.FindAll(x => x.Id == "anterior" || x.Id == "sobras")) plan.Add(new DeepItem { Id = "espacio|" + one.Id, Name = one.Name, Text = one.Text, Bytes = Math.Max(0, one.Bytes), On = one.Id == "sobras", Unmeasured = one.Bytes < 0 });
         if (bin > 0) plan.Add(new DeepItem { Id = "papelera", Name = "Papelera", Text = "Lo que borraste y todavía se puede recuperar. Después de esto, no.", Bytes = bin });
         if (open.Count > 0) plan.Add(new DeepItem { Id = "abiertas", Name = "Está abierto y lo salto", Text = names(open) + ". Cerralos antes si querés que los limpie también.", Bytes = open.Sum(one => one.Bytes) }); return plan;
+    }
+    // Para liberar una cantidad: la combinación que llega con lo que menos sobra, solo entre lo que se vuelve a crear solo. Si no alcanza, las marca todas y dice cuánto falta; lo que no tiene vuelta no lo elige nunca.
+    public static long Choose(List<DeepItem> plan, ICollection<string> safe, long goal)
+    {
+        List<DeepItem> can = plan.FindAll(one => one.Id != "abiertas" && one.Bytes > 0 && safe.Contains(one.Id)).OrderByDescending(one => one.Bytes).ToList(); foreach (DeepItem one in plan) one.On = false; long all = can.Sum(one => one.Bytes);
+        if (all <= goal) { foreach (DeepItem one in can) one.On = true; return Math.Max(0, goal - all); }
+        // Con los más grandes se puede probar todo; de los chicos se suma de mayor a menor.
+        List<DeepItem> big = can.Take(14).ToList(), small = can.Skip(14).ToList(), best = null; long most = long.MaxValue;
+        for (int mask = 0; mask < 1 << big.Count; mask++)
+        {
+            long sum = 0; int count = 0; for (int i = 0; i < big.Count; i++) if ((mask >> i & 1) != 0) { sum += big[i].Bytes; count++; } int next = 0; while (sum < goal && next < small.Count) sum += small[next++].Bytes; if (sum < goal || sum > most || (sum == most && best != null && count + next >= best.Count)) continue;
+            most = sum; best = new List<DeepItem>(); for (int i = 0; i < big.Count; i++) if ((mask >> i & 1) != 0) best.Add(big[i]); best.AddRange(small.Take(next));
+        }
+        foreach (DeepItem one in best) one.On = true; return 0;
     }
     public static string Advice(DeepItem one, bool on) { return one.Id == "abiertas" ? "Cerralo antes" : on ? "Conviene" : "Elegís vos"; }
 
@@ -295,7 +336,8 @@ public sealed class CleanWatch
         {
             int idle = Idle(); if (!begun) { begun = true; away = idle >= 180; } if (Busy()) { Why = "juego"; return false; } if (!low && Activity.Hold(now)) { Why = "pesado"; return false; } if (!AutoClean.Keep(away, low, false, idle)) { Why = "volviste"; return false; }
             // Con el disco casi lleno solo la para un juego: hacer lugar apura más.
-            loaded = !low && Others() >= Heavy ? loaded + 1 : 0; if (loaded >= Times) { Why = "pesado"; return false; }
+            // La IA generando no cuenta como programa pesado.
+            loaded = !low && Activity.Now.Kind != "ia" && Others() >= Heavy ? loaded + 1 : 0; if (loaded >= Times) { Why = "pesado"; return false; }
         }
         catch (Exception) { } return true;
     }

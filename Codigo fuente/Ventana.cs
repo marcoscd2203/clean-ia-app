@@ -777,7 +777,14 @@ public sealed partial class MainWindow : Form
         }
         // Lo abierto se muestra para que se sepa, pero no se puede elegir.
         list.ItemChecked += delegate(object sender, ItemCheckedEventArgs e) { var one = (DeepItem)e.Item.Tag; if (one.Id == "abiertas") { if (e.Item.Checked) e.Item.Checked = false; return; } one.On = e.Item.Checked; note.Text = DeepTotal(plan); };
-        Panel panel = Maker.Box(DockStyle.None, 0, ""); panel.Size = new Size(list.Width, list.Height + S(34)); list.Location = Point.Empty; note.Location = new Point(0, list.Height + S(12)); panel.Controls.AddRange(new Control[] { list, note });
+        // Cuánto querés liberar: marca la combinación que llega sin pasarse de más.
+        var safe = new HashSet<string>(plan.FindAll(one => one.On).ConvertAll(one => one.Id)); int[] goals = { 0, 5, 10, 25, 50, 100 }; ModernCombo goal = Maker.Combo(230, Font_("Body")); goal.AccessibleName = Idioma.T("Cuánto liberar"); foreach (int one in goals) goal.Items.Add(one == 0 ? Idioma.T("Todo lo que conviene") : Idioma.T("Liberar " + one + " GB")); goal.SelectedIndex = 0;
+        goal.SelectedIndexChanged += delegate
+        {
+            int many = goals[Math.Max(0, goal.SelectedIndex)]; long missing = 0; if (many == 0) foreach (DeepItem one in plan) one.On = safe.Contains(one.Id); else missing = DeepClean.Choose(plan, safe, (long)many << 30); foreach (ListViewItem item in list.Items) { var one = (DeepItem)item.Tag; bool on = one.On; if (item.Checked != on) item.Checked = on; }
+            note.Text = DeepTotal(plan) + (missing > 0 ? " " + Idioma.T("Faltan " + Data.Size(missing) + ": mirá lo que dice «Elegís vos».") : "");
+        };
+        Panel panel = Maker.Box(DockStyle.None, 0, ""); panel.Size = new Size(list.Width, list.Height + S(42)); list.Location = Point.Empty; note.Location = new Point(0, list.Height + S(15)); goal.Location = new Point(list.Width - goal.Width, list.Height + S(8)); panel.Controls.AddRange(new Control[] { list, note, goal });
         string text = "Acá está solo lo que se puede borrar sin afectar a tus programas ni a Windows. Viene marcado lo que se vuelve a crear solo; lo demás lo elegís vos. Esto no pasa por la cuarentena." + (plan.Exists(one => one.Id.StartsWith("windows|") || one.Id.StartsWith("espacio|")) ? " Para lo de Windows hace falta permiso de administrador." : "");
         if (!Ask("Limpieza a fondo de " + drive, text + more, "Limpiar lo marcado", "Cancelar", panel, 950)) return; List<DeepItem> chosen = plan.FindAll(one => one.On && one.Id != "abiertas"); if (chosen.Count == 0) { statusText.Text = "No marcaste nada."; return; }
         if (chosen.Exists(one => one.Id == "espacio|anterior") && !Ask("Borrar la versión anterior de Windows", "Después de esto no vas a poder volver a la versión anterior de Windows desde Configuración. ¿Seguro?", "Borrar", "Cancelar", null, 468, true)) return;

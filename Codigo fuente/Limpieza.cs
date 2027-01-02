@@ -167,7 +167,7 @@ public sealed class Cleaner
         foreach (string[] one in new[] { new[] { "Chrome", @"Google\Chrome\User Data", "^chrome$" }, new[] { "Edge", @"Microsoft\Edge\User Data", "^msedge$" }, new[] { "Brave", @"BraveSoftware\Brave-Browser\User Data", "^brave$" }, new[] { "Vivaldi", @"Vivaldi\User Data", "^vivaldi$" }, new[] { "Opera", @"..\Roaming\Opera Software\Opera Stable", "^opera$" } })
         {
             string place = Path.GetFullPath(Path.Combine(local, one[1])), id = "app:" + one[0].ToLowerInvariant(); string[] profiles = one[0] == "Opera" ? new[] { place } : Array.FindAll(Folders(place), path => Like(Leaf(path), @"^(Default|Profile \d+|Guest Profile)$"));
-            foreach (string user in profiles) { foreach (string name in cacheNames) Add(id, one[0], "navegadores", one[2], Path.Combine(user, name), 0); Add(id, one[0], "navegadores", one[2], Path.Combine(user, @"Service Worker\CacheStorage"), 0); }
+            foreach (string user in profiles) { foreach (string name in cacheNames) Add(id, one[0], "navegadores", one[2], Path.Combine(user, name), 0); foreach (string depot in Depots(Path.Combine(user, @"Service Worker\CacheStorage"))) Add(id, one[0], "navegadores", one[2], depot, 0); }
             foreach (string name in new[] { "GrShaderCache", "ShaderCache", "GraphiteDawnCache", "component_crx_cache", "extensions_crx_cache", "BrowserMetrics", @"Crashpad\reports" }) Add(id, one[0], "navegadores", one[2], Path.Combine(place, name), 0);
         }
         // El paquete con el que se instaló el navegador. El de la versión instalada de Brave y Vivaldi se ofrece aparte: sin él, la próxima actualización baja entera. El setup.exe de al lado no se toca.
@@ -263,6 +263,22 @@ public sealed class Cleaner
     // ---- Medir y limpiar
 
     public static List<string> Running() { var names = new List<string>(); foreach (Process one in Process.GetProcesses()) using (one) { string name = one.ProcessName.ToLowerInvariant(); if (!names.Contains(name)) names.Add(name); } return names; }
+    // Lo que guardan los sitios para andar sin conexión. Si alguna extensión guarda algo ahí, lo suyo no se toca: pueden ser datos que no vuelven solos. Lo que no se puede leer, tampoco.
+    public static List<string> Depots(string place)
+    {
+        var whole = new List<string> { place }; if (!Directory.Exists(place)) return whole; var free = new List<string>(); bool kept = false;
+        try
+        {
+            foreach (string one in Directory.GetDirectories(place))
+            {
+                bool keep = false; string index = Path.Combine(one, "index.txt");
+                try { if (File.Exists(index)) using (var stream = new FileStream(index, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) using (var reader = new StreamReader(stream, System.Text.Encoding.GetEncoding(28591))) keep = reader.ReadToEnd().Contains("-extension://"); } catch (Exception) { keep = true; }
+                if (keep) kept = true; else free.Add(one);
+            }
+        }
+        catch (Exception) { return new List<string>(); }
+        return kept ? free : whole;
+    }
     public static bool IsOpen(string pattern, List<string> running) { return !string.IsNullOrEmpty(pattern) && running.Exists(name => Like(name, pattern)); }
     public static bool Closable(CacheEntry entry) { return !string.IsNullOrEmpty(entry.Process) && Array.IndexOf(neverClose, entry.Process) < 0; }
 
