@@ -37,20 +37,20 @@ Pedido del usuario del 2/1/2027: 22 funciones y 13 mejoras, todas en una única 
 - [x] (`DeepClean.Choose`, en «Limpieza a fondo») 2 Liberar X GB: elegir la combinación de menor riesgo y separar lo liberado de lo que queda en cuarentena. Página Limpieza.
 - [x] (`Tirones.cs`; probado con tiempos armados, falta una partida real) 4 Tirones: tiempos de cuadro de `LiveFrames` cruzados con procesador, placa, memorias, disco y programas. Página Juegos.
 - [x] (`Suspension.cs`; falta probar el pedido con permiso en la PC) 7 ¿Por qué no se suspende? `powercfg` y el registro de Windows, a pedido.
-- [ ] 8 Internet bajo carga: respuesta en reposo, bajando y subiendo, a pedido; propone el límite de `UploadLimits`. Falta elegir el servidor.
+- [x] (`RedCarga.cs`, con el servidor de pruebas de Cloudflare; medido de verdad: 29 ms en reposo, 23 bajando y 26 subiendo) 8 Internet bajo carga: respuesta en reposo, bajando y subiendo, a pedido; propone el límite de `UploadLimits`.
 - [x] (`Conflictos.cs`, solo avisa) 11 Conflictos: otros optimizadores, control de ventiladores, superposiciones y planes de energía.
 - [x] (`Discovida.cs`, NVMe sin permisos; SATA solo como administrador) 15 SSD: desgaste, escrituras, horas, temperaturas y errores, con su historia. Página Disco.
 - [x] (`Latencia.cs`; falta correrlo de verdad con permiso) 19 Microcortes de audio: latencias DPC e ISR, a pedido y con permiso.
 - [x] (placa y procesador ya estaban; sumado el SSD) 25 Alertas de temperatura, sobre `HeatBook` y `Cooling`.
 - [x] (ya estaba: `LeakWarning`, `SlowWatch` y `ChronicLoad` avisan) 26 Procesos descontrolados, sobre `LeakWatch`, `ChronicLoad` y `LoadDiary`.
-- [ ] 28 Panel de salud, en Inicio: junta lo anterior sin medir de nuevo.
+- [x] (`Salud.cs`) 28 Panel de salud, en Inicio: junta lo anterior sin medir de nuevo.
 
 ### IA y actividades
 - [x] (`IaCola.cs`, herramienta «Cuando termine la IA»; la suspensión queda afuera por pedido del usuario; falta verlo con una cola real) 5 Modo IA: detectar trabajo real, cola, memoria de video, evitar la suspensión y elegir qué hacer al terminar. A ese programa no se lo frena ni se lo cierra.
 - [x] (`Workflows.cs`; también lee el workflow de un PNG; probado con seis imágenes reales) 10 Workflows de ComfyUI: modelos y nodos que faltan, y dónde están si se movieron. Herramientas.
-- [ ] 13 Perfiles: juego, IA, trabajo, grabación, videollamada, render, batería y mantenimiento. Si coinciden varias, manda una sola: el orden se define con pruebas.
-- [ ] 14 Consumo: la placa se mide; el resto se estima y se dice. El costo usa la tarifa que cargue la persona.
-- [ ] 17 Asistente local: Ollama y LM Studio, solo en la propia PC; el modelo se carga al preguntar.
+- [x] (`Perfiles.cs`; grabación, llamada, render, IA y batería se eligen; falta verlos en uso real) 13 Perfiles: juego, IA, trabajo, grabación, videollamada, render, batería y mantenimiento. Si coinciden varias, manda una sola: el orden se define con pruebas.
+- [x] (`Consumo.cs`) 14 Consumo: la placa se mide; el resto se estima y se dice. El costo usa la tarifa que cargue la persona.
+- [x] (`AsistenteLocal.cs`; falta probarlo con un modelo de verdad) 17 Asistente local: Ollama y LM Studio, solo en la propia PC; el modelo se carga al preguntar.
 
 ### Reparar y respaldar
 - [x] (`Reparar.cs`; falta correrlo de verdad con permiso) 9 Reparar Windows: de a una, a pedido, comprobando el resultado.

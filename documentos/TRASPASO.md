@@ -68,6 +68,8 @@ Pedidas por el usuario:
 - **Siempre conectado a local, GitHub y Remote Control** (29/12), igual que Kizuna Image Forge. Un hook de Claude en la PC del usuario
   (`%USERPROFILE%\.claude\hooks\nitrosweep_conexion.py`) lo comprueba al abrir la sesión, cada 30 minutos de uso y después de un reinicio.
   El usuario eligió solo el hook, sin tarea programada.
+- **Todo en segundo plano, sin mostrar ventanas** (20/12, repetido y ampliado el 2/1/2027): pruebas, compilación, mediciones,
+  capturas, consolas y navegador. No hay que molestar a quien esté usando la PC. Lo que tiene ventana va en un escritorio oculto.
 - Hablarle en español rioplatense. Los textos de la app van en voseo («tocá», «podés»).
 
 Del proyecto:
@@ -371,6 +373,14 @@ usuarios. No hay forma de frenarlo después.
   esa versión quedaba en pausa 3 días. Ahora pregunta con `Get-Process` hasta que no esté, con un tope de 60 segundos. No volver a `Wait-Process`.
 - La espera la hace la versión instalada, no la nueva: el arreglo se nota recién en la actualización que sigue a la 2.10.1.
 - GitHub da 60 consultas por hora sin cuenta a cada conexión. Si se agotan, la app espera 15 minutos y vuelve a probar: pasó con la 2.10.1. Al probar, usar `gh` (con cuenta) y no `Invoke-RestMethod` a su API.
+
+### 3.3.0: la actualización grande (en marcha, rama `claude/3.3.0`)
+La lista para tildar es `PLAN-3.3.0.md`. Archivos nuevos del 2/1/2027, además de los que nombra el plan:
+- `Salud.cs`: el renglón de seis temas de Inicio. Junta lo de Diagnóstico y el último `salud.json`; no mide nada.
+- `Consumo.cs`: «Cuánta luz gasta». Mide la placa NVIDIA o la batería de un portátil; lo demás es una estimación con mínimo y máximo.
+- `AsistenteLocal.cs`: «Quién contesta», con Ollama (11434) o LM Studio (1234), solo en 127.0.0.1. Con un modelo propio, Gemini no revisa nada solo. Probado con un servidor de mentira: falta con un modelo de verdad.
+- `Perfiles.cs`: un solo perfil por vez, apagados de fábrica. Anota lo anterior en `perfil.json`; los siguen la ventana y el guardián, y el modo juego y el modo trabajo lo sacan antes de empezar.
+- `RedCarga.cs`: respuesta de internet en reposo, bajando y subiendo, con el servidor de pruebas de Cloudflare. Hasta 300 MB, se avisa antes.
 
 ### 3.2.1: «Entendido» y métricas con motor propio (publicada el 2/1/2027, 6:35)
 
