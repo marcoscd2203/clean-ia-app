@@ -28,8 +28,8 @@ Pedido del usuario del 2/1/2027: 22 funciones y 13 mejoras, todas en una única 
 
 ### Registro de cambios, del que dependen varias
 - [x] (`Cambios.cs`) 1 ¿Qué cambió en mi PC? Ampliar `InstallBook`, `DatedChange` y `ChangeEffect`. Página Diagnóstico.
-- [ ] 12 Seguimiento de instalaciones: foto antes y después; lo usa `Desinstalar.cs`. Página Aplicaciones.
-- [ ] 3 Deshacer por sesión: agrupar `Restorer` por fecha y operación, y avisar si algo cambió después. Página Historial.
+- [x] (ya estaba: `InstallBook` anota y `Desinstalar.cs` lo usa) 12 Seguimiento de instalaciones: foto antes y después; lo usa `Desinstalar.cs`. Página Aplicaciones.
+- [x] (`Restorer.Sessions` y `Some`, en «Volver todo como estaba») 3 Deshacer por sesión: agrupar `Restorer` por fecha y operación, y avisar si algo cambió después. Página Historial.
 - [ ] 6 Beneficio real y 29 Optimización adaptativa: medir antes y después, ofrecer volver atrás y no recomendar más lo que empeoró. Página Optimizar.
 - [x] (en «Cuelgues y pantallas azules», con `ChangeLog.Near`) 27 Registro de fallos: cruzar `CrashBook` y `ErrorBook` con los cambios recientes. Página Diagnóstico.
 

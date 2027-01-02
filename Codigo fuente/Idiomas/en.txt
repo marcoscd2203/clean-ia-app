@@ -15659,3 +15659,24 @@ en> Newest first. The time is that of my daily check: the change happened betwee
 
 es> Elegí uno para ver qué cambió poco antes.
 en> Choose one to see what changed shortly before.
+
+es> Qué deshacer
+en> What to undo
+
+es> 1 cambio
+en> 1 change
+
+es> {0} cambios
+en> {0} changes
+
+es> Esto cambió después y no lo toco: {0}.
+en> This changed later, so I leave it alone: {0}.
+
+es> Deshago lo marcado, también lo que cambiaste en «Seguridad». Windows puede pedirte permiso hasta tres veces.
+en> I undo what is checked, including what you changed in “Security”. Windows may ask for permission up to three times.
+
+es> Deshacer lo marcado
+en> Undo checked
+
+es> Listo: deshice lo que marcaste. Reiniciá la compu para terminar.
+en> Done: I undid what you checked. Restart the PC to finish.

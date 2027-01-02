@@ -243,6 +243,28 @@ Describe '¿Qué cambió en mi PC?' {
     It 'dos fotos seguidas de esta PC son iguales' { $a = [ChangeLog]::Look(); $a.Count | Should -BeGreaterThan 10; [ChangeLog]::Compare($a, [ChangeLog]::Look(), (Get-Date), (Get-Date)).Count | Should -Be 0 }
 }
 
+Describe 'Deshacer por sesión' {
+    It 'junta lo que se cambió en el mismo rato, de lo último a lo primero' {
+        $list = New-Object 'Collections.Generic.List[RestoreItem]'; $t = [datetime]'2027-01-02T10:00:00'; foreach ($m in 0, 5, 14, 60, 62) { $x = New-Object RestoreItem; $x.Kind = 'Ajuste de Windows'; $x.Id = "a$m"; $x.Name = "a$m"; $x.Date = $t.AddMinutes($m).ToString('o'); $list.Add($x) }; $x = New-Object RestoreItem; $x.Id = 'auto'; $x.Name = 'auto'; $list.Add($x)
+        $s = [Restorer]::Sessions($list); $s.Count | Should -Be 2; ($s[0].Items | ForEach-Object Id) -join ',' | Should -Be 'a60,a62'; ($s[1].Items | ForEach-Object Id) -join ',' | Should -Be 'a0,a5,a14'
+    }
+    It 'sacar un límite de subida deja los otros' {
+        $d = Join-Path ([IO.Path]::GetTempPath()) "sesion-$([guid]::NewGuid().ToString('N').Substring(0, 8))"; [void][IO.Directory]::CreateDirectory($d)
+        try {
+            [Options]::Put($d, 'LimitesSubida', [object[]]@(@{ Nombre = 'Uno'; Ruta = 'C:\a\uno.exe' }, @{ Nombre = 'Dos'; Ruta = 'C:\a\dos.exe' })); $gone = New-Object 'Collections.Generic.List[string]'; $gone.Add('C:\a\uno.exe'); $script:sent = $null
+            [UploadLimits]::Drop($d, $gone, { param($x) $script:sent = $x; , [string[]]@($x | ForEach-Object { '' }) }) | Should -Be ''; (@($sent | ForEach-Object { "$($_.Ruta) $($_.Tope -gt 0)" }) -join ';') | Should -Be 'C:\a\uno.exe False;C:\a\dos.exe True'
+            (@([UploadLimits]::Saved([Options]::Read($d))) | ForEach-Object { $_.Nombre }) -join ',' | Should -Be 'Dos'
+        } finally { if ($d -like '*\sesion-*') { Remove-Item -LiteralPath $d -Recurse -Force } }
+    }
+    It 'deshace solo lo elegido' {
+        $d = Join-Path ([IO.Path]::GetTempPath()) "sesion-$([guid]::NewGuid().ToString('N').Substring(0, 8))"; [void][IO.Directory]::CreateDirectory($d)
+        try {
+            [Options]::Put($d, 'OptimizarSolo', $true); [Options]::Put($d, 'DormirFondo', $true); $all = [Restorer]::Find($d); $pick = New-Object 'Collections.Generic.List[RestoreItem]'; $pick.Add(($all | Where-Object Id -eq 'DormirFondo'))
+            $r = [Restorer]::Some($d, $pick, $null, $null); $r.Count | Should -Be 1; $left = [Restorer]::Find($d); @($left | Where-Object Id -eq 'DormirFondo').Count | Should -Be 0; @($left | Where-Object Id -eq 'OptimizarSolo').Count | Should -Be 1
+        } finally { if ($d -like '*\sesion-*') { Remove-Item -LiteralPath $d -Recurse -Force } }
+    }
+}
+
 Describe 'Liberar una cantidad' {
     BeforeAll { function New-Plan([hashtable]$sizes) { $list = New-Object 'Collections.Generic.List[DeepItem]'; foreach ($key in $sizes.Keys) { $x = New-Object DeepItem; $x.Id = $key; $x.Name = $key; $x.Bytes = [long]($sizes[$key] * 1GB); $list.Add($x) }; , $list }; function Get-On($plan) { (@($plan | Where-Object On | ForEach-Object Id) | Sort-Object) -join ',' } }
     It 'elige lo que llega con lo que menos sobra' { $p = New-Plan @{ a = 20; b = 6; c = 4.5; d = 3 }; [DeepClean]::Choose($p, [string[]]('a', 'b', 'c', 'd'), 10GB) | Should -Be 0; Get-On $p | Should -Be 'b,c' }

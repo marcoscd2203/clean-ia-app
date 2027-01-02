@@ -494,6 +494,8 @@ public sealed class GameHistory
 // ---------------------------------------------------------------- Volver todo como estaba
 
 public sealed class RestoreItem { public string Kind, Id, Name, Date = ""; }
+// Los cambios hechos en el mismo rato.
+public sealed class RestoreSession { public DateTime Date; public List<RestoreItem> Items = new List<RestoreItem>(); }
 public sealed class RestoreResult { public string Name = "", Why = ""; }
 public static class Restorer
 {
@@ -507,6 +509,26 @@ public static class Restorer
         foreach (Hashtable one in Read_.Tables(settings["ArranqueApagado"])) found.Add(new RestoreItem { Kind = "Arranque apagado", Id = one["Tipo"] + "|" + one["Ruta"] + "|" + one["Valor"], Name = Read_.Text(one["Nombre"]), Date = Read_.Text(one["Fecha"]) });
         foreach (Hashtable one in UploadLimits.Saved(settings)) found.Add(new RestoreItem { Kind = "Límite de subida", Id = "subida|" + one["Ruta"], Name = Read_.Text(one["Nombre"]) });
         foreach (string[] one in alone) if (Read_.Yes(settings[one[0]])) found.Add(new RestoreItem { Kind = "Trabajo automático", Id = one[0], Name = one[1] }); return found;
+    }
+    // Los cambios con fecha, agrupados: con más de diez minutos sin cambiar nada empieza otra sesión. De la última a la primera.
+    public static List<RestoreSession> Sessions(List<RestoreItem> items)
+    {
+        var made = new List<RestoreSession>(); DateTime last = DateTime.MinValue; foreach (RestoreItem one in items.Where(x => Read_.When(x.Date) > DateTime.MinValue).OrderBy(x => Read_.When(x.Date))) { DateTime at = Read_.When(one.Date); if (made.Count == 0 || (at - last).TotalMinutes > 10) made.Add(new RestoreSession { Date = at }); made[made.Count - 1].Items.Add(one); last = at; }
+        made.Reverse(); return made;
+    }
+    // Ajustes míos que después cambió otro: vos, otro programa o Windows. No se tocan.
+    public static List<string> Later(string folder) { var tweaker = new Tweaker(folder); return tweaker.Changes().FindAll(one => one.Values.Count > 0 && !one.Values.Exists(tweaker.Kept)).ConvertAll(one => one.Name); }
+    // Solo lo elegido. Lo demás queda como está.
+    public static List<RestoreResult> Some(string folder, List<RestoreItem> picks, Action stop, Action<string> says)
+    {
+        var done = new List<RestoreResult>(); Func<string, List<string>> ids = kind => picks.FindAll(one => one.Kind == kind).ConvertAll(one => one.Id);
+        foreach (string one in ids("Trabajo automático")) { Options.Put(folder, one, false); if (one == "ModoJuego" && stop != null) stop(); done.Add(new RestoreResult { Name = one }); }
+        List<string> tweaks = ids("Ajuste de Windows"), off = ids("Proceso quitado"), starts = ids("Arranque apagado"), limits = ids("Límite de subida");
+        if (tweaks.Count > 0) { foreach (TweakResult one in new Tweaker(folder).Undo(tweaks, says)) done.Add(new RestoreResult { Name = one.Name, Why = one.Why }); new Memory_(folder).Reject(tweaks); }
+        if (off.Count > 0) foreach (OffResult one in new Launchers(folder).TurnOn(off, says)) done.Add(new RestoreResult { Name = one.Name, Why = one.Why });
+        if (limits.Count > 0) done.Add(new RestoreResult { Name = "Límite de subida", Why = UploadLimits.Drop(folder, limits.ConvertAll(one => one.Substring(one.IndexOf('|') + 1))) });
+        List<StartupEntry> items = Startups(Options.Read(folder)).FindAll(one => starts.Contains(one.Kind + "|" + one.Path + "|" + one.Value)); if (items.Count == 0) return done; if (says != null) says("Volviendo a encender el arranque…");
+        string[] errors = Startup.Switch(folder, items, true); for (int i = 0; i < items.Count; i++) done.Add(new RestoreResult { Name = items[i].Name, Why = errors[i] ?? "" }); return done;
     }
     // stop: termina el modo juego, si estaba puesto.
     public static List<RestoreResult> Run(string folder, Action stop, Action<string> says)

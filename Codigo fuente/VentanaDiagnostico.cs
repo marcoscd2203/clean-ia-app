@@ -269,15 +269,21 @@ public sealed partial class MainWindow
 
     private void RestoreAll()
     {
-        if (Wait_()) return; Do("Mirando qué cambié en Windows…", () => Restorer.Find(folder), items =>
+        if (Wait_()) return; Do("Mirando qué cambié en Windows…", () => new object[] { Restorer.Find(folder), Restorer.Later(folder) }, found =>
         {
-            if (items.Count == 0) { Tell("Volver todo como estaba", "No hay nada para deshacer: no tengo anotado ningún cambio mío en Windows."); return; } ModernList list = List_(new[] { "Qué cambié", "Tipo", "Cuándo" }, new[] { 340, 170, 130 }, -1, 0, Math.Min(9, items.Count), 680);
-            foreach (RestoreItem one in items) { var row = new ListViewItem(one.Name); Cell(row, one.Kind, null, null); Cell(row, string.IsNullOrEmpty(one.Date) ? "encendido" : Data.Age(one.Date), one.Date, null); list.Items.Add(row); }
-            if (!Ask("Volver todo como estaba", Idioma.T("Deshago todo esto, también lo que cambiaste en «Seguridad». Windows puede pedirte permiso hasta tres veces.") + "\n\n" + Idioma.T("No vuelven los archivos que limpiaste ni los programas que desinstalaste: lo que esté en la cuarentena lo recuperás desde ahí."), "Deshacer todo", "Cancelar", list, 730, true)) return;
-            StopGames(); Do("Dejando todo como estaba…", () => new object[] { Restorer.Run(folder, WakeAll, Say), new Tweaker(folder).States() }, made =>
+            var items = (List<RestoreItem>)found[0]; var later = (List<string>)found[1];
+            if (items.Count == 0) { Tell("Volver todo como estaba", "No hay nada para deshacer: no tengo anotado ningún cambio mío en Windows."); return; } ModernList list = List_(new[] { "Qué cambié", "Tipo", "Cuándo" }, new[] { 340, 170, 130 }, -1, 0, Math.Min(9, items.Count), 680); list.CheckBoxes = true;
+            foreach (RestoreItem one in items) { var row = new ListViewItem(one.Name) { Tag = one, Checked = true }; Cell(row, one.Kind, null, null); Cell(row, string.IsNullOrEmpty(one.Date) ? "encendido" : Data.Age(one.Date), one.Date, null); list.Items.Add(row); }
+            // Por sesión: lo que cambiaste en un mismo rato. Siempre se puede marcar de a uno.
+            List<RestoreSession> sessions = Restorer.Sessions(items).Take(12).ToList(); ModernCombo which = Maker.Combo(330, Font_("Body")); which.AccessibleName = Idioma.T("Qué deshacer"); which.Items.Add(Idioma.T("Todo")); foreach (RestoreSession one in sessions) which.Items.Add(Day_(one.Date, "d/M/yyyy HH:mm") + " · " + Idioma.T(one.Items.Count == 1 ? "1 cambio" : one.Items.Count + " cambios")); which.SelectedIndex = 0;
+            which.SelectedIndexChanged += delegate { int at = which.SelectedIndex - 1; foreach (ListViewItem row in list.Items) row.Checked = at < 0 || sessions[at].Items.Contains((RestoreItem)row.Tag); };
+            Panel panel = Maker.Box(DockStyle.None, 0, ""); which.Location = Point.Empty; list.Location = new Point(0, which.Height + S(8)); panel.Size = new Size(list.Width, list.Bottom); panel.Controls.AddRange(new Control[] { which, list }); string moved = later.Count == 0 ? "" : "\n\n" + Idioma.T("Esto cambió después y no lo toco: " + string.Join(", ", later.Take(5).ToArray()) + (later.Count > 5 ? "…" : "") + ".");
+            if (!Ask("Volver todo como estaba", Idioma.T("Deshago lo marcado, también lo que cambiaste en «Seguridad». Windows puede pedirte permiso hasta tres veces.") + "\n\n" + Idioma.T("No vuelven los archivos que limpiaste ni los programas que desinstalaste: lo que esté en la cuarentena lo recuperás desde ahí.") + moved, "Deshacer lo marcado", "Cancelar", panel, 730, true)) return;
+            List<RestoreItem> picks = list.Items.Cast<ListViewItem>().Where(row => row.Checked).Select(row => (RestoreItem)row.Tag).ToList(); if (picks.Count == 0) { statusText.Text = "No marcaste nada, así que no cambié nada."; return; } bool whole = picks.Count == items.Count;
+            if (whole || picks.Exists(one => one.Id == "ModoJuego")) StopGames(); Do("Dejando todo como estaba…", () => new object[] { whole ? Restorer.Run(folder, WakeAll, Say) : Restorer.Some(folder, picks, WakeAll, Say), new Tweaker(folder).States() }, made =>
             {
                 List<RestoreResult> bad = ((List<RestoreResult>)made[0]).FindAll(one => !string.IsNullOrEmpty(one.Why)); Fresh(); tweaks = (List<TweakState>)made[1]; tune = null; if (tweakList != null) { FillTweaks(); RefreshTune(); } auto.Text = PilotText(); findingsTime = DateTime.MinValue; Diagnose();
-                afterScan = bad.Count > 0 ? "Volví casi todo." + Failed(bad, one => one.Name, one => one.Why) : "Listo: quedó todo como estaba. Reiniciá la compu para terminar."; ScanApps();
+                afterScan = bad.Count > 0 ? "Volví casi todo." + Failed(bad, one => one.Name, one => one.Why) : !whole ? "Listo: deshice lo que marcaste. Reiniciá la compu para terminar." : "Listo: quedó todo como estaba. Reiniciá la compu para terminar."; ScanApps();
             });
         });
     }
