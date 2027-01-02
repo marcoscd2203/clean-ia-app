@@ -40,7 +40,7 @@ Pedido del usuario del 2/1/2027: 22 funciones y 13 mejoras, todas en una única 
 - [ ] 8 Internet bajo carga: respuesta en reposo, bajando y subiendo, a pedido; propone el límite de `UploadLimits`. Falta elegir el servidor.
 - [x] (`Conflictos.cs`, solo avisa) 11 Conflictos: otros optimizadores, control de ventiladores, superposiciones y planes de energía.
 - [x] (`Discovida.cs`, NVMe sin permisos; SATA solo como administrador) 15 SSD: desgaste, escrituras, horas, temperaturas y errores, con su historia. Página Disco.
-- [ ] 19 Microcortes de audio: latencias DPC e ISR, a pedido y con permiso.
+- [x] (`Latencia.cs`; falta correrlo de verdad con permiso) 19 Microcortes de audio: latencias DPC e ISR, a pedido y con permiso.
 - [x] (placa y procesador ya estaban; sumado el SSD) 25 Alertas de temperatura, sobre `HeatBook` y `Cooling`.
 - [x] (ya estaba: `LeakWarning`, `SlowWatch` y `ChronicLoad` avisan) 26 Procesos descontrolados, sobre `LeakWatch`, `ChronicLoad` y `LoadDiary`.
 - [ ] 28 Panel de salud, en Inicio: junta lo anterior sin medir de nuevo.

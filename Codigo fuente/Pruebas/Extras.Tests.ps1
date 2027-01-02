@@ -390,6 +390,15 @@ Describe 'Tirones' {
     It 'guarda y vuelve a leer' { $d = Join-Path ([IO.Path]::GetTempPath()) "tiron-$([guid]::NewGuid().ToString('N').Substring(0, 8))"; [void][IO.Directory]::CreateDirectory($d); try { [StutterBook]::Add($d, (Get-Note @(1..5 | ForEach-Object { Get-Moment 1 99 0 '' }))); [StutterBook]::Add($d, (Get-Note @())); $r = [StutterBook]::Read($d); $r.Count | Should -Be 2; @($r | Where-Object Count -eq 5)[0].Causes[0].Id | Should -Be 'video' } finally { Remove-Item -LiteralPath $d -Recurse -Force } }
 }
 
+Describe 'Microcortes de audio' {
+    It 'le pone el tiempo al controlador que corresponde' {
+        $t = New-Object LatencyTrace; $t.Map([uint64[]](5000, 1000, 9000), [string[]]('b.sys', 'a.sys', 'c.sys')); $t.Owner(999) | Should -Be ''; $t.Owner(1000) | Should -Be 'a.sys'; $t.Owner(8999) | Should -Be 'b.sys'
+        $ms = [Diagnostics.Stopwatch]::Frequency / 1000; $t.Add(5001, 0, [long](1.5 * $ms)); $t.Add(5002, 0, [long](0.1 * $ms)); $t.Add(1001, 0, [long](0.2 * $ms)); $t.Add(1, 0, 5); $t.Add(1001, 10, 5)
+        $r = $t.Report(20, 0); $r.State | Should -Be 'Mirar'; $r.Drivers.Count | Should -Be 2; "$($r.Drivers[0].File) $($r.Drivers[0].Count) $($r.Drivers[0].Long) $([Math]::Round($r.Drivers[0].Most))" | Should -Be 'b.sys 2 1 1500'
+        $back = [LatencyReport]::Parse($r.Write()); "$($back.Drivers[0].File) $($back.Drivers[0].Most)" | Should -Be 'b.sys 1500'; [LatencyReport]::Parse('otra cosa') | Should -BeNullOrEmpty
+    }
+}
+
 Describe 'Liberar una cantidad' {
     BeforeAll { function New-Plan([hashtable]$sizes) { $list = New-Object 'Collections.Generic.List[DeepItem]'; foreach ($key in $sizes.Keys) { $x = New-Object DeepItem; $x.Id = $key; $x.Name = $key; $x.Bytes = [long]($sizes[$key] * 1GB); $list.Add($x) }; , $list }; function Get-On($plan) { (@($plan | Where-Object On | ForEach-Object Id) | Sort-Object) -join ',' } }
     It 'elige lo que llega con lo que menos sobra' { $p = New-Plan @{ a = 20; b = 6; c = 4.5; d = 3 }; [DeepClean]::Choose($p, [string[]]('a', 'b', 'c', 'd'), 10GB) | Should -Be 0; Get-On $p | Should -Be 'b,c' }

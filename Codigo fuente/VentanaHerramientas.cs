@@ -24,6 +24,7 @@ public sealed partial class MainWindow
             t("volver", "Juegos", "Recuperar una partida", "Elegir la partida", "restaurar guardado perdido saves", "Vuelve a una copia anterior de un juego. Antes guarda la partida de ahora, así también podés arrepentirte.", ShowSaveBack),
             t("mover", "Juegos", "Mover juegos entre discos", "Ver mis juegos", "ssd pasar carga lento steam", "Muestra cuánto pesa cada juego y en qué disco está, y lo lleva a otro. La tienda lo sigue encontrando donde estaba y se puede traer de vuelta.", ShowGameDrives),
             t("velocidad", "Rendimiento", "Prueba de velocidad", "Abrir la prueba", "benchmark medir rapidez procesador memoria disco", "Mide el procesador, la memoria y el disco en menos de un minuto, y compara con antes de los cambios que hiciste.", ShowSpeed),
+            t("latencia", "Rendimiento", "Microcortes de audio", "Medir 20 segundos", "sonido chasquidos ruido cortes latencia dpc isr latencymon crujidos", "Si el sonido hace chasquidos o se corta, mide qué controlador le saca tiempo al procesador. Poné música o lo que haga ruido mientras mide. Solo mira.", ShowLatency),
             t("trabajo", "Rendimiento", "Modo trabajo", "Elegir programas", "concentracion estudiar editar video render silencio avisos", "Como el modo juego, para editar, estudiar o generar imágenes: tus programas van primero, los demás esperan y los avisos se callan. No cierra nada.", ShowWork),
             t("workflows", "IA", "Revisar workflows de ComfyUI", "Revisar", "comfyui modelos nodos faltan lora checkpoint ia imagen workflow", "Busca qué modelos y qué nodos le faltan a cada workflow, y te dice dónde está el modelo si lo moviste. También lee el que queda guardado dentro de una imagen generada. Solo mira: no baja ni mueve nada.", ShowFlows),
             t("cola", "IA", "Cuando termine la IA", "Elegir qué hacer", "comfyui cola generar imagenes terminar apagar liberar memoria video ollama", "Mira cuánto falta en la cola de ComfyUI y, al terminar, te avisa, libera la memoria de video o apaga la PC. Nunca frena ni cierra a la IA.", ShowQueue),
@@ -126,6 +127,16 @@ public sealed partial class MainWindow
         if (bag.Saves.Count > 0) { names.Add("Las partidas"); does.Add(() => Do("Reponiendo las partidas…", () => bag.PutSaves(folder, Say), made => Tell("Reponer las partidas", "Repuestas: " + made[0] + ". Ya había otras y no las toqué: " + made[1] + ". Con problemas: " + made[2] + "."))); }
         if (File.Exists(file)) { names.Add("Los ajustes de NitroSweep"); does.Add(() => ImportFrom(file)); } names.Add("Abrir la guía"); does.Add(() => Launch(bag.Guide));
         Panel panel = Sheet(430, 40); panel.Controls.Add(Pick_("Qué reponer", names, 0, 0, 4, 400, at => what = at)); if (Ask("Reponer después de formatear", "De a una cosa por vez, en este orden. Podés volver a entrar cuando quieras.", "Reponer", "Cancelar", panel, 480)) does[Math.Max(0, what)]();
+    }
+    private void ShowLatency()
+    {
+        if (Wait_()) return; Do("Midiendo durante 20 segundos: usá la PC como cuando se corta el sonido…", () => { try { LatencyReport made = LatencyReport.Parse(Raised.Ask(folder, "latencia", new object[] { new Hashtable { { "Segundos", 20 } } })[0]); if (made != null) made.Names(); return made; } catch (System.ComponentModel.Win32Exception) { return null; } }, made =>
+        {
+            if (made == null || made.Drivers.Count == 0) { Tell("Microcortes de audio", "No pude medir. Windows tiene que dar permiso, y otro programa de medición abierto lo puede impedir."); return; }
+            ModernList list = Told_(new[] { "Controlador", "El más largo", "Veces de más de 1 ms", "Del tiempo", "Qué es" }, new[] { 170, 110, 160, 90, 320 }, -1, 9, 870, 40); foreach (DriverTime one in made.Drivers) { ListViewItem row = Row_(one.File, one, one.Name); Cell(row, (one.Most / 1000).ToString("0.00") + " ms", one.Most, one.Most >= 1000 ? "Warn" : "Accent"); Cell(row, one.Long.ToString(), (long)one.Long, null); Cell(row, (one.Total / 10000 / made.Seconds).ToString("0.00") + " %", one.Total, "Muted"); Cell(row, one.Name, null, null); list.Items.Add(row); }
+            DriverTime first = made.Drivers[0]; string who = first.Name.Length > 0 ? first.Name : first.File, text = made.State == "Bien" ? "Ningún controlador frenó al procesador el tiempo suficiente para cortar el sonido. Si igual se corta, mirá el cable, el programa o el Bluetooth." : who + " llegó a ocupar " + (first.Most / 1000).ToString("0.0") + " ms seguidos, y eso puede cortar el sonido. Actualizá ese controlador desde la página del fabricante, o volvé al anterior si empezó después de actualizarlo.";
+            Ask("Microcortes de audio", text, "Entendido", "", list, 920);
+        });
     }
     private void ShowRepair()
     {

@@ -16391,3 +16391,39 @@ en> A stutter is a frame that took more than twice as long as those around it. I
 
 es> Cantidad
 en> Count
+
+es> Hace falta Windows de 64 bits.
+en> 64-bit Windows is required.
+
+es> Microcortes de audio
+en> Audio dropouts
+
+es> Medir 20 segundos
+en> Measure for 20 seconds
+
+es> sonido chasquidos ruido cortes latencia dpc isr latencymon crujidos
+en> sound crackling noise dropouts latency dpc isr latencymon popping
+
+es> Si el sonido hace chasquidos o se corta, mide qué controlador le saca tiempo al procesador. Poné música o lo que haga ruido mientras mide. Solo mira.
+en> If the sound crackles or cuts out, it measures which driver is taking time from the processor. Play music or whatever makes noise while it measures. It only looks.
+
+es> Midiendo durante 20 segundos: usá la PC como cuando se corta el sonido…
+en> Measuring for 20 seconds: use the PC as you do when the sound cuts out…
+
+es> No pude medir. Windows tiene que dar permiso, y otro programa de medición abierto lo puede impedir.
+en> I couldn't measure. Windows has to give permission, and another measuring program being open can prevent it.
+
+es> El más largo
+en> The longest
+
+es> Veces de más de 1 ms
+en> Times over 1 ms
+
+es> Del tiempo
+en> Of the time
+
+es> Ningún controlador frenó al procesador el tiempo suficiente para cortar el sonido. Si igual se corta, mirá el cable, el programa o el Bluetooth.
+en> No driver held up the processor long enough to cut the sound. If it still cuts out, check the cable, the program or the Bluetooth.
+
+es> {0} llegó a ocupar {1} ms seguidos, y eso puede cortar el sonido. Actualizá ese controlador desde la página del fabricante, o volvé al anterior si empezó después de actualizarlo.
+en> {0} took up to {1} ms in a row, and that can cut the sound. Update that driver from the manufacturer's page, or go back to the previous one if it started after updating it.
