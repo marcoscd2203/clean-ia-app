@@ -1,4 +1,7 @@
 ﻿# Novedades de cada versión. La app las muestra después de actualizarse y salen en el Release de GitHub.
+## 3.1.1
+- Aplicar recomendados, en Optimizar: hago de una todos los ajustes de Windows que te convienen, sin marcar uno por uno. Antes te digo cuáles son y qué se pierde, y los podés deshacer.
+- Lo que ya deshiciste no entra: si lo querés de nuevo, lo marcás vos. El botón aparece solo cuando queda alguno por hacer.
 ## 3.1.0
 - Arranque escalonado: en Arranque, «Abrir después» hace que un programa no se abra junto con Windows. Lo abro yo cuando la PC queda tranquila, y si elegís varios, de a uno.
 - Límite de subida: en Herramientas, elegí qué programas no pueden usar toda tu subida de internet, para que la nube o las copias no te suban el ping mientras jugás.

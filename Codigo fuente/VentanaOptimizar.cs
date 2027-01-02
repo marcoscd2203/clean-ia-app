@@ -16,7 +16,7 @@ public sealed partial class MainWindow
         public TweakRow(TweakState one, string group) { Id = one.Id; Name = one.Name; Kind = one.Group; What = one.What; Cost = one.Cost; State = one.State; Now = one.Now; Restart = one.Restart; Since = one.Since; Admin = one.Admin; Changed = one.Changed; Group = group; }
     }
     private static readonly string[] tweakKinds = { "Todo", "Juegos", "Energía", "Fluidez", "Segundo plano", "Menos ruido", "Privacidad", "Seguridad", "Discos", "Reparar" }, uses = { "juegos", "internet", "oficina" };
-    private AppList tweakList; private ModernCombo tweakFilter; private ModernButton tweakView, tweakTools, tweakSecurity, tweakUndo, tweakTune, tweakOff, tweakApply; private CardPanel tuneCard, tweakCard; private Panel tuneSide, tweakApplyBox; private FlowLayoutPanel usesFlow; private ScoreRing tuneRing; private TextLabel tuneHead, tuneWhy, tweakTitle, tweakDetail;
+    private bool advisedOn; private AppList tweakList; private ModernCombo tweakFilter; private ModernButton tweakView, tweakTools, tweakSecurity, tweakUndo, tweakAdvised, tweakTune, tweakOff, tweakApply; private CardPanel tuneCard, tweakCard; private Panel tuneSide, tweakApplyBox; private FlowLayoutPanel usesFlow; private ScoreRing tuneRing; private TextLabel tuneHead, tuneWhy, tweakTitle, tweakDetail;
     private ModernCheck tuneAuto, tuneSleep, tuneClose; private readonly Dictionary<string, ModernCheck> useChecks = new Dictionary<string, ModernCheck>(); private Dictionary<string, ListViewGroup> tweakGroups; private readonly System.Windows.Forms.Timer boardTimer = new System.Windows.Forms.Timer { Interval = 1500 };
     private bool tweakEasy; private int tuneWide, tuneWidth, boardTurn = -1, tuneTall, detailTall; private SystemAnalysis tune, firstTune; private List<TweakState> tweaks; private Security security; private Hashtable optimizer; private List<Removable> removables; private List<HiddenLimit> limits_ = new List<HiddenLimit>(); private LiveProgram[] board = new LiveProgram[0];
 
@@ -66,7 +66,9 @@ public sealed partial class MainWindow
 
         // Arriba, lo importante de un vistazo: cómo está la PC, un botón para mejorarla y si trabaja sola.
         tuneCard = Maker.Card(12, ""); tuneCard.Dock = DockStyle.Top; tuneCard.Height = S(112); tuneCard.Padding = Pad(16, 8, 16, 8); Panel ringBox = Maker.Box(DockStyle.Left, 0, ""); ringBox.Width = S(90); tuneRing = new ScoreRing { Font = Font_("Title"), Size = new Size(S(76), S(76)), Location = new Point(0, S(6)) }; ringBox.Controls.Add(tuneRing);
-        tuneSide = Maker.Box(DockStyle.Right, 0, ""); tweakTune = Maker.Button("Optimizar ahora", ((char)0xE945).ToString(), true, Font_("Strong"), Font_("Icon")); tweakTune.Margin = Padding.Empty; tweakTune.Click += delegate { Analyze_(); }; foreach (ModernButton one in new[] { tweakTune, tweakOff }) { one.AutoSize = false; tuneSide.Controls.Add(one); }
+        tuneSide = Maker.Box(DockStyle.Right, 0, ""); tweakTune = Maker.Button("Optimizar ahora", ((char)0xE945).ToString(), true, Font_("Strong"), Font_("Icon")); tweakTune.Margin = Padding.Empty; tweakTune.Click += delegate { Analyze_(); }; 
+        tweakAdvised = Maker.Button("Aplicar recomendados", ((char)0xE73E).ToString(), false, Font_("Body"), Font_("Icon")); tweakAdvised.Margin = Padding.Empty; tweakAdvised.Visible = advisedOn = false; tweakAdvised.Click += delegate { UseAdvised(); }; tips.SetToolTip(tweakAdvised, "Aplica de una todos los ajustes de Windows que te convienen, sin marcar uno por uno.");
+        foreach (ModernButton one in new[] { tweakTune, tweakAdvised, tweakOff }) { one.AutoSize = false; tuneSide.Controls.Add(one); }
         Panel body = Maker.Box(DockStyle.Fill, 0, ""); tuneHead = Maker.Label("Analizando tu PC…", Font_("Section"), "", false); tuneHead.Dock = DockStyle.Top; tuneHead.Height = S(25); tuneHead.AutoEllipsis = true; tuneWhy = Maker.Label("Miro memoria, procesador, discos y programas de fondo. No cambio nada.", Font_("Small"), "muted", false); tuneWhy.Dock = DockStyle.Top; tuneWhy.Height = S(20); tuneWhy.AutoEllipsis = true;
         tuneWhy.TextChanged += delegate { TuneRoom(); }; tuneWhy.SizeChanged += delegate { if (tuneWhy.Width == tuneWide) return; tuneWide = tuneWhy.Width; if (IsHandleCreated) BeginInvoke(new Action(TuneRoom)); else TuneRoom(); };
         // Los tres pueden ir juntos: el análisis suma lo que le sirve a cada uno y no toca lo que alguno necesita.
@@ -81,7 +83,7 @@ public sealed partial class MainWindow
         tweakCard = Maker.Card(14, ""); tweakCard.Dock = DockStyle.Bottom; tweakCard.Height = S(58); tweakCard.Padding = Pad(18, 8, 18, 6); tweakTitle = Maker.Label("", Font_("Strong"), "", false); tweakTitle.Dock = DockStyle.Top; tweakTitle.Height = S(22); tweakTitle.AutoEllipsis = true; tweakDetail = Maker.Label("", Font_("Small"), "muted", false); tweakDetail.Dock = DockStyle.Fill; tweakDetail.TextChanged += delegate { DetailRoom(tweakDetail, 58, detailTall); };
         tweakApplyBox = Maker.Box(DockStyle.Right, 0, ""); tweakApplyBox.Controls.Add(tweakApply); Maker.Stack(tweakCard, new Control[] { tweakApplyBox, tweakTitle, tweakDetail });
         Panel gripTop = Grip_(DockStyle.Top, tuneCard, "AltoResumen", () => tuneTall, value => tuneTall = value, TuneRoom), gripLow = Grip_(DockStyle.Bottom, tweakCard, "AltoDetalle", () => detailTall, value => detailTall = value, () => DetailRoom(tweakDetail, 58, detailTall));
-        Maker.Stack(info.Body, new Control[] { top.Panel, tuneCard, gripTop, GeminiCard("Optimizar"), gemini["Optimizar"].Gap, Maker.Box(DockStyle.Bottom, 4, ""), tweakCard, gripLow, card }); PageScroll(info.Body, 200); TweakView(settings["VistaOptimizar"] as string ?? "Facil"); foreach (ModernButton one in new[] { tweakTune, tweakOff, tweakApply, tweakUndo }) one.Enabled = !working;
+        Maker.Stack(info.Body, new Control[] { top.Panel, tuneCard, gripTop, GeminiCard("Optimizar"), gemini["Optimizar"].Gap, Maker.Box(DockStyle.Bottom, 4, ""), tweakCard, gripLow, card }); PageScroll(info.Body, 200); TweakView(settings["VistaOptimizar"] as string ?? "Facil"); foreach (ModernButton one in new[] { tweakTune, tweakOff, tweakApply, tweakUndo, tweakAdvised }) one.Enabled = !working;
         // Mientras la página está a la vista: cada lectura cuesta un milisegundo y se hace aparte.
         boardTimer.Tick += delegate
         {
@@ -93,8 +95,11 @@ public sealed partial class MainWindow
     // En una ventana angosta los dos botones pasan abajo.
     private void TuneShape()
     {
-        if (tuneCard == null) return; int room = host.ClientSize.Width - host.Padding.Horizontal; if (room < 50) return; bool low = room < S(760); tuneWidth = Math.Max(tweakTune.GetPreferredSize(Size.Empty).Width, tweakOff.GetPreferredSize(Size.Empty).Width); int tall = tweakTune.GetPreferredSize(Size.Empty).Height;
-        tuneSide.Dock = low ? DockStyle.Bottom : DockStyle.Right; if (low) tuneSide.Height = S(46); else tuneSide.Width = tuneWidth + S(16); tweakTune.SetBounds(low ? 0 : S(16), S(low ? 8 : 7), tuneWidth, tall); tweakOff.SetBounds(low ? tuneWidth + S(12) : S(16), S(low ? 8 : 50), tuneWidth, tall); ApplyRoom(); TuneRoom(); DetailRoom(tweakDetail, 58, detailTall);
+        if (tuneCard == null) return; int room = host.ClientSize.Width - host.Padding.Horizontal; if (room < 50) return; bool low = room < S(760); tuneWidth = Math.Max(tweakTune.GetPreferredSize(Size.Empty).Width, tweakOff.GetPreferredSize(Size.Empty).Width); if (advisedOn) tuneWidth = Math.Max(tuneWidth, tweakAdvised.GetPreferredSize(Size.Empty).Width); int tall = tweakTune.GetPreferredSize(Size.Empty).Height;
+        // «Aplicar recomendados» está solo cuando queda alguno por hacer: a lo ancho va en el medio, y abajo, al lado o en otro renglón.
+        int step = tuneWidth + S(12); bool two = low && advisedOn && step * 3 - S(12) > tuneCard.ClientSize.Width - tuneCard.Padding.Horizontal - S(90);
+        tuneSide.Dock = low ? DockStyle.Bottom : DockStyle.Right; if (low) tuneSide.Height = S(two ? 89 : 46); else tuneSide.Width = tuneWidth + S(16); tweakTune.SetBounds(low ? 0 : S(16), S(low ? 8 : 7), tuneWidth, tall);
+        tweakAdvised.SetBounds(low ? (two ? 0 : step) : S(16), S(low ? (two ? 51 : 8) : 50), tuneWidth, tall); tweakOff.SetBounds(low ? (advisedOn && !two ? step * 2 : step) : S(16), S(low ? 8 : advisedOn ? 93 : 50), tuneWidth, tall); ApplyRoom(); TuneRoom(); DetailRoom(tweakDetail, 58, detailTall);
     }
     private void ApplyRoom() { Size need = tweakApply.GetPreferredSize(Size.Empty); tweakApply.SetBounds(S(16), S(3), need.Width, need.Height); tweakApplyBox.Width = need.Width + S(16); }
     private void TuneRoom()
@@ -102,7 +107,7 @@ public sealed partial class MainWindow
         if (tuneCard == null || usesFlow == null) return; int line = TextRenderer.MeasureText("Ag", tuneWhy.Font).Height; tuneWhy.Height = S(20) + (tuneWhy.Width > 50 && TextRenderer.MeasureText(tuneWhy.Text, tuneWhy.Font).Width > tuneWhy.Width - 2 ? line : 0);
         // Si no entra todo en un renglón, el segundo empieza en «Optimizar solo».
         if (usesFlow.Width > 50) { ModernCheck last = useChecks["oficina"]; usesFlow.SetFlowBreak(last, false); usesFlow.SetFlowBreak(last, usesFlow.GetPreferredSize(new Size(10000, 0)).Width > usesFlow.Width); usesFlow.Height = usesFlow.GetPreferredSize(new Size(usesFlow.Width, 0)).Height + S(2); }
-        int full = Math.Max(S(100), tuneHead.Height + tuneWhy.Height + usesFlow.Height + tuneCard.Padding.Vertical) + (tuneSide.Dock == DockStyle.Bottom ? S(46) : 0), tall = tuneTall > 0 ? Math.Min(full, Math.Max(S(44), S(tuneTall))) : full; if (tuneCard.Height != tall) tuneCard.Height = tall;
+        int full = Math.Max(S(advisedOn && tuneSide.Dock == DockStyle.Right ? 146 : 100), tuneHead.Height + tuneWhy.Height + usesFlow.Height + tuneCard.Padding.Vertical) + (tuneSide.Dock == DockStyle.Bottom ? tuneSide.Height : 0), tall = tuneTall > 0 ? Math.Min(full, Math.Max(S(44), S(tuneTall))) : full; if (tuneCard.Height != tall) tuneCard.Height = tall;
     }
 
     // Vista fácil: solo lo que hace «Optimizar ahora» y lo que ya se cambió. La otra muestra todos los ajustes, para elegir uno por uno.
@@ -216,7 +221,7 @@ public sealed partial class MainWindow
         TweakIcons(); tweakList.EmptyText = tweakEasy ? "No hay nada que cambiar: tu PC ya está bien ajustada." : "No hay ajustes de este tipo."; tweakList.EndUpdate(); tweakList.FitColumns(); int advised = tweaks.FindAll(one => one.State == "Recomendado").Count, fine = tweaks.FindAll(one => one.State == "Bien").Count;
         string says = tweakEasy ? "Tocá «Optimizar ahora», o elegí abajo un proceso para quitarlo. Todo se puede deshacer." : (advised == 1 ? "Te conviene cambiar 1 ajuste" : advised > 0 ? "Te conviene cambiar " + advised + " ajustes" : "No hay nada que te convenga cambiar") + "; " + fine + " de " + tweaks.Count + " ya están bien. Cambio solo lo que marques.";
         var off = new List<string>(); if (security != null) { if (security.Modes["defender"] == "apagado" && !security.Other) off.Add("Defender está apagado"); if (security.Modes["actualizaciones"] == "apagadas") off.Add("las actualizaciones están apagadas"); } if (off.Count > 0) says = Idioma.T(Capital(string.Join(" y ", off.ToArray())) + ".") + " " + Idioma.T(says);
-        PageHeader top = Array.Find(all, p => p.Name == "Optimizar").Header; top.Subtitle.Text = says; tweakUndo.Visible = tweaks.Exists(one => one.Changed); RoomForActions(top); TweakDetail();
+        PageHeader top = Array.Find(all, p => p.Name == "Optimizar").Header; top.Subtitle.Text = says; tweakUndo.Visible = tweaks.Exists(one => one.Changed); bool pending = AdvisedNow().Count > 0; if (pending != advisedOn) { tweakAdvised.Visible = advisedOn = pending; TuneShape(); } RoomForActions(top); TweakDetail();
     }
 
     // Lo que se arregla en otro lado: qué botón lleva hasta ahí. Lo del BIOS no tiene.
@@ -253,11 +258,28 @@ public sealed partial class MainWindow
 
     private void ApplyTweaks()
     {
-        List<TweakRow> some = TweaksMarked().FindAll(one => one.State != "Bien"); if (some.Count == 0) { statusText.Text = "Marcá al menos un ajuste para cambiar."; return; } if (Wait_()) return; string note = "Anoto cómo está cada uno: lo podés deshacer desde esta página.", text; ModernList list = null;
+        List<TweakRow> some = TweaksMarked().FindAll(one => one.State != "Bien"); if (some.Count == 0) { statusText.Text = "Marcá al menos un ajuste para cambiar."; return; } if (Wait_()) return;
+        ChangeTweaks(some.ConvertAll(one => new TweakState { Id = one.Id, Name = one.Name, Cost = one.Cost, Admin = one.Admin }), some.Count == 1 ? "Cambiar 1 ajuste" : "Cambiar " + some.Count + " ajustes", "Cambiar");
+    }
+    // Todos los recomendados de una. Si la página recién se abre, primero analiza.
+    private void UseAdvised()
+    {
+        if (Wait_()) return; if (tune != null && tweaks != null) { ApplyAdvised(); return; } if (apps == null || starts == null) { statusText.Text = "Esperá a que termine de analizar los programas."; return; }
+        List<StartupEntry> known = starts; Do("Analizando tu PC…", () => SystemAnalysis.Read(folder, known, Say), made => { tune = made; tweaks = made.Tweaks; if (tweakList != null) { FillTweaks(); TuneShown(); } ApplyAdvised(); });
+    }
+    private List<TweakState> AdvisedNow() { return SystemAnalysis.Advised(tune, tweaks, Memory_.Texts(new Memory_(folder).Read(), "Rechazados")); }
+    private void ApplyAdvised()
+    {
+        List<TweakState> some = AdvisedNow(); if (some.Count == 0) { statusText.Text = "Los ajustes recomendados ya están hechos."; return; }
+        ChangeTweaks(some, some.Count == 1 ? "Aplicar 1 ajuste recomendado" : "Aplicar " + some.Count + " ajustes recomendados", "Aplicar");
+    }
+    private void ChangeTweaks(List<TweakState> some, string heading, string yes)
+    {
+        string note = "Anoto cómo está cada uno: lo podés deshacer desde esta página.", text; ModernList list = null;
         if (some.Count <= 6) text = string.Join("\n", some.ConvertAll(one => "•  " + Idioma.T(one.Name) + ": " + Idioma.T(one.Cost)).ToArray()) + "\n\n" + Idioma.T(note);
         // Muchos no entran como texto: van en una lista que se desplaza.
-        else { text = Idioma.T("Mirá qué se pierde con cada uno.") + " " + Idioma.T(note); list = List_(new[] { "Ajuste", "Qué se pierde" }, new[] { 260, 530 }, -1, 0, some.Count + 3, 820); list.DetailColumn = 1; list.SmallImageList.ImageSize = new Size(1, S(42)); foreach (TweakRow one in some) { var row = new ListViewItem(one.Name) { ToolTipText = Tip(": ", one.Name, one.Cost) }; row.SubItems.Add(one.Cost); list.Items.Add(row); } }
-        if (some.Exists(one => one.Admin)) text += " " + Idioma.T("Windows te pide permiso una sola vez."); if (!Ask(some.Count == 1 ? "Cambiar 1 ajuste" : "Cambiar " + some.Count + " ajustes", text, "Cambiar", "Cancelar", list, list != null ? 870 : 600)) return;
+        else { text = Idioma.T("Mirá qué se pierde con cada uno.") + " " + Idioma.T(note); list = List_(new[] { "Ajuste", "Qué se pierde" }, new[] { 260, 530 }, -1, 0, some.Count + 3, 820); list.DetailColumn = 1; list.SmallImageList.ImageSize = new Size(1, S(42)); foreach (TweakState one in some) { var row = new ListViewItem(one.Name) { ToolTipText = Tip(": ", one.Name, one.Cost) }; row.SubItems.Add(one.Cost); list.Items.Add(row); } }
+        if (some.Exists(one => one.Admin)) text += " " + Idioma.T("Windows te pide permiso una sola vez."); if (!Ask(heading, text, yes, "Cancelar", list, list != null ? 870 : 600)) return;
         List<string> ids = some.ConvertAll(one => one.Id); Do("Cambiando los ajustes…", () => { var by = new Tweaker(folder); List<TweakResult> done = by.Apply(ids, Say); return new object[] { done, by.States() }; }, made => TweaksDone((List<TweakResult>)made[0], (List<TweakState>)made[1], "cambié", "cambié"));
     }
     // Qué deshacer, de todo lo que cambió la app. Si había una fila elegida, viene marcada solo esa.

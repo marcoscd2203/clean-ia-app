@@ -160,6 +160,13 @@ Describe 'Análisis del sistema' {
             }
         }
     }
+    It 'los recomendados son los que convienen y faltan, sin lo que deshiciste ni lo que no es de Windows' {
+        $made = New-Object SystemAnalysis; $now = New-Object 'Collections.Generic.List[TweakState]'
+        foreach ($row in @('uno', 'Ajuste', $true, 'Recomendado'), @('hecho', 'Ajuste', $true, 'Bien'), @('dudoso', 'Ajuste', $false, 'Recomendado'), @('deshecho', 'Ajuste', $true, 'Recomendado'), @('dormir', 'Dormir', $true, 'Recomendado'), @('dos', 'Ajuste', $true, 'Opcional')) {
+            $p = New-Object PlanItem; $p.Id = $row[0]; $p.Kind = $row[1]; $p.Marked = $row[2]; $made.Plan.Add($p); $s = New-Object TweakState; $s.Id = $row[0]; $s.State = $row[3]; $now.Add($s)
+        }
+        @([SystemAnalysis]::Advised($made, $now, [string[]]@('deshecho')) | ForEach-Object Id) -join ',' | Should -Be 'uno,dos'; [SystemAnalysis]::Advised($null, $now, [string[]]@()).Count | Should -Be 0
+    }
     It 'esta PC, de punta a punta, da los mismos hechos' {
         $a = Get-SystemFacts @(); $b = [SystemFacts]::Read($dataFolder, (New-Object 'Collections.Generic.List[StartupEntry]'), $null, $null)
         "$($b.Windows) $($b.Insider) $($b.Ram) $($b.Cores) $($b.Disk) $($b.DiskFree) $($b.Up) $($b.Xbox) $($b.Uses) $($b.EdgeMain) $($b.Outlook)" | Should -Be "$($a.Windows) $($a.Insider) $($a.Ram) $($a.Nucleos) $($a.Disco) $($a.DiscoLibre) $($a.Encendida) $($a.Xbox) $($a.Usos) $($a.EdgePrincipal) $($a.Outlook)"

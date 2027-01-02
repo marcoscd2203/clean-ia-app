@@ -1,4 +1,7 @@
 ﻿# What changed in each version, for the app in English. The Spanish list is in Novedades.txt.
+## 3.1.1
+- Apply recommended, in Optimize: I make all the Windows settings that suit you at once, without ticking them one by one. First I tell you which ones and what you lose, and you can undo them.
+- What you already undid isn't included: if you want it again, you tick it yourself. The button shows only when there is something left to do.
 ## 3.1.0
 - Staggered startup: in Startup, "Open later" keeps a program from opening together with Windows. I open it once the PC settles down, and if you pick several, one at a time.
 - Upload limit: in Tools, choose which programs can't use all your internet upload, so the cloud or backups don't raise your ping while you play.

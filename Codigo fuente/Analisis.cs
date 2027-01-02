@@ -191,6 +191,12 @@ public sealed class SystemAnalysis
         made.Score = Tune(load.Points, plan.FindAll(one => one.Marked).Count); return made;
     }
 
+    // Los ajustes de Windows que el análisis recomienda y siguen sin hacer. Lo que deshiciste no vuelve: para eso hay que marcarlo a mano.
+    public static List<TweakState> Advised(SystemAnalysis made, List<TweakState> now, ICollection<string> refused)
+    {
+        var some = new List<TweakState>(); if (made == null || now == null) return some; List<PlanItem> plan = made.Plan.FindAll(one => one.Kind == "Ajuste" && one.Marked && !refused.Contains(one.Id)); foreach (PlanItem one in plan) { TweakState state = now.Find(x => x.Id == one.Id); if (state != null && state.State != "Bien") some.Add(state); } return some;
+    }
+
     // Aplica lo elegido del plan. plan es todo lo que se ofreció, para que la IA aprenda también de lo que no quisiste.
     public static List<TweakResult> Apply(string folder, List<PlanItem> plan, ICollection<string> ids, int level, Action<string> says, Tweaker with = null)
     {

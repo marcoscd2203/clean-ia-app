@@ -15232,3 +15232,24 @@ en> The last 30 days, according to my log.
 
 es> Ver todo el historial
 en> View full history
+
+es> Aplicar los ajustes recomendados
+en> Apply the recommended settings
+
+es> optimizar windows todo junto mejorar rapido
+en> optimize windows all at once improve quick
+
+es> Aplicar recomendados
+en> Apply recommended
+
+es> Aplica de una todos los ajustes de Windows que te convienen, sin marcar uno por uno.
+en> Applies all the Windows settings that suit you at once, without ticking them one by one.
+
+es> Los ajustes recomendados ya están hechos.
+en> The recommended settings are already done.
+
+es> Aplicar 1 ajuste recomendado
+en> Apply 1 recommended setting
+
+es> Aplicar {0} ajustes recomendados
+en> Apply {0} recommended settings
