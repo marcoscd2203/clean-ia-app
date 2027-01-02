@@ -94,7 +94,7 @@ public sealed partial class MainWindow
         // Hecha la vuelta, el guardián no necesita llamarme hasta dentro de un rato, o hasta que la PC quede libre y haya algo pendiente.
         guardNext = now.AddHours(4); guardIdle = Watchman.IdleFrom(folder, settings, now); Try_("avisos", () => Reminders(now)); Try_("escalonar", PaceAlone); var clean = new AutoClean(folder);
         if (On("AutoLimpieza") && AutoClean.JunkDue(clean.Memory(), now)) Quiet("basura", () => { new AutoClean(folder).SaveJunk(); return true; }, done => { }); BarCheck(); if ((now - savesTried).TotalHours >= 20) AutoSaves();
-        if (Watchman.GrowthDue(folder, now)) Quiet("crecimiento", () => { Watchman.Growth(folder, null); return true; }, done => { }); if ((now - healthTime).TotalHours >= 24) HealthCard(true);
+        if (Watchman.GrowthDue(folder, now)) Quiet("crecimiento", () => { Watchman.Growth(folder, null); return true; }, done => { }); if (ChangeLog.Due(folder, now)) Quiet("cambios", () => ChangeLog.Update(folder, ChangeLog.Look(), DateTime.Now), count => { }); if ((now - healthTime).TotalHours >= 24) HealthCard(true);
         int idle = -1; try { idle = Presence.IdleSeconds(); } catch (Exception) { }
         if (clean.Due(idle)) { Work("Limpieza automática…", "No pude limpiar", () => new AutoClean(folder).Run("Automática", Say), done => { Resume_(done); Cleaned(done, done.Caches + done.Bin + done.Expired >= 52428800); }); return; }
         // Lo que la última vez estaba abierto, ahora que quizá lo cerraste.

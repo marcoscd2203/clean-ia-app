@@ -102,7 +102,7 @@ public sealed partial class MainWindow
         switch (one.Id)
         {
             case "lenta": ShowSlow((List<SlowMoment>)one.Data); break; case "arranque": ShowBoot((BootReport)one.Data); break; case "efecto": ShowEffect((ChangeEffect)one.Data); break; case "fps": if (FpsRunning) StopFps(); else StartFps((List<FpsTest>)one.Data); break; case "internet": TestNet(); break;
-            case "video": var card = (VideoCard)one.Data; if (card.Page.StartsWith("https://")) Launch(card.Page); break; case "cuelgues": ShowCrashes((List<Crash>)one.Data); break; case "calor": ShowHeat((HeatReport)one.Data); break; case "antivirus": ShowSecurity(); break; case "bateria": ShowProcesses(); break; case "suspension": ShowRest((SleepFacts)one.Data); break;
+            case "video": var card = (VideoCard)one.Data; if (card.Page.StartsWith("https://")) Launch(card.Page); break; case "cuelgues": ShowCrashes((List<Crash>)one.Data); break; case "calor": ShowHeat((HeatReport)one.Data); break; case "antivirus": ShowSecurity(); break; case "bateria": ShowProcesses(); break; case "cambios": ShowChanges((List<PcChange>)one.Data); break; case "suspension": ShowRest((SleepFacts)one.Data); break;
             case "windows": ShowDrift((WindowsDrift)one.Data); break; case "fuga": ShowLeaks((List<Leaking>)one.Data); break; case "mejorar": ShowUpgrades((List<Upgrade>)one.Data); break; case "frenos": ShowLimits((List<HiddenLimit>)one.Data); break; case "dispositivos": ShowDevices((List<BadDevice>)one.Data); break;
             case "copias": ShowCopies(); break; case "extensiones": ShowExtensions((List<Extension>)one.Data); break; case "instalaciones": ShowInstalls((List<InstallNote>)one.Data); break; case "juegos": OpenTool("historial"); break; case "partidas": OpenTool("partidas"); break;
         }
@@ -137,10 +137,23 @@ public sealed partial class MainWindow
         foreach (HeatMonth one in report.Months) { var row = new ListViewItem(CultureInfo.CurrentCulture.TextInfo.ToTitleCase(one.Month.ToString("MMMM yyyy"))); row.SubItems[0].Tag = one.Month; Cell(row, one.Degrees + " °C", one.Degrees, null); Cell(row, one.Max + " °C", one.Max, null); Cell(row, one.Days.ToString(), one.Days, null); list.Items.Add(row); }
         Ask("Temperatura al jugar", !report.Rise.HasValue ? "Miro la placa de video mientras jugás, desde el " + Day_(report.Since, "d/M/yyyy") + ". Con tres días de juego recientes y cinco de hace dos meses o más, te digo si calienta más que antes." : report.Rise >= 6 ? "En las últimas dos semanas calienta " + report.Rise + " °C más que hace unos meses. Suele ser polvo en los ventiladores o pasta térmica gastada. También sube si jugás a algo más pesado." : "Calienta más o menos lo mismo que hace unos meses.", "Entendido", "", list, 690);
     }
+    // Qué cambió en los días antes de una falla.
+    private static string Recent(List<PcChange> log, DateTime failed)
+    {
+        List<PcChange> near = ChangeLog.Near(log, failed); if (near.Count == 0) return Idioma.T("No anoté cambios en los tres días anteriores."); return Idioma.T("Poco antes cambió:") + " " + string.Join(", ", near.Take(4).Select(one => one.Name + (one.Now.Length > 0 ? " " + one.Now : "")).ToArray()) + (near.Count > 4 ? "…" : ".") + " " + Idioma.T("Es una pista, no una prueba.");
+    }
+    private void ShowChanges(List<PcChange> all)
+    {
+        ModernList list = List_(new[] { "Cuándo", "Qué", "Nombre", "Cómo quedó" }, new[] { 120, 190, 330, 260 }, -1, 2, Math.Min(11, all.Count) + 1, 910);
+        foreach (PcChange one in all.Take(200)) { ListViewItem row = Row_(Day_(one.When, "d/M HH:mm"), one, one.Name); Cell(row, Idioma.T(ChangeLog.Title(one.Kind)) + " · " + Idioma.T(one.What), null, null); Cell(row, one.Name, null, null); Cell(row, one.What == "Cambió" && one.Before.Length > 0 ? Idioma.T(one.Before) + " → " + Idioma.T(one.Now) : Idioma.T(one.Now.Length > 0 ? one.Now : one.Before), null, null); list.Items.Add(row); }
+        Ask("¿Qué cambió en mi PC?", "Lo más nuevo primero. La hora es la de mi revisión diaria: el cambio fue entre esa y la anterior.", "Entendido", "", list, 960);
+    }
     private void ShowCrashes(List<Crash> all)
     {
+        List<PcChange> log = ChangeLog.All(folder); TextLabel before = Maker.Label(Idioma.T("Elegí uno para ver qué cambió poco antes."), Font_("Small"), "muted", false); before.AutoSize = false; before.Size = new Size(S(880), S(38));
         ModernList list = Told_(new[] { "Qué pasó", "Dónde", "Veces", "Última vez", "Qué significa" }, new[] { 140, 200, 60, 110, 350 }, 2, Math.Min(9, all.Count) + 2, 880); foreach (Crash one in all.Take(60)) { var row = new ListViewItem(one.Kind) { ToolTipText = Idioma.T(one.Text) }; Cell(row, one.Name, null, null); Cell(row, one.Times.ToString(), one.Times, null); Cell(row, Day_(one.When, "d/M HH:mm"), one.When, null); Cell(row, one.Text, null, null); list.Items.Add(row); }
-        Ask("Cuelgues y pantallas azules", "Lo que Windows anotó en los últimos 30 días, de lo más grave a lo más leve.", "Entendido", "", list, 930);
+        list.SelectedIndexChanged += delegate { if (list.SelectedItems.Count > 0) before.Text = Recent(log, all[list.SelectedItems[0].Index].When); }; Panel panel = Maker.Box(DockStyle.None, 0, ""); before.Location = new Point(0, list.Height + S(10)); panel.Size = new Size(list.Width, before.Bottom + S(4)); panel.Controls.AddRange(new Control[] { list, before });
+        Ask("Cuelgues y pantallas azules", "Lo que Windows anotó en los últimos 30 días, de lo más grave a lo más leve.", "Entendido", "", panel, 930);
     }
 
     // Quién impide suspenderla pide permiso; lo demás se ve siempre.

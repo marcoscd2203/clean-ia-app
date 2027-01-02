@@ -220,6 +220,29 @@ Describe 'Los navegadores vuelven como estaban' {
     }
 }
 
+Describe '¿Qué cambió en mi PC?' {
+    BeforeAll {
+        $script:logs = Join-Path ([IO.Path]::GetTempPath()) "cambios-$([guid]::NewGuid().ToString('N').Substring(0, 8))"; [void][IO.Directory]::CreateDirectory($logs)
+        function New-Shot([hashtable]$rows) { $d = New-Object 'Collections.Generic.Dictionary[string,string]'; foreach ($k in $rows.Keys) { $d[$k] = $rows[$k] }; , $d }
+    }
+    AfterAll { if ($logs -like '*\cambios-*') { Remove-Item -LiteralPath $logs -Recurse -Force } }
+    It 'anota lo nuevo, lo actualizado y lo quitado, y la primera vez solo mira' {
+        $t = Get-Date; [ChangeLog]::Update($logs, (New-Shot @{ 'programa|a' = "Charla`t1.0"; 'programa|{1}' = "Editor 2.1`t2.1"; 'controlador|v|Placa' = "Placa`t10"; 'servicio|s' = "Serv`tmanual" }), $t.AddDays(-1)) | Should -Be 0
+        [ChangeLog]::Update($logs, (New-Shot @{ 'programa|{2}' = "Editor 2.2`t2.2"; 'programa|n' = "Nuevo`t1"; 'controlador|v|Placa' = "Placa`t11"; 'servicio|s' = "Serv`tmanual" }), $t) | Should -Be 4
+        $all = [ChangeLog]::All($logs); (@($all | Where-Object Kind -ne 'ajuste' | ForEach-Object { "$($_.Kind) $($_.What) $($_.Name) $($_.Before)>$($_.Now)" } | Sort-Object) -join ';') | Should -Be 'controlador Cambió Placa 10>11;programa Cambió Editor 2.2 2.1>2.2;programa Nuevo Nuevo >1;programa Quitado Charla 1.0>'
+        [ChangeLog]::Due($logs, (Get-Date)) | Should -BeFalse; [ChangeLog]::Due($logs, (Get-Date).AddDays(1)) | Should -BeTrue
+    }
+    It 'si una parte no se pudo leer, no inventa que se quitó todo' {
+        $t = Get-Date; [ChangeLog]::Update($logs, (New-Shot @{ 'programa|n' = "Nuevo`t1"; 'programa|{2}' = "Editor 2.2`t2.2" }), $t) | Should -Be 0; [ChangeLog]::Update($logs, (New-Shot @{ 'programa|n' = "Nuevo`t1"; 'programa|{2}' = "Editor 2.2`t2.2"; 'controlador|v|Placa' = "Placa`t12"; 'servicio|s' = "Serv`tmanual" }), $t) | Should -Be 1
+    }
+    It 'para una falla trae lo de los días antes, primero los controladores' {
+        $list = New-Object 'Collections.Generic.List[PcChange]'; $t = Get-Date; foreach ($r in @('programa', 'P', -1), @('controlador', 'C', -2), @('programa', 'viejo', -9), @('servicio', 'S', -1), @('programa', 'después', 2)) { $x = New-Object PcChange; $x.Kind = $r[0]; $x.Name = $r[1]; $x.What = 'Nuevo'; $x.When = $t.AddDays($r[2]); $x.Since = $x.When.AddDays(-1); $list.Add($x) }
+        (@([ChangeLog]::Near($list, $t)) | ForEach-Object Name) -join ',' | Should -Be 'C,P'
+    }
+    It 'no confunde los servicios de cada sesión ni la versión en el nombre' { [ChangeLog]::Plain_('CDPUserSvc_1a2b3c') | Should -Be 'CDPUserSvc'; [ChangeLog]::Plain_('GoogleUpdater147.0.7') | Should -Be 'GoogleUpdater#' }
+    It 'dos fotos seguidas de esta PC son iguales' { $a = [ChangeLog]::Look(); $a.Count | Should -BeGreaterThan 10; [ChangeLog]::Compare($a, [ChangeLog]::Look(), (Get-Date), (Get-Date)).Count | Should -Be 0 }
+}
+
 Describe 'Liberar una cantidad' {
     BeforeAll { function New-Plan([hashtable]$sizes) { $list = New-Object 'Collections.Generic.List[DeepItem]'; foreach ($key in $sizes.Keys) { $x = New-Object DeepItem; $x.Id = $key; $x.Name = $key; $x.Bytes = [long]($sizes[$key] * 1GB); $list.Add($x) }; , $list }; function Get-On($plan) { (@($plan | Where-Object On | ForEach-Object Id) | Sort-Object) -join ',' } }
     It 'elige lo que llega con lo que menos sobra' { $p = New-Plan @{ a = 20; b = 6; c = 4.5; d = 3 }; [DeepClean]::Choose($p, [string[]]('a', 'b', 'c', 'd'), 10GB) | Should -Be 0; Get-On $p | Should -Be 'b,c' }

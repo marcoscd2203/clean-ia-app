@@ -80,7 +80,7 @@ public static class Activity
 // Lo pesado que la app hace sola va de a uno: dos recorridas del disco a la vez tardan más que una después de la otra.
 public static class Turns
 {
-    private static readonly object gate = new object(); private static readonly HashSet<string> heavy = new HashSet<string> { "basura", "crecimiento", "actualizado", "quitados", "guardados" };
+    private static readonly object gate = new object(); private static readonly HashSet<string> heavy = new HashSet<string> { "basura", "crecimiento", "actualizado", "quitados", "guardados", "cambios" };
     public static bool IsHeavy(string name) { return heavy.Contains(name); }
     public static T Run<T>(string name, Func<T> work) { if (!IsHeavy(name)) return work(); lock (gate) return work(); }
 }

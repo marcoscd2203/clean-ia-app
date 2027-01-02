@@ -15605,3 +15605,57 @@ en> Free {0} GB
 
 es> Faltan {0}: mirá lo que dice «Elegís vos».
 en> {0} short: check the ones marked “Your choice”.
+
+es> ¿Qué cambió en mi PC?
+en> What changed on my PC?
+
+es> Anoto desde hoy
+en> Recording from today
+
+es> Nada en los últimos 7 días
+en> Nothing in the last 7 days
+
+es> 1 cambio en 7 días
+en> 1 change in 7 days
+
+es> {0} cambios en 7 días
+en> {0} changes in 7 days
+
+es> Una vez por día anoto qué programas, controladores, servicios, tareas y partes de Windows aparecieron, cambiaron o se fueron. Sirve para saber qué pasó antes de que algo empezara a andar mal.
+en> Once a day I note which programs, drivers, services, tasks and parts of Windows appeared, changed or went away. It helps you see what happened before something started to go wrong.
+
+es> automático
+en> automatic
+
+es> Nuevo
+en> New
+
+es> Cambió
+en> Changed
+
+es> Foto
+en> Snapshot
+
+es> Controlador
+en> Driver
+
+es> Ajuste mío
+en> My tweak
+
+es> No anoté cambios en los tres días anteriores.
+en> I recorded no changes in the three days before.
+
+es> Poco antes cambió:
+en> Changed shortly before:
+
+es> Es una pista, no una prueba.
+en> It's a clue, not proof.
+
+es> Cómo quedó
+en> Result
+
+es> Lo más nuevo primero. La hora es la de mi revisión diaria: el cambio fue entre esa y la anterior.
+en> Newest first. The time is that of my daily check: the change happened between that one and the previous one.
+
+es> Elegí uno para ver qué cambió poco antes.
+en> Choose one to see what changed shortly before.

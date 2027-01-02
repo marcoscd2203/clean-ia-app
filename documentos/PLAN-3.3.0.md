@@ -20,21 +20,21 @@ Pedido del usuario del 2/1/2027: 22 funciones y 13 mejoras, todas en una única 
 ### Base liviana
 - [ ] 33 Mediciones compartidas: un solo lugar lee los sensores y reparte (`Sensors`, `LoadMeter`, `PerfMonitor`).
 - [ ] (en parte: lo pesado va de a uno, `Turns`) 30 Coordinador: una tarea pesada por vez, con prioridad y pausa. Reemplaza los relojes sueltos que se pueda.
-- [ ] (en parte: limpieza, tareas y actualización esperan; `Ritmo.cs`) 23 Consumo mínimo: al jugar, generar con IA, grabar, transmitir o renderizar. Al terminar, retoma de a poco.
+- [ ] (en parte: limpieza, tareas y actualización esperan; `Ritmo.cs`. Con la IA generando la limpieza sigue, sin cerrar programas: decisión del usuario) 23 Consumo mínimo: al jugar, generar con IA, grabar, transmitir o renderizar. Al terminar, retoma de a poco.
 - [x] (`SelfWatch`) 24 Autocontrol: la app se mide y baja su ritmo si se pasa de la meta.
 - [ ] 31 Análisis incremental: recordar lo ya revisado y mirar solo lo que cambió.
 - [ ] 32 Abrir cada herramienta recién cuando se usa y soltarla al salir.
 - [ ] 34 Mantenimiento sin uso: ya está; pasa al coordinador.
 
 ### Registro de cambios, del que dependen varias
-- [ ] 1 ¿Qué cambió en mi PC? Ampliar `InstallBook`, `DatedChange` y `ChangeEffect`. Página Diagnóstico.
+- [x] (`Cambios.cs`) 1 ¿Qué cambió en mi PC? Ampliar `InstallBook`, `DatedChange` y `ChangeEffect`. Página Diagnóstico.
 - [ ] 12 Seguimiento de instalaciones: foto antes y después; lo usa `Desinstalar.cs`. Página Aplicaciones.
 - [ ] 3 Deshacer por sesión: agrupar `Restorer` por fecha y operación, y avisar si algo cambió después. Página Historial.
 - [ ] 6 Beneficio real y 29 Optimización adaptativa: medir antes y después, ofrecer volver atrás y no recomendar más lo que empeoró. Página Optimizar.
-- [ ] 27 Registro de fallos: cruzar `CrashBook` y `ErrorBook` con los cambios recientes. Página Diagnóstico.
+- [x] (en «Cuelgues y pantallas azules», con `ChangeLog.Near`) 27 Registro de fallos: cruzar `CrashBook` y `ErrorBook` con los cambios recientes. Página Diagnóstico.
 
 ### Diagnóstico
-- [ ] 2 Liberar X GB: elegir la combinación de menor riesgo y separar lo liberado de lo que queda en cuarentena. Página Limpieza.
+- [x] (`DeepClean.Choose`, en «Limpieza a fondo») 2 Liberar X GB: elegir la combinación de menor riesgo y separar lo liberado de lo que queda en cuarentena. Página Limpieza.
 - [ ] 4 Tirones: tiempos de cuadro de `LiveFrames` cruzados con procesador, placa, memorias, disco y programas. Página Juegos.
 - [x] (`Suspension.cs`; falta probar el pedido con permiso en la PC) 7 ¿Por qué no se suspende? `powercfg` y el registro de Windows, a pedido.
 - [ ] 8 Internet bajo carga: respuesta en reposo, bajando y subiendo, a pedido; propone el límite de `UploadLimits`. Falta elegir el servidor.

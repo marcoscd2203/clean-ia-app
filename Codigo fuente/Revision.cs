@@ -938,7 +938,7 @@ public static class Checkup
     public static List<Finding> Run(string folder, NetReport net, Action<Exception> failed = null)
     {
         var rows = new List<Finding>(); List<SlowMoment> slow = SlowBook.Read(folder); Hashtable settings = Options.Read(folder); Action<string, string, string, string, string, string, object> add = (id, name, state, result, detail, button, data) => rows.Add(new Finding { Id = id, Name = name, State = state, Result = result, Detail = detail, Button = button, Data = data });
-        foreach (Action part in new Action[] { () => Slow(slow, add), () => Boot(folder, add), () => Effect(folder, add), () => Fps(folder, settings, add), () => Net(net, add), () => Heat(folder, slow, add), () => Video(add), () => Crashes(add), () => Battery(folder, add), () => Rest(add), () => Drift(folder, add), () => Leaks(add), () => Limits(add), () => Advice(folder, add), () => Guard(add), () => Devices(add), () => Copies(folder, add), () => Extensions(add), () => Installs(folder, settings, add), () => Games(folder, add), () => Saves(folder, add) }) try { part(); } catch (Exception fault) { if (failed != null) failed(fault); }
+        foreach (Action part in new Action[] { () => Slow(slow, add), () => Boot(folder, add), () => Effect(folder, add), () => Fps(folder, settings, add), () => Net(net, add), () => Heat(folder, slow, add), () => Video(add), () => Crashes(add), () => Battery(folder, add), () => Rest(add), () => Changed(folder, add), () => Drift(folder, add), () => Leaks(add), () => Limits(add), () => Advice(folder, add), () => Guard(add), () => Devices(add), () => Copies(folder, add), () => Extensions(add), () => Installs(folder, settings, add), () => Games(folder, add), () => Saves(folder, add) }) try { part(); } catch (Exception fault) { if (failed != null) failed(fault); }
         return rows;
     }
     private static void Slow(List<SlowMoment> slow, Action<string, string, string, string, string, string, object> add)
@@ -997,6 +997,11 @@ public static class Checkup
     private static void Battery(string folder, Action<string, string, string, string, string, string, object> add)
     {
         BatteryReport one = BatteryReport.Read(folder); if (one == null) return; add("bateria", "Batería", one.Health < 70 ? "Mirar" : "Bien", "Guarda el " + one.Health + " % de cuando era nueva", (one.Cycles > 0 ? "Tuvo " + one.Cycles + " cargas completas. " : "") + (one.Health < 70 ? "Ya dura bastante menos: pensá en cambiarla. " : "") + "Lo que más la gasta es el brillo y los programas que trabajan de fondo.", "Ver qué la gasta", one);
+    }
+    private static void Changed(string folder, Action<string, string, string, string, string, string, object> add)
+    {
+        bool first = !File.Exists(Path.Combine(folder, "cambios.json")); if (first || ChangeLog.Due(folder, DateTime.Now.AddHours(19))) ChangeLog.Update(folder, ChangeLog.Look(), DateTime.Now); List<PcChange> all = ChangeLog.All(folder); int week = all.Count(one => (DateTime.Now - one.When).TotalDays <= 7);
+        add("cambios", "¿Qué cambió en mi PC?", "Info", all.Count == 0 ? "Anoto desde hoy" : week == 0 ? "Nada en los últimos 7 días" : week == 1 ? "1 cambio en 7 días" : week + " cambios en 7 días", "Una vez por día anoto qué programas, controladores, servicios, tareas y partes de Windows aparecieron, cambiaron o se fueron. Sirve para saber qué pasó antes de que algo empezara a andar mal.", all.Count > 0 ? "Ver los cambios" : "", all);
     }
     private static void Rest(Action<string, string, string, string, string, string, object> add)
     {
