@@ -34,7 +34,7 @@ public sealed partial class MainWindow
         string left = settings["VersionOmitida"] as string; if (Live && !string.IsNullOrEmpty(left) && !Updates.Skipped(version, left)) Put("VersionOmitida", null);
         // Si el programa se movió o se instaló en otra carpeta, el arranque con Windows pasa a apuntar al actual.
         if (Live && On("Bandeja")) Preferences.WithWindows(true, Launcher); BuildTray();
-        autoTimer.Tick += delegate { Try_("lo que hago sola", Autonomy_); }; noteTimer.Tick += delegate { Try_("aviso", NoteTick); }; openTimer.Tick += delegate { Opened(); }; relayTimer.Tick += delegate { EndRelay(); }; trimTimer.Tick += delegate { TrimTick(); };
+        CleanWatch.Playing = () => game != null; autoTimer.Tick += delegate { Try_("lo que hago sola", Autonomy_); }; noteTimer.Tick += delegate { Try_("aviso", NoteTick); }; openTimer.Tick += delegate { Opened(); }; relayTimer.Tick += delegate { EndRelay(); }; trimTimer.Tick += delegate { TrimTick(); };
         // Primero mide, aparte, y un momento después decide con lo que acaba de leer. En una partida manda el modo juego.
         sleepTimer.Tick += delegate { if (game == null && !quiet.Contains("juego")) { ProcessBoard.RefreshAsync(); loadTimer.Start(); } }; loadTimer.Tick += delegate { loadTimer.Stop(); if (game == null && !exiting) Try_("revisar la carga", LoadGuard); };
         if (Live && (On("Bandeja") || Tray)) autoTimer.Start(); StartWatching(); StartGames(); if (Live) Try_("dormir", StartSleeper); StartPerf(); StartTools(); if (Live && On("AtajoGlobal")) HotKey_(true);
@@ -87,18 +87,23 @@ public sealed partial class MainWindow
         // Qué programas están abiertos: así sé cuáles usás. Queda solo en esta PC.
         Try_("uso", () => Watchman.Used(folder, null));
         // Mientras jugás o presentás no limpio: el disco y la CPU son tuyos. Vuelvo a mirar en 30 minutos.
-        if (Hushed()) return; DateTime now = DateTime.Now;
+        if (Hushed()) { if (On("AutoLimpieza") && AutoClean.WasCut(new AutoClean(folder).Memory())) autoTimer.Interval = 300000; return; } DateTime now = DateTime.Now;
         // Hecha la vuelta, el guardián no necesita llamarme hasta dentro de un rato, o hasta que la PC quede libre y haya algo pendiente.
-        guardNext = now.AddHours(4); guardIdle = Watchman.IdleFrom(folder, settings, now); Try_("avisos", () => Reminders(now)); var clean = new AutoClean(folder);
+        guardNext = now.AddHours(4); guardIdle = Watchman.IdleFrom(folder, settings, now); Try_("avisos", () => Reminders(now)); Try_("escalonar", PaceAlone); var clean = new AutoClean(folder);
         if (On("AutoLimpieza") && AutoClean.JunkDue(clean.Memory(), now)) Quiet("basura", () => { new AutoClean(folder).SaveJunk(); return true; }, done => { }); BarCheck(); if ((now - savesTried).TotalHours >= 20) AutoSaves();
         if (Watchman.GrowthDue(folder, now)) Quiet("crecimiento", () => { Watchman.Growth(folder, null); return true; }, done => { }); if ((now - healthTime).TotalHours >= 24) HealthCard(true);
         int idle = -1; try { idle = Presence.IdleSeconds(); } catch (Exception) { }
-        if (clean.Due(idle)) { Work("Limpieza automática…", "No pude limpiar", () => new AutoClean(folder).Run("Automática", Say), done => Cleaned(done, done.Caches + done.Bin + done.Expired >= 52428800)); return; }
+        if (clean.Due(idle)) { Work("Limpieza automática…", "No pude limpiar", () => new AutoClean(folder).Run("Automática", Say), done => { Resume_(done); Cleaned(done, done.Caches + done.Bin + done.Expired >= 52428800); }); return; }
         // Lo que la última vez estaba abierto, ahora que quizá lo cerraste.
-        if (On("AutoLimpieza") && AutoClean.PendingDue(clean.Memory(), idle, now)) { Work("Limpiando lo que había quedado…", "No pude limpiar", () => new AutoClean(folder).RunPending(Say), done => { if (done != null && done.Caches > 0) Cleaned(done, done.Caches >= 209715200); }); return; }
+        if (On("AutoLimpieza") && AutoClean.PendingDue(clean.Memory(), idle, now)) { Work("Limpiando lo que había quedado…", "No pude limpiar", () => new AutoClean(folder).RunPending(Say), done => { Resume_(done); if (done != null && done.Caches > 0) Cleaned(done, done.Caches >= 209715200); }); return; }
+        // La cortó un juego o un programa pesado: vuelvo a mirar pronto, hasta que la PC quede libre.
+        if (On("AutoLimpieza") && AutoClean.WasCut(clean.Memory())) autoTimer.Interval = 300000;
         bool battery = false; try { battery = SystemInformation.PowerStatus.PowerLineStatus == PowerLineStatus.Offline; } catch (Exception) { } if (new AutoTune(folder).Due(On("OptimizarSolo"), idle, battery)) AutoOptimize();
+        Try_("consejos", () => AdviceTick(idle, battery));
         if (!Visible) { if (AutoClean.IdeasDue(settings, now)) Analyze(null, null); Trim(); } else if (heroValue != null) ShowHome();
     }
+    // Cortada por un juego o un programa pesado: vuelvo a mirar en cinco minutos, y si sigue el guardián, me despierta cuando la PC quede libre.
+    private void Resume_(AutoSummary done) { if (done == null || (done.Cut != "juego" && done.Cut != "pesado")) return; autoTimer.Interval = 300000; guardIdle = AutoClean.Again(new AutoClean(folder).Memory()); }
     private void Cleaned(AutoSummary done, bool tell) { Fresh(); auto.Text = PilotText(); string text = AutoClean.Say(done); if (tell) Balloon("Limpieza automática", text, "Inicio"); if (Visible) Analyze(null, text); else { Badges(); Trim(); } }
     private static string Root { get { return Path.GetPathRoot(Environment.SystemDirectory); } }
     private static long FreeOf(string drive) { try { return new DriveInfo(drive).AvailableFreeSpace; } catch (Exception) { return 0; } }

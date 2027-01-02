@@ -93,6 +93,8 @@ public sealed partial class MainWindow
             Does("Actualizar programas", "Aplicaciones", "winget versiones update upgrade", () => { Open("Aplicaciones"); FindUpgrades(); }),
             Does("Quitar apps que vienen con Windows", "Optimizar", "bloatware preinstaladas", ShowBundled),
             Does("Aplicar los ajustes recomendados", "Optimizar", "optimizar windows todo junto mejorar rapido", UseAdvised),
+            Does("Escalonar solo el arranque", "Arranque", "inicio lento programas pesados abrir despues prender", ShowPace),
+            Does("Qué me conviene activar", "Inicio", "consejos recomendaciones funciones para esta pc segun uso", ShowAdvice),
             Does("Quitar procesos", "Optimizar", "segundo plano fondo cerrar", ShowRemovable),
             Does("Volver a activar programas", "Optimizar", "restaurar procesos", ShowOff),
             Does("Qué trabaja de fondo", "Optimizar", "procesos cpu administrador de tareas", ShowProcesses),

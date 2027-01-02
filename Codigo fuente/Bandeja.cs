@@ -112,7 +112,7 @@ public static class Watchman
     {
         var times = new List<DateTime>(); Func<object, double, DateTime> after = (date, hours) => { DateTime when = Read_.When(date); return when == DateTime.MinValue ? now : when.AddHours(hours); };
         if (On(settings, "OptimizarSolo")) times.Add(after(new Memory_(folder).Read()["Fecha"], 24));
-        if (On(settings, "AutoLimpieza")) { var clean = new AutoClean(folder); times.Add(clean.Next(now)); Hashtable memory = clean.Memory(); if (Data.Many(memory["Pendientes"]).Any(one => one != null) && Read_.When(memory["PendientesFecha"]) != DateTime.MinValue) times.Add(after(memory["PendientesFecha"], 3)); }
+        if (On(settings, "AutoLimpieza")) { var clean = new AutoClean(folder); times.Add(clean.Next(now)); Hashtable memory = clean.Memory(); if (Data.Many(memory["Pendientes"]).Any(one => one != null) && Read_.When(memory["PendientesFecha"]) != DateTime.MinValue) times.Add(after(memory["PendientesFecha"], 3)); if (AutoClean.WasCut(memory)) { DateTime soon = AutoClean.Again(memory); return soon < now.AddMinutes(5) ? now.AddMinutes(5) : soon; } }
         // Si ya miró y todavía no hacía falta, no insiste a cada rato.
         if (times.Count == 0) return now.AddDays(30); DateTime first = times.Min(); return first < now.AddHours(3) ? now.AddHours(3) : first;
     }

@@ -497,7 +497,7 @@ public sealed class RestoreItem { public string Kind, Id, Name, Date = ""; }
 public sealed class RestoreResult { public string Name = "", Why = ""; }
 public static class Restorer
 {
-    private static readonly string[][] alone = { new[] { "OptimizarSolo", "Optimizar solo" }, new[] { "DormirFondo", "Dormir lo que no uso" }, new[] { "ModoJuego", "Modo juego" } };
+    private static readonly string[][] alone = { new[] { "OptimizarSolo", "Optimizar solo" }, new[] { "DormirFondo", "Dormir lo que no uso" }, new[] { "ModoJuego", "Modo juego" }, new[] { "EscalonarSolo", "Escalonar solo" } };
     private static List<StartupEntry> Startups(Hashtable settings) { return Read_.Tables(settings["ArranqueApagado"]).ConvertAll(one => new StartupEntry { Kind = Read_.Text(one["Tipo"]), Path = Read_.Text(one["Ruta"]), Value = Read_.Text(one["Valor"]), Name = Read_.Text(one["Nombre"]), Admin = Read_.Yes(one["Admin"]) }); }
     public static List<RestoreItem> Find(string folder)
     {

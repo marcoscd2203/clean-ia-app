@@ -372,6 +372,15 @@ usuarios. No hay forma de frenarlo después.
 - La espera la hace la versión instalada, no la nueva: el arreglo se nota recién en la actualización que sigue a la 2.10.1.
 - GitHub da 60 consultas por hora sin cuenta a cada conexión. Si se agotan, la app espera 15 minutos y vuelve a probar: pasó con la 2.10.1. Al probar, usar `gh` (con cuenta) y no `Invoke-RestMethod` a su API.
 
+### 3.2.0: escalonado que decide solo, limpieza que se retoma y consejos (2/1/2027)
+
+Tres pedidos del usuario, con una condición: que la app siga liviana. Nada mide cosas nuevas ni agrega procesos: todo sale de los archivos que ya se guardaban.
+
+- **Escalonar solo (`EscalonadoSolo.cs`, `AutoPace`, opción `EscalonarSolo`, apagada por defecto):** peso = segundos de procesador + MB leídos/400 (SSD) o /40 (rígido), con los ayudantes, mediana de los últimos 5 encendidos de `arranques.json`. Límite: 3 s; 5 si la PC queda libre en 20 s o menos; 2 si tarda 75 o más o el disco es rígido; el doble para lo que se usa mucho. Hasta 6 programas. `Needed` deja afuera ventiladores, teclado, VPN, IA y demás.
+- **Aprende y se controla:** `demorados-hoy.txt` anota con `antes` a los que abriste antes de su turno. Con 2 de las últimas 5 sesiones pasa adelante; con 3 vuelve a Windows. Con 3 encendidos de antes y 4 de después, si la mediana no bajó, los devuelve. Los motivos quedan en `escalonado.json` y se ven en «Ver cuánto pesan». El primero abre entre los 30 y los 60 s (`demorados-ritmo.txt`, de texto para que el guardián no cargue nada más).
+- **La limpieza automática (`CleanWatch`, en `Fondo.cs`):** se pregunta por cada archivo (`FileTools.Go`), pero mira de verdad una vez por segundo. Corta por juego, porque volviste, o por otros programas usando 50 % o más del procesador 5 segundos seguidos (descontado lo propio). Con el disco casi lleno solo corta un juego. Si fue por juego o programa pesado, retoma a los 10 minutos con la PC libre hace 5; cada corte nuevo duplica la espera, hasta una hora. La Papelera y las sugerencias automáticas también esperan (`Resto`).
+- **Consejos (`Consejos.cs`, `Advisor`):** cada 3 días, enchufada y sin uso hace 5 minutos. Medido en la PC del usuario: unos 20 ms. Cada consejo tiene una razón con número; también aconseja apagar el modo juego si nunca hubo partidas. Sale en la tarjeta de Inicio y en el buscador («Qué me conviene activar»). «Más tarde» lo calla 90 días; avisos, uno cada 14 días y nunca el mismo dos veces.
+
 ### 3.1.1: «Aplicar recomendados» (publicada el 2/1/2027)
 
 Pedido del usuario. `SystemAnalysis.Advised` da los ajustes de Windows marcados en el plan y sin hacer, menos los de `Rechazados` (lo que deshizo). No toca programas, arranque ni límites: eso es «Optimizar ahora». El botón va junto a ese y se ve solo si queda alguno (`advisedOn`). `ChangeTweaks` es el aviso que comparte con «Aplicar marcados».

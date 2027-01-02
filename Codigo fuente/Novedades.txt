@@ -1,4 +1,9 @@
 ﻿# Novedades de cada versión. La app las muestra después de actualizarse y salen en el Release de GitHub.
+## 3.2.0
+- Escalonar solo, en Arranque: mido cuánto pesa cada programa al prender y, a los que más frenan, los abro después, de a uno. Decido según tu PC y lo que más usás. No toco lo que hace falta desde el principio, y en «Ver cuánto pesan» te digo por qué.
+- Aprende: si abrís uno antes de su turno, lo adelanto; si te pasa seguido, vuelve a abrirse con Windows. Y si abrirlos después no hizo más rápido el arranque, los devuelvo.
+- La limpieza automática también se corta si otro programa necesita la PC. Si la cortó eso o un juego, sigue cuando la PC queda libre un rato: ya no espera tres horas.
+- Qué me conviene activar: cada tres días, con la PC sin usar, miro lo que ya tengo anotado y en Inicio te aconsejo una función, con el motivo. Si decís «Más tarde», no insisto por tres meses.
 ## 3.1.1
 - Aplicar recomendados, en Optimizar: hago de una todos los ajustes de Windows que te convienen, sin marcar uno por uno. Antes te digo cuáles son y qué se pierde, y los podés deshacer.
 - Lo que ya deshiciste no entra: si lo querés de nuevo, lo marcás vos. El botón aparece solo cuando queda alguno por hacer.

@@ -56,8 +56,9 @@ Describe 'Programas con límite en C#' {
     AfterAll { foreach ($one in $made.Values) { if (-not $one.HasExited) { $one.Kill(); [void]$one.WaitForExit(3000) } } }
     It 'ofrece los mismos programas que el motor' {
         Save-Settings @{ Limitados = @((New-Limit 'uno' "$folder\uno\nsprueba" ), @{ Proceso = 'cerrado'; Nombre = 'Cerrado'; Ruta = 'Q:\nada\cerrado.exe' }) }
+        # A algunos, como el emulador de Android, la app los llama por su nombre y el motor por el del archivo.
         # Los programas abren y cierran procesos: se compara lo que estaba en las dos lecturas del motor.
-        $show = { param($all, $path, $name, $limited) @($all | ForEach-Object { "$($_.$path)|$($_.$name)|$($_.$limited)" }) }; $before = & $show (Get-LimitChoices) 'Ruta' 'Nombre' 'Limitado'; $mine = & $show ([ProgramLimits]::Choices([Options]::Read($dataFolder))) 'Path' 'Name' 'Limited'; $after = & $show (Get-LimitChoices) 'Ruta' 'Nombre' 'Limitado'
+        $show = { param($all, $path, $name, $limited) @($all | ForEach-Object { "$($_.$path)|$([Programs]::Clear($_.$name, $(if ($_.$path) { [IO.Path]::GetFileNameWithoutExtension($_.$path) })))|$($_.$limited)" }) }; $before = & $show (Get-LimitChoices) 'Ruta' 'Nombre' 'Limitado'; $mine = & $show ([ProgramLimits]::Choices([Options]::Read($dataFolder))) 'Path' 'Name' 'Limited'; $after = & $show (Get-LimitChoices) 'Ruta' 'Nombre' 'Limitado'
         $mine.Count | Should -BeGreaterThan 0; @($before | Where-Object { $_ -in $after -and $_ -notin $mine }) | Should -BeNullOrEmpty; @($mine | Where-Object { $_ -notin $before -and $_ -notin $after }) | Should -BeNullOrEmpty; $mine -contains 'Q:\nada\cerrado.exe|Cerrado|True' | Should -BeTrue
     }
     It 'baja solo al elegido, no lo repite y al sacarlo lo devuelve' {

@@ -16,6 +16,7 @@ public static class Deeds
         new Kind { What = "Cerré programas que no usabas", Is = one => one.Action == "Programa cerrado" },
         new Kind { What = "Volví a apagar lo que se reactivó solo", Is = one => one.Action == "Proceso quitado" && Has(one.Detail, "se había vuelto a activar") },
         new Kind { What = "Abrí de a uno los programas del arranque", Is = one => one.Action == "Arranque escalonado" },
+        new Kind { What = "Pasé a abrir después los que más frenaban el arranque", Is = one => one.Action == "Arranque escalonado solo" },
         new Kind { What = "Copié tus partidas", Is = one => one.Action == "Copia de partidas" },
         new Kind { What = "Me actualicé", Is = one => one.Action == "Actualización" && one.Detail == "instalada" } };
 

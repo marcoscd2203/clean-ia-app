@@ -15253,3 +15253,238 @@ en> Apply 1 recommended setting
 
 es> Aplicar {0} ajustes recomendados
 en> Apply {0} recommended settings
+
+es> Pasé a abrir después los que más frenaban el arranque
+en> Moved what slowed startup the most to open later
+
+es> Arranque escalonado solo
+en> Automatic staggered startup
+
+es> Escalonar solo
+en> Stagger automatically
+
+es> Puestos
+en> Placed
+
+es> ya lo abro después, lo elegí yo
+en> I already open it later, I chose it
+
+es> ya lo abro después, lo elegiste vos
+en> I already open it later, you chose it
+
+es> hace falta desde el principio
+en> needed from the start
+
+es> lo sacaste vos, no insisto
+en> you took it out, I won't insist
+
+es> todavía lo estoy midiendo
+en> still measuring it
+
+es> frena el encendido: conviene abrirlo después
+en> slows startup: better opened later
+
+es> pesa, pero lo usás mucho
+en> heavy, but you use it a lot
+
+es> es liviano
+en> it's light
+
+es> Mirado
+en> Checked
+
+es> Carga
+en> Load
+
+es> los que más frenaban el encendido
+en> the ones that slowed startup the most
+
+es> Escalonar solo el arranque
+en> Stagger startup automatically
+
+es> inicio lento programas pesados abrir despues prender
+en> slow startup heavy programs open later boot
+
+es> La pasé sola: frenaba el encendido {0} s.
+en> I moved it myself: it slowed startup by {0} s.
+
+es> Mido cuánto pesa cada programa al prender la compu y paso a «Abrir después» a los que más la frenan.
+en> I measure how heavy each program is when the PC starts and move the ones that slow it the most to "Open later".
+
+es> Los que más frenan el arranque
+en> What slows startup the most
+
+es> Ver cuánto pesan
+en> See how heavy they are
+
+es> Mido cuánto pesa cada uno al prender. Si lo activás, a los pesados los abro después, de a uno.
+en> I measure how heavy each one is at startup. If you turn this on, I open the heavy ones later, one by one.
+
+es> Abro después, de a uno:
+en> I open later, one by one:
+
+es> Estoy midiendo: decido la próxima vez que prendas la compu.
+en> Measuring: I decide the next time you start the PC.
+
+es> Estoy midiendo: decido después de prender la compu 2 veces.
+en> Measuring: I decide after you start the PC twice.
+
+es> Ninguno frena tanto como para abrirlo después. Lo vuelvo a mirar cada vez que prendés la compu.
+en> None slows startup enough to open it later. I check again every time you start the PC.
+
+es> Mirando cuánto pesa cada uno…
+en> Checking how heavy each one is…
+
+es> Cuánto pesa cada uno al prender
+en> How heavy each one is at startup
+
+
+es> Ya no sumo programas sola. Los que ya abro después siguen igual.
+en> I no longer add programs on my own. The ones I already open later stay the same.
+
+es> Mido cada encendido y a los que más lo frenan los abro yo, de a uno, cuando la PC queda tranquila. Nunca a los de Windows, la seguridad, el sonido, el teclado y el mouse, los ventiladores, las redes privadas ni los de IA.
+en> I measure every startup and open the ones that slow it the most myself, one by one, once the PC settles. Never those for Windows, security, sound, keyboard and mouse, fans, VPNs or AI.
+
+es> Por ahora no hay ninguno para pasar.
+en> There is none to move for now.
+
+es> Ahora paso a estos:
+en> I'm moving these now:
+
+es> Los de Microsoft Store pueden abrirse con su ventana a la vista.
+en> Microsoft Store ones may open with their window showing.
+
+es> Si sacás alguno de la lista, no lo vuelvo a poner.
+en> If you take one off the list, I won't put it back.
+
+es> También activo el piloto automático, para arrancar con Windows.
+en> I also turn on autopilot, to start with Windows.
+
+es> No pude pasar a {0}.
+en> I couldn't move {0}.
+
+es> Listo: la próxima vez que prendas la compu, los abro después.
+en> Done: next time you start the PC, I open them later.
+
+es> Listo: los voy midiendo cada vez que prendés la compu.
+en> Done: I measure them every time you start the PC.
+
+es> Alivié tu arranque
+en> I eased your startup
+
+es>  frenaba el encendido: lo abro después.
+en>  slowed startup: I open it later.
+
+es>  frenaban el encendido: los abro después, de a uno.
+en>  slowed startup: I open them later, one by one.
+
+es> Cortada
+en> Stopped
+
+es> Cortes
+en> Stops
+
+es> Resto
+en> Rest
+
+es>  Paré porque empezaste a jugar: sigo cuando la PC quede libre.
+en>  I stopped because you started playing: I continue when the PC is free.
+
+es>  Paré porque un programa necesitaba la PC: sigo cuando quede libre.
+en>  I stopped because a program needed the PC: I continue when it's free.
+
+es> lo abrís enseguida: se queda con Windows
+en> you open it right away: it stays with Windows
+
+es> probé abrirlo después y no cambió nada
+en> I tried opening it later and nothing changed
+
+es> Sesion
+en> Session
+
+es> Adelantos
+en> Early opens
+
+es> Te conviene el modo juego
+en> Game mode would suit you
+
+es> Jugaste {0} veces en el último mes. Al jugar, frena lo demás y después deja todo como estaba.
+en> You played {0} times in the last month. While you play, it slows everything else down and then puts it all back.
+
+es> Te conviene la limpieza automática
+en> Automatic cleaning would suit you
+
+es> Al disco de Windows le queda {0} % libre. Limpia sola solo lo que se puede volver a generar.
+en> The Windows disk has {0}% free. It only cleans what can be generated again.
+
+es> Te conviene dormir lo que no usás
+en> Putting unused programs to sleep would suit you
+
+es> La memoria se llenó {0} en dos semanas. Duerme los programas sin ventana, sin cerrarlos.
+en> Memory filled up {0} in two weeks. It puts programs without a window to sleep, without closing them.
+
+es> Te conviene escalonar el arranque
+en> Staggering startup would suit you
+
+es> La PC tarda {0} segundos en quedar libre al prender. Lo que más la frena: {1}.
+en> The PC takes {0} seconds to settle after starting. What slows it the most: {1}.
+
+es> Te conviene el piloto automático
+en> Autopilot would suit you
+
+es> Hay cosas para aliviar en esta PC. Me quedo en la bandeja y hago lo seguro cuando no la usás.
+en> There are things to ease on this PC. I stay in the tray and do what's safe when you're not using it.
+
+es> Te conviene optimizar solo
+en> Optimizing automatically would suit you
+
+es> Un programa de fondo llevó la PC al límite {0} en dos semanas. Lo freno cuando pasa.
+en> A background program pushed the PC to its limit {0} in two weeks. I slow it down when that happens.
+
+es> Te conviene cerrar lo que no usás
+en> Closing what you don't use would suit you
+
+es> Aun durmiendo programas, la memoria se llenó {0} en dos semanas.
+en> Even with programs asleep, memory filled up {0} in two weeks.
+
+es> Podés apagar el modo juego
+en> You can turn off game mode
+
+es> No vi ninguna partida en esta PC. Apagado, miro menos cosas de fondo.
+en> I haven't seen any game on this PC. Turned off, I check fewer things in the background.
+
+es> 1 vez
+en> once
+
+es> Dichos
+en> Told
+
+es> Qué me conviene activar
+en> What should I turn on
+
+es> consejos recomendaciones funciones para esta pc segun uso
+en> advice recommendations features for this pc by use
+
+es> Cuento los segundos de procesador y lo que lee del disco, con sus ayudantes, en los últimos cinco encendidos. Desde cuánto frena lo decido según tu PC; a lo que usás mucho le exijo el doble. Si abrís uno antes de su turno, lo adelanto; y si abrirlos después no sirve, los devuelvo.
+en> I count processor seconds and what it reads from the disk, including its helpers, over the last five startups. I decide how much is too much based on your PC; for what you use a lot I require double. If you open one before its turn, I move it up; and if opening them later doesn't help, I put them back.
+
+es> Corregí tu arranque
+en> I corrected your startup
+
+es> {0}: vuelve a abrirse con Windows, porque así te conviene más.
+en> {0}: opens with Windows again, because that suits you better.
+
+es> Mirando cómo usás la PC…
+en> Checking how you use the PC…
+
+es> Nada más: lo que tenés activado va bien con esta PC y con cómo la usás.
+en> Nothing else: what you have on suits this PC and how you use it.
+
+es> Sale de tus partidas, los momentos lentos y los encendidos que ya tengo anotados en esta PC. Elegí uno.
+en> It comes from your games, slow moments and startups already logged on this PC. Pick one.
+
+es> Hacerlo
+en> Do it
+
+es> Limpieza automática activada.
+en> Automatic cleaning on.

@@ -19,6 +19,11 @@ en [`TRASPASO.md`](TRASPASO.md).
 
 **Sumado por el usuario el 31/12: registro de versiones.** Que se pueda saber cuántas PC tienen el programa y cuántas están en la última versión. Plan: la app manda una vez por día, al Worker propio, un código al azar y su versión, nada más: ni nombre, ni usuario, ni dirección guardada. Hay que cambiar lo que promete el README («no manda datos», y la insignia), contarlo en «Qué trae» y dejar cómo apagarlo. El Worker lo pega el usuario en Cloudflare. Hasta que todas tengan esa versión, las viejas no se ven.
 
+**3.2.0 (2/1/2027, pedido del usuario): escalonado que decide solo, limpieza que se retoma y consejos.** Detalle en `TRASPASO.md`. Falta verlo en uso real:
+- [ ] «Escalonar solo» activado durante cuatro encendidos: a quiénes pasa, y si se corrige cuando no sirve.
+- [ ] Una limpieza automática cortada por un juego, y que siga después.
+- [ ] El primer consejo en Inicio.
+
 **3.1.0 (1/1/2027, pedido del usuario): cuatro funciones nuevas.** Qué hace cada una y qué se midió: `TRASPASO.md`. Falta verlas en uso real:
 - [ ] Un arranque de Windows con programas en «Se abren después».
 - [ ] Un límite de subida puesto desde la app, mientras algo sube.

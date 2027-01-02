@@ -349,12 +349,12 @@ public sealed partial class MainWindow
     }
     private void TuneBanner()
     {
-        if (tuneBanner == null) return; int count = firstTune == null ? 0 : firstTune.Plan.FindAll(one => one.Marked).Count; tuneNotice = security != null && security.Modes["defender"] == "apagado" && !security.Other && !defenderLater ? "defender" : count > 0 ? "analisis" : "";
-        if (tuneNotice == "defender") { tuneTitle.Text = "Defender está apagado"; tuneText.Text = "Encendelo apenas termines de instalar."; Resize_(tuneButton, "Encender"); } else if (count > 0) { tuneTitle.Text = count == 1 ? "Encontré 1 mejora para tu PC" : "Encontré " + count + " mejoras para tu PC"; tuneText.Text = "Miralas antes: todavía no cambié nada."; Resize_(tuneButton, "Ver mejoras"); }
+        if (tuneBanner == null) return; int count = firstTune == null ? 0 : firstTune.Plan.FindAll(one => one.Marked).Count; tuneNotice = security != null && security.Modes["defender"] == "apagado" && !security.Other && !defenderLater ? "defender" : count > 0 ? "analisis" : advice != null ? "consejo" : "";
+        if (tuneNotice == "defender") { tuneTitle.Text = "Defender está apagado"; tuneText.Text = "Encendelo apenas termines de instalar."; Resize_(tuneButton, "Encender"); } else if (count > 0) { tuneTitle.Text = count == 1 ? "Encontré 1 mejora para tu PC" : "Encontré " + count + " mejoras para tu PC"; tuneText.Text = "Miralas antes: todavía no cambié nada."; Resize_(tuneButton, "Ver mejoras"); } else if (advice != null) { tuneTitle.Text = advice.Title; tuneText.Text = advice.Why; Resize_(tuneButton, advice.Off ? "Apagar" : "Activar"); }
         Maker.Show(tuneBanner, tuneNotice.Length > 0); Maker.Show(tuneGap, tuneNotice.Length > 0);
     }
-    private void HideTuneBanner(bool asked) { if (tuneNotice == "defender") { if (asked) defenderLater = true; } else { firstTune = null; Put("AnalisisVisto", DateTime.Now.ToString("o")); } TuneBanner(); }
-    private void OpenTuneBanner() { if (Wait_()) return; if (tuneNotice == "defender") { ChangeSecurity(new Dictionary<string, string> { { "defender", "encendido" } }, false); return; } Open("Optimizar"); Analyze_(); }
+    private void HideTuneBanner(bool asked) { if (tuneNotice == "defender") { if (asked) defenderLater = true; } else if (tuneNotice == "consejo") { if (advice != null) Advisor.Later(folder, advice.Id, DateTime.Now); advice = null; } else { firstTune = null; Put("AnalisisVisto", DateTime.Now.ToString("o")); } TuneBanner(); }
+    private void OpenTuneBanner() { if (Wait_()) return; if (tuneNotice == "defender") { ChangeSecurity(new Dictionary<string, string> { { "defender", "encendido" } }, false); return; } if (tuneNotice == "consejo") { TakeAdvice(advice); return; } Open("Optimizar"); Analyze_(); }
 
     // ---- Dormir y cerrar lo que no se usa
 
