@@ -8,7 +8,7 @@ y [`README.md`](../README.md) (qué hace la app, para el usuario final).
 
 Aplicación para Windows x64 que mantiene el disco limpio: borra cachés que se regeneran, sugiere qué revisar
 (modelos sin usar, duplicados, instaladores viejos, entornos de Python) y mueve a una cuarentena lo que no es
-seguro borrar de inmediato. Tiene piloto automático en la bandeja, actualizador propio e IA local opcional.
+seguro borrar de inmediato. Tiene piloto automático en la bandeja, actualizador propio y un asistente que contesta con Gemini o con un modelo de Ollama.
 
 La interfaz (Windows Forms) y el motor están en **Windows PowerShell 5.1**, embebidos como recursos en un
 lanzador **C#** que se compila con el `csc.exe` v4 que trae Windows. No usa NuGet ni paquetes externos.
@@ -158,7 +158,7 @@ usuarios. No hay forma de frenarlo después.
 - Limpieza de cachés por niveles (Automático, Sugerido, Nunca) y sugerencias con puntaje.
 - Modelos repetidos reemplazados por enlaces duros.
 - Explorador de disco y vaciado de la Papelera por antigüedad.
-- IA local opcional: se instala y se desinstala desde Ajustes.
+- La IA propia que aprendía de tus decisiones se sacó en la 3.3.0 (ver ahí).
 - Actualización automática: portátil (2.0.9 → 2.1.1) e Inno (2.0.0 → 2.1.1) comprobadas el 13/12.
 - Consumo en la bandeja: unos 13 MB después del recorte de memoria y 0 % de CPU entre chequeos.
 
@@ -331,7 +331,7 @@ usuarios. No hay forma de frenarlo después.
 - **Dormir:** `Sleeper` (C#). Cada 2 minutos duerme lo que lleva 5 sin ventana a la vista; `SetWinEventHook` avisa cuando un programa pasa adelante y
   se despierta en el momento, con los que abrió. No duerme lo de `$sleepKeep`, lo que abrió un programa en uso o protegido, ni lo que usó más de
   medio núcleo (salvo navegadores minimizados y actualizadores). Anota en `dormidos.txt` y `Repair` los despierta si la app se cortó.
-- **La IA de dormir:** `Get-SleepDecision`. Parte de `Get-SleepStart` (lo que el programa es) y lo corrige el modelo `Dormir`, dentro de `modelo.json`,
+- **La IA de dormir (histórico: en la 3.3.0 quedó solo la cuenta, ver ahí):** `Get-SleepDecision`. Parte de `Get-SleepStart` (lo que el programa es) y lo corrige el modelo `Dormir`, dentro de `modelo.json`,
   que cuenta qué pasó con cada programa, en total y por franja del día (`Veces`). Simulado el 19/12 con 300 usos inventados: reglas solas 71 %, el
   modelo de las sugerencias 77 %, este 86 % (90 % con 5 experiencias del programa). El uso real lo probó el usuario (29/12). En `Update-Model` el paso ahora se adapta
   (`Pasos`): sumó de 1 a 4 puntos. Darle más peso a la IA, o frenarla según sus aciertos, **se probó y no convino**. Aprende solo de las notas de `Sleeper`: `pronto` (despertado antes de 15 minutos) y
@@ -375,7 +375,16 @@ usuarios. No hay forma de frenarlo después.
 - GitHub da 60 consultas por hora sin cuenta a cada conexión. Si se agotan, la app espera 15 minutos y vuelve a probar: pasó con la 2.10.1. Al probar, usar `gh` (con cuenta) y no `Invoke-RestMethod` a su API.
 
 ### 3.3.0: la actualización grande (en marcha, rama `claude/3.3.0`)
-La lista para tildar es `PLAN-3.3.0.md`. Archivos nuevos del 2/1/2027, además de los que nombra el plan:
+La lista para tildar es `PLAN-3.3.0.md`.
+
+**Dónde está (2/1/2027, 8:07).** El PR 103 ya está en `main`, pero **no hay nada publicado**: el armado de la etiqueta `v3.3.0` se canceló porque el usuario sumó dos pedidos. Esa etiqueta apunta al código viejo: antes de publicar hay que moverla al `main` nuevo. Los dos pedidos siguen en la rama `claude/3.3.0`:
+
+- **Sacar la IA propia: hecho.** Era el clasificador de `ia\modelo.json`, con su tarjeta en Ajustes. `SleepHabit` (antes `SleepAI`) guarda solo la cuenta de qué programas se despiertan, en `costumbres.json`. `SleepHabit.DropOldModel` borra la carpeta `ia` al abrir y conserva esa cuenta. Adelantar la limpieza si el disco se llena ahora vale para todos. Lo que la persona deshizo en Optimizar se sigue ofreciendo, pero sin marcar.
+- **Ollama con un modelo liviano: sin empezar el código.** Diseño: en «Quién contesta», una opción para instalarlo desde la app. Se usa `ollama-windows-amd64.zip` (versión y suma SHA-256 fijas en el código) y no `OllamaSetup.exe`, porque ese deja un programa fijo en la bandeja. La app abre `ollama serve` oculto al preguntar y lo cierra después; si ya hay un Ollama instalado, usa ese. Candidatos: `qwen3.5:4b` (3,1 GB) y `qwen3.5:2b` (2,5 GB). Razonan antes de contestar: probar con `think: false`. Falta el sí del usuario para bajar unos 7,3 GB y probarlo en su PC.
+
+**Con permiso de administrador, en la PC del usuario (2/1/2027):** microcortes 23 s, sin eventos perdidos, lo peor 244 µs; suspensión leída bien; disco sano en 30 s; archivos de Windows sanos en 700 s. Falta «Windows anterior» con los permisos nuevos.
+
+Archivos nuevos del 2/1/2027, además de los que nombra el plan:
 - `Salud.cs`: el renglón de seis temas de Inicio. Junta lo de Diagnóstico y el último `salud.json`; no mide nada.
 - `Consumo.cs`: «Cuánta luz gasta». Mide la placa NVIDIA o la batería de un portátil; lo demás es una estimación con mínimo y máximo.
 - `AsistenteLocal.cs`: «Quién contesta», con Ollama (11434), solo en 127.0.0.1. LM Studio se sacó a pedido del usuario el 2/1/2027: necesita su ventana y el servidor encendido a mano. Con un modelo propio, Gemini no revisa nada solo. Probado con un servidor de mentira: falta con un modelo de verdad.
@@ -488,7 +497,7 @@ Pedido del usuario: mejorar cada función. Se eligió mirando sus registros real
 - **`VentanaPares.cs` y `VideoReader` en `Sugerencias.cs` (etapa 4d, lista):** los videos se leen con la biblioteca moderna de Windows, buscada por reflexión: no hay referencia al compilar. Usa los mismos `videos.json` y `fotos.txt` que el motor. Lo encontrado a pedido queda en `twins` entre un análisis y otro.
 - **`VentanaBuscar.cs` (etapa 2b, lista):** `Finder` (buscador y atajos), `Gain` (números de «Compartir») y sus ventanas.
 - **`Utiles.cs` y `VentanaHerramientas.cs` (etapa 7, lista):** `SaveBook` copia y recupera partidas, `GameDrive` dice qué juego conviene mudar, `SpeedBook` mide y compara, `WorkMode` frena y suelta (con `lock`: el reloj y el botón no se pisan), `Consent`, `OldDrivers`, `Eraser`, `Tidier`, `Chores` (tareas) y `MonthData` (informe). Escriben los mismos archivos que el motor. `toolTimer` late cada 20 s solo si hay tareas o modo trabajo. El campo `power` apaga o suspende de verdad: en las pruebas se reemplaza siempre.
-- **`Preferencias.cs` y `VentanaAjustes.cs` (etapa 8, primera parte):** `Preferences` guarda niveles y carpetas, instala y olvida la IA local, exporta e importa, y lee `Novedades.txt`. `Verbs` y `RunKey` (clic derecho y arranque) se cambian en las pruebas para no tocar el Windows real. Las casillas salen de `setWords`, que también usa el buscador. `Launcher` y `News` los pone quien abre la ventana. Al final de `VentanaAjustes.cs` quedan las funciones provisorias: atajo global, bandeja.
+- **`Preferencias.cs` y `VentanaAjustes.cs` (etapa 8, primera parte):** `Preferences` guarda niveles y carpetas, olvida lo aprendido, exporta e importa, y lee `Novedades.txt`. `Verbs` y `RunKey` (clic derecho y arranque) se cambian en las pruebas para no tocar el Windows real. Las casillas salen de `setWords`, que también usa el buscador. `Launcher` y `News` los pone quien abre la ventana. Al final de `VentanaAjustes.cs` quedan las funciones provisorias: atajo global, bandeja.
 - **`Asistente.cs` y `VentanaAsistente.cs` (etapa 8, segunda parte):** `Assistant` arma el resumen de la PC, pregunta al servidor y convierte los códigos en un plan (`Plan`, `Run`, `Say`); `AskJob.Stop()` corta el pedido. `Assistant.Server` se cambia en las pruebas. `GeminiReview(tipo, horas, partida)` hace las revisiones solas y `GeminiCard(página)` arma la tarjeta. `Maker.PageLayout` llama a `PageAgain`, que reacomoda la página una sola vez cuando un cartel cambia de alto.
 - **`Rendimiento.cs` y `VentanaRendimiento.cs` (etapa 7, lista):** `FanPlan` decide las órdenes al servicio de los ventiladores y explica la refrigeración; `ProgramLimits` frena y suelta los programas con límite. La página usa `PerfMonitor`, que ya estaba en C#, y le pasa a `Painter` los colores de cada pieza (`Hues`). Al cerrar la ventana, lo frenado se suelta y los ventiladores prestados a un juego vuelven a lo suyo.
 - **Etapa 6 y Juegos (listas):** `Ajustes.cs` (mejoras de Windows), `Procesos.cs` (qué trabaja de fondo), `Analisis.cs` (análisis de la PC), `Revision.cs` (Diagnóstico) y `Juegos.cs` (modo juego), cada una con su `Ventana…cs`. Los ajustes con sus valores de fábrica salen de `Opciones.cs`.

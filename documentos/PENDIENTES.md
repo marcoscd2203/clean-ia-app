@@ -22,7 +22,10 @@ en [`TRASPASO.md`](TRASPASO.md).
 **Plan grande pedido por el usuario el 2/1/2027 (35 puntos):** se le propuso repartirlo en 3.3 (base liviana), 3.4 (qué cambió y cómo volver), 3.5 (diagnóstico), 3.6 (IA y perfiles) y 3.7 (reparar y respaldar). El usuario lo quiso en una sola actualización, la 3.3.0: la lista vigente es `PLAN-3.3.0.md`, en la rama `claude/3.3.0`.
 
 **3.3.0 (2/1/2027, pedido del usuario): la actualización grande.** Falta verla en uso real:
-- [ ] Con permiso de administrador: reparar Windows, microcortes de audio, quién impide la suspensión y «Windows anterior» con los permisos nuevos (`AppRules.Own`).
+- [ ] **Sin publicar todavía.** Falta, en orden: sumar Ollama con un modelo liviano (pedido del usuario; diseño en `TRASPASO.md`), probarlo de verdad, PR nuevo a `main`, mover la etiqueta `v3.3.0`, firmar, publicar, web y contar las PC.
+- [x] Sacar la IA propia que traía la app (pedido del usuario): hecho, con sus pruebas.
+- [x] Con permiso de administrador: reparar Windows (disco y archivos), microcortes de audio y quién impide la suspensión. Todo bien en la PC del usuario.
+- [ ] «Windows anterior» con los permisos nuevos (`AppRules.Own`).
 - [ ] La cola de ComfyUI con imágenes de verdad, y el asistente con un modelo de Ollama (en la PC del usuario no está instalado).
 - [ ] Una partida con tirones, y los perfiles mientras se graba, se llama o se renderiza.
 - [ ] «Preparar para formatear»: el regreso en un Windows recién instalado.
@@ -615,7 +618,7 @@ Prioridad: 🔴 primero, 🟡 conviene, ⚪ cuando haya tiempo.
 - [x] **Interfaz en inglés:** hecha en la 2.16.0.
 - [x] ⚪ **Más comandos:** _`--informe` y `--analizar` en la 2.6.0._ `--medir`, `--informe`, `--cuarentena-vaciar`.
 
-### 5.8 IA local
+### 5.8 IA local (la propia se sacó en la 3.3.0)
 
 - [x] 🟡 **Preguntarle a la IA por una carpeta:** _Hecho en la 2.6.0 como reglas («¿Qué es esto?»), no como IA: la IA local clasifica, no conversa._ «¿Qué es esto y se puede borrar?», con la respuesta marcada como opinión.
 - [x] ⚪ **Modelos de IA sin usar:** _Hecho en la 2.6.0._ checkpoints y LoRAs que ningún workflow de ComfyUI usa hace meses.

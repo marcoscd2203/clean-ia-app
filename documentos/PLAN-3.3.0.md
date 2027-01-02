@@ -36,11 +36,11 @@ Pedido del usuario del 2/1/2027: 22 funciones y 13 mejoras, todas en una única 
 ### Diagnóstico
 - [x] (`DeepClean.Choose`, en «Limpieza a fondo») 2 Liberar X GB: elegir la combinación de menor riesgo y separar lo liberado de lo que queda en cuarentena. Página Limpieza.
 - [x] (`Tirones.cs`; probado con tiempos armados, falta una partida real) 4 Tirones: tiempos de cuadro de `LiveFrames` cruzados con procesador, placa, memorias, disco y programas. Página Juegos.
-- [x] (`Suspension.cs`; falta probar el pedido con permiso en la PC) 7 ¿Por qué no se suspende? `powercfg` y el registro de Windows, a pedido.
+- [x] (`Suspension.cs`; probado con permiso en la PC del usuario) 7 ¿Por qué no se suspende? `powercfg` y el registro de Windows, a pedido.
 - [x] (`RedCarga.cs`, con el servidor de pruebas de Cloudflare; medido de verdad: 29 ms en reposo, 23 bajando y 26 subiendo) 8 Internet bajo carga: respuesta en reposo, bajando y subiendo, a pedido; propone el límite de `UploadLimits`.
 - [x] (`Conflictos.cs`, solo avisa) 11 Conflictos: otros optimizadores, control de ventiladores, superposiciones y planes de energía.
 - [x] (`Discovida.cs`, NVMe sin permisos; SATA solo como administrador) 15 SSD: desgaste, escrituras, horas, temperaturas y errores, con su historia. Página Disco.
-- [x] (`Latencia.cs`; falta correrlo de verdad con permiso) 19 Microcortes de audio: latencias DPC e ISR, a pedido y con permiso.
+- [x] (`Latencia.cs`; probado con permiso: 23 s, lo peor 244 µs) 19 Microcortes de audio: latencias DPC e ISR, a pedido y con permiso.
 - [x] (placa y procesador ya estaban; sumado el SSD) 25 Alertas de temperatura, sobre `HeatBook` y `Cooling`.
 - [x] (ya estaba: `LeakWarning`, `SlowWatch` y `ChronicLoad` avisan) 26 Procesos descontrolados, sobre `LeakWatch`, `ChronicLoad` y `LoadDiary`.
 - [x] (`Salud.cs`) 28 Panel de salud, en Inicio: junta lo anterior sin medir de nuevo.
@@ -53,7 +53,7 @@ Pedido del usuario del 2/1/2027: 22 funciones y 13 mejoras, todas en una única 
 - [x] (`AsistenteLocal.cs`; falta probarlo con un modelo de verdad) 17 Asistente local: Ollama (LM Studio se sacó por decisión del usuario), solo en la propia PC; el modelo se carga al preguntar.
 
 ### Reparar y respaldar
-- [x] (`Reparar.cs`; falta correrlo de verdad con permiso) 9 Reparar Windows: de a una, a pedido, comprobando el resultado.
+- [x] (`Reparar.cs`; probado con permiso: disco y archivos de Windows, sanos) 9 Reparar Windows: de a una, a pedido, comprobando el resultado.
 - [x] (`Verificar.cs`; partidas, carpetas y controladores) 16 Verificar copias: comparar por suma y restaurar una muestra en una carpeta aparte.
 - [x] (`TechReport` en `Equipaje.cs`) 18 Informe técnico: HTML y JSON; PDF desde la impresión de Windows. Oculta datos personales.
 - [x] (`Luggage` en `Equipaje.cs`; falta probar el regreso en un Windows recién instalado) 20 Preparar para formatear: programas por winget, controladores, partidas, ajustes, workflows y nodos, con verificación y guía de regreso.
@@ -64,6 +64,10 @@ Pedido del usuario del 2/1/2027: 22 funciones y 13 mejoras, todas en una única 
 - [x] Limpieza más rápida, pedido del usuario: `DeleteBatch` borra de a cuatro. 4000 archivos: de 813-854 ms a 235-301 ms en la prueba de laboratorio, con casi el mismo procesador.
 - [x] Navegadores que vuelven como estaban (`AppDoor`), pedido del usuario. Tres pestañas de Edge, comprobado. Falta una extensión real, varios perfiles y Firefox de verdad.
 - [x] Sin vaciar la memoria a la fuerza: Windows tiene que volver a leer todo del disco.
+
+### Sumado por el usuario el 2/1/2027, antes de publicar
+- [x] Sacar la IA propia que aprendía de las decisiones (`ia\modelo.json` y su tarjeta).
+- [ ] Instalar Ollama con un modelo liviano desde la app, y probarlo como asistente.
 
 ### Cierre
 - [x] (`WinQuery.Row` y `Programs.Tree`) 35 Segunda pasada de optimización.

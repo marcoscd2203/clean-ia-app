@@ -283,7 +283,7 @@ La versión completa no se saca hasta que esté todo marcado: lo controla `Prueb
 - [x] Botón: Ver el historial
 - [x] Botón: Exportar ajustes
 - [x] Botón: Importar ajustes
-- [x] Tarjeta: IA local
+- [x] Tarjeta: IA local (sacada en la 3.3.0 por pedido del usuario)
 - [x] Botón: Instalar la IA
 - [x] Botón: Desinstalar la IA
 - [x] Tarjeta: Actualizaciones
