@@ -455,6 +455,14 @@ Describe 'Internet con la conexión ocupada' {
     It 'propone un tope que deje lugar' { [LoadedNet]::Cap(30, [UploadLimits]::Caps) | Should -Be 20; [LoadedNet]::Cap(5, [UploadLimits]::Caps) | Should -Be 2; [LoadedNet]::Cap(1, [UploadLimits]::Caps) | Should -Be 0 }
 }
 
+Describe 'Lo que corre y las consultas a Windows' {
+    It 'la lectura rápida da lo mismo que la consulta' {
+        $fast = [Programs]::Tree(); $slow = @{}; foreach ($r in [WinQuery]::Ask('root\cimv2', 'SELECT ProcessId, ParentProcessId, Name FROM Win32_Process', [string[]]('ProcessId', 'ParentProcessId', 'Name'))) { $slow[[int]$r['ProcessId']] = $r }
+        $both = @($fast | Where-Object { $slow.ContainsKey($_.Id) }); $both.Count | Should -BeGreaterThan 20; @($both | Where-Object { $_.Parent -ne [int]$slow[$_.Id]['ParentProcessId'] }).Count | Should -Be 0; @($both | Where-Object { "$($_.Name).exe" -ne $slow[$_.Id]['Name'] -and $_.Name -ne $slow[$_.Id]['Name'] }).Count | Should -Be 0; ($fast | Where-Object Id -eq $PID).Bytes | Should -BeGreaterThan 1MB
+    }
+    It 'un dato que no existe queda vacío y los demás llegan' { $r = [WinQuery]::Ask('root\cimv2', 'SELECT * FROM Win32_OperatingSystem', [string[]]('Caption', 'NoExiste', 'MUILanguages'))[0]; $r['Caption'] | Should -Match 'Windows'; $r['NoExiste'] | Should -BeNullOrEmpty; @($r['MUILanguages']).Count | Should -BeGreaterThan 0 }
+}
+
 Describe 'Liberar una cantidad' {
     BeforeAll { function New-Plan([hashtable]$sizes) { $list = New-Object 'Collections.Generic.List[DeepItem]'; foreach ($key in $sizes.Keys) { $x = New-Object DeepItem; $x.Id = $key; $x.Name = $key; $x.Bytes = [long]($sizes[$key] * 1GB); $list.Add($x) }; , $list }; function Get-On($plan) { (@($plan | Where-Object On | ForEach-Object Id) | Sort-Object) -join ',' } }
     It 'elige lo que llega con lo que menos sobra' { $p = New-Plan @{ a = 20; b = 6; c = 4.5; d = 3 }; [DeepClean]::Choose($p, [string[]]('a', 'b', 'c', 'd'), 10GB) | Should -Be 0; Get-On $p | Should -Be 'b,c' }

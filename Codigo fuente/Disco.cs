@@ -20,7 +20,16 @@ public static class WinQuery
     {
         var rows = new List<Hashtable>(); Each(space, query, one => rows.Add(Row(one, names))); return rows;
     }
-    public static Hashtable Row(object one, params string[] names) { object all = Com.Get(one, "Properties_"); var row = new Hashtable(StringComparer.OrdinalIgnoreCase); foreach (string name in names) try { object value = Com.Get(Com.Call(all, "Item", name, 0), "Value"); row[name] = value is DBNull ? null : value; } catch (Exception) { row[name] = null; } return row; }
+    // Cada dato se pide derecho al objeto. Pasando por su lista de propiedades son tres llamadas por dato: los 293 servicios de una PC gastaban 1,5 segundos de procesador en lugar de 0,2.
+    public static Hashtable Row(object one, params string[] names)
+    {
+        object all = null; var row = new Hashtable(StringComparer.OrdinalIgnoreCase);
+        foreach (string name in names)
+        {
+            object value; try { value = Com.Get(one, name); } catch (Exception) { try { if (all == null) all = Com.Get(one, "Properties_"); value = Com.Get(Com.Call(all, "Item", name, 0), "Value"); } catch (Exception) { value = null; } } row[name] = value is DBNull ? null : value;
+        }
+        return row;
+    }
     public static void Each(string space, string query, Action<object> with)
     {
         // 0: la respuesta entera. Con lectura de a una (48), .NET recibe solo la primera fila.
