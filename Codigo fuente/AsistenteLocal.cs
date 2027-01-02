@@ -7,17 +7,16 @@ using System.Net;
 using System.Net.NetworkInformation;
 using System.Text;
 
-// El asistente sin internet: le pregunta a un modelo de Ollama o de LM Studio que ya está en esta PC. Habla solo con 127.0.0.1: nada sale de acá.
+// El asistente sin internet: le pregunta a un modelo de Ollama que ya está en esta PC. Solo Ollama (decisión del usuario, 2/1/2027): trabaja sin ventana, carga el modelo al preguntar y lo suelta solo. Habla solo con 127.0.0.1: nada sale de acá.
 public sealed class LocalModel
 {
     public string App = "", Name = ""; public long Bytes;
     public string Key { get { return App + "|" + Name; } }
-    public static LocalModel Of(object saved) { string text = saved as string ?? ""; int cut = text.IndexOf('|'); return cut < 1 || cut == text.Length - 1 ? null : new LocalModel { App = text.Substring(0, cut), Name = text.Substring(cut + 1) }; }
+    public static LocalModel Of(object saved) { string text = saved as string ?? ""; int cut = text.IndexOf('|'); return cut < 1 || cut == text.Length - 1 || text.Substring(0, cut) != LocalChat.Ollama ? null : new LocalModel { App = text.Substring(0, cut), Name = text.Substring(cut + 1) }; }
 }
 public static class LocalChat
 {
-    public const string Ollama = "Ollama", Studio = "LM Studio"; public static int OllamaPort = 11434, StudioPort = 1234;
-    private static int PortOf(LocalModel model) { return model.App == Ollama ? OllamaPort : StudioPort; }
+    public const string Ollama = "Ollama"; public static int OllamaPort = 11434;
     private static HttpWebRequest Make(int port, string path, string body, int timeout)
     {
         var made = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:" + port + path); made.Proxy = null; made.AllowAutoRedirect = false; made.Timeout = made.ReadWriteTimeout = timeout;
@@ -30,7 +29,6 @@ public static class LocalChat
     {
         var made = new List<LocalModel>();
         if (Open(OllamaPort)) try { foreach (Hashtable one in Read_.Tables(Get(OllamaPort, "/api/tags")["models"])) made.Add(new LocalModel { App = Ollama, Name = Read_.Text(one["name"]), Bytes = Data.Long(one["size"]) }); } catch (Exception) { }
-        if (Open(StudioPort)) try { foreach (Hashtable one in Read_.Tables(Get(StudioPort, "/v1/models")["data"])) made.Add(new LocalModel { App = Studio, Name = Read_.Text(one["id"]) }); } catch (Exception) { }
         // Los que solo comparan textos no saben contestar.
         return made.FindAll(one => one.Name.Length > 0 && !Programs.Like(one.Name, "embed|rerank|bge-"));
     }
@@ -54,23 +52,21 @@ public static class LocalChat
     {
         var talk = new object[] { new Hashtable { { "role", "system" }, { "content", rules } }, new Hashtable { { "role", "user" }, { "content", said } } };
         // Ollama corta los datos a la mitad si no se le pide lugar. Y suelta el modelo a los dos minutos, para devolver la memoria.
-        if (model.App == Ollama) return Data.Write(new Hashtable { { "model", model.Name }, { "messages", talk }, { "stream", true }, { "format", Shape() }, { "keep_alive", "2m" }, { "options", new Hashtable { { "num_ctx", 8192 }, { "num_predict", 900 }, { "temperature", 0.3 } } } });
-        return Data.Write(new Hashtable { { "model", model.Name }, { "messages", talk }, { "stream", true }, { "max_tokens", 900 }, { "temperature", 0.3 }, { "response_format", new Hashtable { { "type", "json_schema" }, { "json_schema", new Hashtable { { "name", "respuesta" }, { "strict", true }, { "schema", Shape() } } } } } });
+        return Data.Write(new Hashtable { { "model", model.Name }, { "messages", talk }, { "stream", true }, { "format", Shape() }, { "keep_alive", "2m" }, { "options", new Hashtable { { "num_ctx", 8192 }, { "num_predict", 900 }, { "temperature", 0.3 } } } });
     }
     // Devuelve "incomplete" si la respuesta se cortó por larga. Cargar el modelo puede tardar minutos con un disco lento.
     public static string Talk(LocalModel model, string context, string said, AskJob job, Action<string> each)
     {
-        int port = PortOf(model); if (!Open(port)) throw new InvalidOperationException(model.App + " no está abierto. Abrilo y probá de nuevo, o elegí otro en «Quién contesta».");
+        int port = OllamaPort; if (!Open(port)) throw new InvalidOperationException(model.App + " no está abierto. Abrilo y probá de nuevo, o elegí otro en «Quién contesta».");
         try
         {
-            HttpWebRequest request = Make(port, model.App == Ollama ? "/api/chat" : "/v1/chat/completions", Body(model, Rules(context, Idioma.English), said), 300000); job.Request = request; if (job.Cancel) return ""; bool ended = false; string why = "";
+            HttpWebRequest request = Make(port, "/api/chat", Body(model, Rules(context, Idioma.English), said), 300000); job.Request = request; if (job.Cancel) return ""; bool ended = false; string why = "";
             using (WebResponse answer = request.GetResponse()) using (var reader = new StreamReader(answer.GetResponseStream(), Encoding.UTF8))
             {
                 string line; while ((line = reader.ReadLine()) != null)
                 {
-                    if (job.Cancel) return ""; if (line.StartsWith("data:", StringComparison.Ordinal)) line = line.Substring(5); line = line.Trim(); if (line == "[DONE]") { ended = true; break; } if (!line.StartsWith("{", StringComparison.Ordinal)) continue;
+                    if (job.Cancel) return ""; line = line.Trim(); if (!line.StartsWith("{", StringComparison.Ordinal)) continue;
                     var part = Data.Parse(line) as Hashtable; if (part == null) continue; if (part["error"] != null) throw new InvalidOperationException(Refused(model)); Hashtable from = part["message"] as Hashtable; object end = part["done_reason"];
-                    if (from == null) { Hashtable choice = Read_.Tables(part["choices"]).FirstOrDefault(); if (choice != null) { from = choice["delta"] as Hashtable; end = choice["finish_reason"]; } }
                     if (from != null && from["content"] is string) each((string)from["content"]); if (end is string) { ended = true; why = (string)end; }
                 }
             }

@@ -14,7 +14,7 @@ Pedido del usuario del 2/1/2027: 22 funciones y 13 mejoras, todas en una única 
 ## Lista de trabajo, en orden
 
 ### Medir y corregir
-- [ ] Guardar los números de la 3.2.1: memoria, procesador, disco, apertura y arranque; en la bandeja, con la ventana abierta y con métricas.
+- [x] (ventana quieta 67 MB, con las 15 páginas 104; guardián 33 MB y 0,01 %; recorrida, 11,7 s de procesador) Guardar los números de la 3.2.1: memoria, procesador, disco, apertura y arranque; en la bandeja, con la ventana abierta y con métricas.
 - [ ] Leer línea por línea lo que quedó sin revisar (lista en `PENDIENTES.md`) y corregir errores y código repetido.
 
 ### Base liviana
@@ -22,8 +22,8 @@ Pedido del usuario del 2/1/2027: 22 funciones y 13 mejoras, todas en una única 
 - [ ] (en parte: lo pesado va de a uno, `Turns`) 30 Coordinador: una tarea pesada por vez, con prioridad y pausa. Reemplaza los relojes sueltos que se pueda.
 - [ ] (en parte: limpieza, tareas y actualización esperan; `Ritmo.cs`. Con la IA generando la limpieza sigue, sin cerrar programas: decisión del usuario) 23 Consumo mínimo: al jugar, generar con IA, grabar, transmitir o renderizar. Al terminar, retoma de a poco.
 - [x] (`SelfWatch`) 24 Autocontrol: la app se mide y baja su ritmo si se pasa de la meta.
-- [ ] 31 Análisis incremental: recordar lo ya revisado y mirar solo lo que cambió.
-- [ ] 32 Abrir cada herramienta recién cuando se usa y soltarla al salir.
+- [x] (las consultas a Windows gastan 7 veces menos y la lista de programas pasó de 956 a 8 ms; recorrer las 15 páginas, de 12,5 a 4,5 s de procesador) 31 Análisis incremental: recordar lo ya revisado y mirar solo lo que cambió.
+- [x] (cada página se arma al abrirla; medido: soltarlas no devuelve nada, la memoria propia son 5 MB) 32 Abrir cada herramienta recién cuando se usa y soltarla al salir.
 - [ ] 34 Mantenimiento sin uso: ya está; pasa al coordinador.
 
 ### Registro de cambios, del que dependen varias
@@ -50,7 +50,7 @@ Pedido del usuario del 2/1/2027: 22 funciones y 13 mejoras, todas en una única 
 - [x] (`Workflows.cs`; también lee el workflow de un PNG; probado con seis imágenes reales) 10 Workflows de ComfyUI: modelos y nodos que faltan, y dónde están si se movieron. Herramientas.
 - [x] (`Perfiles.cs`; grabación, llamada, render, IA y batería se eligen; falta verlos en uso real) 13 Perfiles: juego, IA, trabajo, grabación, videollamada, render, batería y mantenimiento. Si coinciden varias, manda una sola: el orden se define con pruebas.
 - [x] (`Consumo.cs`) 14 Consumo: la placa se mide; el resto se estima y se dice. El costo usa la tarifa que cargue la persona.
-- [x] (`AsistenteLocal.cs`; falta probarlo con un modelo de verdad) 17 Asistente local: Ollama y LM Studio, solo en la propia PC; el modelo se carga al preguntar.
+- [x] (`AsistenteLocal.cs`; falta probarlo con un modelo de verdad) 17 Asistente local: Ollama (LM Studio se sacó por decisión del usuario), solo en la propia PC; el modelo se carga al preguntar.
 
 ### Reparar y respaldar
 - [x] (`Reparar.cs`; falta correrlo de verdad con permiso) 9 Reparar Windows: de a una, a pedido, comprobando el resultado.

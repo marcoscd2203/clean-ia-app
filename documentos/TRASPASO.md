@@ -378,7 +378,7 @@ usuarios. No hay forma de frenarlo después.
 La lista para tildar es `PLAN-3.3.0.md`. Archivos nuevos del 2/1/2027, además de los que nombra el plan:
 - `Salud.cs`: el renglón de seis temas de Inicio. Junta lo de Diagnóstico y el último `salud.json`; no mide nada.
 - `Consumo.cs`: «Cuánta luz gasta». Mide la placa NVIDIA o la batería de un portátil; lo demás es una estimación con mínimo y máximo.
-- `AsistenteLocal.cs`: «Quién contesta», con Ollama (11434) o LM Studio (1234), solo en 127.0.0.1. Con un modelo propio, Gemini no revisa nada solo. Probado con un servidor de mentira: falta con un modelo de verdad.
+- `AsistenteLocal.cs`: «Quién contesta», con Ollama (11434), solo en 127.0.0.1. LM Studio se sacó a pedido del usuario el 2/1/2027: necesita su ventana y el servidor encendido a mano. Con un modelo propio, Gemini no revisa nada solo. Probado con un servidor de mentira: falta con un modelo de verdad.
 - `Perfiles.cs`: un solo perfil por vez, apagados de fábrica. Anota lo anterior en `perfil.json`; los siguen la ventana y el guardián, y el modo juego y el modo trabajo lo sacan antes de empezar.
 - `RedCarga.cs`: respuesta de internet en reposo, bajando y subiendo, con el servidor de pruebas de Cloudflare. Hasta 300 MB, se avisa antes.
 

@@ -16554,8 +16554,8 @@ en> Nothing leaves your PC. The model loads only when you ask and uses graphics 
 es> Elegí quién contesta tus preguntas. Con un modelo de tu PC no pido consejo solo: contesta nada más que cuando preguntás.
 en> Choose who answers your questions. With a model on your PC I don't ask for advice on my own: it answers only when you ask.
 
-es> No encontré modelos en esta PC. Para usar uno, abrí Ollama o LM Studio con un modelo bajado (en LM Studio, con su servidor encendido) y volvé acá.
-en> I found no models on this PC. To use one, open Ollama or LM Studio with a downloaded model (in LM Studio, with its server turned on) and come back here.
+es> No encontré modelos en esta PC. Para usar uno, instalá Ollama desde ollama.com, bajá un modelo y volvé acá.
+en> I found no models on this PC. To use one, install Ollama from ollama.com, download a model and come back here.
 
 es> Usar este
 en> Use this one

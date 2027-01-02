@@ -413,20 +413,20 @@ Describe 'Consumo' {
 
 Describe 'Asistente en esta PC' {
     BeforeAll {
-        if (-not ('ServidorFalso' -as [type])) { Add-Type -Path (Join-Path $PSScriptRoot 'ServidorFalso.cs') }; $was = [LocalChat]::OllamaPort, [LocalChat]::StudioPort
+        if (-not ('ServidorFalso' -as [type])) { Add-Type -Path (Join-Path $PSScriptRoot 'ServidorFalso.cs') }; $was = [LocalChat]::OllamaPort
         function Invoke-Local($app, $name) { $m = New-Object LocalModel; $m.App = $app; $m.Name = $name; $job = New-Object AskJob; $job.Local = $m; $data = New-Object AskData; $look = [Func[AskData, string]] { param($d) 'Disco C: 77 GB libres de 500 GB.' }; [Assistant]::Ask($TestDrive, '¿Cómo está el disco?', (New-Object 'Collections.Generic.List[AskTurn]'), $data, $job, $look) }
     }
-    BeforeEach { $fake = New-Object ServidorFalso; [LocalChat]::OllamaPort = $fake.Port; [LocalChat]::StudioPort = $fake.Port }
+    BeforeEach { $fake = New-Object ServidorFalso; [LocalChat]::OllamaPort = $fake.Port }
     AfterEach { $fake.Dispose() }
-    AfterAll { [LocalChat]::OllamaPort, [LocalChat]::StudioPort = $was }
-    It 'encuentra los modelos de los dos y deja afuera los que no contestan' { $fake.Answers['/api/tags'] = '{"models":[{"name":"qwen3:8b","size":5000},{"name":"nomic-embed-text","size":9}]}'; $fake.Answers['/v1/models'] = '{"data":[{"id":"gemma-3"},{"id":"text-embedding-x"}]}'; @([LocalChat]::Find() | ForEach-Object Key) -join ' ' | Should -Be 'Ollama|qwen3:8b LM Studio|gemma-3' }
+    AfterAll { [LocalChat]::OllamaPort = $was }
+    It 'encuentra los modelos y deja afuera los que no contestan' { $fake.Answers['/api/tags'] = '{"models":[{"name":"qwen3:8b","size":5000},{"name":"nomic-embed-text","size":9}]}'; @([LocalChat]::Find() | ForEach-Object Key) -join ' ' | Should -Be 'Ollama|qwen3:8b' }
     It 'contesta Ollama' {
         $fake.Answers['/api/chat'] = (@('{"message":{"content":"{\"respuesta\":\"Te quedan "}}', '{"message":{"content":"77 GB libres.\",\"accion\":\"disco\",\"elementos\":[]}"}}', '{"message":{"content":""},"done":true,"done_reason":"stop"}') -join "`n"); $r = Invoke-Local 'Ollama' 'qwen3:8b'; $r.Text | Should -Be 'Te quedan 77 GB libres.'; $r.Action | Should -Be 'disco'
         $sent = ConvertFrom-Json $fake.Taken()[0].Substring(10); $sent.model | Should -Be 'qwen3:8b'; $sent.messages[0].content | Should -Match '77 GB libres de 500'; $sent.keep_alive | Should -Be '2m'
     }
-    It 'contesta LM Studio, y si se corta por larga lo dice' { $fake.Answers['/v1/chat/completions'] = (@('data: {"choices":[{"delta":{"content":"{\"respuesta\":\"Quedan 77 GB"},"finish_reason":null}]}', 'data: {"choices":[{"delta":{},"finish_reason":"length"}]}', 'data: [DONE]') -join "`n"); $r = Invoke-Local 'LM Studio' 'gemma-3'; $r.Text | Should -Be 'Quedan 77 GB'; $r.Cut | Should -BeTrue }
+    It 'si se corta por larga lo dice' { $fake.Answers['/api/chat'] = (@('{"message":{"content":"{\"respuesta\":\"Quedan 77 GB"}}', '{"message":{"content":""},"done":true,"done_reason":"length"}') -join "`n"); $r = Invoke-Local 'Ollama' 'gemma3'; $r.Text | Should -Be 'Quedan 77 GB'; $r.Cut | Should -BeTrue }
     It 'explica los errores' { $fake.Codes['/api/chat'] = 500; $fake.Answers['/api/chat'] = '{}'; { Invoke-Local 'Ollama' 'x' } | Should -Throw '*elegí otro*'; $fake.Codes['/api/chat'] = 200; $fake.Answers['/api/chat'] = '{"message":{"content":"a"}}'; { Invoke-Local 'Ollama' 'x' } | Should -Throw '*Se cortó*'; $fake.Dispose(); { Invoke-Local 'Ollama' 'x' } | Should -Throw '*no está abierto*' }
-    It 'con un modelo propio, Gemini no revisa nada solo' { [Assistant]::Alone(@{ AsistentePermiso = 3 }) | Should -BeTrue; [Assistant]::Alone(@{ AsistentePermiso = 3; AsistenteLocal = 'Ollama|x' }) | Should -BeFalse; [LocalModel]::Of('roto') | Should -BeNullOrEmpty }
+    It 'con un modelo propio, Gemini no revisa nada solo' { [Assistant]::Alone(@{ AsistentePermiso = 3 }) | Should -BeTrue; [Assistant]::Alone(@{ AsistentePermiso = 3; AsistenteLocal = 'Ollama|x' }) | Should -BeFalse; [LocalModel]::Of('roto') | Should -BeNullOrEmpty; [LocalModel]::Of('LM Studio|x') | Should -BeNullOrEmpty }
 }
 
 Describe 'Perfiles por actividad' {
